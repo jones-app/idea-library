@@ -44,3 +44,11 @@ Everything runs on Node 20 or later with no dependencies:
 node scripts/validate.mjs
 node scripts/build.mjs   # then open site/index.html
 ```
+
+## License
+
+The ideas, prompts and example pages (everything under `ideas/`, and
+`regions.json`) are dedicated to the public domain under
+[CC0 1.0](LICENSE). Anyone can use, change and share them, in apps or
+anywhere else, with no attribution required. The gallery and workflow code
+(`scripts/` and `.github/`) is under the [MIT License](LICENSE-CODE).
