@@ -5,6 +5,12 @@ The easiest way is through the issue forms. They need no git and no setup:
 [improve a prompt](../../issues/new?template=improve.yml). A bot turns each one
 into a pull request, and a maintainer reviews and merges it.
 
+By contributing an idea, a prompt change or an example page, you agree to
+release it under [CC0 1.0](LICENSE): into the public domain, so anyone can
+use it, including in the Jones app, without asking or crediting you. Only
+submit what you wrote yourself or what is already free to use. Code changes
+to `scripts/` and `.github/` are under the [MIT License](LICENSE-CODE).
+
 ## What makes a good idea
 
 - **One request, one useful page.** A capable model should be able to build it
