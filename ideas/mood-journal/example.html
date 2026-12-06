@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A gentle daily mood check-in with a year-in-pixels view and what goes with better days.">
+<meta name="jones:icon" content="🌤️">
+<title>Mood Journal</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f4f1; --surface: #ffffff; --fg: #221e1a; --muted: #756c62; --line: #e8e1d8; --empty: #eee8e0; --m1: #5c7cfa; --m2: #74c0fc; --m3: #ced4da; --m4: #ffd43b; --m5: #ff922b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #12100e; --surface: #1c1916; --fg: #f1ece6; --muted: #a59b90; --line: #2e2924; --empty: #26221e; --m3: #6c737a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #12100e; --surface: #1c1916; --fg: #f1ece6; --muted: #a59b90; --line: #2e2924; --empty: #26221e; --m3: #6c737a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .moods { display: flex; justify-content: space-between; gap: 6px; }
+  .moods button { flex: 1; aspect-ratio: 1; max-width: 72px; border-radius: 50%; border: 2px solid transparent; background: var(--empty); font-size: clamp(26px, 8vw, 36px); }
+  .moods button[aria-pressed="true"] { border-color: var(--fg); background: var(--c); transform: scale(1.06); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .tags button { min-height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 0 12px; font: inherit; font-size: 14px; }
+  .tags button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  textarea { width: 100%; margin-top: 12px; min-height: 80px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; padding: 10px 12px; resize: vertical; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid var(--m1); outline-offset: 2px; }
+  .saved { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 18px; }
+  .year { display: grid; grid-template-columns: 22px repeat(31, minmax(0, 1fr)); gap: 2px; font-size: 9px; color: var(--muted); }
+  .year span.cell { aspect-ratio: 1; border-radius: 2px; background: var(--empty); }
+  .year span.cell[data-d] { cursor: pointer; } .year span.cell.on { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .back { margin-top: 6px; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; padding: 0 12px; }
+  .year span.label { display: flex; align-items: center; justify-content: center; overflow: hidden; min-width: 0; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .insights li { margin-bottom: 4px; }
+  .insights { margin: 0; padding-left: 18px; }
+  .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .nav button { min-width: 40px; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1 id="dayTitle">How was today?</h1><button type="button" class="back" id="backToday" hidden>← Back to today</button>
+    <div class="moods" role="group" aria-label="Mood" id="moods"></div>
+    <div class="tags" role="group" aria-label="What influenced it" id="tags"></div>
+    <textarea id="note" placeholder="A line or two about today (optional)" maxlength="600" aria-label="Note"></textarea>
+    <div class="saved" id="saved" role="status"></div>
+  </section>
+  <section class="card">
+    <div class="nav"><button type="button" id="prevYear" aria-label="Previous year">‹</button><h2 id="yearTitle" style="margin:0"></h2><button type="button" id="nextYear" aria-label="Next year">›</button></div>
+    <div class="year" id="year" role="group" aria-label="Year in pixels — tap a day to fill it in or change it"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="card"><h2>What goes with better days</h2><ul class="insights" id="insights"></ul></section>
+</main>
+<script>
+(function () {
+  // Entries are stored one key per month (at most 12 a year), each an object
+  // of day → entry. Editing today only rewrites this month's key.
+  var MONTH = 'mood:', MOODS = [['😞', 'Awful'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
+  var TAGS = ['sleep', 'exercise', 'work', 'friends', 'weather'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v && typeof v === 'object' ? v : d; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); return true; } catch (e) { return false; } }
+  function mkey(d) { return MONTH + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  // The day being edited: today, or an earlier day picked by tapping its pixel.
+  var today = new Date(), editing = today, dayNum = today.getDate(), year = today.getFullYear();
+  var month = read(mkey(editing), {}), entry = month[dayNum] || { mood: null, tags: [], note: '' };
+  function isToday(d) { return d.toDateString() === today.toDateString(); }
+  function editDay(d) { editing = d; dayNum = d.getDate(); month = read(mkey(d), {}); entry = month[dayNum] || { mood: null, tags: [], note: '' }; if (!Array.isArray(entry.tags)) entry.tags = []; renderEntry(); renderYear(); }
+
+  function saveToday() {
+    month = read(mkey(editing), {}); // re-read so another device's days this month are kept
+    if (entry.mood == null && !entry.note && !entry.tags.length) delete month[dayNum]; else month[dayNum] = entry;
+    $('saved').textContent = write(mkey(editing), month) ? 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Could not save on this device.';
+    renderYear(); insights();
+  }
+  function renderEntry() {
+    $('dayTitle').textContent = 'How was ' + editing.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) + (editing.getFullYear() !== today.getFullYear() ? ' ' + editing.getFullYear() : '') + '?';
+    $('backToday').hidden = isToday(editing);
+    var m = $('moods'); m.textContent = '';
+    MOODS.forEach(function (x, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.setAttribute('aria-label', x[1]); b.setAttribute('aria-pressed', String(entry.mood === i)); b.style.setProperty('--c', 'var(--m' + (i + 1) + ')'); b.addEventListener('click', function () { entry.mood = entry.mood === i ? null : i; renderEntry(); saveToday(); }); m.append(b); });
+    var t = $('tags'); t.textContent = '';
+    TAGS.forEach(function (tag) { var on = entry.tags.indexOf(tag) >= 0, b = document.createElement('button'); b.type = 'button'; b.textContent = tag; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', function () { entry.tags = on ? entry.tags.filter(function (x) { return x !== tag; }) : entry.tags.concat(tag); renderEntry(); saveToday(); }); t.append(b); });
+    $('note').value = entry.note || '';
+  }
+  function yearData(y) { var out = {}; for (var m = 0; m < 12; m++) out[m] = read(MONTH + y + '-' + String(m + 1).padStart(2, '0'), {}); return out; }
+  function renderYear() {
+    $('yearTitle').textContent = 'Year in pixels · ' + year; $('nextYear').disabled = year >= today.getFullYear();
+    var d = yearData(year), g = $('year'); g.textContent = '';
+    g.append(document.createElement('span'));
+    for (var c = 1; c <= 31; c++) { var h = document.createElement('span'); h.className = 'label'; h.style.justifyContent = 'center'; h.textContent = c % 5 === 0 ? c : ''; g.append(h); }
+    for (var m = 0; m < 12; m++) {
+      var l = document.createElement('span'); l.className = 'label'; l.textContent = new Date(year, m, 1).toLocaleDateString([], { month: 'narrow' }); g.append(l);
+      var days = new Date(year, m + 1, 0).getDate();
+      for (var day = 1; day <= 31; day++) {
+        var cell = document.createElement('span'); cell.className = 'cell';
+        if (day > days) cell.style.visibility = 'hidden';
+        var e = d[m][day], when = new Date(year, m, day); if (e && e.mood != null) { cell.style.background = 'var(--m' + (e.mood + 1) + ')'; cell.title = MOODS[e.mood][1]; }
+        if (day <= days && when <= today) { cell.dataset.d = year + '-' + m + '-' + day; if (when.toDateString() === editing.toDateString()) cell.classList.add('on'); }
+        g.append(cell);
+      }
+    }
+    var leg = $('legend'); leg.textContent = '';
+    MOODS.forEach(function (x, i) { var s = document.createElement('span'); s.innerHTML = '<i></i>'; s.firstChild.style.background = 'var(--m' + (i + 1) + ')'; s.append(x[1]); leg.append(s); });
+  }
+  function insights() {
+    var all = [], d = yearData(today.getFullYear()), prev = yearData(today.getFullYear() - 1);
+    [d, prev].forEach(function (yd) { Object.keys(yd).forEach(function (m) { Object.keys(yd[m]).forEach(function (k) { var e = yd[m][k]; if (e && e.mood != null) all.push(e); }); }); });
+    var ul = $('insights'); ul.textContent = '';
+    if (all.length < 5) { ul.append(Object.assign(document.createElement('li'), { textContent: 'Log a few more days to see patterns (' + all.length + ' so far).' })); return; }
+    var avg = all.reduce(function (s, e) { return s + e.mood; }, 0) / all.length;
+    TAGS.map(function (tag) { var w = all.filter(function (e) { return e.tags.indexOf(tag) >= 0; }); return [tag, w.length, w.length ? w.reduce(function (s, e) { return s + e.mood; }, 0) / w.length : 0]; })
+      .filter(function (r) { return r[1] >= 2; }).sort(function (a, b) { return b[2] - a[2]; })
+      .forEach(function (r) { var diff = r[2] - avg; ul.append(Object.assign(document.createElement('li'), { textContent: 'Days tagged “' + r[0] + '” ' + (Math.abs(diff) < 0.15 ? 'feel about average' : diff > 0 ? 'feel better than average' : 'feel worse than average') + ' (' + r[1] + ' days).' })); });
+  }
+  var noteTimer;
+  $('note').addEventListener('input', function () { entry.note = this.value; clearTimeout(noteTimer); noteTimer = setTimeout(saveToday, 400); });
+  // Tap a pixel to fill in or change that day.
+  $('year').addEventListener('click', function (e) { var c = e.target.closest && e.target.closest('.cell[data-d]'); if (!c) return; var p = c.dataset.d.split('-').map(Number); editDay(new Date(p[0], p[1], p[2])); $('dayTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('backToday').addEventListener('click', function () { editDay(today); });
+  $('prevYear').addEventListener('click', function () { year--; renderYear(); });
+  $('nextYear').addEventListener('click', function () { if (year < today.getFullYear()) { year++; renderYear(); } });
+  renderEntry(); renderYear(); insights();
+})();
+</script>
+</body>
+</html>

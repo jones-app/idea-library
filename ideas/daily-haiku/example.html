@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="One small poem a day, with a syllable counter to keep you honest.">
+<meta name="jones:icon" content="🍃">
+<title>Haiku Journal</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f1e7; --paper: #fbf8f1; --ink: #2d2a24; --muted: #938a7a; --line: #e4dccb; --accent: #b0413e; --ok: #5c7c4a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #14130f; --paper: #1c1a16; --ink: #ebe4d6; --muted: #9c937f; --line: #332f27; --accent: #e07a73; --ok: #9cc285; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #14130f; --paper: #1c1a16; --ink: #ebe4d6; --muted: #9c937f; --line: #332f27; --accent: #e07a73; --ok: #9cc285; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 "Iowan Old Style", Palatino, Georgia, serif; }
+  main { max-width: 540px; margin: 0 auto; padding: max(22px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom)); display: grid; gap: 18px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  h1 { margin: 0; font-weight: 400; font-size: 28px; }
+  h1 .seal { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: var(--accent); color: var(--paper); font-size: 18px; margin-right: 8px; vertical-align: 4px; }
+  .streak { font: 13px -apple-system, sans-serif; color: var(--muted); }
+  .page { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 22px 20px 18px; box-shadow: 0 1px 0 var(--line), 0 12px 30px rgba(0,0,0,.05); }
+  .date { font: 12px -apple-system, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .prompt { font-style: italic; color: var(--muted); margin: 4px 0 14px; }
+  .line { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+  .line input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 21px/1.5 "Iowan Old Style", Palatino, Georgia, serif; padding: 10px 0; outline: none; }
+  .line input::placeholder { color: var(--line); }
+  .count { flex: none; font: 600 13px -apple-system, sans-serif; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; color: var(--muted); }
+  .count.ok { color: var(--ok); } .count.over { color: var(--accent); }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font: 13px -apple-system, sans-serif; color: var(--muted); gap: 8px; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; min-height: 40px; padding: 0 14px; }
+  .archive h2 { margin: 0 0 8px; font: 12px -apple-system, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .poem { padding: 14px 0; border-top: 1px solid var(--line); }
+  .poem .d { font: 12px -apple-system, sans-serif; color: var(--muted); letter-spacing: .06em; }
+  .poem p { margin: 4px 0 0; white-space: pre-line; font-size: 18px; }
+  .poem button { font: 12px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; min-height: 32px; padding: 0; }
+  .empty { color: var(--muted); font-style: italic; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1><span class="seal" aria-hidden="true">詩</span>Haiku journal</h1><span class="streak" id="streak"></span></header>
+  <section class="page" aria-labelledby="dateLbl">
+    <div class="date" id="dateLbl"></div>
+    <div class="prompt" id="prompt"></div>
+    <div class="line"><input id="l0" placeholder="five syllables here" aria-label="Line 1, five syllables" autocomplete="off"><span class="count" id="c0">0/5</span></div>
+    <div class="line"><input id="l1" placeholder="seven syllables in the middle" aria-label="Line 2, seven syllables" autocomplete="off"><span class="count" id="c1">0/7</span></div>
+    <div class="line"><input id="l2" placeholder="five to close it out" aria-label="Line 3, five syllables" autocomplete="off"><span class="count" id="c2">0/5</span></div>
+    <div class="foot"><span id="status">Saved as you type</span><button type="button" class="btn" id="share">Share</button></div>
+  </section>
+  <section class="archive"><h2>Earlier days</h2><div id="archive"></div></section>
+</main>
+<script>
+(function () {
+  // One key per day ("haiku:2027-03-08"), so the archive syncs cleanly.
+  var PREFIX = 'haiku:', TARGET = [5, 7, 5];
+  var PROMPTS = ['the first sound you heard today', 'something small you noticed', 'the weather, as a feeling', 'a meal you enjoyed', 'the view from a window', 'someone you thought of', 'a colour from today', 'what your hands did', 'the light right now', 'a smell that stayed with you', 'something you’re waiting for', 'an ordinary object', 'the walk home', 'a moment of quiet'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var today = new Date(), day = iso(today), dayNum = Math.floor(today / 864e5);
+  // English syllable estimate: count vowel groups, then adjust for silent
+  // e, -le endings, -ed and a few common diphthongs. Good enough to nudge.
+  var EXCEPT = { the: 1, every: 3, fire: 1, hour: 1, our: 1, poem: 2, quiet: 2, science: 2, idea: 3, being: 2, create: 2, people: 2, recipe: 3, simile: 3, orange: 2, family: 3, evening: 2, business: 2, chocolate: 3, different: 3, interesting: 3, beautiful: 3, area: 3, lion: 2, riot: 2, violet: 3, piano: 3, real: 1, cruel: 2, fuel: 2 };
+  function syl(word) {
+    var w = word.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (EXCEPT[w] != null) return EXCEPT[w]; if (w.length <= 3) return 1;
+    w = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    var n = (w.match(/[aeiouy]{1,2}/g) || []).length;
+    if (/[^aeiouy]le$/.test(word.toLowerCase())) n++;
+    return Math.max(1, n);
+  }
+  function count(line) { return line.split(/[\s—–-]+/).reduce(function (a, w) { return a + syl(w); }, 0); }
+  var entry = read(PREFIX + day, null); if (!entry || !Array.isArray(entry.lines)) entry = { lines: ['', '', ''], prompt: PROMPTS[dayNum % PROMPTS.length] };
+  $('dateLbl').textContent = today.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  $('prompt').textContent = 'Today: ' + entry.prompt;
+  function paint() {
+    [0, 1, 2].forEach(function (i) { var n = count($('l' + i).value), c = $('c' + i); c.textContent = n + '/' + TARGET[i]; c.className = 'count' + (n === TARGET[i] ? ' ok' : n > TARGET[i] ? ' over' : ''); });
+    var all = [0, 1, 2].every(function (i) { return count($('l' + i).value) === TARGET[i]; });
+    $('status').textContent = all ? '5 · 7 · 5 — a perfect haiku ✓' : 'Saved as you type';
+  }
+  [0, 1, 2].forEach(function (i) {
+    var inp = $('l' + i); inp.value = entry.lines[i] || ''; inp.maxLength = 80;
+    inp.addEventListener('input', function () { entry.lines[i] = inp.value; entry.at = Date.now(); if (entry.lines.join('').trim()) write(PREFIX + day, entry); else try { localStorage.removeItem(PREFIX + day); } catch (e) {} paint(); streak(); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && i < 2) { e.preventDefault(); $('l' + (i + 1)).focus(); } });
+  });
+  function allDays() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^haiku:\d{4}-\d{2}-\d{2}$/.test(k)) out.push(k.slice(PREFIX.length)); } } catch (e) {} return out.sort().reverse(); }
+  function streak() {
+    var set = {}; allDays().forEach(function (d) { set[d] = 1; }); var n = 0, d = new Date(today); if (!set[iso(d)]) d.setDate(d.getDate() - 1);
+    while (set[iso(d)]) { n++; d.setDate(d.getDate() - 1); }
+    $('streak').textContent = n ? n + '-day streak 🌿' : allDays().length + ' written';
+  }
+  function archive() {
+    var box = $('archive'); box.textContent = ''; var days = allDays().filter(function (d) { return d !== day; }).slice(0, 60);
+    if (!days.length) { box.innerHTML = '<p class="empty">Your past haiku will gather here, one per day.</p>'; return; }
+    days.forEach(function (d) {
+      var e = read(PREFIX + d, null); if (!e || !Array.isArray(e.lines)) return;
+      var div = document.createElement('div'); div.className = 'poem'; var h = document.createElement('div'); h.className = 'd'; h.textContent = new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (e.prompt ? ' · ' + e.prompt : '');
+      var p = document.createElement('p'); p.textContent = e.lines.filter(Boolean).join('\n');
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = 'Delete'; del.addEventListener('click', function () { if (confirm('Delete this haiku?')) { try { localStorage.removeItem(PREFIX + d); } catch (x) {} archive(); streak(); } });
+      div.append(h, p, del); box.append(div);
+    });
+  }
+  // Seed two past poems on the very first visit so the archive shows its shape.
+  if (!allDays().length) {
+    var y = new Date(today); y.setDate(y.getDate() - 1); write(PREFIX + iso(y), { lines: ['kettle starts to sing', 'steam curls against the window', 'the cat does not move'], prompt: 'the first sound you heard today', at: 0 });
+    y.setDate(y.getDate() - 1); write(PREFIX + iso(y), { lines: ['rain on the bus stop', 'strangers share one small umbrella', 'nobody says much'], prompt: 'the walk home', at: 0 });
+  }
+  $('share').addEventListener('click', function () { var t = entry.lines.filter(Boolean).join('\n'); if (!t) return; if (navigator.share) navigator.share({ text: t }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { $('status').textContent = 'Copied ✓'; }, function () {}); });
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf(PREFIX) !== 0) return; if (e.key === PREFIX + day && document.activeElement.tagName !== 'INPUT') { var n = read(e.key, null); if (n && Array.isArray(n.lines)) { entry = n; [0, 1, 2].forEach(function (i) { $('l' + i).value = entry.lines[i] || ''; }); paint(); } } archive(); streak(); });
+  paint(); archive(); streak();
+})();
+</script>
+</body>
+</html>

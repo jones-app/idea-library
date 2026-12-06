@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A pocket-money game where Maya splits coins into Spend, Save, and Give jars and watches savings grow.">
+<meta name="jones:icon" content="🐷">
+<title>Maya’s Money Jars</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff8ec; --card: #ffffff; --ink: #2c2416; --muted: #8a7c66; --line: #f0e3cc; --spend: #f76707; --save: #2f9e44; --give: #d6336c; --coin: #fcc419; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16120c; --card: #211b12; --ink: #f6ecda; --muted: #b9a98d; --line: #3a2f1f; --spend: #ffa94d; --save: #69db7c; --give: #f783ac; --coin: #ffd43b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16120c; --card: #211b12; --ink: #f6ecda; --muted: #b9a98d; --line: #3a2f1f; --spend: #ffa94d; --save: #69db7c; --give: #f783ac; --coin: #ffd43b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; flex: 1; }
+  .head { display: flex; align-items: center; gap: 8px; }
+  .gear { font-size: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 44px; min-height: 44px; }
+  .total { color: var(--muted); } .total b { color: var(--ink); font-size: 20px; }
+  .jars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .jar { background: var(--card); border: 2px solid var(--line); border-radius: 22px 22px 28px 28px; padding: 10px 8px 12px; text-align: center; position: relative; overflow: hidden; }
+  .jar .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--c); opacity: .18; transition: height .6s cubic-bezier(.3,1.3,.5,1); }
+  .jar > * { position: relative; }
+  .jar .e { font-size: 30px; } .jar b { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--c); }
+  .jar .amt { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .jar button { margin-top: 6px; font: 700 13px sans-serif; font-family: inherit; color: #fff; background: var(--c); border: 0; border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .big { font: 800 17px sans-serif; font-family: inherit; color: #2c2416; background: var(--coin); border: 0; border-radius: 16px; min-height: 56px; box-shadow: 0 4px 0 #e67700; }
+  .big:active { transform: translateY(2px); box-shadow: 0 2px 0 #e67700; }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 20px; padding: 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 16px; }
+  .goal .bar { height: 18px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 8px 0 4px; } .goal .bar i { display: block; height: 100%; background: var(--save); border-radius: 9px; transition: width .6s; }
+  .goal .row { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  .interest { display: flex; gap: 10px; align-items: center; } .interest .e { font-size: 32px; } .interest p { margin: 0; font-size: 14px; color: var(--muted); } .interest p b { color: var(--save); }
+  .log { list-style: none; margin: 0; padding: 0; font-size: 14px; } .log li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); } .log li:first-child { border-top: 0; } .log span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .coin { position: fixed; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3bf, var(--coin) 60%, #e67700); pointer-events: none; z-index: 9; transition: transform .7s cubic-bezier(.5,-.3,.6,1), opacity .7s; }
+  /* Dialogs sit near the top, so the on-screen keyboard can't cover them, and scroll inside if they're ever too tall. */
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; justify-items: center; align-items: start; padding: max(56px, env(safe-area-inset-top)) 16px 16px; z-index: 5; overflow-y: auto; }
+  .sheet form { width: min(100%, 340px); max-height: calc(100dvh - 72px); overflow-y: auto; background: var(--card); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+  .sheet label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .sheet .two { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+  .sheet input { width: 100%; min-width: 0; box-sizing: border-box; font: 18px sans-serif; font-family: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 12px; }
+  .sheet .amt { display: flex; gap: 8px; } .sheet .amt input { flex: 1; } .sheet .amt button { flex: none; padding: 0 14px; background: var(--bg); color: var(--ink); border: 2px solid var(--line); white-space: nowrap; }
+  .sheet .row { display: flex; gap: 8px; } .sheet button { flex: 1; font: 700 15px sans-serif; font-family: inherit; border-radius: 12px; min-height: 46px; border: 0; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--spend); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <div><div class="head"><h1>🐷 Maya’s money jars</h1><button type="button" class="gear" id="gear" aria-label="Settings">⚙️</button></div><div class="total">All together: <b id="total"></b></div></div>
+  <button type="button" class="big" id="pay">💰 Pocket money day! (+<span id="allow"></span>)</button>
+  <div class="jars" id="jars"></div>
+  <section class="card goal"><h2 id="goalT"></h2><div class="bar"><i id="goalBar"></i></div><div class="row"><span id="goalHave"></span><span id="goalWhen"></span></div></section>
+  <section class="card interest"><span class="e">🏦</span><p id="intText"></p></section>
+  <section class="card"><h2>What happened</h2><ul class="log" id="log"></ul></section>
+  <p class="muted">For grown-ups: pocket money splits into Spend, Save and Give. Savings earn 5% “Bank of Mum” interest every week — enough to feel it. Change the pocket money and the goal in ⚙️ Settings.</p>
+</main>
+<div class="sheet" id="settings" hidden><form id="setForm"><b>Settings</b>
+  <label>Weekly pocket money<input id="sAllow" type="number" min="0.1" step="0.1" inputmode="decimal" required></label>
+  <div class="two"><label>Emoji<input id="sEmoji" maxlength="4" aria-label="Goal emoji"></label><label>Saving for<input id="sGoal" maxlength="40" required></label></div>
+  <label>Goal price<input id="sCost" type="number" min="1" step="0.5" inputmode="decimal" required></label>
+  <div class="row"><button type="button" id="sCancel" style="background:var(--line);color:var(--ink)">Cancel</button><button type="submit" style="background:var(--save);color:#fff">Save</button></div></form></div>
+<div class="sheet" id="sheet" hidden><form id="form"><b id="fT"></b><input id="fWhat" placeholder="What for?" maxlength="40"><div class="amt"><input id="fAmt" type="number" min="0.1" step="0.1" inputmode="decimal" placeholder="How much?" required><button type="button" id="fAll">All</button></div><div class="row"><button type="button" id="fCancel" style="background:var(--line);color:var(--ink)">Cancel</button><button type="submit" id="fOk" style="background:var(--spend);color:#fff">OK</button></div></form></div>
+<script>
+(function () {
+  // The jars and settings are one key; the history log (last 60 entries) another.
+  var KEY = 'moneyjars:state', LOG = 'moneyjars:log', RATE = .05;
+  var JARS = [['spend', '🛍️', 'Spend', '--spend'], ['save', '🐷', 'Save', '--save'], ['give', '💝', 'Give', '--give']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || !st.jars) st = { jars: { spend: 3.5, save: 12.4, give: 1.2 }, allowance: 5, split: { spend: .5, save: .4, give: .1 }, goal: { name: 'LEGO treehouse', cost: 40 }, lastInterest: Date.now() - 4 * 864e5 };
+  var log = read(LOG, null); if (!Array.isArray(log)) log = [[Date.now() - 6 * 864e5, 'Pocket money', 5], [Date.now() - 5 * 864e5, 'Stickers', -1.5], [Date.now() - 2 * 864e5, 'Bank of Mum interest', .59]];
+  var cur = /^en-US/.test(navigator.language) ? 'USD' : /^en-GB/.test(navigator.language) ? 'GBP' : 'EUR';
+  function money(n) { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(n); } catch (e) { return n.toFixed(2); } }
+  function round(n) { return Math.round(n * 100) / 100; }
+  function save() { write(KEY, st); write(LOG, log.slice(-60)); }
+  function add(what, amt) { log.push([Date.now(), what, round(amt)]); }
+  // Weekly interest on savings, credited for every full week that has passed.
+  (function interest() { var weeks = Math.floor((Date.now() - st.lastInterest) / 6048e5); if (weeks < 1) return; for (var i = 0; i < weeks; i++) { var earn = round(st.jars.save * RATE); if (earn > 0) { st.jars.save = round(st.jars.save + earn); add('Bank of Mum interest', earn); } } st.lastInterest += weeks * 6048e5; save(); })();
+  function render() {
+    var total = st.jars.spend + st.jars.save + st.jars.give, top = Math.max(10, st.jars.spend, st.jars.save, st.jars.give); $('total').textContent = money(total); $('allow').textContent = money(st.allowance);
+    var box = $('jars'); box.textContent = '';
+    JARS.forEach(function (j) { var d = document.createElement('div'); d.className = 'jar'; d.id = 'jar-' + j[0]; d.style.setProperty('--c', 'var(' + j[3] + ')'); d.innerHTML = '<div class="fill"></div><div class="e"></div><b></b><div class="amt"></div>'; d.querySelector('.fill').style.height = Math.min(100, st.jars[j[0]] / top * 100) + '%'; d.querySelector('.e').textContent = j[1]; d.querySelector('b').textContent = j[2]; d.querySelector('.amt').textContent = money(st.jars[j[0]]);
+      if (j[0] !== 'save') { var b = document.createElement('button'); b.type = 'button'; b.textContent = j[0] === 'spend' ? 'Buy something' : 'Give'; b.addEventListener('click', function () { ask(j[0]); }); d.append(b); } else { var b2 = document.createElement('button'); b2.type = 'button'; b2.textContent = 'Move to spend'; b2.addEventListener('click', function () { ask('withdraw'); }); d.append(b2); }
+      box.append(d); });
+    var g = st.goal, have = st.jars.save, pct = Math.min(1, have / g.cost); $('goalT').textContent = (g.emoji || '🎯') + ' Saving for: ' + g.name; $('goalBar').style.width = pct * 100 + '%'; $('goalHave').textContent = money(have) + ' of ' + money(g.cost);
+    var weekly = st.allowance * st.split.save, left = g.cost - have, weeks = 0, sim = have; while (sim < g.cost && weeks < 520) { sim = sim * (1 + RATE) + weekly; weeks++; }
+    $('goalWhen').textContent = left <= 0 ? '🎉 You can buy it!' : 'about ' + weeks + ' week' + (weeks === 1 ? '' : 's') + ' to go';
+    var noInt = Math.ceil(Math.max(0, left) / weekly); $('intText').innerHTML = ''; $('intText').append('Your savings grow by 5% every week. That gets you to your goal in '); var b3 = document.createElement('b'); b3.textContent = weeks + ' weeks instead of ' + noInt; $('intText').append(left > 0 ? b3 : 'no time at all', left > 0 ? ' — interest is money for waiting!' : '!');
+    var ul = $('log'); ul.textContent = ''; log.slice().reverse().slice(0, 10).forEach(function (l) { var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = new Date(l[0]).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + l[1]; b.textContent = l[2] === 0 ? '↔' : (l[2] > 0 ? '+' : '') + money(l[2]); b.style.color = l[2] > 0 ? 'var(--save)' : 'var(--spend)'; li.append(a, b); ul.append(li); });
+  }
+  function flyCoins(to) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; var from = $('pay').getBoundingClientRect(); ['spend', 'save', 'give'].forEach(function (j, i) { var t = $('jar-' + j).getBoundingClientRect(); for (var k = 0; k < 3; k++) { var c = document.createElement('div'); c.className = 'coin'; c.style.left = from.left + from.width / 2 - 13 + 'px'; c.style.top = from.top + 'px'; document.body.append(c); (function (c, t, delay) { setTimeout(function () { c.style.transform = 'translate(' + (t.left + t.width / 2 - from.left - from.width / 2) + 'px,' + (t.top + 30 - from.top) + 'px) scale(.7)'; c.style.opacity = '.2'; }, delay); setTimeout(function () { c.remove(); }, delay + 800); })(c, t, i * 120 + k * 60); } }); }
+  $('pay').addEventListener('click', function () { Object.keys(st.split).forEach(function (k) { st.jars[k] = round(st.jars[k] + st.allowance * st.split[k]); }); add('Pocket money', st.allowance); save(); flyCoins(); setTimeout(render, 500); if (navigator.vibrate) navigator.vibrate([10, 40, 10, 40, 10]); });
+  var mode = null;
+  function ask(m) { mode = m; $('fT').textContent = m === 'spend' ? 'What are you buying?' : m === 'give' ? 'Who are you giving to?' : 'Move savings to spending?'; $('fWhat').hidden = m === 'withdraw'; $('fWhat').value = ''; $('fAmt').value = ''; $('fAmt').max = st.jars[m === 'withdraw' ? 'save' : m]; var all = st.jars[m === 'withdraw' ? 'save' : m] || 0; $('fAll').textContent = 'All · ' + money(all); $('fAll').disabled = !(all > 0); $('sheet').hidden = false; (m === 'withdraw' ? $('fAmt') : $('fWhat')).focus(); }
+  // Everything that's in the jar, in one tap.
+  $('fAll').addEventListener('click', function () { var all = st.jars[mode === 'withdraw' ? 'save' : mode] || 0; $('fAmt').value = round(all); $('fAmt').focus(); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var amt = round(+$('fAmt').value), from = mode === 'withdraw' ? 'save' : mode; if (!(amt > 0)) return; if (amt > st.jars[from] + 1e-9) { $('fAmt').setCustomValidity('Not enough in that jar'); $('fAmt').reportValidity(); setTimeout(function () { $('fAmt').setCustomValidity(''); }, 1500); return; }
+    st.jars[from] = round(st.jars[from] - amt); if (mode === 'withdraw') { st.jars.spend = round(st.jars.spend + amt); add('Moved ' + money(amt) + ' from Save to Spend', 0); } else add(($('fWhat').value.trim() || (mode === 'give' ? 'A gift' : 'Something nice')), -amt); save(); $('sheet').hidden = true; render(); });
+  $('fCancel').addEventListener('click', function () { $('sheet').hidden = true; });
+  // Settings for the grown-ups: weekly pocket money and the saving goal (name, emoji, price).
+  $('gear').addEventListener('click', function () { $('sAllow').value = st.allowance; $('sEmoji').value = st.goal.emoji || '🎯'; $('sGoal').value = st.goal.name; $('sCost').value = st.goal.cost; $('settings').hidden = false; $('sAllow').focus(); });
+  $('sCancel').addEventListener('click', function () { $('settings').hidden = true; });
+  $('setForm').addEventListener('submit', function (e) { e.preventDefault(); var a = +$('sAllow').value, c = +$('sCost').value, name = $('sGoal').value.trim(); if (!(a > 0) || !(c > 0) || !name) return;
+    st.allowance = round(a); st.goal = { name: name.slice(0, 40), emoji: $('sEmoji').value.trim().slice(0, 4) || '🎯', cost: round(c) }; save(); $('settings').hidden = true; render(); });
+  addEventListener('storage', function (e) { if (e.key === KEY || e.key === LOG) { st = read(KEY, st) || st; log = read(LOG, log) || log; render(); } });
+  save(); render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Tap to dig, hire a crew, and come back to a museum full of finds.">
+<meta name="jones:icon" content="⛏️">
+<title>Dig Site Tycoon</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3ead7; --surface: #fffaf0; --fg: #2d2213; --muted: #7c6a4c; --line: #e3d5b6; --accent: #b7791f; --dirt: #8b5e34; --ok: #2f7d4f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #15100a; --surface: #211a10; --fg: #f1e5cc; --muted: #b3a07e; --line: #3a2f1f; --accent: #e8a94a; --dirt: #6b4524; --ok: #6bd49a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #15100a; --surface: #211a10; --fg: #f1e5cc; --muted: #b3a07e; --line: #3a2f1f; --accent: #e8a94a; --dirt: #6b4524; --ok: #6bd49a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .hud { text-align: center; }
+  .hud .coins { font: 800 36px ui-rounded, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .hud .rate { color: var(--muted); }
+  .dig { position: relative; align-self: center; margin-bottom: 18px; width: 190px; height: 190px; border-radius: 50%; border: 0; background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--dirt) 70%, #fff), var(--dirt)); box-shadow: 0 10px 0 color-mix(in srgb, var(--dirt) 60%, #000), 0 16px 30px rgba(0,0,0,.25); font-size: 84px; touch-action: manipulation; }
+  .dig:active { transform: translateY(6px) scale(.98); box-shadow: 0 4px 0 color-mix(in srgb, var(--dirt) 60%, #000); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .pop { position: fixed; pointer-events: none; font: 800 20px ui-rounded, sans-serif; color: var(--accent); animation: up .9s ease-out forwards; z-index: 5; }
+  @keyframes up { to { transform: translateY(-70px); opacity: 0; } }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .tabs button { min-height: 38px; border: 0; background: none; color: var(--muted); font: inherit; border-radius: 9px; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  .shop { display: flex; flex-direction: column; gap: 6px; }
+  .item { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; text-align: left; font: inherit; color: var(--fg); width: 100%; }
+  .item:disabled { opacity: .5; }
+  .item .ic { font-size: 28px; text-align: center; }
+  .item b { display: block; }
+  .item small { color: var(--muted); }
+  .item .price { font: 700 14px ui-monospace, monospace; color: var(--accent); text-align: right; }
+  .item .owned { font-size: 12px; color: var(--muted); text-align: right; }
+  .ach { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ach div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; font-size: 13px; opacity: .45; }
+  .ach div.got { opacity: 1; border-color: var(--ok); }
+  .prestige { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; text-align: center; line-height: 1.45; }
+  .prestige button { margin-top: 14px; min-height: 44px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font: 700 15px -apple-system, sans-serif; padding: 0 16px; }
+  .prestige button:disabled { opacity: .4; }
+  /* How far this site's digging has got towards the next museum level. */
+  .mbar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 14px 0 6px; } .mbar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; transition: width .3s; }
+  .mtext { font-size: 13px; opacity: .8; }
+  @media (prefers-reduced-motion: reduce) { .mbar i { transition: none; } }
+  .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: var(--fg); color: var(--bg); border-radius: 12px; padding: 10px 14px; font-weight: 600; z-index: 10; max-width: 90vw; text-align: center; }
+  .toast[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { .pop { animation-duration: .01s; } }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink, var(--fg)); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <div class="hud"><div class="coins" id="coins" aria-live="off">0</div><div class="rate" id="rate"></div><div class="rate dug" id="dug"></div></div>
+  <button type="button" class="dig" id="dig" aria-label="Dig for coins">⛏️</button>
+  <div class="tabs" role="group" aria-label="Section" id="tabs"><button type="button" data-t="shop">Crew</button><button type="button" data-t="ach">Finds</button><button type="button" data-t="pres">Museum</button></div>
+  <div class="shop" id="shop"></div>
+  <div class="ach" id="ach" hidden></div>
+  <div class="prestige" id="pres" hidden></div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  var UNITS = [
+    ['🧑‍🎓', 'Student volunteer', 'Digs 0.2 coins / s', 15, .2], ['🪣', 'Sieve station', 'Sifts 1 coin / s', 100, 1], ['🧑‍🔬', 'Field archaeologist', 'Finds 5 coins / s', 1100, 5],
+    ['🚜', 'Mini excavator', 'Moves 25 coins / s', 12000, 25], ['📡', 'Ground radar', 'Pinpoints 120 coins / s', 130000, 120], ['🏛️', 'Research institute', 'Studies 600 coins / s', 1400000, 600], ['🛰️', 'Satellite survey', 'Maps 3,000 coins / s', 20000000, 3000],
+  ];
+  var FINDS = [['First dig', 'Tap once', function (s) { return s.taps >= 1; }], ['Blistered hands', '500 taps', function (s) { return s.taps >= 500; }], ['Pottery shard', 'Earn 1,000', function (s) { return s.total >= 1e3; }], ['Bronze dagger', 'Earn 100K', function (s) { return s.total >= 1e5; }], ['Golden mask', 'Earn 10M', function (s) { return s.total >= 1e7; }], ['Full crew', 'Own 10 of anything', function (s) { return s.owned.some(function (n) { return n >= 10; }); }], ['Big operation', '100 crew total', function (s) { return s.owned.reduce(function (a, b) { return a + b; }, 0) >= 100; }], ['Curator', 'Open the museum', function (s) { return s.prestige >= 1; }]];
+  var KEY = 'dig-site:save';
+  var $ = function (id) { return document.getElementById(id); };
+  function fresh(p) { return { coins: 0, total: 0, taps: 0, owned: UNITS.map(function () { return 0; }), prestige: p || 0, finds: [], last: Date.now(), tab: 'shop' }; }
+  var s;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!s || !Array.isArray(s.owned)) s = fresh(); while (s.owned.length < UNITS.length) s.owned.push(0); s.owned.length = UNITS.length;
+  function save() { s.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function mult() { return 1 + s.prestige * 0.1; }
+  function rate() { return s.owned.reduce(function (sum, n, i) { return sum + n * UNITS[i][4]; }, 0) * mult(); }
+  function tapValue() { return (1 + rate() * 0.02) * mult(); }
+  function price(i) { return Math.ceil(UNITS[i][3] * Math.pow(1.15, s.owned[i])); }
+  function fmt(n) { if (n < 1000) return (Math.round(n * 10) / 10).toLocaleString(); var u = ['K', 'M', 'B', 'T', 'Qa', 'Qi'], i = -1; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; } return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i]; }
+  function earn(v) { s.coins += v; s.total += v; }
+  function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').hidden = true; }, 3000); }
+  // Offline progress: whatever the crew earned while the page was closed (up to 8 hours).
+  var away = Math.min(8 * 3600, (Date.now() - (s.last || Date.now())) / 1000);
+  if (away > 30 && rate() > 0) { var got = rate() * away; earn(got); setTimeout(function () { toast('While you were away, your crew dug up ' + fmt(got) + ' coins ⛏️'); }, 300); }
+  function renderShop() {
+    var box = $('shop'); box.textContent = '';
+    UNITS.forEach(function (u, i) {
+      if (i > 0 && s.owned[i - 1] === 0 && s.total < u[3] * .5) return;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.dataset.i = i;
+      b.innerHTML = '<span class="ic"></span><span><b></b><small></small></span><span><div class="price"></div><div class="owned"></div></span>';
+      b.querySelector('.ic').textContent = u[0]; b.querySelector('b').textContent = u[1]; b.querySelector('small').textContent = u[2];
+      b.addEventListener('click', function () { var p = price(i); if (s.coins < p) return; s.coins -= p; s.owned[i]++; save(); update(); renderShop(); });
+      box.append(b);
+    });
+    update();
+  }
+  function renderFinds() { var box = $('ach'); box.textContent = ''; FINDS.forEach(function (f, i) { var d = document.createElement('div'); if (s.finds.indexOf(i) >= 0) d.className = 'got'; d.append(Object.assign(document.createElement('b'), { textContent: (s.finds.indexOf(i) >= 0 ? '🏺 ' : '🔒 ') + f[0] }), document.createElement('br'), f[1]); box.append(d); }); }
+  function prestigeGain() { return Math.floor(Math.sqrt(s.total / 1e6)); }
+  function renderPres() {
+    var box = $('pres'), g = prestigeGain(); box.textContent = '';
+    box.append(Object.assign(document.createElement('b'), { textContent: '🏛️ Museum level ' + s.prestige }), document.createElement('br'), 'Every level adds 10% to everything you dig. ' + (g < 1 ? 'Dig up ' + fmt(1e6) + ' coins at this site to fund a new wing and open a new site.' : 'Fund a new wing with your coins and open a new dig site: you gain ' + g + ' level' + (g === 1 ? '' : 's') + ', your crew and coins start over, and your finds stay in your collection.'));
+    var bar = document.createElement('div'); bar.className = 'mbar'; bar.append(document.createElement('i'));
+    var mt = document.createElement('div'); mt.className = 'mtext'; box.append(bar, mt); presShown = g; museumProgress();
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Fund the museum & start a new site'; b.disabled = g < 1;
+    b.addEventListener('click', function () { ask({ text: 'Fund the museum and open a new dig site? You gain ' + g + ' level' + (g === 1 ? '' : 's') + '. Your crew and coins start over; your finds stay.', ok: 'Start a new site' }).then(function (yes) { if (!yes) return; var p = s.prestige + g, finds = s.finds; s = fresh(p); s.finds = finds; save(); update(); renderShop(); renderPres(); }); });
+    box.append(b);
+  }
+  // Coins dug up at this site decide the museum: level n needs n² million in all.
+  var presShown = -1;
+  function museumProgress() {
+    var g = prestigeGain(), need = Math.pow(g + 1, 2) * 1e6, from = Math.pow(g, 2) * 1e6, part = Math.max(0, Math.min(1, (s.total - (g ? from : 0)) / (need - (g ? from : 0))));
+    $('dug').textContent = g < 1 ? '🏛️ ' + fmt(s.total) + ' of ' + fmt(1e6) + ' dug up for the museum' : '🏛️ Museum ready: +' + g + ' level' + (g === 1 ? '' : 's');
+    var box = $('pres'); if (box.hidden) return;
+    if (g !== presShown) { renderPres(); return; }
+    var i = box.querySelector('.mbar i'), t = box.querySelector('.mtext');
+    if (i) i.style.width = (part * 100).toFixed(1) + '%';
+    if (t) t.textContent = 'Dug up at this site: ' + fmt(s.total) + ' · ' + (g < 1 ? fmt(1e6) + ' opens the museum' : 'next level at ' + fmt(need));
+  }
+  function update() {
+    museumProgress();
+    $('coins').textContent = '🪙 ' + fmt(s.coins); $('rate').textContent = fmt(rate()) + ' coins / s · ' + fmt(tapValue()) + ' per dig';
+    document.querySelectorAll('.item').forEach(function (b) { var i = Number(b.dataset.i), p = price(i); b.disabled = s.coins < p; b.querySelector('.price').textContent = fmt(p); b.querySelector('.owned').textContent = 'owned ' + s.owned[i]; b.setAttribute('aria-label', UNITS[i][1] + ', costs ' + fmt(p) + ', owned ' + s.owned[i]); });
+    FINDS.forEach(function (f, i) { if (s.finds.indexOf(i) < 0 && f[2](s)) { s.finds.push(i); toast('New find: ' + f[0] + ' 🏺'); if (!$('ach').hidden) renderFinds(); } });
+  }
+  $('dig').addEventListener('pointerdown', function (e) {
+    var v = tapValue(); earn(v); s.taps++;
+    var p = document.createElement('div'); p.className = 'pop'; p.textContent = '+' + fmt(v); p.style.left = e.clientX - 20 + (Math.random() * 30 - 15) + 'px'; p.style.top = e.clientY - 30 + 'px'; document.body.append(p); setTimeout(function () { p.remove(); }, 900);
+    update(); if (navigator.vibrate) navigator.vibrate(5);
+  });
+  function show(t) { s.tab = t; document.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.t === t)); }); $('shop').hidden = t !== 'shop'; $('ach').hidden = t !== 'ach'; $('pres').hidden = t !== 'pres'; if (t === 'ach') renderFinds(); if (t === 'pres') renderPres(); }
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.t); }); });
+  var last = performance.now(), saveT = 0;
+  (function loop(now) { var dt = Math.min(1, (now - last) / 1000); last = now; earn(rate() * dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } update(); requestAnimationFrame(loop); })(last);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  renderShop(); show(['shop', 'ach', 'pres'].indexOf(s.tab) >= 0 ? s.tab : 'shop');
+})();
+</script>
+</body>
+</html>

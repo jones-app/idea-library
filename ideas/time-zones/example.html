@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Find a meeting time that works across Berlin, New York, and Tokyo.">
+<meta name="jones:icon" content="🌐">
+<title>Meeting Planner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f8; --surface: #ffffff; --fg: #141821; --muted: #616a79; --line: #dfe3ea; --night: #dde3ee; --edge: #eef1f6; --work: #d3f9d8; --sel: #3b5bdb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0e12; --surface: #151922; --fg: #e8ecf3; --muted: #939cad; --line: #262c38; --night: #0f131a; --edge: #1b212c; --work: #183d23; --sel: #748ffc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0e12; --surface: #151922; --fg: #e8ecf3; --muted: #939cad; --line: #262c38; --night: #0f131a; --edge: #1b212c; --work: #183d23; --sel: #748ffc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 10px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .picked { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; text-align: center; }
+  .picked b { font-size: 17px; }
+  .grid { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 0 8px 8px; overflow-x: auto; touch-action: pan-x; }
+  .row { display: grid; grid-template-columns: 104px repeat(24, 38px) 56px; width: max-content; align-items: center; min-height: 52px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  /* The sticky names also cover the strip's left padding, so scrolled hours can't show through beside them. */
+  /* ...and fill the row's full height (and sit above the selection frame), so nothing peeks out above or below them. */
+  .city { position: sticky; left: 0; background: var(--surface); z-index: 4; padding-right: 6px; align-self: stretch; display: flex; flex-direction: column; justify-content: center; box-shadow: -8px 0 0 var(--surface), 6px 0 8px -6px rgba(0,0,0,.18); }
+  .city b { display: block; font-size: 14px; }
+  .city span { font-size: 12px; color: var(--muted); }
+  /* Remove sits at the end of each row, after 23:00, so it never squeezes the city name. */
+  .rm { justify-self: center; width: 40px; height: 40px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 15px; border-radius: 50%; padding: 0; cursor: pointer; }
+  .h { text-align: center; font: 600 12px ui-monospace, monospace; height: 40px; display: flex; flex-direction: column; justify-content: center; border-radius: 6px; margin: 0 1px; }
+  .h.night { background: var(--night); color: var(--muted); }
+  .h.edge { background: var(--edge); }
+  .h.work { background: var(--work); }
+  .h.day0 small { color: var(--muted); font-weight: 400; font-size: 9px; }
+  .sel { position: absolute; top: 4px; bottom: 4px; width: 38px; border: 2px solid var(--sel); border-radius: 8px; pointer-events: none; z-index: 3; transition: left .15s; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  input, select, button { font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 10px; }
+  input { flex: 1; min-width: 0; }
+  .primary { background: var(--sel); border-color: var(--sel); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--sel); outline-offset: 2px; }
+  .legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+  .workhours { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; } .workhours select { font: 600 16px -apple-system, sans-serif; color: var(--fg); background-color: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding-left: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; border: 1px solid var(--line); }
+  .status { color: var(--muted); font-size: 13px; min-height: 18px; }
+  @media (prefers-reduced-motion: reduce) { .sel { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #grid { padding-bottom: 12px !important; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--sel); border-color: var(--sel); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <div class="picked" id="picked" aria-live="polite"></div>
+  <div class="grid" id="grid"><div class="sel" id="sel"></div></div>
+  <div class="legend"><span class="workhours"><i style="background:var(--work)"></i><label for="wStart">Working hours</label> <select id="wStart" aria-label="Working hours start"></select>–<select id="wEnd" aria-label="Working hours end"></select></span><span><i style="background:var(--edge)"></i>early/late</span><span><i style="background:var(--night)"></i>night</span></div>
+  <div class="bar"><input id="search" list="zones" placeholder="Add a city or time zone…" aria-label="Add a time zone"><datalist id="zones"></datalist><button type="button" id="add">Add</button></div>
+  <div class="bar"><input id="date" type="date" aria-label="Date"><button type="button" class="primary" id="copy">Copy summary</button></div>
+  <div class="status" id="status" role="status"></div>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  var KEY = 'meeting-planner:state';
+  var CITIES = { 'Berlin': 'Europe/Berlin', 'New York': 'America/New_York', 'Tokyo': 'Asia/Tokyo', 'London': 'Europe/London', 'San Francisco': 'America/Los_Angeles', 'Chicago': 'America/Chicago', 'São Paulo': 'America/Sao_Paulo', 'Mumbai': 'Asia/Kolkata', 'Singapore': 'Asia/Singapore', 'Sydney': 'Australia/Sydney', 'Auckland': 'Pacific/Auckland', 'Dubai': 'Asia/Dubai', 'Nairobi': 'Africa/Nairobi', 'Lagos': 'Africa/Lagos', 'Paris': 'Europe/Paris', 'Mexico City': 'America/Mexico_City', 'Toronto': 'America/Toronto', 'Seoul': 'Asia/Seoul', 'Hong Kong': 'Asia/Hong_Kong', 'Istanbul': 'Europe/Istanbul', 'Honolulu': 'Pacific/Honolulu', 'Denver': 'America/Denver', 'Johannesburg': 'Africa/Johannesburg', 'Jakarta': 'Asia/Jakarta' };
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { cities: [['Berlin', 'Europe/Berlin'], ['New York', 'America/New_York'], ['Tokyo', 'Asia/Tokyo']], hour: 16, date: '' };
+  try { var sv = JSON.parse(localStorage.getItem(KEY)); if (sv && Array.isArray(sv.cities)) st = sv; } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function save() { try { var j = JSON.stringify(st); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function valid(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (e) { return false; } }
+  st.cities = st.cities.filter(function (c) { return valid(c[1]); });
+  // Working hours are the person's own: the green band, the early/late band around it, and the "works for everyone" check follow them.
+  if (!Array.isArray(st.work) || !(st.work[0] >= 0 && st.work[1] <= 24 && st.work[0] < st.work[1])) st.work = [9, 17];
+  function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+  function fillWork() {
+    var a = $('wStart'), b = $('wEnd'); a.textContent = ''; b.textContent = '';
+    for (var h = 0; h < 24; h++) a.append(new Option(hh(h), h));
+    for (h = 1; h <= 24; h++) b.append(new Option(h === 24 ? '24:00' : hh(h), h));
+    a.value = st.work[0]; b.value = st.work[1];
+  }
+  function setWork() { var a = +$('wStart').value, b = +$('wEnd').value; if (b <= a) { if (this === $('wStart')) b = Math.min(24, a + 1); else a = Math.max(0, b - 1); } st.work = [a, b]; save(); fillWork(); render(); }
+  // Offset of a zone from UTC (minutes) at a given instant, using the built-in Intl data.
+  function offset(tz, date) { var p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(date), o = {}; p.forEach(function (x) { o[x.type] = Number(x.value); }); return (Date.UTC(o.year, o.month - 1, o.day, o.hour % 24, o.minute) - date.getTime()) / 60000; }
+  function baseDate() { var d = st.date ? new Date(st.date + 'T00:00') : new Date(); d.setHours(0, 0, 0, 0); return d; }
+  // The first city is home: columns are its hours; other rows show local times.
+  function instant(h) { var home = st.cities[0][1], d = baseDate(), guess = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), h) - offset(home, new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), h))) * 60000; return new Date(guess); }
+  function local(tz, date) { var f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(date), o = {}; f.forEach(function (x) { o[x.type] = x.value; }); return { h: Number(o.hour), m: o.minute, wd: o.weekday }; }
+  function render() {
+    var grid = $('grid'); Array.from(grid.querySelectorAll('.row')).forEach(function (r) { r.remove(); });
+    var homeDay = local(st.cities[0][1], instant(12)).wd;
+    st.cities.forEach(function (c, ci) {
+      var row = document.createElement('div'); row.className = 'row';
+      var city = document.createElement('div'); city.className = 'city'; var off = offset(c[1], instant(st.hour)) / 60;
+      city.append(Object.assign(document.createElement('b'), { textContent: c[0] }), Object.assign(document.createElement('span'), { textContent: 'UTC' + (off >= 0 ? '+' : '') + off }));
+      var rm = null; if (ci > 0) { rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = '✕'; rm.setAttribute('aria-label', 'Remove ' + c[0]); rm.addEventListener('click', function () { ask({ text: 'Remove ' + c[0] + ' from the planner?', ok: 'Remove' }).then(function (yes) { if (!yes) return; var at = st.cities.indexOf(c); if (at > 0) { st.cities.splice(at, 1); save(); render(); } }); }); }
+      else city.querySelector('span').append(' · home');
+      row.append(city);
+      for (var h = 0; h < 24; h++) {
+        var L = local(c[1], instant(h)), cell = document.createElement('div');
+        var w0 = st.work[0], w1 = st.work[1];
+        cell.className = 'h ' + (L.h >= w0 && L.h < w1 ? 'work' : (L.h >= w0 - 2 && L.h < w0) || (L.h >= w1 && L.h < w1 + 4) ? 'edge' : 'night') + (L.wd !== homeDay ? ' day0' : '');
+        cell.innerHTML = ''; cell.append(document.createTextNode(String(L.h).padStart(2, '0') + (L.m !== '00' ? ':' + L.m : '')));
+        if (L.wd !== homeDay) cell.append(Object.assign(document.createElement('small'), { textContent: L.wd }));
+        (function (h) { cell.addEventListener('click', function () { st.hour = h; save(); pick(); }); })(h);
+        row.append(cell);
+      }
+      row.append(rm || document.createElement('span'));
+      grid.append(row);
+    });
+    pick();
+  }
+  function pick() {
+    var sel = $('sel'); sel.style.left = (8 + 104 + st.hour * 38) + 'px';
+    var at = instant(st.hour), parts = st.cities.map(function (c) { var L = local(c[1], at); return c[0] + ' ' + String(L.h).padStart(2, '0') + ':' + L.m + ' ' + L.wd; });
+    var ok = st.cities.every(function (c) { var h = local(c[1], at).h; return h >= st.work[0] - 1 && h < st.work[1] + 2; });
+    $('picked').innerHTML = ''; $('picked').append(Object.assign(document.createElement('b'), { textContent: ok ? '✅ Works for everyone' : '⚠️ Outside hours for someone' }), document.createElement('br'), parts.join(' · '));
+  }
+  // Drag across the grid to move the selection.
+  var dragging = false;
+  function hourAt(clientX) { var r = $('grid').getBoundingClientRect(); return Math.max(0, Math.min(23, Math.floor((clientX - r.left + $('grid').scrollLeft - 8 - 104) / 38))); }
+  $('grid').addEventListener('pointerdown', function (e) { if (e.target.closest('.city')) return; dragging = true; st.hour = hourAt(e.clientX); pick(); });
+  $('grid').addEventListener('pointermove', function (e) { if (dragging && e.pointerType === 'mouse') { st.hour = hourAt(e.clientX); pick(); } });
+  window.addEventListener('pointerup', function () { if (dragging) { dragging = false; save(); } });
+  Object.keys(CITIES).forEach(function (n) { $('zones').append(Object.assign(document.createElement('option'), { value: n })); });
+  function add() {
+    // Any capitalisation finds a city or a time zone name ("tokyo", "europe/berlin").
+    var v = $('search').value.trim(), lower = v.toLowerCase();
+    Object.keys(CITIES).forEach(function (name) { if (name.toLowerCase() === lower) v = name; });
+    if (!CITIES[v] && Intl.supportedValuesOf) Intl.supportedValuesOf('timeZone').forEach(function (z) { if (z.toLowerCase() === lower) v = z; });
+    var tz = CITIES[v] || (valid(v) ? v : null);
+    if (!tz) { $('status').textContent = 'Unknown city — try a zone like Europe/Madrid.'; return; }
+    if (st.cities.length >= 8) { $('status').textContent = 'Eight zones is the limit.'; return; }
+    st.cities.push([CITIES[v] ? v : v.split('/').pop().replace(/_/g, ' '), tz]); save(); $('search').value = ''; $('status').textContent = ''; render();
+  }
+  $('add').addEventListener('click', add); $('search').addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
+  $('date').value = st.date || new Date().toISOString().slice(0, 10);
+  $('date').addEventListener('change', function () { st.date = this.value; save(); render(); });
+  $('wStart').addEventListener('change', setWork); $('wEnd').addEventListener('change', setWork); fillWork();
+  $('copy').addEventListener('click', function () { var at = instant(st.hour), text = 'Proposed time:\n' + st.cities.map(function (c) { var L = local(c[1], at); return '• ' + c[0] + ': ' + L.wd + ' ' + String(L.h).padStart(2, '0') + ':' + L.m; }).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { $('status').textContent = 'Copied.'; }, function () { $('status').textContent = text; }); });
+  render();
+  $('grid').scrollLeft = Math.max(0, st.hour * 38 - 120);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Learn aperture, shutter speed, and ISO by seeing what each does to a photo.">
+<meta name="jones:icon" content="📷">
+<title>Camera Settings Simulator</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f3f5; --card: #ffffff; --ink: #1b1d22; --muted: #6c707a; --line: #e0e2e7; --accent: #e8590c; --ok: #2b8a3e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0e11; --card: #17181c; --ink: #e8e9ec; --muted: #9195a0; --line: #2a2c33; --accent: #ff922b; --ok: #69db7c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0e11; --card: #17181c; --ink: #e8e9ec; --muted: #9195a0; --line: #2a2c33; --accent: #ff922b; --ok: #69db7c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .view { position: relative; border-radius: 14px; overflow: hidden; background: #111; aspect-ratio: 3 / 2; }
+  .view canvas { width: 100%; height: 100%; display: block; }
+  .meter { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; justify-content: space-between; font: 600 12px ui-monospace, Menlo, monospace; color: #fff; text-shadow: 0 1px 2px #000; }
+  .exp { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; align-items: center; font: 600 11px ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.45); border-radius: 99px; padding: 3px 10px; }
+  .exp i { width: 3px; height: 10px; background: rgba(255,255,255,.5); } .exp i.mid { height: 14px; background: #fff; } .exp i.on { background: #ffd43b; height: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: grid; gap: 12px; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+  .ctl b { font-size: 15px; } .ctl output { font: 700 16px ui-monospace, Menlo, monospace; color: var(--accent); }
+  .ctl input { grid-column: 1 / -1; accent-color: var(--accent); }
+  .ctl small { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; } .modes button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; } .modes button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .verdict { font-size: 14px; } .verdict b { color: var(--accent); } .verdict b.ok { color: var(--ok); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📷 Camera settings simulator</h1>
+  <div class="view"><canvas id="c" aria-label="Simulated photo of a cyclist in a park"></canvas><div class="exp" id="exp" aria-hidden="true"></div><div class="meter" id="meter"></div></div>
+  <div class="modes" id="modes" aria-label="Scenes"></div>
+  <section class="card">
+    <div class="ctl"><b>Aperture</b><output id="fV"></output><input type="range" id="f" min="0" max="7" aria-label="Aperture"><small>Smaller f-number = wider opening: brighter, blurrier background.</small></div>
+    <div class="ctl"><b>Shutter speed</b><output id="sV"></output><input type="range" id="s" min="0" max="10" aria-label="Shutter speed"><small>Slower = brighter, but moving things smear.</small></div>
+    <div class="ctl"><b>ISO</b><output id="iV"></output><input type="range" id="i" min="0" max="6" aria-label="ISO"><small>Higher = brighter, but grainier.</small></div>
+  </section>
+  <section class="card verdict" id="verdict" aria-live="polite"></section>
+</main>
+<script>
+(function () {
+  // Your dial settings and chosen scene are remembered.
+  var KEY = 'camsim:settings';
+  var F = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16], SH = [1 / 4000, 1 / 2000, 1 / 1000, 1 / 500, 1 / 250, 1 / 125, 1 / 60, 1 / 30, 1 / 15, 1 / 8, 1 / 4], ISO = [100, 200, 400, 800, 1600, 3200, 6400];
+  var SCENES = { sunny: { name: '☀️ Sunny park', ev: 15 }, shade: { name: '🌳 Open shade', ev: 12 }, dusk: { name: '🌆 Dusk', ev: 8 }, indoor: { name: '💡 Indoors', ev: 7 } };
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || typeof st.f !== 'number') st = { f: 4, s: 5, i: 0, scene: 'shade' };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  var c = $('c'), ctx = c.getContext('2d'), W = 600, H = 400; c.width = W; c.height = H;
+  var small = document.createElement('canvas'), bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  // Draw a background park and a foreground cyclist separately so each can blur differently.
+  (function paintScene() {
+    var b = bg.getContext('2d'), g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8ec5ff'); g.addColorStop(.55, '#dff0ff'); g.addColorStop(.56, '#7cc47f'); g.addColorStop(1, '#4f9a55'); b.fillStyle = g; b.fillRect(0, 0, W, H);
+    for (var i = 0; i < 14; i++) { var x = i * 48 + (i % 3) * 9, y = 200 - (i % 4) * 8; b.fillStyle = ['#2f7d32', '#3f8f44', '#276b2b'][i % 3]; b.beginPath(); b.arc(x, y, 34 + (i % 3) * 8, 0, 7); b.fill(); b.fillStyle = '#6b4a2b'; b.fillRect(x - 4, y + 20, 8, 40); }
+    for (i = 0; i < 40; i++) { b.fillStyle = 'rgba(255,255,255,.8)'; b.beginPath(); b.arc((i * 97) % W, 250 + (i * 37) % 140, 2, 0, 7); b.fill(); }
+    b.fillStyle = '#b08d57'; b.fillRect(0, 300, W, 26);
+  })();
+  function cyclist(g, x) { g.save(); g.translate(x, 300); g.strokeStyle = '#222'; g.lineWidth = 5; g.beginPath(); g.arc(-40, 0, 26, 0, 7); g.arc(40, 0, 26, 0, 7); g.stroke(); g.strokeStyle = '#e03131'; g.beginPath(); g.moveTo(-40, 0); g.lineTo(-5, -40); g.lineTo(30, -40); g.lineTo(40, 0); g.moveTo(-5, -40); g.lineTo(0, 0); g.lineTo(-40, 0); g.stroke(); g.fillStyle = '#1c7ed6'; g.beginPath(); g.ellipse(-2, -70, 14, 26, .3, 0, 7); g.fill(); g.fillStyle = '#f3c9a1'; g.beginPath(); g.arc(8, -104, 12, 0, 7); g.fill(); g.fillStyle = '#fab005'; g.beginPath(); g.arc(8, -110, 13, Math.PI, 0); g.fill(); g.restore(); }
+  function render() {
+    var f = F[st.f], sh = SH[st.s], iso = ISO[st.i], scene = SCENES[st.scene];
+    // Exposure value of the settings (at this ISO) versus what the scene needs.
+    var evSet = Math.log2(f * f / sh) - Math.log2(iso / 100), diff = scene.ev - evSet; // + = overexposed
+    var bgBlur = Math.max(0, (11 - f) * .9), motion = Math.min(90, 1500 * sh), noise = Math.max(0, Math.log2(iso / 100)) * 7;
+    ctx.save(); ctx.clearRect(0, 0, W, H);
+    // Background blur by shrinking and re-enlarging (works everywhere, unlike canvas filters).
+    var k2 = 1 / (1 + bgBlur * .6), sw = Math.max(8, Math.round(W * k2)), shh = Math.max(6, Math.round(H * k2)); small.width = sw; small.height = shh; var sc = small.getContext('2d'); sc.imageSmoothingEnabled = true; sc.drawImage(bg, 0, 0, sw, shh); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(small, 0, 0, W, H);
+    // Motion blur: draw the cyclist several times along the path of travel.
+    var steps = Math.max(1, Math.round(motion / 3)); ctx.globalAlpha = 1 / steps; for (var k = 0; k < steps; k++) cyclist(ctx, 330 - motion / 2 + k * motion / steps); ctx.globalAlpha = 1;
+    ctx.restore();
+    // Brightness, then sensor noise.
+    var img = ctx.getImageData(0, 0, W, H), d = img.data, gain = Math.pow(2, Math.max(-4, Math.min(4, diff)) * .8);
+    for (var j = 0; j < d.length; j += 4) { var nz = noise ? (Math.random() - .5) * noise * 2 : 0; d[j] = Math.min(255, d[j] * gain + nz); d[j + 1] = Math.min(255, d[j + 1] * gain + nz); d[j + 2] = Math.min(255, d[j + 2] * gain + nz); }
+    ctx.putImageData(img, 0, 0);
+    $('fV').textContent = 'f/' + f; $('sV').textContent = '1/' + Math.round(1 / sh); $('iV').textContent = 'ISO ' + iso;
+    $('meter').innerHTML = '<span></span><span></span>'; $('meter').firstChild.textContent = 'f/' + f + '  1/' + Math.round(1 / sh) + '  ISO ' + iso; $('meter').lastChild.textContent = (diff > 0 ? '+' : '') + diff.toFixed(1) + ' EV';
+    var e = $('exp'); e.textContent = ''; for (var m = -3; m <= 3; m++) { var t = document.createElement('i'); if (m === 0) t.className = 'mid'; if (Math.round(Math.max(-3, Math.min(3, diff))) === m) t.className = 'on'; e.append(t); }
+    var notes = [], ok = Math.abs(diff) <= .7;
+    notes.push(ok ? '<b class="ok">Well exposed.</b>' : diff > 0 ? '<b>Too bright</b> by ' + diff.toFixed(1) + ' stops — use a faster shutter, a smaller aperture (bigger f-number) or lower ISO.' : '<b>Too dark</b> by ' + (-diff).toFixed(1) + ' stops — open the aperture, slow the shutter or raise the ISO.');
+    if (motion > 8) notes.push('The cyclist is smeared by motion blur — try 1/500 or faster to freeze them.'); else notes.push('Motion is frozen.');
+    if (bgBlur > 5) notes.push('The background is softly blurred — nice subject separation.'); else if (f >= 8) notes.push('Everything is sharp front to back (deep depth of field).');
+    if (iso >= 1600) notes.push('At ISO ' + iso + ' the image is getting grainy.');
+    $('verdict').innerHTML = notes.map(function (n) { return '<div>' + n + '</div>'; }).join('');
+    $('f').value = st.f; $('s').value = st.s; $('i').value = st.i;
+    var mb = $('modes'); mb.textContent = ''; Object.keys(SCENES).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = SCENES[k].name; b.setAttribute('aria-pressed', st.scene === k); b.addEventListener('click', function () { st.scene = k; save(); render(); }); mb.append(b); });
+    save();
+  }
+  ['f', 's', 'i'].forEach(function (k) { $(k).addEventListener('input', function () { st[k] = +$(k).value; render(); }); });
+  render();
+})();
+</script>
+</body>
+</html>

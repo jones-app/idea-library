@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Place towers along the garden path and hold off wave after wave of slugs and snails.">
+<meta name="jones:icon" content="🗼">
+<title>Garden Defence</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef3e6; --ink: #22301b; --muted: #677a5c; --panel: #ffffff; --line: #d7e2cb; --grass: #8cc26a; --grass2: #82ba5f; --path: #d6b26c; --accent: #2b8a3e; --disc: rgba(255,255,255,.9); --disc-edge: rgba(34,48,27,.45); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e140b; --ink: #e3ecdc; --muted: #93a888; --panel: #182013; --line: #2a3622; --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --accent: #69db7c; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e140b; --ink: #e3ecdc; --muted: #93a888; --panel: #182013; --line: #2a3622; --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --accent: #69db7c; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
+  .hud { width: min(100%, 520px); display: flex; justify-content: space-between; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 6px; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wrap { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; padding: 0 8px; }
+  canvas { touch-action: none; border-radius: 14px; display: block; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+  .shop { width: min(100%, 520px); display: grid; grid-template-columns: repeat(3, 1fr) 1.2fr; gap: 6px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
+  .shop button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 12px; min-height: 58px; padding: 4px; }
+  .shop button b { display: block; font-size: 20px; } .shop button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .shop button:disabled { opacity: .4; }
+  .shop .go { background: var(--accent); color: var(--panel); border-color: var(--accent); font-size: 14px; }
+  .msg { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 5; padding: 16px; }
+  .msg > div { background: var(--panel); border-radius: 18px; padding: 20px; text-align: center; max-width: 340px; }
+  .msg h2 { margin: 0 0 6px; } .msg p { margin: 0 0 12px; color: var(--muted); }
+  .msg button { font: 700 15px -apple-system, sans-serif; color: var(--panel); background: var(--accent); border: 0; border-radius: 12px; min-height: 46px; padding: 0 22px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hud .ctl { display: flex; gap: 6px; } .hud .ctl button { font: 700 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 42px; min-height: 36px; padding: 0 8px; }
+  .menu { display: grid; gap: 8px; margin: 10px 0 14px; } .menu .ghost { background: none; color: var(--ink); border: 1px solid var(--line); }
+  .speeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .speeds button { background: none; color: var(--ink); border: 1px solid var(--line); min-height: 40px; padding: 0; } .speeds button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+  .bestiary { display: grid; gap: 6px; text-align: left; font-size: 13px; color: var(--muted); } .bestiary b { color: var(--ink); margin-right: 4px; }
+  .e { display: inline-block; width: 16px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; } .e.slug { background: #b5651d; } .e.beetle { background: #2b2d42; border-radius: 45%; } .e.snail { background: radial-gradient(circle at 60% 45%, #f4d58d 0 30%, #c28a3a 31%); border-radius: 50%; width: 13px; height: 13px; } .e.boss { background: #862e9c; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<div class="hud"><span id="wave">Wave 1</span><span id="lives">❤️ 20</span><span id="gold">🪙 120</span><span class="ctl"><button type="button" id="speed" aria-label="Game speed">1×</button><button type="button" id="pause" aria-label="Pause">⏸</button></span></div>
+<div class="wrap"><canvas id="c" aria-label="Garden map — pick a defender below, then tap a grass tile to place it"></canvas></div>
+<div class="shop" id="shop"></div>
+<div class="msg" id="pauseMenu" hidden><div><h2>Paused</h2>
+  <div class="menu"><button type="button" id="resume">▶ Resume</button><div class="speeds" role="group" aria-label="Game speed" id="speeds"></div><button type="button" id="restart" class="ghost">↺ Restart from wave 1</button></div>
+  <div class="bestiary"><span><i class="e slug"></i><b>Slug</b> steady</span><span><i class="e beetle"></i><b>Beetle</b> fast, fragile</span><span><i class="e snail"></i><b>Snail</b> slow, armoured — splash cuts through</span><span><i class="e boss"></i><b>Boss</b> every 5th wave</span></div></div></div>
+<div class="msg" id="msg"><div><h2 id="mT">Garden Defence</h2><p id="mP">Slugs are coming for the lettuces! Hold the garden for 10 waves, with a boss at the end. Each new defender costs more, so upgrade (tap a defender, then tap it again) and mix frost for fast beetles with spores for armoured snails.</p><button type="button" id="mB">Let’s go</button></div></div>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Saves the best wave reached, and the defenders you placed on the board
+  // between waves, so a game survives closing the app.
+  var KEY = 'td:save', BEST = 'td:best';
+  var COLS = 9, ROWS = 13, PATH = [[0, 1], [6, 1], [6, 4], [2, 4], [2, 7], [7, 7], [7, 10], [4, 10], [4, 12]];
+  var TYPES = { pea: { e: '🌱', name: 'Pea', cost: 40, range: 2.2, rate: .55, dmg: 10, col: '#40c057' }, frost: { e: '❄️', name: 'Frost', cost: 60, range: 1.9, rate: 1, dmg: 4, slow: .5, col: '#4dabf7' }, bomb: { e: '🍄', name: 'Spore', cost: 90, range: 2.6, rate: 1.6, dmg: 26, splash: 1.1, col: '#e8590c' } };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  // Expand the corner list into path cells and a smooth route.
+  var pathCells = {}, route = [];
+  for (var i = 0; i < PATH.length - 1; i++) { var a = PATH[i], b = PATH[i + 1], dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]), x = a[0], y = a[1]; while (true) { pathCells[x + ',' + y] = 1; if (x === b[0] && y === b[1]) break; x += dx; y += dy; } }
+  PATH.forEach(function (p) { route.push({ x: p[0] + .5, y: p[1] + .5 }); }); route.unshift({ x: -.8, y: route[0].y }); route.push({ x: route[route.length - 1].x, y: ROWS + .8 });
+  var s = read(KEY, null); if (!s || !Array.isArray(s.towers)) s = { wave: 1, lives: 20, gold: 120, towers: [] };
+  var best = read(BEST, 0) || 0, pick = 'pea', mobs = [], shots = [], spawning = 0, spawnT = 0, running = false, over = false;
+  var c = $('c'), ctx = c.getContext('2d'), T = 40, dpr = 1;
+  function resize() { var wrap = c.parentNode; T = Math.floor(Math.min((wrap.clientWidth - 4) / COLS, (wrap.clientHeight - 4) / ROWS, 56)); dpr = Math.min(2, devicePixelRatio || 1); c.style.width = COLS * T + 'px'; c.style.height = ROWS * T + 'px'; c.width = COLS * T * dpr; c.height = ROWS * T * dpr; }
+  function save() { write(KEY, { wave: s.wave, lives: s.lives, gold: s.gold, towers: s.towers }); }
+  function hud() { $('wave').textContent = 'Wave ' + s.wave + (s.wave <= FINAL ? '/' + FINAL : '') + (best ? ' · best ' + best : ''); $('lives').textContent = '❤️ ' + s.lives; $('gold').textContent = '🪙 ' + s.gold; shop(); }
+  // Every defender you own makes the next one dearer, so filling the map stops paying off and upgrades and
+  // the right mix (frost for beetle rushes, spores for armoured snails) matter more in later waves.
+  function price(k) { return Math.round(TYPES[k].cost * (1 + s.towers.length * .12) / 5) * 5; }
+  var FINAL = 10;
+  function shop() {
+    var box = $('shop'); box.textContent = '';
+    Object.keys(TYPES).forEach(function (k) { var t = TYPES[k], b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = t.e; b.lastChild.textContent = t.name + ' · ' + price(k); b.setAttribute('aria-pressed', pick === k); b.disabled = s.gold < price(k); b.addEventListener('click', function () { pick = k; shop(); }); box.append(b); });
+    var go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = running ? 'Wave ' + s.wave + '…' : '▶ Start wave ' + s.wave; go.disabled = running || over; go.addEventListener('click', startWave); box.append(go);
+  }
+  function startWave() { if (running) return; running = true; spawning = 6 + Math.round(s.wave * 2.5); spawnT = 0; spawnIndex = 0; hud(); }
+  // Enemy kinds: hp and speed multipliers, reward bonus, armour (damage taken from direct hits).
+  var KINDS = { slug: { hp: 1, sp: 1.1, rw: 0, armour: 1 }, beetle: { hp: .55, sp: 1.8, rw: -1, armour: 1 }, snail: { hp: 2.4, sp: .7, rw: 2, armour: .5 }, boss: { hp: 14, sp: .65, rw: 40, armour: .7 } };
+  // Later waves bring more of the enemies that a single kind of defender handles badly: armoured snails from
+  // wave 3 (one in four, then one in three from wave 7) and beetle rushes from wave 2 (in pairs from wave 6).
+  function kindFor(i) { var w = s.wave; if (w % 5 === 0 && spawning === 1) return 'boss'; if (w >= 3 && i % (w >= 7 ? 3 : 4) === 2) return 'snail'; if (w >= 2 && (i % 4 === 1 || (w >= 6 && i % 4 === 0 && i > 0))) return 'beetle'; return 'slug'; }
+  var spawnIndex = 0;
+  // Health grows by a quarter each wave while rewards stay flat, so later waves need a plan, not just more defenders.
+  function spawn() { var hp = 24 * Math.pow(1.25, s.wave - 1), kind = kindFor(spawnIndex++), K = KINDS[kind]; mobs.push({ seg: 0, t: 0, x: route[0].x, y: route[0].y, hp: hp * K.hp, max: hp * K.hp, speed: K.sp + s.wave * .04, slow: 0, kind: kind, big: kind === 'boss', armour: K.armour, reward: Math.max(2, 5 + K.rw), wob: Math.random() * 6, v: Math.random() }); }
+  function update(dt) {
+    if (running && spawning > 0) { spawnT -= dt; if (spawnT <= 0) { spawn(); spawning--; spawnT = Math.max(.4, .8 - s.wave * .03); } }
+    mobs.forEach(function (m) {
+      var sp = m.speed * (m.slow > 0 ? .5 : 1) * dt; m.slow -= dt;
+      while (sp > 0 && m.seg < route.length - 1) { var a = route[m.seg], b = route[m.seg + 1], len = Math.hypot(b.x - a.x, b.y - a.y), left = (1 - m.t) * len; if (sp < left) { m.t += sp / len; sp = 0; } else { sp -= left; m.seg++; m.t = 0; } }
+      var a2 = route[m.seg], b2 = route[Math.min(route.length - 1, m.seg + 1)]; m.x = a2.x + (b2.x - a2.x) * m.t; m.y = a2.y + (b2.y - a2.y) * m.t;
+      if (m.seg >= route.length - 1) { m.done = true; s.lives -= m.big ? 5 : 1; if (navigator.vibrate) navigator.vibrate(30); hud(); }
+    });
+    s.towers.forEach(function (tw) {
+      var t = TYPES[tw.k], lv = tw.lv || 1; tw.cd = (tw.cd || 0) - dt; if (tw.cd > 0) return;
+      var range = t.range + (lv - 1) * .3, target = null, far = -1;
+      mobs.forEach(function (m) { if (m.hp <= 0 || m.done) return; var d = Math.hypot(m.x - tw.x - .5, m.y - tw.y - .5); var prog = m.seg + m.t; if (d <= range && prog > far) { far = prog; target = m; } });
+      if (!target) return; tw.cd = t.rate / (1 + (lv - 1) * .25); shots.push({ x: tw.x + .5, y: tw.y + .5, tx: target.x, ty: target.y, col: t.col, life: .12 });
+      var dmg = t.dmg * (1 + (lv - 1) * .6);
+      if (t.splash) mobs.forEach(function (m) { if (Math.hypot(m.x - target.x, m.y - target.y) <= t.splash) m.hp -= dmg; }); else target.hp -= dmg * (target.armour || 1);
+      if (t.slow) target.slow = 1.2;
+    });
+    mobs = mobs.filter(function (m) { if (m.hp <= 0 && !m.done) { s.gold += m.reward; hud(); return false; } return !m.done; });
+    shots = shots.filter(function (sh) { sh.life -= dt; return sh.life > 0; });
+    if (s.lives <= 0 && !over) { over = true; running = false; if (s.wave > best) { best = s.wave; write(BEST, best); } write(KEY, { wave: 1, lives: 20, gold: 120, towers: [] }); msg('The slugs got the lettuces 🥬', 'You held out until wave ' + s.wave + '.' + (s.wave >= best ? ' That’s your best yet!' : ' Best: wave ' + best + '.'), 'Try again', function () { s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; over = false; save(); hud(); }); }
+    else if (running && spawning === 0 && !mobs.length) { running = false; s.gold += 30 + s.wave * 3; s.wave++; if (s.wave - 1 > best) { best = s.wave - 1; write(BEST, best); } save(); hud(); if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
+      if (s.wave === FINAL + 1) msg('The garden is safe 🥬', 'You beat all ' + FINAL + ' waves and the boss with ' + s.lives + ' lettuce' + (s.lives === 1 ? '' : 's') + ' to spare. The slugs keep coming, stronger each wave — how long can you hold?', 'Keep going', function () {}); }
+  }
+  // Emoji drawn opaque, in screen pixels (browsers render sub-pixel font sizes under the board's scale unevenly),
+  // and centred on their visible bounds rather than with textBaseline 'middle', which leaves emoji off-centre.
+  var glyphMid = {};
+  function emoji(e, cx, cy) {
+    var px = Math.round(.62 * T); ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = px + 'px -apple-system, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#000';
+    var k = e + px; if (!glyphMid[k]) { var m = ctx.measureText(e); glyphMid[k] = [(m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2]; }
+    ctx.fillText(e, cx * T - glyphMid[k][0], cy * T + glyphMid[k][1]); ctx.restore();
+  }
+  function draw() {
+    ctx.setTransform(dpr * T, 0, 0, dpr * T, 0, 0);
+    for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { ctx.fillStyle = pathCells[x + ',' + y] ? css('--path') : (x + y) % 2 ? css('--grass') : css('--grass2'); ctx.fillRect(x, y, 1, 1); }
+    ctx.font = '.62px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    emoji('🥬', route[route.length - 2].x, ROWS - .45);
+    s.towers.forEach(function (tw) { var t = TYPES[tw.k]; ctx.fillStyle = css('--disc'); ctx.strokeStyle = css('--disc-edge'); ctx.lineWidth = .04; ctx.beginPath(); ctx.arc(tw.x + .5, tw.y + .5, .42, 0, 7); ctx.fill(); ctx.stroke(); emoji(t.e, tw.x + .5, tw.y + .5); if (tw.lv > 1) { ctx.fillStyle = '#fcc419'; ctx.font = 'bold .3px -apple-system, sans-serif'; ctx.fillText('★'.repeat(tw.lv - 1), tw.x + .5, tw.y + .12); ctx.font = '.62px -apple-system, sans-serif'; } });
+    if (sel) { var t = TYPES[sel.k]; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = .04; ctx.beginPath(); ctx.arc(sel.x + .5, sel.y + .5, t.range + ((sel.lv || 1) - 1) * .3, 0, 7); ctx.stroke(); }
+    shots.forEach(function (sh) { ctx.strokeStyle = sh.col; ctx.lineWidth = .08; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.tx, sh.ty); ctx.stroke(); });
+    mobs.forEach(function (m) { var r = m.big ? .42 : m.kind === 'beetle' ? .22 : .28, chill = m.slow > 0; drawMob(m, r, chill); ctx.fillStyle = '#e03131'; ctx.fillRect(m.x - .35, m.y - r - .18, .7, .08); ctx.fillStyle = '#40c057'; ctx.fillRect(m.x - .35, m.y - r - .18, .7 * Math.max(0, m.hp / m.max), .08); });
+  }
+  // Each kind has its own silhouette; a frosty tint shows when slowed. Within a kind, each enemy's own random `v`
+  // sets its size (±12%) and markings, and every body gets a thin dark outline so it stands off the path.
+  var OUTLINE = 'rgba(35,22,10,.5)';
+  function outline() { ctx.save(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = .03; ctx.stroke(); ctx.restore(); }
+  function drawMob(m, r, chill) {
+    var x = m.x, y = m.y, now = performance.now() / 1000, v = m.v == null ? (m.wob / 6) : m.v;
+    ctx.save(); ctx.translate(x, y); var sc = .88 + v * .24; ctx.scale(sc, sc);
+    if (m.kind === 'beetle') {
+      ctx.strokeStyle = chill ? '#74c0fc' : '#1a1b2e'; ctx.lineWidth = .035; for (var k = -1; k <= 1; k++) { var w = Math.sin(now * 18 + k + m.wob) * .05; ctx.beginPath(); ctx.moveTo(-r * .2 + k * r * .5, -r * .6); ctx.lineTo(-r * .2 + k * r * .5 + w, -r * 1.2); ctx.moveTo(-r * .2 + k * r * .5, r * .6); ctx.lineTo(-r * .2 + k * r * .5 - w, r * 1.2); ctx.stroke(); }
+      ctx.fillStyle = chill ? '#74c0fc' : '#2b2d42'; ctx.beginPath(); ctx.ellipse(0, 0, r * 1.25, r * .85, 0, 0, 7); ctx.fill(); outline();
+      // Shell markings: a centre seam, or pale dots on the wing cases.
+      if (v < .5) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.moveTo(-r * 1.1, 0); ctx.lineTo(r * .7, 0); ctx.stroke(); }
+      else { ctx.fillStyle = 'rgba(255,255,255,.4)'; [[-.6, -.4], [-.1, -.45], [-.6, .4], [-.1, .45], [.3, 0]].forEach(function (d, i) { if (i < 3 + Math.floor(v * 4)) { ctx.beginPath(); ctx.arc(r * d[0], r * d[1], r * .13, 0, 7); ctx.fill(); } }); } ctx.fillStyle = '#e03131'; ctx.beginPath(); ctx.arc(r * 1.05, 0, r * .35, 0, 7); ctx.fill();
+    } else if (m.kind === 'snail') {
+      ctx.fillStyle = chill ? '#a5d8ff' : '#d9a066'; ctx.beginPath(); ctx.ellipse(r * .2, r * .35, r * 1.4, r * .45, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = chill ? '#74c0fc' : ['#c28a3a', '#a86a2c', '#d4a24e'][Math.floor(v * 3) % 3]; ctx.beginPath(); ctx.arc(-r * .15, -r * .1, r * .85, 0, 7); ctx.fill(); outline();
+      ctx.strokeStyle = '#f4d58d'; ctx.lineWidth = .04; ctx.beginPath(); for (var a = 0; a < 12; a += .3) { var rr = r * .75 * (1 - a / 13); ctx.lineTo(-r * .15 + Math.cos(a) * rr, -r * .1 + Math.sin(a) * rr); } ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r * 1.3, -r * .2, r * .16, 0, 7); ctx.fill();
+    } else {
+      var wig = Math.sin(now * 6 + m.wob) * .06;
+      ctx.fillStyle = chill ? '#74c0fc' : m.big ? '#862e9c' : '#b5651d'; ctx.beginPath(); ctx.ellipse(0, 0, r * (1.3 + wig), r, 0, 0, 7); ctx.fill(); outline();
+      // A few darker spots, different on every slug.
+      if (!chill) { ctx.save(); ctx.fillStyle = 'rgba(60,30,5,.35)'; for (var sp = 0; sp < Math.floor(v * 4); sp++) { var a2 = v * 40 + sp * 2.1; ctx.beginPath(); ctx.arc(Math.cos(a2) * r * .6, Math.sin(a2) * r * .45, r * (.12 + (sp % 2) * .06), 0, 7); ctx.fill(); } ctx.restore(); }
+      ctx.fillStyle = chill ? '#74c0fc' : m.big ? '#862e9c' : '#b5651d';
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = .04; ctx.beginPath(); ctx.moveTo(r * .9, -r * .5); ctx.lineTo(r * 1.2, -r * 1.1); ctx.moveTo(r * .6, -r * .5); ctx.lineTo(r * .75, -r * 1.15); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r * 1.2, -r * 1.1, r * .16, 0, 7); ctx.arc(r * .75, -r * 1.15, r * .16, 0, 7); ctx.fill();
+      if (m.big) { ctx.fillStyle = '#fcc419'; ctx.beginPath(); ctx.moveTo(-r * .5, -r * .8); ctx.lineTo(-r * .3, -r * 1.35); ctx.lineTo(-r * .05, -r * .95); ctx.lineTo(r * .2, -r * 1.35); ctx.lineTo(r * .35, -r * .8); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  var sel = null;
+  c.addEventListener('click', function (e) {
+    if (over) return; var b = c.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / T), y = Math.floor((e.clientY - b.top) / T);
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS || pathCells[x + ',' + y]) { sel = null; return; }
+    var tw = s.towers.filter(function (t) { return t.x === x && t.y === y; })[0];
+    if (tw) { var cost = Math.round(TYPES[tw.k].cost * .8 * (tw.lv || 1)); if (sel === tw && (tw.lv || 1) < 3 && s.gold >= cost) { s.gold -= cost; tw.lv = (tw.lv || 1) + 1; save(); hud(); } sel = tw; $('mP').textContent = ''; return; }
+    var cost2 = price(pick); if (s.gold < cost2) { sel = null; return; }
+    s.gold -= cost2; var n = { k: pick, x: x, y: y, lv: 1 }; s.towers.push(n); sel = n; save(); hud(); if (navigator.vibrate) navigator.vibrate(10);
+  });
+  function msg(t, p, b, fn) { $('mT').textContent = t; $('mP').textContent = p; $('mB').textContent = b; $('mB').onclick = function () { $('msg').hidden = true; fn(); }; $('msg').hidden = false; }
+  $('mB').onclick = function () { $('msg').hidden = true; };
+  // Speed: the simulation runs in extra small steps rather than bigger ones, so hits stay accurate.
+  var speed = read('td:speed', 1); if ([1, 2, 3].indexOf(speed) < 0) speed = 1;
+  function paused() { return !$('pauseMenu').hidden || !$('msg').hidden || document.hidden; }
+  function syncSpeed() { $('speed').textContent = speed + '×'; var box = $('speeds'); box.textContent = ''; [1, 2, 3].forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.textContent = v + '×'; b.setAttribute('aria-pressed', v === speed); b.addEventListener('click', function () { speed = v; write('td:speed', v); syncSpeed(); }); box.append(b); }); }
+  $('speed').addEventListener('click', function () { speed = speed % 3 + 1; write('td:speed', speed); syncSpeed(); });
+  $('pause').addEventListener('click', function () { if ($('msg').hidden) $('pauseMenu').hidden = false; });
+  $('resume').addEventListener('click', function () { $('pauseMenu').hidden = true; });
+  $('restart').addEventListener('click', function () { ask({ text: 'Restart from wave 1? Your defenders will be cleared.', ok: 'Restart' }).then(function (yes) { if (!yes) return; s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; shots = []; running = false; spawning = 0; over = false; sel = null; save(); hud(); $('pauseMenu').hidden = true; }); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' || e.key === 'p') { if (!$('pauseMenu').hidden) $('pauseMenu').hidden = true; else if ($('msg').hidden) $('pauseMenu').hidden = false; } });
+  var last = performance.now(); function frame(t) { var dt = Math.min(.05, (t - last) / 1000); last = t; if (!paused()) for (var k = 0; k < speed; k++) update(dt); draw(); requestAnimationFrame(frame); }
+  syncSpeed();
+  addEventListener('resize', resize);
+  resize(); hud(); requestAnimationFrame(frame);
+  if (s.wave > 1 || s.towers.length) { $('mT').textContent = 'Welcome back'; $('mP').textContent = 'Your garden is as you left it — wave ' + s.wave + ' is next.'; $('mB').textContent = 'Continue'; }
+})();
+</script>
+</body>
+</html>

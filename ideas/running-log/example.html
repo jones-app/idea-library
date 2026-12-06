@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Log runs and see pace, weekly distance, and personal bests on the way to a sub-60 10k.">
+<meta name="jones:icon" content="🏃">
+<title>Running Log</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f5f3; --surface: #ffffff; --fg: #171816; --muted: #676a62; --line: #e1e2dc; --accent: #f76707; --accent2: #1c7ed6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0f0d; --surface: #181a17; --fg: #eeefeb; --muted: #9b9e95; --line: #2b2d28; --accent: #ff922b; --accent2: #4dabf7; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e0f0d; --surface: #181a17; --fg: #eeefeb; --muted: #9b9e95; --line: #2b2d28; --accent: #ff922b; --accent2: #4dabf7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 580px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; }
+  .goal .bar { height: 12px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 6px 0; }
+  .goal .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #fcc419); border-radius: inherit; }
+  .big { font: 800 28px ui-rounded, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stats div { background: var(--bg); border-radius: 12px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+  .stats b { display: block; font-size: 18px; color: var(--fg); font-variant-numeric: tabular-nums; }
+  form { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  form label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+  form input, form select { font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 8px; min-width: 0; width: 100%; }
+  form button { grid-column: 1 / -1; min-height: 48px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font: 700 16px -apple-system, sans-serif; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent2); outline-offset: 2px; }
+  canvas { width: 100%; height: 150px; display: block; }
+  .pbs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .pbs div { background: var(--bg); border-radius: 12px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+  .pbs b { display: block; font: 700 17px ui-monospace, monospace; color: var(--fg); }
+  .runs { display: flex; flex-direction: column; gap: 4px; }
+  .run { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; font-variant-numeric: tabular-nums; font-size: 14px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .run .feel { font-size: 18px; }
+  .run button { border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; }
+  .clear { margin-top: 10px; width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 14px; }
+  .empty { color: var(--muted); font-size: 14px; margin: 4px 0; }
+  [hidden] { display: none !important; }
+  .units { display: flex; gap: 4px; }
+  .units button { min-height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; padding: 0 8px; }
+  .units button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="card goal"><h2><span>Goal · sub-60-minute 10k</span><span class="units" id="units"><button type="button" data-u="km">km</button><button type="button" data-u="mi">mi</button></span></h2><div class="big" id="goalText"></div><div class="bar"><span id="goalBar"></span></div><p class="muted" id="goalNote"></p></section>
+  <section class="card"><h2>Log a run</h2>
+    <form id="form">
+      <label>Distance<input id="dist" inputmode="decimal" required aria-label="Distance"></label>
+      <label>Time (mm:ss)<input id="time" placeholder="32:10" inputmode="numeric" required aria-label="Time in minutes, or mm:ss"></label>
+      <label>Felt<select id="feel" aria-label="How it felt"><option value="😫">😫 Tough</option><option value="😐">😐 OK</option><option value="🙂" selected>🙂 Good</option><option value="🤩">🤩 Great</option></select></label>
+      <button type="submit">Save run</button>
+    </form>
+  </section>
+  <section class="card"><h2><span>Weekly distance</span><span id="weekTotal"></span></h2><canvas id="weeks" aria-label="Bar chart of distance per week"></canvas></section>
+  <section class="card"><h2>Pace trend</h2><canvas id="pace" aria-label="Line chart of pace per run"></canvas></section>
+  <section class="card"><h2>Personal bests</h2><div class="pbs" id="pbs"></div></section>
+  <section class="card"><h2>Recent runs</h2><div class="runs" id="runs"></div><button type="button" class="clear" id="clear">Clear all runs</button></section>
+</main>
+<script>
+(function () {
+  // Runs are stored one key per month (distances in km), plus a small settings key.
+  var MONTH = 'runs:', SETTINGS = 'runs:settings', MI = 1.609344;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function mkey(t) { var d = new Date(t); return MONTH + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  var settings = read(SETTINGS, { units: 'km', seeded: false });
+  function allRuns() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^runs:\d{4}-\d{2}$/.test(k)) { var v = read(k, []); if (Array.isArray(v)) out = out.concat(v); } } } catch (e) {} return out.filter(function (r) { return r && r.km > 0 && r.s > 0; }).sort(function (a, b) { return a.at - b.at; }); }
+  function addRun(r) { var k = mkey(r.at), m = read(k, []); if (!Array.isArray(m)) m = []; m.push(r); write(k, m); }
+  if (!settings.seeded) {
+    var day = 86400000, now = Date.now(), seed = [[5, 1860, '🙂', 40], [6.2, 2270, '😐', 36], [5, 1800, '🙂', 32], [8, 3000, '😫', 29], [5, 1755, '🤩', 25], [7, 2590, '🙂', 21], [10, 3900, '😫', 17], [5, 1720, '🤩', 13], [6, 2170, '🙂', 9], [8, 2920, '🙂', 6], [5, 1690, '🤩', 2]];
+    seed.forEach(function (s, i) { addRun({ id: 'seed' + i, at: now - s[3] * day, km: s[0], s: s[1], feel: s[2] }); });
+    settings.seeded = true; write(SETTINGS, settings);
+  }
+  function u() { return settings.units === 'mi' ? MI : 1; }
+  function dist(km) { return (km / u()).toFixed(1) + ' ' + settings.units; }
+  function hms(s) { s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); }
+  function pace(r) { return hms(r.s / (r.km / u())) + '/' + settings.units; }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function canvas(id) { var c = $(id), d = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight; c.width = W * d; c.height = H * d; var x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, W, H]; }
+  function render() {
+    var runs = allRuns();
+    document.querySelectorAll('#units button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.u === settings.units)); });
+    // Goal: predicted 10k time from the best recent run (Riegel's formula).
+    var recent = runs.filter(function (r) { return r.at > Date.now() - 56 * 86400000; }), pred = Infinity;
+    recent.forEach(function (r) { pred = Math.min(pred, r.s * Math.pow(10 / r.km, 1.06)); });
+    $('goalText').textContent = isFinite(pred) ? 'Predicted 10k: ' + hms(pred) : 'Log a run to predict your 10k';
+    var pct = isFinite(pred) ? Math.max(0, Math.min(1, (4800 - (pred - 3600)) / 4800)) : 0; $('goalBar').style.width = (pct * 100) + '%';
+    $('goalNote').textContent = isFinite(pred) ? (pred <= 3600 ? '🎉 You’re on target for sub-60!' : hms(pred - 3600) + ' to find — about ' + Math.round((pred - 3600) / 10) + ' s/km faster.') : '';
+    var weeks = []; for (var w = 7; w >= 0; w--) { var end = Date.now() - w * 7 * 86400000, start = end - 7 * 86400000; weeks.push(runs.filter(function (r) { return r.at > start && r.at <= end; }).reduce(function (s, r) { return s + r.km; }, 0) / u()); }
+    $('weekTotal').textContent = weeks[7].toFixed(1) + ' ' + settings.units + ' this week';
+    var c = canvas('weeks'), x = c[0], W = c[1], H = c[2], mx = Math.max.apply(null, weeks.concat(1)), bw = W / 8;
+    x.font = '11px -apple-system, sans-serif'; x.textAlign = 'center';
+    weeks.forEach(function (v, i) { var h = v / mx * (H - 30); x.fillStyle = i === 7 ? css('--accent') : css('--line'); x.fillRect(i * bw + 6, H - 16 - h, bw - 12, h); x.fillStyle = css('--muted'); x.fillText(i === 7 ? 'now' : '-' + (7 - i) + 'w', i * bw + bw / 2, H - 3); if (v) { x.fillStyle = css('--fg'); x.fillText(v.toFixed(0), i * bw + bw / 2, H - 20 - h); } });
+    var p = canvas('pace'), px = p[0], PW = p[1], PH = p[2], paces = runs.slice(-20).map(function (r) { return r.s / (r.km / u()); });
+    if (paces.length > 1) { var lo = Math.min.apply(null, paces), hi = Math.max.apply(null, paces), rng = Math.max(1, hi - lo);
+      px.strokeStyle = css('--accent2'); px.lineWidth = 2.5; px.beginPath();
+      paces.forEach(function (v, i) { var X = 10 + i / (paces.length - 1) * (PW - 20), Y = 14 + (v - lo) / rng * (PH - 34); i ? px.lineTo(X, Y) : px.moveTo(X, Y); }); px.stroke();
+      px.fillStyle = css('--muted'); px.font = '11px -apple-system, sans-serif'; px.fillText('faster ↑ ' + hms(lo) + '/' + settings.units, 10, 11); px.fillText('slower ' + hms(hi), 10, PH - 3); }
+    var pbs = $('pbs'); pbs.textContent = '';
+    [['Fastest pace', runs.slice().sort(function (a, b) { return a.s / a.km - b.s / b.km; })[0], pace], ['Longest run', runs.slice().sort(function (a, b) { return b.km - a.km; })[0], function (r) { return dist(r.km); }], ['Best 5k', runs.filter(function (r) { return r.km >= 5; }).map(function (r) { return { s: r.s * 5 / r.km, km: 5, at: r.at }; }).sort(function (a, b) { return a.s - b.s; })[0], function (r) { return hms(r.s); }], ['Total distance', { km: runs.reduce(function (s, r) { return s + r.km; }, 0) }, function (r) { return dist(r.km); }]].forEach(function (pb) {
+      var d = document.createElement('div'); d.append(pb[0], Object.assign(document.createElement('b'), { textContent: pb[1] ? pb[2](pb[1]) : '—' })); pbs.append(d);
+    });
+    var list = $('runs'); list.textContent = '';
+    $('clear').hidden = !runs.length;
+    if (!runs.length) list.append(Object.assign(document.createElement('p'), { className: 'empty', textContent: 'No runs yet. Log one above.' }));
+    runs.slice().reverse().slice(0, 12).forEach(function (r) {
+      var row = document.createElement('div'); row.className = 'run';
+      row.append(Object.assign(document.createElement('span'), { textContent: new Date(r.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + dist(r.km) }), Object.assign(document.createElement('span'), { textContent: hms(r.s) }), Object.assign(document.createElement('span'), { textContent: pace(r) }));
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = r.feel || '·'; del.title = 'Delete run'; del.setAttribute('aria-label', 'Delete run on ' + new Date(r.at).toLocaleDateString());
+      del.addEventListener('click', function () { if (!confirm('Delete this run?')) return; var k = mkey(r.at), m = read(k, []); write(k, m.filter(function (x) { return x.id !== r.id; })); render(); });
+      row.append(del); list.append(row);
+    });
+    $('dist').placeholder = settings.units === 'mi' ? '3.1' : '5.0';
+  }
+  // A plain number is minutes (32, or 32.5); otherwise mm:ss or h:mm:ss.
+  function parseTime(text) {
+    text = text.trim().replace(',', '.');
+    if (/^\d+(\.\d+)?$/.test(text)) return Math.round(Number(text) * 60);
+    var m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(text);
+    return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+  }
+  $('clear').addEventListener('click', function () {
+    if (!confirm('Delete all your runs? This can’t be undone.')) return;
+    var keys = [];
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^runs:\d{4}-\d{2}$/.test(k)) keys.push(k); } } catch (e) {}
+    keys.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    render();
+  });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var d = parseFloat($('dist').value.replace(',', '.')), secs = parseTime($('time').value);
+    if (!(d > 0) || !(secs > 0)) { alert('Enter a distance and a time: minutes like 32, or 32:10 or 1:02:30.'); return; }
+    addRun({ id: Date.now().toString(36), at: Date.now(), km: d * u(), s: secs, feel: $('feel').value });
+    $('dist').value = ''; $('time').value = ''; render();
+  });
+  document.querySelectorAll('#units button').forEach(function (b) { b.addEventListener('click', function () { settings.units = b.dataset.u; write(SETTINGS, settings); render(); }); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  window.addEventListener('reliccolorschemechange', render);
+  window.addEventListener('resize', render);
+  window.addEventListener('storage', render);
+  render();
+})();
+</script>
+</body>
+</html>

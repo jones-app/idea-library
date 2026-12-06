@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Build a cosy fantasy hero – look, outfit, stats, and backstory – and keep your party in a roster.">
+<meta name="jones:icon" content="🧙">
+<title>Hero Builder</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f2ea; --card: #ffffff; --ink: #2a2520; --muted: #80766a; --line: #e6dfd2; --accent: #d9622b; --chip: #f1ebe0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #15120f; --card: #201c18; --ink: #f2ece3; --muted: #a59a8c; --line: #352f28; --accent: #f0864f; --chip: #2a2520; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #15120f; --card: #201c18; --ink: #f2ece3; --muted: #a59a8c; --line: #352f28; --accent: #f0864f; --chip: #2a2520; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); overflow-x: hidden; }
+  .layout { max-width: 960px; margin: 0 auto; display: grid; gap: 14px; }
+  @media (min-width: 820px) { .layout { grid-template-columns: 340px minmax(0, 1fr); align-items: start; } .hero-card { position: sticky; top: 12px; } }
+  .hero-card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 12px; display: grid; gap: 8px; }
+  .portrait { width: 100%; max-width: 300px; margin: 0 auto; display: block; border-radius: 16px; }
+  @media (max-width: 819px) { .portrait { max-width: 220px; } }
+  .name-row { display: flex; gap: 8px; align-items: center; }
+  .name-row input { flex: 1; min-width: 0; font: 700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: transparent; border: 0; border-bottom: 2px dashed var(--line); padding: 4px 2px; text-align: center; }
+  .classline { text-align: center; color: var(--muted); font-weight: 600; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-height: 42px; min-width: 42px; padding: 0 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabs { display: flex; gap: 4px; background: var(--chip); padding: 4px; border-radius: 14px; position: sticky; top: 0; z-index: 2; }
+  .tabs button { flex: 1; border: 0; background: none; min-height: 40px; padding: 0 4px; border-radius: 10px; color: var(--muted); font-weight: 600; }
+  .tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 14px; margin-top: 10px; }
+  .group h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .group h3 button { min-height: 30px; font-size: 12px; padding: 0 8px; text-transform: none; letter-spacing: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { min-height: 38px; padding: 0 12px; border-radius: 99px; background: var(--chip); border-color: transparent; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatches button { width: 38px; height: 38px; min-width: 0; min-height: 0; flex: none; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--line); }
+  .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+  .stat { display: grid; grid-template-columns: 52px 1fr 44px 44px 30px; gap: 6px; align-items: center; }
+  .stat b { font-size: 14px; }
+  .stat .bar { height: 10px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+  .stat .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .stat .bar i.primary { background: linear-gradient(90deg, var(--accent), #f2b13b); }
+  .stat span { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .stat button { min-height: 36px; min-width: 0; padding: 0; }
+  .points { font-weight: 700; color: var(--accent); }
+  textarea { width: 100%; min-height: 130px; font: 16px/1.5 Georgia, serif; color: var(--ink); background: var(--chip); border: 0; border-radius: 12px; padding: 12px; resize: vertical; }
+  .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .roster .mini { position: relative; background: var(--chip); border-radius: 14px; padding: 6px; text-align: center; cursor: pointer; border: 2px solid transparent; }
+  .roster .mini.current { border-color: var(--accent); }
+  .roster .mini svg { width: 100%; border-radius: 10px; display: block; }
+  .roster .mini div { font-size: 12px; font-weight: 700; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .roster .mini button { position: absolute; top: -8px; right: -8px; min-height: 28px; min-width: 28px; width: 28px; padding: 0; border-radius: 50%; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 5; }
+  .toast.show { opacity: 1; }
+  .portrait.bounce { animation: bounce .35s ease-out; }
+  @keyframes bounce { 30% { transform: scale(1.04) rotate(-1deg); } }
+  /* Idle movement for the live portrait only (roster thumbnails and the PNG card stay still). */
+  .portrait .body, .portrait .head, .portrait .blink, .portrait .shadow, .portrait .mote { transform-box: view-box; }
+  .portrait .body { transform-origin: 100px 236px; }
+  .portrait .head { transform-origin: 100px 146px; }
+  .portrait .blink { transform-origin: 100px 103px; }
+  .portrait .shadow { transform-origin: 100px 236px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .portrait .body { animation: breathe 3.2s ease-in-out infinite; }
+    .portrait .head { animation: tilt 6.4s ease-in-out infinite; }
+    .portrait .blink { animation: blink 4.6s infinite; }
+    .portrait .shadow { animation: shadow 3.2s ease-in-out infinite; }
+    .portrait .mote { animation: drift 9s ease-in-out infinite; }
+  }
+  @keyframes breathe { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-3px) scale(1.012, .992); } }
+  @keyframes tilt { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-3deg); } 60% { transform: rotate(2.5deg); } }
+  @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.1); } }
+  @keyframes shadow { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.95); } }
+  @keyframes drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(4px, -7px); } }
+  @media (prefers-reduced-motion: reduce) { .portrait.bounce { animation: none; } .toast { transition: none; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="hero-card">
+    <svg class="portrait" id="portrait" viewBox="0 0 200 240" role="img" aria-label="Your character"></svg>
+    <div class="name-row"><button type="button" id="nameDice" aria-label="New random name">🎲</button><input id="name" aria-label="Character name" maxlength="28"></div>
+    <div class="classline" id="classline"></div>
+    <div class="row"><button type="button" class="primary" id="surprise">✨ Surprise me</button><button type="button" id="save">Save to roster</button></div>
+    <div class="row"><button type="button" id="new">New hero</button><button type="button" id="png">Card as PNG</button></div>
+  </div>
+  <div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="look" aria-selected="true">Look</button>
+      <button type="button" role="tab" data-tab="gear" aria-selected="false">Gear</button>
+      <button type="button" role="tab" data-tab="stats" aria-selected="false">Stats</button>
+      <button type="button" role="tab" data-tab="story" aria-selected="false">Story</button>
+      <button type="button" role="tab" data-tab="party" aria-selected="false">Party</button>
+    </div>
+    <div class="panel" id="panel" role="tabpanel"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  var DRAFT = 'character-builder:draft', PREFIX = 'character-builder:char:';
+  var OPT = {
+    skin: ['#ffdfc4', '#f0c08f', '#d9a066', '#b87a4b', '#8d5524', '#5c3a1e', '#a8d8b0', '#b9c6ff'],
+    hair: ['short', 'bob', 'long', 'curly', 'ponytail', 'bun', 'spiky', 'shaved'],
+    hairColor: ['#2b1d16', '#5a3825', '#a0522d', '#e2b659', '#f1e4c3', '#9aa0a8', '#d9433f', '#6a4cc7', '#3a9ad9', '#2fa36b'],
+    eyes: ['round', 'happy', 'sleepy', 'sparkle', 'fierce'],
+    eyeColor: ['#4b3621', '#2e6fbf', '#3d8c4a', '#7a7f87', '#8e44ad', '#c0392b'],
+    mouth: ['smile', 'grin', 'neutral', 'surprised', 'smirk'],
+    beard: ['none', 'stubble', 'moustache', 'full beard'],
+    glasses: ['none', 'round', 'square', 'shades', 'eyepatch'],
+    extras: ['freckles', 'blush', 'scar'],
+    outfit: ['tunic', 'robe', 'armour', 'hood', 'casual', 'space suit'],
+    outfitColor: ['#3f7d4e', '#2f5fa8', '#8e2f43', '#6a3fa0', '#c9842b', '#2c2c34', '#e7e1d4', '#d65a8a'],
+    hat: ['none', 'wizard hat', 'crown', 'helmet', 'beanie', 'flower'],
+    item: ['none', 'sword', 'staff', 'bow', 'book', 'lute'],
+    bg: ['#f7d9a8', '#bfe3d0', '#c9d8f5', '#f3c4cf', '#d9cdf2', '#2c3550']
+  };
+  var CLASSES = {
+    Warrior: { stats: ['STR', 'CON'], gear: { outfit: 'armour', item: 'sword', hat: 'helmet' } },
+    Mage: { stats: ['INT', 'WIS'], gear: { outfit: 'robe', item: 'staff', hat: 'wizard hat' } },
+    Rogue: { stats: ['DEX', 'CHA'], gear: { outfit: 'hood', item: 'sword', hat: 'none' } },
+    Ranger: { stats: ['DEX', 'WIS'], gear: { outfit: 'tunic', item: 'bow', hat: 'none' } },
+    Bard: { stats: ['CHA', 'DEX'], gear: { outfit: 'casual', item: 'lute', hat: 'flower' } },
+    Scholar: { stats: ['INT', 'CHA'], gear: { outfit: 'robe', item: 'book', hat: 'none' } }
+  };
+  var ATTR = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'], ATTR_NAMES = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
+  var BASE = 3, POOL = 15, MAX = 10;
+
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- Names & stories ----------
+  var SYL1 = ['Ara', 'Bel', 'Cor', 'Dun', 'El', 'Fen', 'Gal', 'Isa', 'Jor', 'Kae', 'Lin', 'Mor', 'Nyx', 'Or', 'Pip', 'Quin', 'Ros', 'Syl', 'Tam', 'Vex', 'Wren', 'Zan'];
+  var SYL2 = ['a', 'iel', 'wyn', 'dor', 'ric', 'ia', 'o', 'ith', 'an', 'elle', 'us', 'ra', 'ey', 'mir'];
+  var EPI = ['the Bold', 'Brightwhistle', 'of the Low Hills', 'Oakenshield', 'Quickfoot', 'the Curious', 'Thornbury', 'Starling', 'Ashdown', 'the Unlikely'];
+  function randomName() { return pick(SYL1) + pick(SYL2) + ' ' + pick(EPI); }
+  var ORIGIN = ['a lighthouse at the edge of the map', 'a travelling circus', 'a sleepy mountain village', 'the back alleys of a busy port', 'a library that never closes', 'a farm famous for enormous pumpkins', 'a floating market on a lake'];
+  var EVENT = ['lost a bet to a very polite dragon', 'found a map stitched into an old coat', 'was raised by a retired knight', 'accidentally became a local legend', 'swore to return a borrowed sword', 'heard a voice singing from the village well'];
+  var GOAL = ['search for a sibling who vanished one winter', 'dream of opening the finest tavern in the realm', 'are mapping every star in the sky', 'chase the thief who stole a family song', 'collect stories from every town on the road', 'are trying to lift a curse from a stubborn goat'];
+  var QUIRK = ['talk to their equipment', 'are terrified of ducks', 'cannot resist a riddle', 'hum loudly when nervous', 'keep a journal of every meal', 'always know which way is north'];
+  function randomStory(name) { var first = name.split(' ')[0]; return 'Born in ' + pick(ORIGIN) + ', ' + first + ' ' + pick(EVENT) + '. These days they ' + pick(GOAL) + ' – although they ' + pick(QUIRK) + '.'; }
+
+  // ---------- Character state ----------
+  function fresh() {
+    var c = { id: null, name: 'Wren Brightwhistle', cls: 'Ranger', skin: OPT.skin[1], hair: 'ponytail', hairColor: OPT.hairColor[2], eyes: 'happy', eyeColor: OPT.eyeColor[1], mouth: 'smile', beard: 'none', glasses: 'none', extras: { freckles: true }, outfit: 'tunic', outfitColor: OPT.outfitColor[0], hat: 'none', item: 'bow', bg: OPT.bg[1], stats: {} };
+    ATTR.forEach(function (a) { c.stats[a] = BASE; });
+    autoStats(c);
+    c.story = 'Born in a farm famous for enormous pumpkins, Wren found a map stitched into an old coat. These days they are mapping every star in the sky – although they hum loudly when nervous.';
+    return c;
+  }
+  function valid(c) {
+    if (!c || typeof c !== 'object') return null;
+    var f = fresh(); Object.keys(f).forEach(function (k) { if (c[k] == null) c[k] = f[k]; });
+    if (!CLASSES[c.cls]) c.cls = 'Ranger';
+    ATTR.forEach(function (a) { c.stats[a] = Math.max(1, Math.min(MAX, +c.stats[a] || BASE)); });
+    c.extras = c.extras || {};
+    return c;
+  }
+  function spent(c) { return ATTR.reduce(function (s, a) { return s + c.stats[a] - BASE; }, 0); }
+  function autoStats(c) {
+    ATTR.forEach(function (a) { c.stats[a] = BASE; });
+    var prim = CLASSES[c.cls].stats, left = POOL;
+    c.stats[prim[0]] += 5; c.stats[prim[1]] += 4; left -= 9;
+    var others = ATTR.filter(function (a) { return prim.indexOf(a) < 0; });
+    while (left > 0) { var a = pick(others); if (c.stats[a] < 7) { c.stats[a]++; left--; } }
+  }
+  var cur = valid(read(DRAFT, null)) || fresh();
+  function saveDraft() { write(DRAFT, cur); }
+
+  // ---------- Drawing ----------
+  function shade(hex, f) { var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; function m(v) { return Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); } return '#' + [m(r), m(g), m(b)].map(function (v) { return v.toString(16).padStart(2, '0'); }).join(''); }
+  function hairBack(c) {
+    var h = c.hairColor;
+    switch (c.hair) {
+      case 'bob': return '<rect x="51" y="44" width="98" height="92" rx="40" fill="' + h + '"/>';
+      case 'long': return '<path d="M50 92 Q48 38 100 38 Q152 38 150 92 L158 196 Q130 206 100 200 Q70 206 42 196Z" fill="' + h + '"/>';
+      case 'ponytail': return '<path d="M138 70 Q176 84 166 150 Q162 172 150 182 Q158 150 146 112Z" fill="' + h + '"/><circle cx="142" cy="74" r="7" fill="' + shade(h, -0.3) + '"/>';
+      case 'bun': return '<circle cx="100" cy="42" r="21" fill="' + h + '"/><circle cx="100" cy="42" r="21" fill="none" stroke="' + shade(h, -0.25) + '" stroke-width="2"/>';
+      case 'curly': var s = ''; for (var i = 0; i <= 10; i++) { var a = Math.PI * (0.95 + i * 0.11); s += '<circle cx="' + (100 + Math.cos(a) * 48).toFixed(1) + '" cy="' + (96 + Math.sin(a) * 52).toFixed(1) + '" r="17" fill="' + h + '"/>'; } return s + '<circle cx="54" cy="112" r="14" fill="' + h + '"/><circle cx="146" cy="112" r="14" fill="' + h + '"/>';
+      default: return '';
+    }
+  }
+  function hairFront(c) {
+    var h = c.hairColor, d = shade(h, -0.2);
+    switch (c.hair) {
+      case 'short': case 'ponytail': case 'bun': return '<path d="M57 96 Q56 48 100 46 Q144 48 143 96 Q136 74 118 70 Q104 80 82 72 Q64 76 57 96Z" fill="' + h + '"/><path d="M82 72 Q92 64 104 66" stroke="' + d + '" stroke-width="2" fill="none"/>';
+      case 'bob': case 'long': return '<path d="M56 100 Q54 46 100 44 Q146 46 144 100 Q132 70 106 72 Q100 60 84 74 Q66 76 56 100Z" fill="' + h + '"/>';
+      case 'curly': var s = ''; for (var i = 0; i < 7; i++) s += '<circle cx="' + (66 + i * 11.3) + '" cy="' + (60 + Math.abs(3 - i) * 3) + '" r="13" fill="' + h + '"/>'; return s;
+      case 'spiky': return '<path d="M56 96 L52 64 L68 72 L66 44 L84 60 L92 34 L104 56 L118 36 L122 60 L140 46 L136 72 L150 66 L144 96 Q130 76 100 76 Q72 76 56 96Z" fill="' + h + '"/>';
+      case 'shaved': return '<path d="M58 88 Q58 50 100 48 Q142 50 142 88 Q122 66 100 66 Q78 66 58 88Z" fill="' + h + '" opacity=".45"/>';
+    }
+    return '';
+  }
+  function eyes(c) {
+    var s = '', e = c.eyeColor, ink = '#2a1f1a';
+    [84, 116].forEach(function (x, i) {
+      var y = 102;
+      if (c.glasses === 'eyepatch' && i === 1) return;
+      if (c.eyes === 'happy') s += '<path d="M' + (x - 7) + ' ' + (y + 2) + ' Q' + x + ' ' + (y - 7) + ' ' + (x + 7) + ' ' + (y + 2) + '" stroke="' + ink + '" stroke-width="3.2" fill="none" stroke-linecap="round"/>';
+      else if (c.eyes === 'sleepy') s += '<path d="M' + (x - 7) + ' ' + y + ' Q' + x + ' ' + (y + 6) + ' ' + (x + 7) + ' ' + y + 'Z" fill="' + e + '"/><path d="M' + (x - 8) + ' ' + y + ' H' + (x + 8) + '" stroke="' + ink + '" stroke-width="3" stroke-linecap="round"/>';
+      else {
+        var r = c.eyes === 'sparkle' ? 8 : 6.5;
+        s += '<g class="blink"><ellipse cx="' + x + '" cy="' + y + '" rx="' + (r + 1.5) + '" ry="' + (r + 2.5) + '" fill="#fff"/><circle cx="' + x + '" cy="' + (y + 1) + '" r="' + r + '" fill="' + e + '"/><circle cx="' + x + '" cy="' + (y + 1) + '" r="' + (r * 0.45) + '" fill="' + ink + '"/><circle cx="' + (x + 2.5) + '" cy="' + (y - 2) + '" r="2.2" fill="#fff"/>';
+        if (c.eyes === 'sparkle') s += '<circle cx="' + (x - 3) + '" cy="' + (y + 4) + '" r="1.2" fill="#fff"/>';
+        s += '</g>';
+      }
+      var bx = x, by = c.eyes === 'fierce' ? y - 13 : y - 15, tilt = c.eyes === 'fierce' ? (i ? -4 : 4) : 0;
+      s += '<path d="M' + (bx - 8) + ' ' + (by - tilt / 2) + ' L' + (bx + 8) + ' ' + (by + tilt / 2) + '" stroke="' + shade(c.hairColor, -0.2) + '" stroke-width="3.4" stroke-linecap="round"/>';
+    });
+    return s;
+  }
+  function mouth(c) {
+    var ink = '#5a2a22';
+    switch (c.mouth) {
+      case 'grin': return '<path d="M88 120 Q100 136 112 120Z" fill="' + ink + '"/><path d="M90 121 H110 L108 125 H92Z" fill="#fff"/>';
+      case 'neutral': return '<path d="M92 124 H108" stroke="' + ink + '" stroke-width="3" stroke-linecap="round"/>';
+      case 'surprised': return '<ellipse cx="100" cy="125" rx="5" ry="6.5" fill="' + ink + '"/>';
+      case 'smirk': return '<path d="M90 124 Q102 128 111 119" stroke="' + ink + '" stroke-width="3" fill="none" stroke-linecap="round"/>';
+      default: return '<path d="M90 121 Q100 131 110 121" stroke="' + ink + '" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    }
+  }
+  function face(c) {
+    var s = '';
+    if (c.extras.blush) s += '<ellipse cx="74" cy="116" rx="8" ry="5" fill="#ff7b8a" opacity=".35"/><ellipse cx="126" cy="116" rx="8" ry="5" fill="#ff7b8a" opacity=".35"/>';
+    if (c.extras.freckles) [[72, 110], [77, 113], [70, 115], [128, 110], [123, 113], [130, 115]].forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.3" fill="' + shade(c.skin, -0.35) + '"/>'; });
+    if (c.extras.scar) s += '<path d="M120 84 L126 112" stroke="' + shade(c.skin, -0.3) + '" stroke-width="2.4" stroke-linecap="round"/><path d="M119 92 L127 91 M121 100 L128 99" stroke="' + shade(c.skin, -0.3) + '" stroke-width="1.6"/>';
+    s += '<path d="M97 110 Q100 114 103 110" stroke="' + shade(c.skin, -0.25) + '" stroke-width="2" fill="none" stroke-linecap="round"/>';
+    var h = c.hairColor;
+    if (c.beard === 'stubble') s += '<path d="M66 112 Q70 140 100 144 Q130 140 134 112 Q128 132 100 134 Q72 132 66 112Z" fill="' + h + '" opacity=".3"/>';
+    if (c.beard === 'full beard') s += '<path d="M60 104 Q60 152 100 158 Q140 152 140 104 Q134 126 120 128 Q110 118 100 120 Q90 118 80 128 Q66 126 60 104Z" fill="' + h + '"/>';
+    if (c.beard === 'moustache' || c.beard === 'full beard') s += '<path d="M86 118 Q93 112 100 116 Q107 112 114 118 Q107 120 100 118 Q93 120 86 118Z" fill="' + shade(h, -0.15) + '"/>';
+    s += mouth(c);
+    if (c.beard === 'full beard') s = s.replace(mouth(c), '<path d="M93 126 Q100 130 107 126" stroke="#5a2a22" stroke-width="2.6" fill="none" stroke-linecap="round"/>');
+    s += eyes(c);
+    var g = '#2b2b30';
+    if (c.glasses === 'round') s += '<circle cx="84" cy="103" r="12" fill="#fff" fill-opacity=".12" stroke="' + g + '" stroke-width="2.6"/><circle cx="116" cy="103" r="12" fill="#fff" fill-opacity=".12" stroke="' + g + '" stroke-width="2.6"/><path d="M96 102 Q100 99 104 102" stroke="' + g + '" stroke-width="2.4" fill="none"/>';
+    if (c.glasses === 'square') s += '<rect x="71" y="93" width="26" height="20" rx="4" fill="#fff" fill-opacity=".12" stroke="' + g + '" stroke-width="2.6"/><rect x="103" y="93" width="26" height="20" rx="4" fill="#fff" fill-opacity=".12" stroke="' + g + '" stroke-width="2.6"/><path d="M97 101 H103" stroke="' + g + '" stroke-width="2.4"/>';
+    if (c.glasses === 'shades') s += '<path d="M70 96 H98 Q98 114 84 114 Q70 114 70 96Z M102 96 H130 Q130 114 116 114 Q102 114 102 96Z" fill="#1d1d22"/><path d="M98 98 H102" stroke="#1d1d22" stroke-width="3"/><path d="M75 100 L82 100" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>';
+    if (c.glasses === 'eyepatch') s += '<path d="M58 84 L142 112" stroke="#1d1d22" stroke-width="2.4"/><ellipse cx="116" cy="103" rx="11" ry="10" fill="#1d1d22"/>';
+    return s;
+  }
+  function outfit(c) {
+    var o = c.outfitColor, d = shade(o, -0.25), l = shade(o, 0.25), skin = c.skin, s = '';
+    var torso = 'M62 162 Q100 146 138 162 L148 240 H52Z';
+    if (c.outfit === 'hood') s += '<path d="M48 120 Q44 52 100 44 Q156 52 152 120 Q150 150 138 160 L62 160 Q50 150 48 120Z" fill="' + d + '"/>';
+    // Arms
+    var sleeve = c.outfit === 'armour' ? '#9aa3ad' : c.outfit === 'space suit' ? '#eef1f4' : o;
+    s += '<path d="M66 166 Q50 186 52 214" stroke="' + sleeve + '" stroke-width="17" fill="none" stroke-linecap="round"/><path d="M134 166 Q152 182 156 204" stroke="' + sleeve + '" stroke-width="17" fill="none" stroke-linecap="round"/>';
+    if (c.outfit === 'casual') s += '<path d="M60 184 Q51 200 52 214" stroke="' + skin + '" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M144 184 Q153 194 156 204" stroke="' + skin + '" stroke-width="13" fill="none" stroke-linecap="round"/>';
+    if (c.outfit === 'robe') s += '<path d="M60 162 Q100 146 140 162 L160 240 H40Z" fill="' + o + '"/><path d="M100 154 V240" stroke="' + l + '" stroke-width="5"/><path d="M78 156 Q100 176 122 156" stroke="' + l + '" stroke-width="5" fill="none"/><path d="M60 228 L64 220 L68 228 L64 236Z M132 228 L136 220 L140 228 L136 236Z" fill="#f2c94c"/>';
+    else if (c.outfit === 'armour') s += '<path d="' + torso + '" fill="#a9b2bc"/><path d="M76 162 Q100 154 124 162 L126 240 H74Z" fill="' + o + '"/><path d="M62 162 Q100 146 138 162" stroke="#7c858f" stroke-width="5" fill="none"/><circle cx="100" cy="196" r="9" fill="#f2c94c"/><path d="M60 170 Q66 160 76 162 M140 170 Q134 160 124 162" stroke="#7c858f" stroke-width="8" stroke-linecap="round" fill="none"/>';
+    else if (c.outfit === 'space suit') s += '<path d="' + torso + '" fill="#eef1f4"/><rect x="84" y="186" width="32" height="22" rx="4" fill="' + o + '"/><circle cx="92" cy="197" r="3" fill="#fff"/><circle cx="104" cy="197" r="3" fill="#f2c94c"/><path d="M68 162 Q100 172 132 162" stroke="#c9cfd6" stroke-width="7" fill="none"/>';
+    else if (c.outfit === 'casual') s += '<path d="' + torso + '" fill="' + o + '"/><path d="M86 154 Q100 166 114 154" stroke="' + d + '" stroke-width="4" fill="none"/><text x="100" y="208" font-size="20" text-anchor="middle" fill="' + l + '" font-family="Georgia, serif" font-weight="700">★</text>';
+    else if (c.outfit === 'hood') s += '<path d="' + torso + '" fill="' + o + '"/><path d="M80 158 L100 200 L120 158" stroke="' + d + '" stroke-width="4" fill="none"/><rect x="56" y="214" width="88" height="9" fill="#5b3b24"/>';
+    else s += '<path d="' + torso + '" fill="' + o + '"/><path d="M84 154 L100 180 L116 154" fill="' + skin + '" stroke="' + d + '" stroke-width="3"/><rect x="54" y="212" width="92" height="10" fill="#6b4226"/><rect x="94" y="210" width="12" height="14" rx="2" fill="#f2c94c"/>';
+    s += '<circle cx="52" cy="216" r="9" fill="' + skin + '"/><circle cx="157" cy="206" r="9" fill="' + skin + '"/>';
+    return s;
+  }
+  function item(c) {
+    switch (c.item) {
+      case 'sword': return '<path d="M170 80 L178 84 L166 190 L160 189Z" fill="#dfe6ec" stroke="#9aa3ad" stroke-width="1.5"/><rect x="148" y="190" width="28" height="7" rx="3" fill="#8a5a2b" transform="rotate(6 162 193)"/><rect x="158" y="196" width="6" height="22" rx="2" fill="#5b3b24" transform="rotate(6 161 207)"/>';
+      case 'staff': return '<path d="M160 230 L174 70" stroke="#7a4b26" stroke-width="7" stroke-linecap="round"/><circle cx="175" cy="62" r="12" fill="#6fd3ff" opacity=".9"/><circle cx="171" cy="58" r="4" fill="#fff" opacity=".8"/><path d="M163 76 Q175 84 186 72" stroke="#7a4b26" stroke-width="4" fill="none"/>';
+      case 'bow': return '<path d="M168 110 Q196 170 168 232" stroke="#7a4b26" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M168 110 L168 232" stroke="#e9e1cf" stroke-width="1.5"/>';
+      case 'book': return '<g transform="rotate(-10 166 200)"><rect x="150" y="184" width="34" height="42" rx="3" fill="#8e2f43"/><rect x="153" y="186" width="28" height="38" fill="#f4ecd8"/><rect x="150" y="184" width="6" height="42" fill="#6b2232"/><circle cx="168" cy="200" r="5" fill="#f2c94c"/></g>';
+      case 'lute': return '<g transform="rotate(30 165 200)"><ellipse cx="165" cy="214" rx="18" ry="22" fill="#b5713a"/><circle cx="165" cy="210" r="6" fill="#3b2416"/><rect x="161" y="150" width="8" height="48" fill="#7a4b26"/><rect x="158" y="144" width="14" height="10" rx="2" fill="#5b3b24"/></g>';
+    }
+    return '';
+  }
+  function hat(c) {
+    var o = c.outfitColor;
+    switch (c.hat) {
+      case 'wizard hat': return '<path d="M48 76 Q100 60 152 76 Q150 86 100 84 Q50 86 48 76Z" fill="' + shade(o, -0.2) + '"/><path d="M66 76 Q86 14 128 6 Q114 30 134 76Z" fill="' + o + '"/><path d="M98 30 L101 37 L108 37 L102 41 L104 48 L98 44 L92 48 L94 41 L88 37 L95 37Z" fill="#f2c94c"/>';
+      case 'crown': return '<path d="M68 66 L68 40 L82 54 L100 34 L118 54 L132 40 L132 66Z" fill="#f2c94c" stroke="#c9952c" stroke-width="2"/><circle cx="100" cy="56" r="4" fill="#d9433f"/><circle cx="80" cy="60" r="3" fill="#3a9ad9"/><circle cx="120" cy="60" r="3" fill="#3a9ad9"/>';
+      case 'helmet': return '<path d="M54 98 Q52 40 100 38 Q148 40 146 98 L134 98 Q134 64 100 62 Q66 64 66 98Z" fill="#a9b2bc" stroke="#7c858f" stroke-width="2"/><path d="M100 38 V62" stroke="#7c858f" stroke-width="4"/><path d="M96 28 Q100 16 112 20 Q104 26 104 38 H96Z" fill="#d9433f"/>';
+      case 'beanie': return '<path d="M56 84 Q56 38 100 36 Q144 38 144 84Z" fill="' + o + '"/><rect x="54" y="76" width="92" height="14" rx="6" fill="' + shade(o, -0.2) + '"/><circle cx="100" cy="34" r="9" fill="' + shade(o, 0.4) + '"/>';
+      case 'flower': return '<g transform="translate(134 66)">' + [0, 72, 144, 216, 288].map(function (a) { return '<ellipse cx="0" cy="-8" rx="5.5" ry="8" fill="#ff8fb1" transform="rotate(' + a + ')"/>'; }).join('') + '<circle r="5" fill="#f2c94c"/></g>';
+    }
+    return '';
+  }
+  function svg(c) {
+    var bg = c.bg, dark = parseInt(bg.slice(1, 3), 16) < 100;
+    var s = '<defs><clipPath id="clip"><rect width="200" height="240" rx="18"/></clipPath></defs><g clip-path="url(#clip)"><rect width="200" height="240" fill="' + bg + '"/>';
+    for (var i = 0; i < 7; i++) s += '<circle class="mote" style="animation-delay:-' + (i * 1.7) + 's" cx="' + ((i * 53) % 200) + '" cy="' + ((i * 37 + 20) % 150) + '" r="' + (6 + (i % 3) * 5) + '" fill="#fff" opacity="' + (dark ? 0.08 : 0.25) + '"/>';
+    s += '<ellipse class="shadow" cx="100" cy="236" rx="70" ry="10" fill="#000" opacity=".12"/>';
+    // Groups the live portrait animates (idle breathing, a head tilt, blinking); still images ignore them.
+    s += '<g class="body"><g class="head">' + hairBack(c) + '</g>';
+    s += outfit(c);
+    s += '<rect x="90" y="132" width="20" height="24" rx="6" fill="' + shade(c.skin, -0.1) + '"/>';
+    s += '<g class="head"><circle cx="57" cy="104" r="9" fill="' + c.skin + '"/><circle cx="143" cy="104" r="9" fill="' + c.skin + '"/>';
+    s += '<ellipse cx="100" cy="98" rx="43" ry="46" fill="' + c.skin + '"/>';
+    s += face(c) + hairFront(c) + hat(c) + '</g>' + item(c);
+    return s + '</g></g>';
+  }
+
+  // ---------- UI ----------
+  var portrait = document.getElementById('portrait'), nameEl = document.getElementById('name'), panel = document.getElementById('panel'), tab = 'look';
+  function draw(bounce) {
+    portrait.innerHTML = svg(cur);
+    portrait.setAttribute('aria-label', cur.name + ', ' + cur.cls);
+    if (document.activeElement !== nameEl) nameEl.value = cur.name;
+    document.getElementById('classline').textContent = cur.cls + ' · HP ' + (10 + cur.stats.CON * 2) + ' · ' + ATTR.filter(function (a) { return CLASSES[cur.cls].stats.indexOf(a) >= 0; }).join(' & ');
+    if (bounce) { portrait.classList.remove('bounce'); void portrait.getBBox(); portrait.classList.add('bounce'); }
+  }
+  function label(v) { return v.charAt(0).toUpperCase() + v.slice(1); }
+  function chips(key, list) { return '<div class="chips" role="group">' + list.map(function (v) { return '<button type="button" data-k="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + (cur[key] === v) + '">' + esc(label(v)) + '</button>'; }).join('') + '</div>'; }
+  function swatches(key, list, name) { return '<div class="swatches" role="group" aria-label="' + name + '">' + list.map(function (v, i) { return '<button type="button" data-k="' + key + '" data-v="' + v + '" aria-pressed="' + (cur[key] === v) + '" aria-label="' + name + ' ' + (i + 1) + '" style="background:' + v + '"></button>'; }).join('') + '</div>'; }
+  function group(title, body, rand) { return '<div class="group"><h3><span>' + title + '</span>' + (rand ? '<button type="button" data-rand="' + rand + '">🎲</button>' : '') + '</h3>' + body + '</div>'; }
+  function renderPanel() {
+    [].forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); });
+    var h = '';
+    if (tab === 'look') {
+      h += group('Skin', swatches('skin', OPT.skin, 'Skin tone'), 'skin');
+      h += group('Hair', chips('hair', OPT.hair) + '<div style="height:8px"></div>' + swatches('hairColor', OPT.hairColor, 'Hair colour'), 'hair');
+      h += group('Eyes', chips('eyes', OPT.eyes) + '<div style="height:8px"></div>' + swatches('eyeColor', OPT.eyeColor, 'Eye colour'), 'eyes');
+      h += group('Mouth', chips('mouth', OPT.mouth), 'mouth');
+      h += group('Facial hair', chips('beard', OPT.beard), 'beard');
+      h += group('Glasses', chips('glasses', OPT.glasses), 'glasses');
+      h += group('Details', '<div class="chips">' + OPT.extras.map(function (x) { return '<button type="button" data-x="' + x + '" aria-pressed="' + !!cur.extras[x] + '">' + label(x) + '</button>'; }).join('') + '</div>');
+    } else if (tab === 'gear') {
+      h += group('Class', '<div class="chips">' + Object.keys(CLASSES).map(function (k) { return '<button type="button" data-cls="' + k + '" aria-pressed="' + (cur.cls === k) + '">' + k + '</button>'; }).join('') + '</div><p class="muted" style="margin:8px 0 0">Picking a class suggests an outfit, item, and stats – change anything after.</p>');
+      h += group('Outfit', chips('outfit', OPT.outfit) + '<div style="height:8px"></div>' + swatches('outfitColor', OPT.outfitColor, 'Outfit colour'), 'outfit');
+      h += group('Headwear', chips('hat', OPT.hat), 'hat');
+      h += group('Holding', chips('item', OPT.item), 'item');
+      h += group('Background', swatches('bg', OPT.bg, 'Background'), 'bg');
+    } else if (tab === 'stats') {
+      var left = POOL - spent(cur), prim = CLASSES[cur.cls].stats;
+      h += '<div class="group"><h3><span>Attributes</span><button type="button" data-act="autostats">Suggest for ' + cur.cls + '</button></h3><p style="margin:0 0 10px">Points left: <span class="points">' + left + '</span> of ' + POOL + '</p><div style="display:grid;gap:8px">' +
+        ATTR.map(function (a) { var v = cur.stats[a]; return '<div class="stat"><b title="' + ATTR_NAMES[a] + '">' + a + '</b><div class="bar"><i class="' + (prim.indexOf(a) >= 0 ? 'primary' : '') + '" style="width:' + v * 10 + '%"></i></div><button type="button" data-st="' + a + '" data-d="-1" aria-label="Lower ' + ATTR_NAMES[a] + '"' + (v <= 1 ? ' disabled' : '') + '>−</button><button type="button" data-st="' + a + '" data-d="1" aria-label="Raise ' + ATTR_NAMES[a] + '"' + (v >= MAX || left <= 0 ? ' disabled' : '') + '>+</button><span>' + v + '</span></div>'; }).join('') + '</div></div>' +
+        '<p class="muted" style="margin:0">Highlighted bars are the ' + cur.cls + '’s key attributes. HP = 10 + 2 × CON.</p>';
+    } else if (tab === 'story') {
+      h += '<div class="group"><h3><span>Backstory</span><button type="button" data-act="story">🎲 New story</button></h3><textarea id="story" aria-label="Backstory">' + esc(cur.story) + '</textarea></div>';
+    } else {
+      var ids = rosterIds();
+      h += '<div class="group"><h3><span>Your party (' + ids.length + ')</span></h3>' + (ids.length ? '<div class="roster">' + ids.map(function (k) { var c = valid(read(k, null)); if (!c) return ''; return '<div class="mini' + (c.id === cur.id ? ' current' : '') + '" data-open="' + k + '" role="button" tabindex="0" aria-label="Open ' + esc(c.name) + '"><svg viewBox="0 0 200 240">' + svg(c).replace(/id="clip"/, 'id="clip-' + c.id + '"').replace(/url\(#clip\)/, 'url(#clip-' + c.id + ')') + '</svg><div>' + esc(c.name.split(' ')[0]) + '</div><button type="button" data-del="' + k + '" aria-label="Remove ' + esc(c.name) + '">×</button></div>'; }).join('') + '</div>' : '<p class="muted" style="margin:0">Tap “Save to roster” to keep heroes here.</p>') + '</div>';
+    }
+    panel.innerHTML = h;
+  }
+  function set(key, v) { cur[key] = v; saveDraft(); draw(true); renderPanel(); }
+  function randomize(key) {
+    if (key === 'hair') { cur.hair = pick(OPT.hair); cur.hairColor = pick(OPT.hairColor); }
+    else if (key === 'eyes') { cur.eyes = pick(OPT.eyes); cur.eyeColor = pick(OPT.eyeColor); }
+    else if (key === 'outfit') { cur.outfit = pick(OPT.outfit); cur.outfitColor = pick(OPT.outfitColor); }
+    else cur[key] = pick(OPT[key]);
+    saveDraft(); draw(true); renderPanel();
+  }
+  panel.addEventListener('click', function (e) {
+    var b = e.target.closest('button, [data-open]'); if (!b) return;
+    if (b.dataset.k) set(b.dataset.k, b.dataset.v);
+    else if (b.dataset.x) { cur.extras[b.dataset.x] = !cur.extras[b.dataset.x]; saveDraft(); draw(true); renderPanel(); }
+    else if (b.dataset.rand) randomize(b.dataset.rand);
+    else if (b.dataset.cls) { cur.cls = b.dataset.cls; var g = CLASSES[cur.cls].gear; cur.outfit = g.outfit; cur.item = g.item; cur.hat = g.hat; autoStats(cur); saveDraft(); draw(true); renderPanel(); }
+    else if (b.dataset.st) { var a = b.dataset.st, d = +b.dataset.d; if (d > 0 && spent(cur) >= POOL) return; cur.stats[a] = Math.max(1, Math.min(MAX, cur.stats[a] + d)); saveDraft(); draw(); renderPanel(); }
+    else if (b.dataset.act === 'autostats') { autoStats(cur); saveDraft(); draw(); renderPanel(); }
+    else if (b.dataset.act === 'story') { cur.story = randomStory(cur.name); saveDraft(); renderPanel(); }
+    else if (b.dataset.del) { e.stopPropagation(); if (confirm('Remove this hero from your party?')) { try { localStorage.removeItem(b.dataset.del); } catch (err) {} renderPanel(); } }
+    else if (b.dataset.open) { var c = valid(read(b.dataset.open, null)); if (c) { cur = c; saveDraft(); draw(true); toast('Loaded ' + c.name.split(' ')[0]); renderPanel(); } }
+  });
+  panel.addEventListener('keydown', function (e) { var m = e.target.closest('[data-open]'); if (m && (e.key === 'Enter' || e.key === ' ') && e.target === m) { e.preventDefault(); m.click(); } });
+  panel.addEventListener('input', function (e) { if (e.target.id === 'story') { cur.story = e.target.value; saveDraft(); } });
+  [].forEach.call(document.querySelectorAll('[data-tab]'), function (b) { b.addEventListener('click', function () { tab = b.dataset.tab; renderPanel(); }); });
+  nameEl.addEventListener('input', function () { cur.name = nameEl.value || 'Nameless'; saveDraft(); draw(); });
+  document.getElementById('nameDice').addEventListener('click', function () { cur.name = randomName(); saveDraft(); draw(true); });
+  document.getElementById('surprise').addEventListener('click', function () {
+    var keepId = cur.id; cur = fresh(); cur.id = keepId;
+    ['skin', 'hair', 'hairColor', 'eyes', 'eyeColor', 'mouth', 'bg', 'outfitColor'].forEach(function (k) { cur[k] = pick(OPT[k]); });
+    cur.beard = Math.random() < 0.3 ? pick(OPT.beard) : 'none'; cur.glasses = Math.random() < 0.3 ? pick(OPT.glasses) : 'none';
+    cur.extras = { freckles: Math.random() < 0.3, blush: Math.random() < 0.4, scar: Math.random() < 0.15 };
+    cur.cls = pick(Object.keys(CLASSES)); var g = CLASSES[cur.cls].gear; cur.outfit = g.outfit; cur.item = g.item; cur.hat = Math.random() < 0.6 ? g.hat : pick(OPT.hat);
+    autoStats(cur); cur.name = randomName(); cur.story = randomStory(cur.name);
+    saveDraft(); draw(true); renderPanel(); if (navigator.vibrate) navigator.vibrate(10);
+  });
+  function rosterIds() {
+    var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PREFIX) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {}
+    return out.sort();
+  }
+  document.getElementById('save').addEventListener('click', function () {
+    if (!cur.id) cur.id = Date.now().toString(36);
+    write(PREFIX + cur.id, cur); saveDraft(); toast(cur.name.split(' ')[0] + ' joined your party'); if (tab === 'party') renderPanel();
+  });
+  document.getElementById('new').addEventListener('click', function () { cur = fresh(); cur.name = randomName(); cur.story = randomStory(cur.name); saveDraft(); draw(true); renderPanel(); });
+  document.getElementById('png').addEventListener('click', function () {
+    var lines = [], words = cur.story.split(' '), line = '';
+    words.forEach(function (w) { if ((line + ' ' + w).length > 52) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w; }); if (line) lines.push(line);
+    var H = 440 + lines.length * 18;
+    var card = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="' + (H * 2) + '" viewBox="0 0 400 ' + H + '"><rect width="400" height="' + H + '" rx="24" fill="#fffaf2"/><g transform="translate(100 20)">' + svg(cur) + '</g>' +
+      '<text x="200" y="292" text-anchor="middle" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#2a2520">' + esc(cur.name) + '</text>' +
+      '<text x="200" y="314" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#80766a">' + esc(cur.cls) + ' · HP ' + (10 + cur.stats.CON * 2) + '</text>' +
+      ATTR.map(function (a, i) { var x = 40 + i * 54; return '<text x="' + (x + 20) + '" y="346" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#80766a">' + a + '</text><text x="' + (x + 20) + '" y="370" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#d9622b">' + cur.stats[a] + '</text>'; }).join('') +
+      lines.map(function (l, i) { return '<text x="200" y="' + (404 + i * 18) + '" text-anchor="middle" font-family="Georgia, serif" font-size="12.5" fill="#2a2520">' + esc(l) + '</text>'; }).join('') + '</svg>';
+    var img = new Image();
+    img.onload = function () {
+      var c = document.createElement('canvas'); c.width = 800; c.height = H * 2; c.getContext('2d').drawImage(img, 0, 0);
+      c.toBlob(function (blob) { var url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = cur.name.replace(/[^\w]+/g, '-').toLowerCase() + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); toast('Card saved'); }, 'image/png');
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(card);
+  });
+  var toastEl = document.getElementById('toast'), tt;
+  function toast(m) { toastEl.textContent = m; toastEl.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { toastEl.classList.remove('show'); }, 1800); }
+  addEventListener('storage', function (e) {
+    if (e.key && e.key.indexOf(PREFIX) === 0 && tab === 'party') renderPanel();
+    if (e.key === DRAFT && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { var c = valid(read(DRAFT, null)); if (c) { cur = c; draw(); renderPanel(); } }
+  });
+  draw(); renderPanel();
+})();
+</script>
+</body>
+</html>

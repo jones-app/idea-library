@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A clock of concentric rings that fill up with the hours, minutes, and seconds.">
+<meta name="jones:icon" content="🕰️">
+<title>Ring Clock</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3efe8; --fg: #231f1a; --muted: #857b6d; --track: #e2dbcf; --h: #e0592a; --m: #2b7a9e; --s: #d9a21b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0b0d; --fg: #eeeae3; --muted: #7d7870; --track: #1d1c20; --h: #ff7a45; --m: #4fb3e0; --s: #f5c542; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0b0d; --fg: #eeeae3; --muted: #7d7870; --track: #1d1c20; --h: #ff7a45; --m: #4fb3e0; --s: #f5c542; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); box-sizing: border-box; }
+  svg { width: min(86vw, 70vh, 520px); height: auto; overflow: visible; }
+  circle.track { fill: none; stroke: var(--track); }
+  /* Ring colours come from CSS (not SVG attributes) so they always match the legend. */
+  #hr { stroke: var(--h); } #mr { stroke: var(--m); } #sr { stroke: var(--s); }
+  circle.ring { fill: none; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+  .digital { font: 300 clamp(28px, 9vw, 44px)/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 16px; color: var(--muted); font-size: 14px; flex-wrap: wrap; justify-content: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  button { font: inherit; color: var(--muted); background: none; border: 1px solid var(--track); border-radius: 999px; min-height: 40px; padding: 0 16px; }
+  button:focus-visible { outline: 3px solid var(--m); outline-offset: 2px; }
+  .hidden { visibility: hidden; }
+  .controls { display: flex; flex-direction: column; align-items: center; gap: 14px; transition: opacity .3s; }
+  .themes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .themes button { min-height: 36px; padding: 0 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .themes button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
+  .themes i { display: inline-flex; gap: 2px; } .themes i b { width: 7px; height: 7px; border-radius: 50%; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  /* Clean display: only the clock (and digits if on); tap anywhere to bring the controls back. */
+  body.clean .controls { display: none; } body.clean { cursor: pointer; }
+  .peek { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity 1s; pointer-events: none; }
+  body.clean .peek.on { opacity: .8; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 200 200" role="img" aria-labelledby="clockLabel">
+  <title id="clockLabel">Clock</title>
+  <circle class="track" cx="100" cy="100" r="88" stroke-width="12"/>
+  <circle class="track" cx="100" cy="100" r="68" stroke-width="12"/>
+  <circle class="track" cx="100" cy="100" r="48" stroke-width="12"/>
+  <circle class="ring" id="hr" cx="100" cy="100" r="88" stroke-width="12"/>
+  <circle class="ring" id="mr" cx="100" cy="100" r="68" stroke-width="12"/>
+  <circle class="ring" id="sr" cx="100" cy="100" r="48" stroke-width="12"/>
+  <text x="100" y="106" text-anchor="middle" font-size="16" fill="var(--muted)" id="day"></text>
+</svg>
+<div class="digital" id="digital"></div>
+<div class="controls" id="controls">
+  <div class="legend"><span><i style="background:var(--h)"></i>Outer: hours of the day</span><span><i style="background:var(--m)"></i>Middle: minutes</span><span><i style="background:var(--s)"></i>Inner: seconds</span></div>
+  <div class="themes" id="themes" role="group" aria-label="Colour theme"></div>
+  <div class="row"><button type="button" id="toggle">Hide digits</button><button type="button" id="dateBtn">Hide date</button><button type="button" id="clean">Hide controls</button></div>
+</div>
+<div class="peek" id="peek">Tap anywhere for controls</div>
+<script>
+(function () {
+  var KEY = 'ring-clock:showDigits', THEME = 'ring-clock:theme', DATE = 'ring-clock:showDate';
+  var $ = function (id) { return document.getElementById(id); };
+  // Each theme: ring colours for [light, dark] backgrounds. Monochrome uses the text colour at three strengths.
+  var THEMES = {
+    sunset: ['Sunset', ['#e0592a', '#2b7a9e', '#d9a21b'], ['#ff7a45', '#4fb3e0', '#f5c542']],
+    ocean: ['Ocean', ['#0b7285', '#1971c2', '#5f3dc4'], ['#3bc9db', '#4dabf7', '#9775fa']],
+    forest: ['Forest', ['#2b8a3e', '#5c940d', '#a17a00'], ['#51cf66', '#94d82d', '#fcc419']],
+    neon: ['Neon', ['#d6336c', '#7048e8', '#0ca678'], ['#ff4d9d', '#b197fc', '#38f9c0']],
+    mono: ['Monochrome', null, null]
+  };
+  var theme = 'sunset'; try { var t = localStorage.getItem(THEME); if (THEMES[t]) theme = t; } catch (e) {}
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function applyTheme() {
+    var r = document.documentElement.style, c = THEMES[theme][dark() ? 2 : 1];
+    if (!c) { var fg = getComputedStyle(document.documentElement).getPropertyValue('--fg').trim() || (dark() ? '#eeeae3' : '#231f1a'); c = [fg, 'color-mix(in srgb, ' + fg + ' 62%, transparent)', 'color-mix(in srgb, ' + fg + ' 34%, transparent)']; }
+    r.setProperty('--h', c[0]); r.setProperty('--m', c[1]); r.setProperty('--s', c[2]);
+    // Also paint the rings and legend directly: a custom property changing on <html> doesn't repaint SVG everywhere.
+    ['hr', 'mr', 'sr'].forEach(function (id, i) { $(id).style.stroke = c[i]; });
+    document.querySelectorAll('.legend i').forEach(function (dot, i) { dot.style.background = c[i]; });
+    var box = $('themes'); box.textContent = ''; Object.keys(THEMES).forEach(function (k) { var b = document.createElement('button'), cols = THEMES[k][dark() ? 2 : 1]; b.type = 'button'; b.setAttribute('aria-pressed', k === theme);
+      var dots = document.createElement('i'); (cols || ['var(--fg)', 'color-mix(in srgb, var(--fg) 62%, var(--bg))', 'color-mix(in srgb, var(--fg) 34%, var(--bg))']).forEach(function (col) { var d = document.createElement('b'); d.style.background = col; dots.append(d); });
+      b.append(dots, document.createTextNode(THEMES[k][0])); b.addEventListener('click', function () { theme = k; try { localStorage.setItem(THEME, k); } catch (e) {} applyTheme(); }); box.append(b); });
+  }
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  applyTheme();
+  var peekT = 0;
+  $('clean').addEventListener('click', function (e) { e.stopPropagation(); document.body.classList.add('clean'); $('peek').classList.add('on'); clearTimeout(peekT); peekT = setTimeout(function () { $('peek').classList.remove('on'); }, 2500); });
+  document.addEventListener('click', function () { if (document.body.classList.contains('clean')) document.body.classList.remove('clean'); });
+  var rings = [['hr', 88], ['mr', 68], ['sr', 48]].map(function (r) { var el = $(r[0]), c = 2 * Math.PI * r[1]; el.style.strokeDasharray = c; return { el: el, c: c }; });
+  var show = true; try { show = localStorage.getItem(KEY) !== 'false'; } catch (e) {}
+  function applyShow() { $('digital').classList.toggle('hidden', !show); $('toggle').textContent = show ? 'Hide digits' : 'Show digits'; }
+  $('toggle').addEventListener('click', function () { show = !show; try { localStorage.setItem(KEY, String(show)); } catch (e) {} applyShow(); });
+  applyShow();
+  // The date in the middle of the rings, shown unless turned off.
+  var showDate = true; try { showDate = localStorage.getItem(DATE) !== 'false'; } catch (e) {}
+  function applyDate() { $('day').style.display = showDate ? '' : 'none'; $('dateBtn').textContent = showDate ? 'Hide date' : 'Show date'; }
+  $('dateBtn').addEventListener('click', function (e) { e.stopPropagation(); showDate = !showDate; try { localStorage.setItem(DATE, String(showDate)); } catch (x) {} applyDate(); });
+  applyDate();
+  addEventListener('storage', function (e) { if (e.key === DATE) { showDate = e.newValue !== 'false'; applyDate(); } else if (e.key === KEY) { show = e.newValue !== 'false'; applyShow(); } else if (e.key === THEME && THEMES[e.newValue]) { theme = e.newValue; applyTheme(); } });
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function frame() {
+    var d = new Date(), ms = reduced ? 0 : d.getMilliseconds();
+    var s = d.getSeconds() + ms / 1000, m = d.getMinutes() + s / 60, h = d.getHours() + m / 60;
+    // Each ring fills once per cycle; a full ring starts over empty.
+    [h / 24, m / 60, s / 60].forEach(function (f, i) { rings[i].el.style.strokeDashoffset = rings[i].c * (1 - Math.max(0.002, f)); });
+    $('digital').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    $('day').textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric' });
+    document.querySelector('svg title').textContent = 'It is ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (reduced) setTimeout(frame, 1000 - d.getMilliseconds()); else requestAnimationFrame(frame);
+  }
+  frame();
+})();
+</script>
+</body>
+</html>

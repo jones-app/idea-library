@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Fast kitchen conversions between cups, grams, millilitres, and oven temperatures.">
+<meta name="jones:icon" content="📏">
+<title>Kitchen Converter</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbf6ee; --surface: #ffffff; --fg: #2a2118; --muted: #7a6c5c; --line: #eadfce; --accent: #c2410c; --chip: #f5ebdd; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16110c; --surface: #211a13; --fg: #f4ebdf; --muted: #b1a18d; --line: #342a1f; --accent: #fb8a4c; --chip: #2b2219; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16110c; --surface: #211a13; --fg: #f4ebdf; --muted: #b1a18d; --line: #342a1f; --accent: #fb8a4c; --chip: #2b2219; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 22px; margin: 4px 0 0; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .tabs button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .conv { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .side { display: grid; grid-template-columns: 1fr 44%; gap: 8px; }
+  input, select { font: inherit; color: var(--fg); min-height: 58px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 12px; min-width: 0; width: 100%; }
+  input { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .swap { align-self: center; min-width: 48px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-size: 18px; }
+  .note { color: var(--muted); font-size: 13px; margin: 0; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row2 { display: flex; gap: 8px; }
+  .pin { flex: 1; min-height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font: inherit; font-size: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 0; }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .item { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 4px 4px 12px; }
+  .item button.go { flex: 1; text-align: left; background: none; border: 0; color: var(--fg); font: inherit; min-height: 40px; padding: 0; }
+  .item button.x { min-width: 40px; min-height: 40px; border: 0; background: none; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; }
+  td, th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  tr:last-child td { border-bottom: 0; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #tabs { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kitchen converter</h1>
+  <div class="tabs" role="group" aria-label="Kind of measure" id="tabs"></div>
+  <section class="conv" aria-label="Converter">
+    <div class="side"><input id="a" inputmode="decimal" aria-label="Amount to convert" value="1"><select id="ua" aria-label="From unit"></select></div>
+    <button type="button" class="swap" id="swap" aria-label="Swap units">⇅</button>
+    <div class="side"><input id="b" inputmode="decimal" aria-label="Converted amount"><select id="ub" aria-label="To unit"></select></div>
+    <div class="row" id="ingredientRow"><select id="ing" aria-label="Ingredient (for cups and grams)"></select></div>
+    <p class="note" id="note"></p>
+    <div class="row2"><button type="button" class="pin" id="pin">☆ Pin this pair</button></div>
+  </section>
+  <h2>Pinned &amp; recent</h2>
+  <div class="list" id="list"></div>
+  <h2>Oven temperatures</h2>
+  <table><thead><tr><th>Gas</th><th>°C</th><th>°C fan</th><th>°F</th></tr></thead><tbody id="oven"></tbody></table>
+</main>
+<script>
+(function () {
+  // Each unit maps to its base (millilitres, grams, or a temperature function).
+  var KINDS = {
+    volume: { label: 'Volume', units: { 'tsp': 4.929, 'tbsp': 14.787, 'cup (US)': 236.6, 'cup (metric)': 250, 'fl oz': 29.57, 'ml': 1, 'l': 1000, 'pint (UK)': 568.3 } },
+    weight: { label: 'Weight', units: { 'g': 1, 'kg': 1000, 'oz': 28.35, 'lb': 453.6 } },
+    cups: { label: 'Cups ↔ grams', units: { 'cup (US)': 236.6, 'tbsp': 14.787, 'tsp': 4.929, 'g': null, 'oz': null } },
+    temp: { label: 'Oven °C/°F', units: { '°C': 'c', '°F': 'f', '°C fan': 'fan', 'Gas mark': 'gas' } },
+  };
+  // Grams per US cup, for converting volume of an ingredient to weight.
+  var DENSITY = { 'Flour (plain)': 125, 'Sugar (white)': 200, 'Sugar (brown, packed)': 220, 'Icing sugar': 120, 'Butter': 227, 'Rice (uncooked)': 185, 'Oats (rolled)': 90, 'Milk': 245, 'Water': 237, 'Honey': 340, 'Cocoa powder': 85, 'Grated cheese': 100 };
+  var OVEN = [[1, 140, 120, 275], [2, 150, 130, 300], [3, 170, 150, 325], [4, 180, 160, 350], [5, 190, 170, 375], [6, 200, 180, 400], [7, 220, 200, 425], [8, 230, 210, 450], [9, 240, 220, 475]];
+  var KEY = 'kitchen-converter:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { kind: 'cups', ua: 'cup (US)', ub: 'g', ing: 'Flour (plain)', pinned: [], recent: [] };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function save() { try { var json = JSON.stringify(st); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  function num(v) { v = String(v).trim().replace(',', '.'); var f = /^(\d+)\s+(\d+)\/(\d+)$/.exec(v) || /^(\d+)\/(\d+)$/.exec(v); if (f) return f.length === 4 ? Number(f[1]) + f[2] / f[3] : f[1] / f[2]; var n = parseFloat(v); return isFinite(n) ? n : NaN; }
+  function fmt(n) { if (!isFinite(n)) return ''; var a = Math.abs(n); return String(a >= 100 ? Math.round(n) : a >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100); }
+
+  function toC(v, u) { return u === 'c' ? v : u === 'f' ? (v - 32) * 5 / 9 : u === 'fan' ? v + 20 : gasToC(v); }
+  function fromC(c, u) { return u === 'c' ? c : u === 'f' ? c * 9 / 5 + 32 : u === 'fan' ? c - 20 : cToGas(c); }
+  function gasToC(g) { var r = OVEN.find(function (o) { return o[0] === Math.round(g); }); return r ? r[1] : NaN; }
+  function cToGas(c) { var best = OVEN[0]; OVEN.forEach(function (o) { if (Math.abs(o[1] - c) < Math.abs(best[1] - c)) best = o; }); return best[0]; }
+
+  function convert(v, from, to) {
+    var K = KINDS[st.kind];
+    if (st.kind === 'temp') return fromC(toC(v, K.units[from]), K.units[to]);
+    if (st.kind === 'cups') {
+      var d = DENSITY[st.ing] || 125; // grams per US cup
+      function grams(x, u) { return u === 'g' ? x : u === 'oz' ? x * 28.35 : x * K.units[u] / 236.6 * d; }
+      var g = grams(v, from);
+      return to === 'g' ? g : to === 'oz' ? g / 28.35 : g / d * 236.6 / K.units[to];
+    }
+    return v * K.units[from] / K.units[to];
+  }
+  function fill() {
+    var K = KINDS[st.kind], names = Object.keys(K.units);
+    if (names.indexOf(st.ua) < 0) st.ua = names[0]; if (names.indexOf(st.ub) < 0) st.ub = names[1];
+    [['ua', st.ua], ['ub', st.ub]].forEach(function (p) { var s = $(p[0]); s.textContent = ''; names.forEach(function (n) { var o = document.createElement('option'); o.textContent = n; s.append(o); }); s.value = p[1]; });
+    $('ingredientRow').style.display = st.kind === 'cups' ? '' : 'none';
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === st.kind)); });
+  }
+  var recentTimer;
+  function update(fromB) {
+    var src = fromB ? $('b') : $('a'), dst = fromB ? $('a') : $('b'), v = num(src.value);
+    dst.value = isFinite(v) ? fmt(fromB ? convert(v, st.ub, st.ua) : convert(v, st.ua, st.ub)) : '';
+    $('note').textContent = st.kind === 'cups' ? '1 US cup of ' + st.ing.toLowerCase() + ' ≈ ' + DENSITY[st.ing] + ' g. Spoon and level for flour.' : st.kind === 'temp' ? 'Fan ovens run about 20 °C hotter; gas marks are rounded.' : 'Tip: type fractions like 1/2 or 1 1/2.';
+    var pair = pairKey(); $('pin').textContent = st.pinned.indexOf(pair) >= 0 ? '★ Pinned' : '☆ Pin this pair';
+    clearTimeout(recentTimer); recentTimer = setTimeout(function () { if (!isFinite(num($('a').value))) return; var entry = pair + '|' + $('a').value; st.recent = [entry].concat(st.recent.filter(function (x) { return x !== entry; })).slice(0, 5); save(); list(); }, 1200);
+    save();
+  }
+  function pairKey() { return st.kind + '|' + st.ua + '|' + st.ub + (st.kind === 'cups' ? '|' + st.ing : ''); }
+  function apply(key, amount) { var p = key.split('|'); st.kind = p[0]; st.ua = p[1]; st.ub = p[2]; if (p[3]) st.ing = p[3]; fill(); $('ing').value = st.ing; if (amount) $('a').value = amount; update(false); }
+  function list() {
+    var box = $('list'); box.textContent = '';
+    var items = st.pinned.map(function (k) { return [k, '★', null]; }).concat(st.recent.map(function (r) { var i = r.lastIndexOf('|'); return [r.slice(0, i), '', r.slice(i + 1)]; }).filter(function (r) { return st.pinned.indexOf(r[0]) < 0; }));
+    items.forEach(function (it) {
+      var p = it[0].split('|'), row = document.createElement('div'); row.className = 'item';
+      var go = document.createElement('button'); go.className = 'go'; go.type = 'button'; go.textContent = (it[1] ? it[1] + ' ' : '') + (it[2] ? it[2] + ' ' : '') + p[1] + ' → ' + p[2] + (p[3] ? ' · ' + p[3] : '');
+      go.addEventListener('click', function () { apply(it[0], it[2]); });
+      row.append(go);
+      if (it[1]) { var x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Unpin'); x.addEventListener('click', function () { st.pinned = st.pinned.filter(function (k) { return k !== it[0]; }); save(); list(); update(false); }); row.append(x); }
+      box.append(row);
+    });
+    if (!items.length) { var p = document.createElement('p'); p.className = 'note'; p.textContent = 'Conversions you use show up here.'; box.append(p); }
+  }
+  Object.keys(KINDS).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.dataset.kind = k; b.textContent = KINDS[k].label; b.addEventListener('click', function () { st.kind = k; fill(); update(false); }); $('tabs').append(b); });
+  Object.keys(DENSITY).forEach(function (n) { var o = document.createElement('option'); o.textContent = n; $('ing').append(o); });
+  OVEN.forEach(function (o) { var tr = document.createElement('tr'); o.forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.append(td); }); $('oven').append(tr); });
+  $('ing').value = st.ing;
+  $('a').addEventListener('input', function () { update(false); });
+  $('b').addEventListener('input', function () { update(true); });
+  $('ua').addEventListener('change', function () { st.ua = this.value; update(false); });
+  $('ub').addEventListener('change', function () { st.ub = this.value; update(false); });
+  $('ing').addEventListener('change', function () { st.ing = this.value; update(false); });
+  $('swap').addEventListener('click', function () { var t = st.ua; st.ua = st.ub; st.ub = t; var v = $('b').value; fill(); $('a').value = v; update(false); });
+  $('pin').addEventListener('click', function () { var k = pairKey(), i = st.pinned.indexOf(k); if (i >= 0) st.pinned.splice(i, 1); else st.pinned.unshift(k); save(); list(); update(false); });
+  fill(); update(false); list();
+})();
+</script>
+</body>
+</html>

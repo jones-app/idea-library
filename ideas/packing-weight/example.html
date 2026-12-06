@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Plan your kit for a three-day hike and keep an eye on the total weight.">
+<meta name="jones:icon" content="🎒">
+<title>Gear Weight Planner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f3ef; --card: #ffffff; --ink: #1d231c; --muted: #6c7768; --line: #dde3d9; --accent: #5c940d; --warn: #e8590c; --c1: #5c940d; --c2: #1c7ed6; --c3: #e8590c; --c4: #ae3ec9; --c5: #f59f00; --c6: #0ca678; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e110d; --card: #171b15; --ink: #e5ebe2; --muted: #93a08e; --line: #283024; --accent: #94d82d; --warn: #ff922b; --c1: #94d82d; --c2: #4dabf7; --c3: #ff922b; --c4: #da77f2; --c5: #ffd43b; --c6: #38d9a9; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e110d; --card: #171b15; --ink: #e5ebe2; --muted: #93a08e; --line: #283024; --accent: #94d82d; --warn: #ff922b; --c1: #94d82d; --c2: #4dabf7; --c3: #ff922b; --c4: #da77f2; --c5: #ffd43b; --c6: #38d9a9; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; flex: 1; }
+  select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 36px; padding: 0 8px; }
+  .sum { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
+  .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .big b { font-size: 36px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .big span { color: var(--muted); }
+  .big b.over { color: var(--warn); }
+  .stack { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--line); }
+  .stack i { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .target { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } .target input { width: 80px; font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 34px; padding: 0 8px; }
+  .cat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 14px 10px; }
+  .cat h2 { margin: 8px 0 2px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .cat h2 span:last-child { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .item { display: grid; grid-template-columns: 24px 1fr 76px 28px; gap: 8px; align-items: center; min-height: 44px; border-top: 1px solid var(--line); }
+  .item input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .item .tick { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -10px -12px -10px; cursor: pointer; }
+  .item input.n, .item input.w { min-width: 0; font: 15px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; outline: none; padding: 6px 0; }
+  .item input.w { text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px dashed var(--line); }
+  .item.off .n, .item.off .w { color: var(--muted); text-decoration: line-through; }
+  .item button { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 28px; min-height: 28px; }
+  .add { width: 100%; font: 14px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-top: 1px dashed var(--line); padding: 10px 0 2px; outline: none; }
+  .heavy { font-size: 13px; color: var(--muted); } .heavy b { color: var(--ink); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🎒 Gear weight</h1><select id="unit" aria-label="Units"><option value="g">grams</option><option value="oz">ounces</option></select></header>
+  <section class="sum"><div class="big"><b id="total">0</b><span id="sub"></span></div><div class="stack" id="stack"></div><div class="legend" id="legend"></div><label class="target">Base weight goal <input type="number" id="goal" min="0" inputmode="decimal" aria-label="Base weight goal"> <span id="goalU"></span></label><div class="heavy" id="heavy"></div></section>
+  <div id="cats" style="display:grid;gap:10px"></div>
+</main>
+<script>
+(function () {
+  // One key per category ("gear:cat:<name>"), so two people planning a
+  // shared trip can edit different categories at the same time.
+  var CAT = 'gear:cat:', SET = 'gear:settings';
+  var ORDER = ['Shelter', 'Sleep', 'Pack', 'Kitchen', 'Clothing', 'Essentials'], COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'];
+  var SEED = { Shelter: [['Tent (2p, trekking-pole)', 890], ['Stakes ×8', 80], ['Groundsheet', 120]], Sleep: [['Quilt, 0 °C', 620], ['Inflatable mat', 410], ['Pillow', 60]], Pack: [['Backpack 45 L', 980], ['Pack liner', 45]], Kitchen: [['Stove', 75], ['Pot 750 ml', 110], ['Gas 100 g (full)', 190, 1], ['Spork', 12], ['Water filter', 85]], Clothing: [['Rain jacket', 280], ['Puffy jacket', 330], ['Spare socks', 70], ['Hat & gloves', 90]], Essentials: [['Headlamp', 60], ['First-aid kit', 150], ['Phone', 190, 1], ['Power bank', 180], ['Map & compass', 70], ['Water 1.5 L', 1500, 1], ['Food ×2 days', 1400, 1]] };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var set = read(SET, null) || { unit: /^en-US/.test(navigator.language) ? 'oz' : 'g', goal: 5000 };
+  if (!ORDER.some(function (c) { return localStorage.getItem(CAT + c); })) ORDER.forEach(function (c) { write(CAT + c, SEED[c].map(function (x) { return { n: x[0], g: x[1], on: true, cons: !!x[2] }; })); });
+  $('unit').value = set.unit;
+  function items(c) { var v = read(CAT + c, []); return Array.isArray(v) ? v : []; }
+  function fmt(g, big) { if (set.unit === 'oz') { var oz = g / 28.3495; return big && oz >= 32 ? (oz / 16).toFixed(2) + ' lb' : oz.toFixed(1) + ' oz'; } return big && g >= 1000 ? (g / 1000).toFixed(2) + ' kg' : Math.round(g) + ' g'; }
+  function toG(v) { return set.unit === 'oz' ? v * 28.3495 : v; } function fromG(g) { return set.unit === 'oz' ? +(g / 28.3495).toFixed(1) : Math.round(g); }
+  function render(focus) {
+    var tot = 0, base = 0, cons = 0, per = {}, all = [];
+    ORDER.forEach(function (c) { per[c] = 0; items(c).forEach(function (it) { if (!it.on) return; tot += it.g; per[c] += it.g; if (it.cons) cons += it.g; else base += it.g; all.push([it.n, it.g]); }); });
+    $('total').textContent = fmt(tot, true);
+    var goalG = set.unit === 'oz' ? set.goal * 28.3495 : set.goal; $('total').className = goalG && base > goalG ? 'over' : '';
+    $('sub').textContent = 'total · base ' + fmt(base, true) + ' + consumables ' + fmt(cons, true);
+    $('goal').value = fromG(goalG); $('goalU').textContent = set.unit + (goalG ? ' · ' + (base <= goalG ? '✓ under by ' + fmt(goalG - base, true) : 'over by ' + fmt(base - goalG, true)) : '');
+    var st = $('stack'), lg = $('legend'); st.textContent = ''; lg.textContent = '';
+    ORDER.forEach(function (c, i) { if (!per[c]) return; var seg = document.createElement('i'); seg.style.width = (per[c] / tot * 100) + '%'; seg.style.background = 'var(' + COLORS[i] + ')'; seg.title = c + ' ' + fmt(per[c], true); st.append(seg); var l = document.createElement('span'); l.innerHTML = '<i></i>'; l.firstChild.style.background = 'var(' + COLORS[i] + ')'; l.append(c + ' ' + Math.round(per[c] / tot * 100) + '%'); lg.append(l); });
+    var heavy = all.sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3); $('heavy').innerHTML = ''; if (heavy.length) { $('heavy').append('Heaviest: '); heavy.forEach(function (h, i) { var b = document.createElement('b'); b.textContent = h[0]; $('heavy').append(b, ' ' + fmt(h[1]) + (i < heavy.length - 1 ? ' · ' : '')); }); }
+    var box = $('cats'); box.textContent = '';
+    ORDER.forEach(function (c, ci) {
+      var sec = document.createElement('section'); sec.className = 'cat'; var h = document.createElement('h2'); h.innerHTML = '<span></span><span></span>'; h.firstChild.textContent = c; h.firstChild.style.color = 'var(' + COLORS[ci] + ')'; h.lastChild.textContent = fmt(per[c], true); sec.append(h);
+      items(c).forEach(function (it, i) {
+        var row = document.createElement('div'); row.className = 'item' + (it.on ? '' : ' off');
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.on; cb.setAttribute('aria-label', 'Bring ' + it.n);
+        var n = document.createElement('input'); n.className = 'n'; n.value = it.n; n.maxLength = 60; n.setAttribute('aria-label', 'Item name'); n.title = it.cons ? 'Consumable (food, water, fuel)' : '';
+        var w = document.createElement('input'); w.className = 'w'; w.type = 'number'; w.min = '0'; w.step = set.unit === 'oz' ? '0.1' : '1'; w.inputMode = 'decimal'; w.value = fromG(it.g); w.setAttribute('aria-label', it.n + ' weight in ' + (set.unit === 'oz' ? 'ounces' : 'grams'));
+        var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove ' + it.n);
+        function upd(fn) { var list = items(c); if (!list[i]) return; fn(list[i]); write(CAT + c, list); }
+        cb.addEventListener('change', function () { upd(function (x) { x.on = cb.checked; }); render(); });
+        n.addEventListener('change', function () { upd(function (x) { x.n = n.value.trim() || 'Item'; }); render(); });
+        w.addEventListener('change', function () { upd(function (x) { x.g = Math.max(0, toG(+w.value || 0)); }); render(); });
+        del.addEventListener('click', function () { var list = items(c); list.splice(i, 1); write(CAT + c, list); render(); });
+        var tick = document.createElement('label'); tick.className = 'tick'; tick.append(cb);
+        row.append(tick, n, w, del); sec.append(row);
+      });
+      var add = document.createElement('input'); add.className = 'add'; add.placeholder = '+ Add to ' + c.toLowerCase() + ' (e.g. “Sit pad 60”)'; add.maxLength = 70; add.setAttribute('aria-label', 'Add item to ' + c); add.dataset.cat = c; add.enterKeyHint = 'done';
+      add.addEventListener('keydown', function (e) { if (e.key !== 'Enter' || !add.value.trim()) return; var m = /^(.*?)[\s,]+(\d+(?:[.,]\d+)?)\s*(g|oz|kg|lb)?$/i.exec(add.value.trim()), name = m ? m[1] : add.value.trim(), val = m ? parseFloat(m[2].replace(',', '.')) : 0, u = m && m[3] ? m[3].toLowerCase() : set.unit; var g = u === 'kg' ? val * 1000 : u === 'lb' ? val * 453.592 : u === 'oz' ? val * 28.3495 : val; var list = items(c); if (list.length >= 60) return; list.push({ n: name.slice(0, 60), g: g, on: true, cons: /water|food|fuel|gas|snack/i.test(name) }); write(CAT + c, list); render('[data-cat="' + c + '"]'); });
+      sec.append(add); box.append(sec);
+    });
+    if (focus) { var f = box.querySelector(focus); if (f) f.focus(); }
+  }
+  $('unit').addEventListener('change', function () { var g = set.unit === 'oz' ? set.goal * 28.3495 : set.goal; set.unit = $('unit').value; set.goal = set.unit === 'oz' ? +(g / 28.3495).toFixed(1) : Math.round(g); write(SET, set); render(); });
+  $('goal').addEventListener('change', function () { set.goal = Math.max(0, +$('goal').value || 0); write(SET, set); render(); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('gear:') === 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { set = read(SET, set) || set; $('unit').value = set.unit; render(); } });
+  if (set.unit === 'oz' && set.goal === 5000) set.goal = 176.4;
+  render();
+})();
+</script>
+</body>
+</html>

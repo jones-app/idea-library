@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Glide over endless generated mountains in 3D.">
+<meta name="jones:icon" content="⛰️">
+<title>Terrain Flyover</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --sky: #bfe3f5; --ink: #1c2b36; --panel: rgba(255,255,255,.7); --line: rgba(28,43,54,.15); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky: #0b1026; --ink: #e6ecf5; --panel: rgba(16,22,44,.7); --line: rgba(230,236,245,.14); }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky: #0b1026; --ink: #e6ecf5; --panel: rgba(16,22,44,.7); --line: rgba(230,236,245,.14); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--sky); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
+  .bar label { display: flex; gap: 6px; align-items: center; font-size: 12px; white-space: nowrap; } .bar input { width: 90px; }
+  .hint { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 12px; opacity: .7; pointer-events: none; }
+  .err { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #4dabf7; outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+</style>
+</head>
+<body>
+<div class="hint">Drag or tilt to steer · the land never ends</div>
+<div class="bar"><button type="button" id="world">🎲 New world</button><label>Speed <input type="range" id="speed" min="0" max="100" aria-label="Flying speed"></label><button type="button" id="pause">Pause</button></div>
+<script>
+(function () {
+  // Saves the world seed and flying speed, so your favourite landscape
+  // comes back the next time.
+  var KEY = 'terrain:settings', reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!s || typeof s.seed !== 'number') s = { seed: 1337, speed: reduced ? 15 : 45 };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  if (typeof THREE === 'undefined') { var d = document.createElement('div'); d.className = 'err'; d.textContent = 'The 3D library didn’t load. Open this once with a connection and it will work offline after that.'; document.body.append(d); return; }
+  // Value noise with smooth interpolation, layered as fractal noise.
+  var perm;
+  function reseed(seed) { perm = new Uint8Array(512); var p = []; for (var i = 0; i < 256; i++) p.push(i); var r = seed >>> 0 || 1; for (i = 255; i > 0; i--) { r = (r * 1664525 + 1013904223) >>> 0; var j = r % (i + 1), t = p[i]; p[i] = p[j]; p[j] = t; } for (i = 0; i < 512; i++) perm[i] = p[i & 255]; }
+  function hash(x, y) { return perm[(perm[x & 255] + y) & 511] / 255; }
+  function vnoise(x, y) { var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); var a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+  function fbm(x, y) { var t = 0, amp = 1, f = 1, norm = 0; for (var o = 0; o < 4; o++) { t += vnoise(x * f, y * f) * amp; norm += amp; amp *= .5; f *= 2.03; } return t / norm; }
+  function height(x, z) { var n = fbm(x * .018, z * .018), ridge = 1 - Math.abs(fbm(x * .009 + 40, z * .009) * 2 - 1); var h = (n - .45) * 130 + (ridge - .8) * 25; return Math.max(h, -2); }
+  reseed(s.seed);
+  var renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); document.body.prepend(renderer.domElement);
+  var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .5, 900);
+  var N = 110, SIZE = 440, geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); geo.rotateX(-Math.PI / 2);
+  var colors = new Float32Array(geo.attributes.position.count * 3); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  var mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), mesh = new THREE.Mesh(geo, mat); scene.add(mesh);
+  var water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ transparent: true, opacity: .85 })); water.rotation.x = -Math.PI / 2; water.position.y = -1.5; scene.add(water);
+  var sun = new THREE.DirectionalLight(0xffffff, 1); sun.position.set(-80, 120, -60); scene.add(sun); var amb = new THREE.AmbientLight(0xffffff, .45); scene.add(amb);
+  var stars = null;
+  var PAL;
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function theme() {
+    var night = dark();
+    PAL = night ? { sky: 0x0b1026, fog: 0x0b1026, water: 0x1b3a6b, sand: [.45, .42, .35], grass: [.12, .3, .2], forest: [.06, .2, .14], rock: [.3, .3, .36], snow: [.75, .8, .92], sun: 0x9fb4ff, sunI: .55, amb: .35 }
+                : { sky: 0xbfe3f5, fog: 0xcfe9f5, water: 0x3a8fc7, sand: [.9, .84, .62], grass: [.42, .66, .3], forest: [.22, .46, .22], rock: [.55, .52, .5], snow: [.9, .92, .96], sun: 0xfff1d6, sunI: 1, amb: .5 };
+    scene.background = new THREE.Color(PAL.sky); scene.fog = new THREE.Fog(PAL.fog, 120, SIZE * .48); water.material.color.set(PAL.water); sun.color.set(PAL.sun); sun.intensity = PAL.sunI; amb.intensity = PAL.amb;
+    if (night && !stars) { var g = new THREE.BufferGeometry(), p = []; for (var i = 0; i < 700; i++) { var th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * .45; p.push(Math.cos(th) * Math.sin(ph) * 600, Math.cos(ph) * 600, Math.sin(th) * Math.sin(ph) * 600); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, fog: false })); scene.add(stars); }
+    if (stars) stars.visible = night;
+    offsetDirty = true;
+  }
+  function colorFor(h) { var c = h < 1.5 ? PAL.sand : h < 11 ? PAL.grass : h < 21 ? PAL.forest : h < 31 ? PAL.rock : PAL.snow; return c; }
+  var pos = geo.attributes.position, base = new Float32Array(pos.count * 2); for (var i = 0; i < pos.count; i++) { base[i * 2] = pos.getX(i); base[i * 2 + 1] = pos.getZ(i); }
+  var ox = 0, oz = 0, cell = SIZE / N, offsetDirty = true, lastCX = null, lastCZ = null;
+  function rebuild() {
+    // Snap the grid to whole cells so vertices don't swim, then offset the mesh.
+    var cx = Math.round(ox / cell) * cell, cz = Math.round(oz / cell) * cell; if (!offsetDirty && cx === lastCX && cz === lastCZ) return; lastCX = cx; lastCZ = cz; offsetDirty = false;
+    for (var i = 0; i < pos.count; i++) { var x = base[i * 2] + cx, z = base[i * 2 + 1] + cz, h = height(x, z); pos.setY(i, h); var c = colorFor(h), j = (fbm(x * .2, z * .2) - .5) * .08; colors[i * 3] = c[0] + j; colors[i * 3 + 1] = c[1] + j; colors[i * 3 + 2] = c[2] + j; }
+    pos.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.computeVertexNormals(); mesh.position.set(cx, 0, cz); water.position.x = cx; water.position.z = cz;
+  }
+  function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 75 : 60; camera.updateProjectionMatrix(); }
+  var heading = 0, targetTurn = 0, paused = false, alt = 22, last = performance.now();
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!paused) { heading += targetTurn * dt * .8; var v = s.speed * .6 * dt; ox += Math.sin(heading) * v; oz -= Math.cos(heading) * v; }
+    rebuild();
+    var ground = 0; for (var k = 0; k <= 90; k += 30) ground = Math.max(ground, height(ox + Math.sin(heading) * k, oz - Math.cos(heading) * k) - k * .12); alt += ((ground + 16) - alt) * Math.min(1, dt * 1.2);
+    camera.position.set(ox, alt, oz); camera.rotation.order = 'YXZ'; camera.rotation.y = -heading; camera.rotation.x = -.3; camera.rotation.z = -targetTurn * .25;
+    renderer.render(scene, camera); requestAnimationFrame(frame);
+  }
+  var dragX = null;
+  renderer.domElement.addEventListener('pointerdown', function (e) { dragX = e.clientX; renderer.domElement.setPointerCapture(e.pointerId); });
+  renderer.domElement.addEventListener('pointermove', function (e) { if (dragX == null) return; targetTurn = Math.max(-1, Math.min(1, (e.clientX - dragX) / (innerWidth * .25))); });
+  function release() { dragX = null; targetTurn = 0; }
+  renderer.domElement.addEventListener('pointerup', release); renderer.domElement.addEventListener('pointercancel', release);
+  addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') targetTurn = -.8; if (e.key === 'ArrowRight') targetTurn = .8; });
+  addEventListener('keyup', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') targetTurn = 0; });
+  addEventListener('deviceorientation', function (e) { if (dragX != null || e.gamma == null) return; var g = e.gamma; targetTurn = Math.abs(g) > 8 ? Math.max(-1, Math.min(1, g / 35)) : 0; });
+  var sp = document.getElementById('speed'); sp.value = s.speed; sp.addEventListener('input', function () { s.speed = +sp.value; save(); });
+  document.getElementById('world').addEventListener('click', function () { s.seed = Math.floor(Math.random() * 1e9); save(); reseed(s.seed); offsetDirty = true; if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {}); });
+  var pb = document.getElementById('pause'); pb.addEventListener('click', function () { paused = !paused; pb.textContent = paused ? 'Fly' : 'Pause'; });
+  addEventListener('resize', resize);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  addEventListener('reliccolorschemechange', theme);
+  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  addEventListener('storage', function (e) { if (e.key === KEY) { try { var n = JSON.parse(e.newValue); if (n && typeof n.seed === 'number') { if (n.seed !== s.seed) { reseed(n.seed); offsetDirty = true; } s = n; sp.value = s.speed; } } catch (x) {} } });
+  theme(); resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A steady metronome and a guitar tuner in one pocket tool.">
+<meta name="jones:icon" content="🎚️">
+<title>Metronome &amp; Tuner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f0ec; --card: #ffffff; --ink: #1e1b18; --muted: #8a837a; --line: #e4ded5; --accent: #d9480f; --good: #2b8a3e; --beat: #ffe8cc; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #121110; --card: #1c1a18; --ink: #f1ece6; --muted: #a39b91; --line: #2f2b27; --accent: #ff8a4c; --good: #69db7c; --beat: #3a2412; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #121110; --card: #1c1a18; --ink: #f1ece6; --muted: #a39b91; --line: #2f2b27; --accent: #ff8a4c; --good: #69db7c; --beat: #3a2412; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  main { max-width: 480px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 42px; }
+  .seg button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: grid; gap: 14px; justify-items: center; }
+  .bpm { font: 700 84px/1 -apple-system, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .bpm small { display: block; text-align: center; font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: .1em; margin-top: 4px; }
+  .dots { display: flex; gap: 10px; }
+  .dot { width: 26px; height: 26px; border-radius: 50%; background: var(--line); border: 0; transition: transform .06s, background .06s; padding: 0; cursor: pointer; }
+  .dot.accent { box-shadow: inset 0 0 0 3px var(--accent); }
+  .dot.mute { opacity: .35; }
+  .dot.on { background: var(--accent); transform: scale(1.25); }
+  .row { display: flex; gap: 10px; align-items: center; width: 100%; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); height: 30px; }
+  .step { font: 700 22px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; width: 52px; height: 48px; }
+  .go { font: 700 18px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 99px; min-height: 60px; width: 100%; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .chips button, .chips select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .tempo { color: var(--muted); font-style: italic; min-height: 20px; }
+  .flash { position: fixed; inset: 0; pointer-events: none; background: var(--beat); opacity: 0; transition: opacity .15s; z-index: -1; }
+  .note { font: 700 96px/1 -apple-system, sans-serif; }
+  .note sub { font-size: 30px; color: var(--muted); font-weight: 500; }
+  .gauge { position: relative; width: 100%; max-width: 320px; height: 70px; }
+  .gauge .scale { position: absolute; left: 0; right: 0; top: 30px; height: 2px; background: var(--line); }
+  .gauge .tick { position: absolute; top: 20px; width: 2px; height: 22px; background: var(--line); transform: translateX(-1px); }
+  .gauge .tick.mid { background: var(--good); height: 30px; top: 16px; }
+  .gauge .needle { position: absolute; top: 8px; width: 4px; height: 46px; border-radius: 2px; background: var(--accent); transform: translateX(-2px); transition: left .12s; left: 50%; }
+  .gauge.ok .needle { background: var(--good); }
+  .gauge .lbl { position: absolute; top: 54px; font-size: 11px; color: var(--muted); transform: translateX(-50%); }
+  .cents { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .hz { font-size: 13px; color: var(--muted); }
+  .strings { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; width: 100%; }
+  .strings button { font: 700 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 48px; }
+  .strings button.near { border-color: var(--good); color: var(--good); }
+  .err { color: var(--accent); font-size: 13px; text-align: center; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<div class="flash" id="flash"></div>
+<main>
+  <div class="seg" role="tablist"><button type="button" role="tab" id="tabM" aria-selected="true">Metronome</button><button type="button" role="tab" id="tabT" aria-selected="false">Tuner</button></div>
+  <section class="card" id="metro">
+    <div class="bpm" id="bpm" aria-live="polite">96<small>BPM</small></div>
+    <div class="tempo" id="tempoName"></div>
+    <div class="dots" id="dots" aria-label="Beats — tap to accent or mute"></div>
+    <div class="row"><button type="button" class="step" id="minus" aria-label="Slower">−</button><input type="range" id="slider" min="30" max="240" value="96" aria-label="Tempo"><button type="button" class="step" id="plus" aria-label="Faster">+</button></div>
+    <div class="chips"><select id="meter" aria-label="Beats per bar"><option value="2">2/4</option><option value="3">3/4</option><option value="4" selected>4/4</option><option value="5">5/4</option><option value="6">6/8</option><option value="7">7/8</option></select><select id="sub" aria-label="Subdivision"><option value="1">♩ quarters</option><option value="2">♪♪ eighths</option><option value="3">triplets</option><option value="4">sixteenths</option></select><button type="button" id="tap">Tap tempo</button></div>
+    <button type="button" class="go" id="go">Start</button>
+  </section>
+  <section class="card" id="tuner" hidden>
+    <div class="note" id="note">–</div>
+    <div class="gauge" id="gauge"><div class="scale"></div><div class="needle" id="needle"></div></div>
+    <div class="cents" id="cents">Play a note</div>
+    <div class="hz" id="hz"></div>
+    <div class="strings" id="strings" aria-label="Reference tones — tap to hear"></div>
+    <div class="chips"><select id="a4" aria-label="Reference pitch"><option value="440" selected>A = 440 Hz</option><option value="442">A = 442 Hz</option><option value="432">A = 432 Hz</option></select></div>
+    <button type="button" class="go" id="listen">Start listening</button>
+    <div class="err" id="err"></div>
+  </section>
+</main>
+<script>
+(function () {
+  // Settings only (tempo, meter, accents, reference pitch) — one key.
+  var KEY = 'metronome:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var s = read(KEY, null); if (!s || typeof s.bpm !== 'number') s = { bpm: 96, meter: 4, sub: 1, marks: [2, 1, 1, 1], a4: 440 };
+  s.bpm = Math.min(240, Math.max(30, Math.round(s.bpm)));
+  function save() { write(KEY, s); }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  var ac = null; function ctx() { var s = sfx(); ac = s && s.ctx; return ac; }
+
+  // --- metronome (look-ahead scheduler, so clicks stay tight) ---
+  var NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+  function paintM() {
+    $('bpm').firstChild.nodeValue = s.bpm; $('slider').value = s.bpm; $('meter').value = s.meter; $('sub').value = s.sub;
+    $('tempoName').textContent = NAMES.filter(function (n) { return s.bpm < n[0]; })[0][1];
+    var d = $('dots'); d.textContent = '';
+    for (var i = 0; i < s.meter; i++) { var b = document.createElement('button'); b.type = 'button'; b.className = 'dot' + (s.marks[i] === 2 ? ' accent' : s.marks[i] === 0 ? ' mute' : ''); b.dataset.i = i; b.setAttribute('aria-label', 'Beat ' + (i + 1) + ': ' + ['muted', 'normal', 'accented'][s.marks[i]]); d.append(b); }
+  }
+  function setBpm(v) { s.bpm = Math.min(240, Math.max(30, Math.round(v))); save(); paintM(); }
+  function setMeter(m) { s.meter = m; var old = s.marks; s.marks = []; for (var i = 0; i < m; i++) s.marks.push(old[i] != null ? old[i] : i === 0 ? 2 : 1); if (m === 6) s.marks[3] = Math.max(1, s.marks[3]); save(); paintM(); }
+  setMeter(s.meter);
+  var timer = null, nextT = 0, beat = 0, subi = 0;
+  function click(t, kind) {
+    var a = ac, o = a.createOscillator(), g = a.createGain(); o.frequency.value = kind === 2 ? 1760 : kind === 1 ? 1100 : 800;
+    var peak = kind === 2 ? .5 : kind === 1 ? .32 : .14;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + .002); g.gain.exponentialRampToValueAtTime(.001, t + .05);
+    o.connect(g); g.connect(sfxAudio.out); o.start(t); o.stop(t + .06);
+  }
+  function tick() {
+    while (nextT < ac.currentTime + .12) {
+      var mark = s.marks[beat] != null ? s.marks[beat] : 1;
+      if (subi === 0) { if (mark) click(nextT, mark); var b = beat, delay = Math.max(0, (nextT - ac.currentTime) * 1000); setTimeout(function () { light(b); }, delay); }
+      else if (mark) click(nextT, 0);
+      nextT += 60 / s.bpm / s.sub;
+      if (++subi >= s.sub) { subi = 0; beat = (beat + 1) % s.meter; }
+    }
+  }
+  function light(b) { var dots = $('dots').children; for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === b); if (b === 0 && s.marks[0]) { $('flash').style.opacity = .7; setTimeout(function () { $('flash').style.opacity = 0; }, 90); } }
+  function start() { if (!ctx()) return; beat = 0; subi = 0; nextT = ac.currentTime + .06; tick(); timer = setInterval(tick, 25); $('go').textContent = 'Stop'; }
+  function stop() { clearInterval(timer); timer = null; $('go').textContent = 'Start'; light(-1); }
+  $('go').addEventListener('click', function () { timer ? stop() : start(); });
+  $('slider').addEventListener('input', function () { setBpm(+$('slider').value); });
+  $('minus').addEventListener('click', function () { setBpm(s.bpm - 1); });
+  $('plus').addEventListener('click', function () { setBpm(s.bpm + 1); });
+  $('meter').addEventListener('change', function () { setMeter(+$('meter').value); });
+  $('sub').addEventListener('change', function () { s.sub = +$('sub').value; save(); });
+  $('dots').addEventListener('click', function (e) { var b = e.target.closest('.dot'); if (!b) return; var i = +b.dataset.i; s.marks[i] = (s.marks[i] + 2) % 3; save(); paintM(); });
+  var taps = [];
+  $('tap').addEventListener('click', function () { var now = performance.now(); taps = taps.filter(function (t) { return now - t < 2500; }); taps.push(now); if (taps.length >= 2) { var gaps = []; for (var i = 1; i < taps.length; i++) gaps.push(taps[i] - taps[i - 1]); setBpm(60000 / (gaps.reduce(function (a, b) { return a + b; }) / gaps.length)); } });
+  document.addEventListener('keydown', function (e) { if (e.code === 'Space' && !$('metro').hidden) { e.preventDefault(); $('go').click(); } if (e.key === 'ArrowUp') setBpm(s.bpm + 1); if (e.key === 'ArrowDown') setBpm(s.bpm - 1); });
+
+  // --- tuner (autocorrelation pitch detection) ---
+  var NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'], GUITAR = [40, 45, 50, 55, 59, 64];
+  $('a4').value = String(s.a4 || 440);
+  for (var t = 0; t <= 100; t += 25) { var tk = document.createElement('div'); tk.className = 'tick' + (t === 50 ? ' mid' : ''); tk.style.left = t + '%'; $('gauge').append(tk); var lb = document.createElement('div'); lb.className = 'lbl'; lb.style.left = t + '%'; lb.textContent = (t - 50) + '¢'; $('gauge').append(lb); }
+  function midiFreq(m) { return s.a4 * Math.pow(2, (m - 69) / 12); }
+  GUITAR.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.textContent = NOTE_NAMES[m % 12].replace('♯', '#') + (Math.floor(m / 12) - 1); b.dataset.m = m; b.setAttribute('aria-label', 'Play ' + b.textContent); b.addEventListener('click', function () { var a = ctx(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + .02; o.type = 'triangle'; o.frequency.value = midiFreq(m); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.3, t0 + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + 2.2); o.connect(g); g.connect(sfxAudio.out); o.start(t0); o.stop(t0 + 2.3); }); $('strings').append(b); });
+  $('a4').addEventListener('change', function () { s.a4 = +$('a4').value; save(); });
+  var stream = null, analyser = null, buf = null, raf = 0;
+  function detect(b, rate) {
+    var n = b.length, rms = 0; for (var i = 0; i < n; i++) rms += b[i] * b[i]; rms = Math.sqrt(rms / n); if (rms < .01) return -1;
+    var min = Math.floor(rate / 1400), max = Math.floor(rate / 60), best = -1, bestC = 0, prev = 1, c;
+    var corr = new Float32Array(max + 2);
+    for (var lag = min; lag <= max + 1; lag++) { c = 0; for (i = 0; i < n - lag; i++) c += b[i] * b[i + lag]; corr[lag] = c; }
+    var norm = 0; for (i = 0; i < n; i++) norm += b[i] * b[i];
+    for (lag = min + 1; lag <= max; lag++) { c = corr[lag] / norm; if (c > .5 && corr[lag] > corr[lag - 1] && corr[lag] >= corr[lag + 1] && c > bestC) { bestC = c; best = lag; if (c > .9) break; } }
+    if (best < 0) return -1;
+    var y1 = corr[best - 1], y2 = corr[best], y3 = corr[best + 1], shift = (y3 - y1) / (2 * (2 * y2 - y1 - y3)) || 0;
+    return rate / (best + shift);
+  }
+  var smooth = null;
+  function loop() {
+    analyser.getFloatTimeDomainData(buf); var f = detect(buf, ac.sampleRate);
+    if (f > 0) {
+      smooth = smooth && Math.abs(f - smooth) / smooth < .06 ? smooth * .7 + f * .3 : f;
+      var m = 69 + 12 * Math.log2(smooth / s.a4), near = Math.round(m), cents = Math.round((m - near) * 100);
+      $('note').innerHTML = ''; $('note').append(NOTE_NAMES[((near % 12) + 12) % 12]); var sb = document.createElement('sub'); sb.textContent = Math.floor(near / 12) - 1; $('note').append(sb);
+      $('needle').style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%'; $('gauge').classList.toggle('ok', Math.abs(cents) <= 5);
+      $('cents').textContent = Math.abs(cents) <= 5 ? 'In tune ✓' : cents < 0 ? cents + '¢ · tune up ↑' : '+' + cents + '¢ · tune down ↓';
+      $('hz').textContent = smooth.toFixed(1) + ' Hz';
+      $('strings').querySelectorAll('button').forEach(function (b) { b.classList.toggle('near', +b.dataset.m === near); });
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  function listen() {
+    if (stream) { cancelAnimationFrame(raf); stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('listen').textContent = 'Start listening'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('err').textContent = 'This browser can’t use the microphone here — the reference tones still work.'; return; }
+    if (!ctx()) return;
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (st) {
+      stream = st; var src = ac.createMediaStreamSource(st); analyser = ac.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize); src.connect(analyser);
+      $('listen').textContent = 'Stop listening'; $('err').textContent = ''; loop();
+    }, function () { $('err').textContent = 'Microphone access was denied — the reference tones still work.'; });
+  }
+  $('listen').addEventListener('click', listen);
+  function tab(tuner) { $('tabM').setAttribute('aria-selected', !tuner); $('tabT').setAttribute('aria-selected', tuner); $('metro').hidden = tuner; $('tuner').hidden = !tuner; if (tuner && timer) stop(); if (!tuner && stream) listen(); }
+  $('tabM').addEventListener('click', function () { tab(false); });
+  $('tabT').addEventListener('click', function () { tab(true); });
+  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && typeof n.bpm === 'number') { s = n; setMeter(s.meter); $('a4').value = String(s.a4 || 440); } } });
+  paintM();
+})();
+</script>
+</body>
+</html>

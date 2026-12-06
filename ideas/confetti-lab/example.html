@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Tune confetti, fireworks, and sparkles, then copy the effect as plain JavaScript.">
+<meta name="jones:icon" content="🎊">
+<title>Celebration Lab</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbf7f2; --panel: rgba(255,255,255,.9); --fg: #1f1a16; --muted: #6f665d; --line: rgba(31,26,22,.12); --accent: #e8590c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0b0a; --panel: rgba(24,20,18,.88); --fg: #f4eee8; --muted: #a79c92; --line: rgba(244,238,232,.12); --accent: #ff8a4c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0b0a; --panel: rgba(24,20,18,.88); --fg: #f4eee8; --muted: #a79c92; --line: rgba(244,238,232,.12); --accent: #ff8a4c; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  .hint { position: fixed; top: 38%; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 18px; pointer-events: none; transition: opacity .6s; }
+  .panel { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 8px; }
+  .fx { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fx button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; white-space: nowrap; }
+  .fx button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  label { display: grid; grid-template-columns: 74px 1fr 34px; gap: 8px; align-items: center; color: var(--muted); }
+  input[type="range"] { accent-color: var(--accent); }
+  output { text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 6px; }
+  .row button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; }
+  .colours { display: flex; gap: 6px; }
+  .colours button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+  .colours button[aria-pressed="true"] { border-color: var(--fg); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .how { margin: 0; font-size: 12px; line-height: 1.45; opacity: .75; } .how code { font: 11px ui-monospace, monospace; }
+  pre { margin: 0; max-height: 180px; overflow: auto; background: color-mix(in srgb, var(--fg) 7%, transparent); border-radius: 8px; padding: 8px; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Tap anywhere to fire the selected effect."></canvas>
+<div class="hint" id="hint">Tap anywhere to celebrate 🎉</div>
+<div class="panel">
+  <div class="fx" role="group" aria-label="Effect" id="fx"></div>
+  <label>Amount<input type="range" id="amount" min="20" max="400" step="10"><output id="amountOut"></output></label>
+  <label>Gravity<input type="range" id="gravity" min="0" max="2" step="0.05"><output id="gravityOut"></output></label>
+  <label>Spread<input type="range" id="spread" min="10" max="360" step="5"><output id="spreadOut"></output></label>
+  <div class="colours" role="group" aria-label="Colours" id="colours"></div>
+  <div class="row"><button type="button" id="copy">Copy as JavaScript</button><button type="button" id="show">Show snippet</button></div>
+  <p class="how">The snippet is plain JavaScript with no libraries. Paste it into a <code>&lt;script&gt;</code> tag on your page, then call <code>celebrate()</code> — for example from a button’s click handler. <code>celebrate(x, y)</code> fires from a point on screen.</p>
+  <pre id="snippet" hidden></pre>
+</div>
+<script>
+(function () {
+  var EFFECTS = { confetti: 'Confetti', fireworks: 'Fireworks', hearts: 'Falling hearts', sparkle: 'Sparkle trail' };
+  var PALETTES = { party: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93'], gold: ['#f9d976', '#f39f86', '#ffd700', '#fff1c1'], pastel: ['#ffadad', '#ffd6a5', '#caffbf', '#9bf6ff', '#bdb2ff'], mono: ['#ffffff', '#c9c9c9', '#8a8a8a'] };
+  var KEY = 'celebration-lab:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { effect: 'confetti', amount: 150, gravity: 1, spread: 90, palette: 'party' };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!EFFECTS[s.effect]) s.effect = 'confetti'; if (!PALETTES[s.palette]) s.palette = 'party';
+  function save() { try { var j = JSON.stringify(s); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  var canvas = $('c'), ctx = canvas.getContext('2d'), W, H, parts = [], rockets = [];
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function resize() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  function colour() { var p = PALETTES[s.palette]; var c = p[Math.floor(Math.random() * p.length)]; return (s.palette === 'mono' && !isDark()) ? '#333' : c; }
+  function burst(x, y, n, speed, dirDeg, spreadDeg, kind) {
+    for (var i = 0; i < n; i++) {
+      var a = (dirDeg + (Math.random() - 0.5) * spreadDeg) * Math.PI / 180, v = speed * (0.4 + Math.random() * 0.8);
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6, vr: (Math.random() - .5) * 12, size: 5 + Math.random() * 6, c: colour(), life: 1, kind: kind, decay: kind === 'spark' ? 1.4 : 0.35 + Math.random() * 0.2 });
+    }
+  }
+  function fire(x, y) {
+    $('hint').style.opacity = 0;
+    var n = reduced ? Math.min(40, s.amount) : s.amount;
+    if (s.effect === 'confetti') burst(x, y, n, 900, -90, s.spread, 'paper');
+    if (s.effect === 'fireworks') rockets.push({ x: x, y: H, ty: Math.min(y, H * 0.7), vy: -900 });
+    if (s.effect === 'hearts') for (var i = 0; i < n / 3; i++) parts.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.5, vx: (Math.random() - .5) * 40, vy: 60 + Math.random() * 80, r: 0, vr: (Math.random() - .5) * 2, size: 12 + Math.random() * 14, c: colour(), life: 1, kind: 'heart', decay: 0.12 });
+    if (s.effect === 'sparkle') burst(x, y, Math.max(8, n / 10), 160, 0, 360, 'spark');
+  }
+  function heart(p) { var z = p.size / 16; ctx.scale(z, z); ctx.beginPath(); ctx.moveTo(0, 5); ctx.bezierCurveTo(-8, -2, -6, -10, 0, -5); ctx.bezierCurveTo(6, -10, 8, -2, 0, 5); ctx.fill(); }
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.033, (now - last) / 1000); last = now;
+    ctx.clearRect(0, 0, W, H);
+    rockets = rockets.filter(function (r) {
+      r.y += r.vy * dt; ctx.fillStyle = isDark() ? '#fff' : '#222'; ctx.fillRect(r.x - 1.5, r.y, 3, 10);
+      if (r.y <= r.ty) { burst(r.x, r.y, s.amount, 420, 0, 360, 'spark'); return false; } return true;
+    });
+    var g = 1400 * s.gravity;
+    parts = parts.filter(function (p) {
+      p.vy += (p.kind === 'heart' ? g * 0.02 : p.kind === 'spark' ? g * 0.25 : g) * dt;
+      p.vx *= p.kind === 'paper' ? 0.985 : 0.99; if (p.kind === 'paper') p.vy = Math.min(p.vy, 260 * Math.max(0.3, s.gravity));
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= p.decay * dt;
+      if (p.life <= 0 || p.y > H + 40) return false;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c;
+      if (p.kind === 'paper') ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2 * Math.abs(Math.cos(p.r * 2)) + 1);
+      else if (p.kind === 'heart') heart(p);
+      else { ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, 7); ctx.fill(); }
+      ctx.restore(); return true;
+    });
+    requestAnimationFrame(frame);
+  }
+  var trailing = false;
+  canvas.addEventListener('pointerdown', function (e) { fire(e.clientX, e.clientY); trailing = s.effect === 'sparkle'; });
+  canvas.addEventListener('pointermove', function (e) { if (trailing) burst(e.clientX, e.clientY, 3, 90, 0, 360, 'spark'); });
+  canvas.addEventListener('pointerup', function () { trailing = false; });
+
+  // The copied snippet: this function's own source with the current settings filled in, so it is exactly what runs here.
+  function celebrateTemplate(x, y) {
+    var S = __SETTINGS__;
+    var c = document.createElement('canvas'), ctx = c.getContext('2d'), d = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647';
+    c.width = W * d; c.height = H * d; ctx.scale(d, d); document.body.appendChild(c);
+    if (x == null) x = W / 2; if (y == null) y = H * 0.4;
+    var n = matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(40, S.amount) : S.amount;
+    var parts = [], rockets = [], g = 1400 * S.gravity;
+    function colour() { return S.colors[Math.floor(Math.random() * S.colors.length)]; }
+    function burst(bx, by, count, speed, dir, spread, kind) {
+      for (var i = 0; i < count; i++) { var a = (dir + (Math.random() - 0.5) * spread) * Math.PI / 180, v = speed * (0.4 + Math.random() * 0.8);
+        parts.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6, vr: (Math.random() - 0.5) * 12, size: 5 + Math.random() * 6, c: colour(), life: 1, kind: kind, decay: kind === 'spark' ? 1.4 : 0.35 + Math.random() * 0.2 }); }
+    }
+    if (S.effect === 'confetti') burst(x, y, n, 900, -90, S.spread, 'paper');
+    if (S.effect === 'fireworks') rockets.push({ x: x, y: H, ty: Math.min(y, H * 0.7), vy: -900 });
+    if (S.effect === 'hearts') for (var i = 0; i < n / 3; i++) parts.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.5, vx: (Math.random() - 0.5) * 40, vy: 60 + Math.random() * 80, r: 0, vr: (Math.random() - 0.5) * 2, size: 12 + Math.random() * 14, c: colour(), life: 1, kind: 'heart', decay: 0.12 });
+    if (S.effect === 'sparkle') burst(x, y, Math.max(8, n / 4), 160, 0, 360, 'spark');
+    var last = performance.now();
+    requestAnimationFrame(function frame(now) {
+      var dt = Math.min(0.033, (now - last) / 1000); last = now; ctx.clearRect(0, 0, W, H);
+      rockets = rockets.filter(function (r) { r.y += r.vy * dt; ctx.fillStyle = S.colors[0]; ctx.fillRect(r.x - 1.5, r.y, 3, 10); if (r.y <= r.ty) { burst(r.x, r.y, n, 420, 0, 360, 'spark'); return false; } return true; });
+      parts = parts.filter(function (p) {
+        p.vy += (p.kind === 'heart' ? g * 0.02 : p.kind === 'spark' ? g * 0.25 : g) * dt; p.vx *= p.kind === 'paper' ? 0.985 : 0.99;
+        if (p.kind === 'paper') p.vy = Math.min(p.vy, 260 * Math.max(0.3, S.gravity));
+        p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= p.decay * dt;
+        if (p.life <= 0 || p.y > H + 40) return false;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c;
+        if (p.kind === 'paper') ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2 * Math.abs(Math.cos(p.r * 2)) + 1);
+        else if (p.kind === 'heart') { var z = p.size / 16; ctx.scale(z, z); ctx.beginPath(); ctx.moveTo(0, 5); ctx.bezierCurveTo(-8, -2, -6, -10, 0, -5); ctx.bezierCurveTo(6, -10, 8, -2, 0, 5); ctx.fill(); }
+        else { ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, 7); ctx.fill(); }
+        ctx.restore(); return true;
+      });
+      if (parts.length || rockets.length) requestAnimationFrame(frame); else c.remove();
+    });
+  }
+  function snippet() {
+    var settings = JSON.stringify({ effect: s.effect, amount: s.amount, gravity: s.gravity, spread: s.spread, colors: PALETTES[s.palette] });
+    return '// ' + EFFECTS[s.effect] + ' from the Celebration Lab.\n' +
+      '// Paste inside a <script> tag, then call celebrate() — e.g. button.addEventListener(\'click\', () => celebrate());\n' +
+      '// celebrate(x, y) fires from a point in pixels. No libraries needed; it cleans up after itself.\n' +
+      celebrateTemplate.toString().replace('function celebrateTemplate', 'function celebrate').replace('__SETTINGS__', settings).replace(/\n  /g, '\n') + '\n';
+  }
+  function sync() {
+    ['amount', 'gravity', 'spread'].forEach(function (k) { $(k).value = s[k]; $(k + 'Out').textContent = s[k]; });
+    document.querySelectorAll('#fx button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.fx === s.effect)); });
+    document.querySelectorAll('#colours button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.p === s.palette)); });
+    $('snippet').textContent = snippet();
+  }
+  Object.keys(EFFECTS).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.dataset.fx = k; b.textContent = EFFECTS[k]; b.addEventListener('click', function () { s.effect = k; save(); sync(); fire(W / 2, H * 0.4); }); $('fx').append(b); });
+  Object.keys(PALETTES).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.dataset.p = k; b.setAttribute('aria-label', k + ' colours'); b.style.background = 'conic-gradient(' + PALETTES[k].join(',') + ')'; b.addEventListener('click', function () { s.palette = k; save(); sync(); }); $('colours').append(b); });
+  ['amount', 'gravity', 'spread'].forEach(function (k) { $(k).addEventListener('input', function () { s[k] = Number(this.value); save(); sync(); }); });
+  $('show').addEventListener('click', function () { $('snippet').hidden = !$('snippet').hidden; this.textContent = $('snippet').hidden ? 'Show snippet' : 'Hide snippet'; });
+  $('copy').addEventListener('click', function () { var b = this; (navigator.clipboard ? navigator.clipboard.writeText(snippet()) : Promise.reject()).then(function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = 'Copy as JavaScript'; }, 1500); }, function () { $('snippet').hidden = false; }); });
+  window.addEventListener('resize', resize);
+  resize(); sync(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

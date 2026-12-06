@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A snow globe holiday card — shake your phone or tap to let it snow.">
+<meta name="jones:icon" content="❄️">
+<title>Snow Globe Greetings</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #e7f0fb; --bg2: #fdf6ee; --ink: #1f3350; --muted: #6b7f99; --sky1: #bcd7f5; --sky2: #eef5ff; --ground: #ffffff; --base1: #8b5a2b; --base2: #5e3a1a; --gold: #c9a227; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #0a1224; --bg2: #140f1f; --ink: #e8eefb; --muted: #97a6c4; --sky1: #0e1f45; --sky2: #28406f; --ground: #dfe8f5; --base1: #6b4423; --base2: #3f2612; --gold: #e8c547; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #0a1224; --bg2: #140f1f; --ink: #e8eefb; --muted: #97a6c4; --sky1: #0e1f45; --sky2: #28406f; --ground: #dfe8f5; --base1: #6b4423; --base2: #3f2612; --gold: #e8c547; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: radial-gradient(circle at 50% 30%, var(--bg2), var(--bg1)); color: var(--ink); font: 16px/1.4 Georgia, "Iowan Old Style", serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .globe { position: relative; width: min(82vw, 340px, 55vh); aspect-ratio: 1 / 1.18; cursor: pointer; border: 0; background: none; padding: 0; }
+  .glass { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, var(--sky2), var(--sky1)); box-shadow: inset -10px -20px 40px rgba(0,0,0,.18), inset 10px 10px 30px rgba(255,255,255,.35), 0 20px 40px rgba(0,0,0,.18); }
+  .glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .glass::after { content: ''; position: absolute; left: 16%; top: 10%; width: 28%; height: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255,255,255,.55), transparent 70%); transform: rotate(-25deg); pointer-events: none; }
+  .base { position: absolute; left: 8%; right: 8%; bottom: 0; height: 22%; border-radius: 14px 14px 26px 26px / 10px 10px 30px 30px; background: linear-gradient(var(--base1), var(--base2)); box-shadow: 0 12px 30px rgba(0,0,0,.3); display: grid; place-items: center; }
+  .base span { font: italic 700 clamp(14px, 4.5vw, 19px) Georgia, serif; color: var(--gold); letter-spacing: .04em; }
+  h1 { margin: 0; font-weight: 400; font-style: italic; font-size: clamp(26px, 8vw, 36px); text-align: center; }
+  p { margin: 0; color: var(--muted); text-align: center; max-width: 34ch; }
+  .hint { font: 13px -apple-system, sans-serif; color: var(--muted); }
+  .globe:focus-visible { outline: 3px solid var(--gold); outline-offset: 6px; border-radius: 20px; }
+</style>
+</head>
+<body>
+<button type="button" class="globe" id="globe" aria-label="Snow globe — tap or shake to swirl the snow">
+  <div class="glass"><canvas id="c"></canvas></div>
+  <div class="base"><span>Happy Holidays</span></div>
+</button>
+<h1>Warmest wishes</h1>
+<p>From our home to yours — may your days be cosy and bright. Love, the Rivera family</p>
+<div class="hint" id="hint">Tap or shake to let it snow</div>
+<script>
+(function () {
+  // Counts shakes across visits — just for fun, and it syncs.
+  var KEY = 'snowglobe:shakes';
+  var c = document.getElementById('c'), ctx = c.getContext('2d'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W, H, flakes = [], swirl = 0, shakes = 0, dpr = Math.min(2, devicePixelRatio || 1);
+  try { shakes = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function size() { var r = c.getBoundingClientRect(); W = r.width; H = r.height; c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function init() { flakes = []; for (var i = 0; i < 260; i++) flakes.push({ x: Math.random() * W, y: H * (.72 + Math.random() * .22), r: .8 + Math.random() * 2.2, vx: 0, vy: 0, settled: true }); }
+  function scene() {
+    var ground = css('--ground'), night = matchMedia('(prefers-color-scheme: dark)').matches; var m = document.documentElement.getAttribute('data-relic-color-scheme'); if (m) night = m === 'dark';
+    // moon / sun
+    ctx.fillStyle = night ? 'rgba(255,248,220,.9)' : 'rgba(255,236,170,.9)'; ctx.beginPath(); ctx.arc(W * .74, H * .24, W * .06, 0, 7); ctx.fill();
+    // hills
+    ctx.fillStyle = ground; ctx.beginPath(); ctx.moveTo(0, H * .74); ctx.quadraticCurveTo(W * .3, H * .64, W * .55, H * .72); ctx.quadraticCurveTo(W * .8, H * .8, W, H * .7); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    // trees
+    [[.2, .7, .16], [.3, .72, .11], [.82, .71, .13]].forEach(function (t) { var x = W * t[0], y = H * t[1], s = W * t[2]; ctx.fillStyle = '#5b3a1e'; ctx.fillRect(x - s * .07, y - s * .1, s * .14, s * .2); ctx.fillStyle = night ? '#1f5a3d' : '#2f7d4f'; for (var k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x, y - s * (1.1 - k * .28) - s * .1); ctx.lineTo(x - s * (.35 + k * .1), y - s * (.45 - k * .2) - s * .1); ctx.lineTo(x + s * (.35 + k * .1), y - s * (.45 - k * .2) - s * .1); ctx.fill(); } ctx.fillStyle = ground; ctx.beginPath(); ctx.moveTo(x, y - s * 1.2); ctx.lineTo(x - s * .12, y - s * .95); ctx.lineTo(x + s * .12, y - s * .95); ctx.fill(); });
+    // cottage
+    var hx = W * .5, hy = H * .71, hw = W * .22, hh = W * .15;
+    ctx.fillStyle = night ? '#8a4b3a' : '#b5654d'; ctx.fillRect(hx - hw / 2, hy - hh, hw, hh);
+    ctx.fillStyle = ground; ctx.beginPath(); ctx.moveTo(hx - hw * .62, hy - hh); ctx.lineTo(hx, hy - hh * 1.75); ctx.lineTo(hx + hw * .62, hy - hh); ctx.fill();
+    ctx.fillStyle = '#5b3a1e'; ctx.fillRect(hx + hw * .18, hy - hh * 1.6, hw * .12, hh * .35);
+    ctx.fillStyle = night ? '#ffd76a' : '#ffe7a3'; ctx.fillRect(hx - hw * .36, hy - hh * .72, hw * .22, hh * .3); ctx.fillRect(hx + hw * .1, hy - hh * .72, hw * .22, hh * .3);
+    if (night) { ctx.fillStyle = 'rgba(255,215,106,.18)'; ctx.beginPath(); ctx.arc(hx, hy - hh * .55, hw * .7, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#4a2c14'; ctx.fillRect(hx - hw * .08, hy - hh * .42, hw * .16, hh * .42);
+  }
+  function frame() {
+    ctx.clearRect(0, 0, W, H); scene();
+    var cx = W / 2, cy = H / 2, R = W / 2 - 2;
+    ctx.fillStyle = '#fff';
+    flakes.forEach(function (f) {
+      if (!f.settled) {
+        // swirl around the centre, fade to gentle falling as the swirl decays
+        var dx = f.x - cx, dy = f.y - cy; f.vx += (-dy * .0006 * swirl) + (Math.random() - .5) * .06; f.vy += (dx * .0006 * swirl) + .018 + (Math.random() - .5) * .04;
+        f.vx *= .985; f.vy *= .985; f.vy = Math.min(f.vy, .9 + swirl * 3); f.x += f.vx; f.y += f.vy;
+        var d = Math.hypot(f.x - cx, f.y - cy); if (d > R - f.r) { var a = Math.atan2(f.y - cy, f.x - cx); f.x = cx + Math.cos(a) * (R - f.r); f.y = cy + Math.sin(a) * (R - f.r); f.vx *= -.3; f.vy *= -.3; }
+        if (swirl < .05 && f.y > H * (.74 + (f.x % 17) / 17 * .18)) f.settled = true;
+      }
+      ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+    });
+    ctx.globalAlpha = 1; swirl *= .985;
+    if (!reduced || swirl > .01) requestAnimationFrame(frame);
+  }
+  function shake(power) {
+    swirl = Math.min(3, swirl + power); flakes.forEach(function (f) { f.settled = false; f.vx += (Math.random() - .5) * 6 * power; f.vy -= Math.random() * 5 * power; });
+    shakes++; try { localStorage.setItem(KEY, String(shakes)); } catch (e) {}
+    document.getElementById('hint').textContent = shakes === 1 ? 'Let it snow ❄️' : 'Shaken ' + shakes + ' times ❄️';
+    if (navigator.vibrate) navigator.vibrate(25); if (reduced) requestAnimationFrame(frame);
+  }
+  var asked = false;
+  document.getElementById('globe').addEventListener('click', function () {
+    shake(1);
+    // iOS asks for motion permission on the first tap; afterwards shaking works too.
+    if (!asked && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') { asked = true; DeviceMotionEvent.requestPermission().catch(function () {}); }
+  });
+  var lastShake = 0;
+  addEventListener('devicemotion', function (e) { var a = e.accelerationIncludingGravity || e.acceleration; if (!a) return; var m = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (m > 22 && Date.now() - lastShake > 400) { lastShake = Date.now(); shake(.8); } });
+  addEventListener('resize', function () { size(); init(); });
+  size(); init(); frame(); setTimeout(function () { shake(.8); shakes--; try { localStorage.setItem(KEY, String(Math.max(0, shakes))); } catch (e) {} document.getElementById('hint').textContent = 'Tap or shake to let it snow'; }, 600);
+})();
+</script>
+</body>
+</html>

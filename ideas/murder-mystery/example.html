@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A 1920s murder mystery dinner party for six, with character sheets and clues.">
+<meta name="jones:icon" content="🕵️">
+<title>Murder at Maple Manor</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3ede4; --card: #fffaf3; --ink: #2a1f1a; --muted: #8b7b6d; --line: #e5d9c8; --blood: #9b1c1c; --gold: #a47a1e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0b0a; --card: #1a1512; --ink: #efe5d8; --muted: #a8988a; --line: #342a22; --blood: #ff6b6b; --gold: #e7c26a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e0b0a; --card: #1a1512; --ink: #efe5d8; --muted: #a8988a; --line: #342a22; --blood: #ff6b6b; --gold: #e7c26a; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Georgia, "Iowan Old Style", serif; }
+  main { max-width: 620px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  main > * { min-width: 0; }
+  .title { text-align: center; } .title small { font: 600 11px -apple-system, sans-serif; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); } .title h1 { margin: 4px 0; font-size: clamp(28px, 8vw, 38px); font-style: italic; } .title p { margin: 0; color: var(--muted); font-style: italic; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .tabs button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 40px; }
+  .tabs button[aria-selected="true"] { background: var(--blood); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 6px; font-size: 18px; }
+  .who { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .who button { text-align: left; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; }
+  .who button b { display: block; font-size: 17px; } .who button small { color: var(--muted); font: 13px -apple-system, sans-serif; }
+  .who .e { font-size: 30px; }
+  .secret { border: 2px dashed var(--blood); }
+  .secret .veil { text-align: center; padding: 20px 0; font: 600 15px -apple-system, sans-serif; color: var(--muted); }
+  .secret dl { margin: 0; } .secret dt { font: 700 12px -apple-system, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--blood); margin-top: 10px; } .secret dd { margin: 2px 0 0; }
+  .hold { font: 700 15px -apple-system, sans-serif; color: #fff; background: var(--blood); border: 0; border-radius: 12px; min-height: 52px; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .round { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); } .round:first-child { border-top: 0; }
+  .round .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 14px -apple-system, sans-serif; background: var(--line); }
+  .round.on .n { background: var(--gold); color: #fff; }
+  .round .locked { color: var(--muted); font-style: italic; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 14px; }
+  .btn.red { background: var(--blood); color: #fff; border-color: var(--blood); }
+  .vote { display: grid; gap: 6px; } .vote button { display: flex; justify-content: space-between; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 46px; padding: 0 12px; align-items: center; } .vote button b { font: 700 14px -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .reveal { text-align: center; } .reveal .big { font-size: 60px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  button:focus-visible { outline: 2px solid var(--blood); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="title"><small>A dinner party for six</small><h1>Murder at Maple Manor</h1><p>Lord Ashcombe has been found in the library, a candlestick at his feet…</p></div>
+  <div class="tabs" role="tablist"><button type="button" role="tab" data-t="cast">The guests</button><button type="button" role="tab" data-t="rounds">Clues</button><button type="button" role="tab" data-t="accuse">Accuse</button></div>
+  <section id="cast"></section>
+  <section id="rounds" hidden></section>
+  <section id="accuse" hidden></section>
+</main>
+<script>
+(function () {
+  // Game progress (rounds revealed, votes, solved) and player names are saved,
+  // so the host's phone and a guest's phone stay in step if the page is shared.
+  var KEY = 'mystery:maple', TAB = 'mystery:tab';
+  var CAST = [
+    { id: 'lady', e: '👒', role: 'Lady Beatrice Ashcombe', desc: 'The victim’s wife. Elegant, sharp-tongued.', secret: 'Your marriage was over years ago. You were planning to leave for Paris — the tickets are in your handbag.', alibi: 'You say you were on the terrace with the Colonel at nine.', tell: 'Admit, if pressed, that you left the terrace for ten minutes.' },
+    { id: 'colonel', e: '🎖️', role: 'Colonel Mustard-Reid', desc: 'Old army friend. Loud, loyal, loves a brandy.', secret: 'Lord Ashcombe was blackmailing you over a medal you didn’t earn.', alibi: 'You were on the terrace with Lady Beatrice.', tell: 'You noticed she was gone for a while, but you’re too gallant to say so unless asked twice.' },
+    { id: 'cook', e: '🍲', role: 'Mrs Pemberton, the cook', desc: 'Has run the kitchen for thirty years.', secret: 'You’re Lord Ashcombe’s half-sister. He never acknowledged you.', alibi: 'You were plating the pudding when the scream came.', tell: 'You saw someone with ink-stained fingers take a candlestick from the dining room at 8:45.' },
+    { id: 'poet', e: '🖋️', role: 'Julian Fairweather, poet', desc: 'A charming guest nobody quite invited.', secret: 'You’re broke. Ashcombe promised to fund your next book — then laughed and refused tonight.', alibi: 'You were “writing in the conservatory”.', tell: 'Your fingers are stained with ink. If asked, you spilled a pot in the conservatory.' },
+    { id: 'doctor', e: '🩺', role: 'Dr Imogen Wells', desc: 'The family doctor. Calm, observant.', secret: 'You lent Ashcombe money he never repaid — but you’d already forgiven it.', alibi: 'You were in the drawing room reading.', tell: 'You examined the body: struck once, from behind, by someone right-handed — about 9:05.' },
+    { id: 'butler', e: '🎩', role: 'Hodges, the butler', desc: 'Silent, seen everything, says little.', secret: 'You’ve been quietly selling the family silver for years.', alibi: 'You were polishing silver in the pantry.', tell: 'The conservatory lamp was dark all evening — you checked it at nine.' }
+  ];
+  var ROUNDS = [
+    'Everyone introduces their character and says where they were at nine o’clock.',
+    'Clue: a torn page of poetry is found beside the body, the ink still wet.',
+    'Clue: the cook remembers someone taking a candlestick from the dining room at 8:45 — someone with inky fingers.',
+    'Clue: the butler says the conservatory lamp was never lit. Where was the poet really writing?',
+    'Final round: the doctor explains the time and manner of death. Then everyone votes.'
+  ];
+  var KILLER = 'poet', WHY = 'Julian Fairweather. He wasn’t writing in the dark conservatory — he took the candlestick at 8:45, and after Lord Ashcombe mocked his book at nine, struck him in the library. The torn poem and his ink-stained hands gave him away.';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || typeof st.round !== 'number') st = { round: 1, players: {}, votes: {}, revealed: false };
+  function save() { write(KEY, st); }
+  var open = null;
+  function cast() {
+    var box = $('cast'); box.textContent = '';
+    if (!open) {
+      var intro = document.createElement('p'); intro.className = 'muted'; intro.textContent = 'Each guest taps their character, then presses and holds to read their secret — without anyone peeking.'; box.append(intro);
+      var grid = document.createElement('div'); grid.className = 'who';
+      CAST.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span class="e"></span><b></b><small></small>'; b.children[0].textContent = c.e; b.children[1].textContent = c.role; b.children[2].textContent = st.players[c.id] ? 'played by ' + st.players[c.id] : c.desc; b.addEventListener('click', function () { open = c.id; cast(); }); grid.append(b); });
+      box.append(grid); return;
+    }
+    var c = CAST.filter(function (x) { return x.id === open; })[0], card = document.createElement('div'); card.className = 'card secret';
+    card.innerHTML = '<h2></h2><p class="muted"></p><label class="muted">Played by <input maxlength="20" style="font:15px -apple-system,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px"></label><div class="body"><div class="veil">🔒 Hold the button below to reveal</div></div><button type="button" class="hold">Hold to read secretly</button><div style="margin-top:10px"><button type="button" class="btn back">‹ All guests</button></div>';
+    card.querySelector('h2').textContent = c.e + ' ' + c.role; card.querySelector('p').textContent = c.desc;
+    var inp = card.querySelector('input'); inp.value = st.players[c.id] || ''; inp.addEventListener('input', function () { st.players[c.id] = inp.value.trim(); save(); });
+    var body = card.querySelector('.body'), hold = card.querySelector('.hold');
+    function show() { body.innerHTML = '<dl><dt>Your secret</dt><dd></dd><dt>Your alibi</dt><dd></dd><dt>What you know</dt><dd></dd></dl>'; var dd = body.querySelectorAll('dd'); dd[0].textContent = c.secret; dd[1].textContent = c.alibi; dd[2].textContent = c.tell; if (c.id === KILLER) { var k = document.createElement('dt'); k.textContent = '🩸 You are the murderer'; var kd = document.createElement('dd'); kd.textContent = 'Keep it hidden. Deflect suspicion — you have an alibi, however thin.'; body.querySelector('dl').append(k, kd); } }
+    function hide() { body.innerHTML = '<div class="veil">🔒 Hold the button below to reveal</div>'; }
+    // Showing the secret pushes the button down under the finger; without capture that fired pointerleave and hid it
+    // again at once. Captured, the press lasts until the finger lifts (or the system takes it).
+    hold.addEventListener('pointerdown', function (e) { e.preventDefault(); try { hold.setPointerCapture(e.pointerId); } catch (x) {} show(); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { hold.addEventListener(ev, hide); });
+    hold.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    hold.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show(); } }); hold.addEventListener('keyup', hide);
+    card.querySelector('.back').addEventListener('click', function () { open = null; cast(); });
+    box.append(card);
+  }
+  function rounds() {
+    var box = $('rounds'); box.textContent = ''; var card = document.createElement('div'); card.className = 'card'; card.innerHTML = '<h2>For the host</h2><p class="muted">Reveal one clue per course. Let everyone question each other in between.</p>';
+    ROUNDS.forEach(function (r, i) { var d = document.createElement('div'); d.className = 'round' + (i < st.round ? ' on' : ''); d.innerHTML = '<span class="n"></span><span></span>'; d.children[0].textContent = i + 1; d.children[1].textContent = i < st.round ? r : '🔒 Not yet revealed'; if (i >= st.round) d.children[1].className = 'locked'; card.append(d); });
+    var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:10px'; var nx = document.createElement('button'); nx.type = 'button'; nx.className = 'btn red'; nx.textContent = st.round < ROUNDS.length ? 'Reveal clue ' + (st.round + 1) : 'All clues revealed'; nx.disabled = st.round >= ROUNDS.length; nx.addEventListener('click', function () { st.round++; save(); rounds(); if (navigator.vibrate) navigator.vibrate(30); }); row.append(nx);
+    if (st.round > 1) { var bk = document.createElement('button'); bk.type = 'button'; bk.className = 'btn'; bk.textContent = 'Hide last'; bk.addEventListener('click', function () { st.round--; save(); rounds(); }); row.append(bk); }
+    card.append(row); box.append(card);
+  }
+  function accuse() {
+    var box = $('accuse'); box.textContent = ''; var card = document.createElement('div'); card.className = 'card';
+    if (st.revealed) { card.className = 'card reveal'; var correct = Object.keys(st.votes).length ? Object.keys(st.votes).sort(function (a, b) { return st.votes[b] - st.votes[a]; })[0] === KILLER : false; card.innerHTML = '<div class="big">🖋️</div><h2>The murderer was…</h2><p></p><p class="muted"></p><button type="button" class="btn">Play again</button>'; card.querySelectorAll('p')[0].textContent = WHY; card.querySelectorAll('p')[1].textContent = correct ? 'The table named the right suspect. Well detected!' : 'The table accused the wrong person — the killer walks free.'; card.querySelector('button').addEventListener('click', function () { if (confirm('Reset rounds, votes and names?')) { st = { round: 1, players: {}, votes: {}, revealed: false }; save(); tab('cast'); } }); box.append(card); return; }
+    card.innerHTML = '<h2>Who did it?</h2><p class="muted">Pass the phone round: everyone taps one name.</p>'; var v = document.createElement('div'); v.className = 'vote';
+    CAST.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span></span><b></b>'; b.firstChild.textContent = c.e + ' ' + c.role; b.lastChild.textContent = st.votes[c.id] ? st.votes[c.id] + ' vote' + (st.votes[c.id] > 1 ? 's' : '') : ''; b.addEventListener('click', function () { st.votes[c.id] = (st.votes[c.id] || 0) + 1; save(); accuse(); if (navigator.vibrate) navigator.vibrate(15); }); v.append(b); });
+    card.append(v); var r = document.createElement('button'); r.type = 'button'; r.className = 'btn red'; r.style.marginTop = '12px'; r.style.width = '100%'; var total = Object.keys(st.votes).reduce(function (a, k) { return a + st.votes[k]; }, 0); r.textContent = 'Reveal the truth (' + total + ' vote' + (total === 1 ? '' : 's') + ')'; r.disabled = !total; r.addEventListener('click', function () { if (confirm('Everyone voted? Reveal the murderer.')) { st.revealed = true; save(); accuse(); } }); card.append(r); box.append(card);
+  }
+  function tab(t) { document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.t === t); }); ['cast', 'rounds', 'accuse'].forEach(function (s) { $(s).hidden = s !== t; }); ({ cast: cast, rounds: rounds, accuse: accuse })[t](); write(TAB, t); }
+  document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { open = null; tab(b.dataset.t); } });
+  addEventListener('storage', function (e) { if (e.key === KEY) { st = read(KEY, st) || st; var t = document.querySelector('.tabs [aria-selected="true"]'); if (t && t.dataset.t !== 'cast') tab(t.dataset.t); } });
+  var t0 = read(TAB, 'cast'); tab(['cast', 'rounds', 'accuse'].indexOf(t0) >= 0 ? t0 : 'cast');
+})();
+</script>
+</body>
+</html>

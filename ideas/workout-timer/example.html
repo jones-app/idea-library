@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A HIIT routine timer with work and rest intervals and spoken cues.">
+<meta name="jones:icon" content="🏋️">
+<title>HIIT Timer</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f7; --surface: #ffffff; --fg: #121417; --muted: #626a73; --line: #dfe3e8; --work: #e8590c; --rest: #1c7ed6; --done: #2f9e44; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0c0e; --surface: #16181b; --fg: #eceef1; --muted: #939aa3; --line: #262a2f; --work: #ff8a3d; --rest: #4dabf7; --done: #51cf66; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0c0e; --surface: #16181b; --fg: #eceef1; --muted: #939aa3; --line: #262a2f; --work: #ff8a3d; --rest: #4dabf7; --done: #51cf66; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 18px; text-align: center; position: relative; overflow: hidden; }
+  .stage .phase { font-size: 14px; text-transform: uppercase; letter-spacing: .14em; color: var(--c, var(--muted)); font-weight: 700; }
+  .stage .ex { font-size: clamp(26px, 8vw, 34px); font-weight: 800; margin: 4px 0; min-height: 42px; }
+  .stage .count { font: 800 clamp(80px, 28vw, 120px)/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--c, var(--fg)); }
+  .stage .next { color: var(--muted); font-size: 15px; min-height: 22px; }
+  .progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 12px; }
+  .progress span { display: block; height: 100%; background: var(--c, var(--muted)); }
+  .btns { display: flex; gap: 8px; }
+  .btn { font: inherit; color: var(--fg); min-height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); padding: 0 16px; flex: 1; }
+  .btn.primary { background: var(--work); border-color: var(--work); color: #fff; font-weight: 800; font-size: 18px; flex: 2; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--rest); outline-offset: 2px; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+  .setup { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .setup label { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); }
+  .setup input, .setup select, .setup textarea { font: inherit; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 10px; min-height: 40px; }
+  .setup textarea { width: 100%; min-height: 90px; }
+  h2 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; font-size: 11px; text-align: center; color: var(--muted); }
+  .cal span.d { aspect-ratio: 1; border-radius: 6px; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .cal span.d.on { background: var(--done); color: #fff; font-weight: 700; }
+  .cal span.d.today { outline: 2px solid var(--fg); }
+  .streak { color: var(--muted); font-size: 14px; margin: 0; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
+     below it; the gap to the content only appears when it is open. */
+  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details[open] > summary { margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="stage" id="stage" aria-live="polite">
+    <div class="phase" id="phase">Ready</div>
+    <div class="ex" id="ex">HIIT · 5 exercises</div>
+    <div class="count" id="count" role="timer">40</div>
+    <div class="next" id="next">Tap Start when you’re ready</div>
+    <div class="progress"><span id="bar" style="width:0"></span></div>
+  </section>
+  <div class="btns"><button type="button" class="btn primary" id="go">Start</button><button type="button" class="btn" id="skip">Skip</button><button type="button" class="btn" id="stop">Stop</button></div>
+  <details>
+    <summary>Routine</summary>
+    <div class="setup">
+      <label>Work (seconds)<select id="work"><option>20</option><option>30</option><option>40</option><option>60</option></select></label>
+      <label>Rest (seconds)<select id="rest"><option>10</option><option>15</option><option>20</option><option>30</option></select></label>
+      <label>Rounds<select id="rounds"><option>1</option><option>2</option><option>3</option></select></label>
+      <label style="min-height:44px;cursor:pointer">Spoken cues<input type="checkbox" id="voice" style="width:24px;height:24px;min-height:0;margin:0"></label>
+      <textarea id="list" aria-label="Exercises, one per line"></textarea>
+    </div>
+  </details>
+  <h2>Last 4 weeks</h2>
+  <div class="cal" id="cal"></div>
+  <p class="streak" id="streak"></p>
+</main>
+<script>
+(function () {
+  // Settings in one key; finished workouts one key per month (at most 12 a year).
+  var KEY = 'hiit:settings', MONTH = 'hiit:done:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var s = read(KEY, null);
+  if (!s || !Array.isArray(s.list)) s = { work: 40, rest: 15, rounds: 1, voice: true, list: ['Squats', 'Push-ups', 'Lunges', 'Plank', 'Burpees'] };
+  function mkey(d) { return MONTH + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  var plan = [], idx = -1, endAt = 0, pausedLeft = null, raf, lastSec = null;
+  function build() { plan = []; for (var r = 0; r < s.rounds; r++) s.list.forEach(function (ex, i) { plan.push({ kind: 'work', ex: ex, secs: s.work }); if (!(r === s.rounds - 1 && i === s.list.length - 1)) plan.push({ kind: 'rest', ex: 'Rest', secs: s.rest }); }); plan.unshift({ kind: 'rest', ex: 'Get ready', secs: 5 }); }
+  function say(text) { if (!s.voice || !('speechSynthesis' in window)) return; try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {} }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function beep(f, len) { try { var a = sfx(); if (!a) return; var audio = a.ctx, o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + .02; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(a.out); o.start(t); o.stop(t + len); } catch (e) {} }
+  function enter(i) {
+    idx = i; if (i >= plan.length) return finish();
+    var p = plan[i]; endAt = Date.now() + p.secs * 1000; pausedLeft = null; lastSec = null;
+    var nxt = plan.slice(i + 1).find(function (x) { return x.kind === 'work'; });
+    say(p.kind === 'work' ? p.ex + '. Go!' : (nxt ? 'Rest. Next up, ' + nxt.ex : 'Rest'));
+    beep(p.kind === 'work' ? 880 : 520, .25);
+  }
+  function tick() {
+    if (idx < 0 || idx >= plan.length) return;
+    var p = plan[idx], left = pausedLeft != null ? pausedLeft : Math.max(0, endAt - Date.now()), sec = Math.ceil(left / 1000);
+    var st = $('stage'); st.style.setProperty('--c', p.kind === 'work' ? 'var(--work)' : 'var(--rest)');
+    $('phase').textContent = p.kind === 'work' ? 'Work · ' + (plan.slice(0, idx + 1).filter(function (x) { return x.kind === 'work'; }).length) + ' of ' + plan.filter(function (x) { return x.kind === 'work'; }).length : (idx === 0 ? 'Get ready' : 'Rest');
+    $('ex').textContent = p.ex; $('count').textContent = sec;
+    var nxt = plan.slice(idx + 1).find(function (x) { return x.kind === 'work'; }); $('next').textContent = nxt ? 'Next: ' + nxt.ex : 'Last one — finish strong!';
+    var done = plan.slice(0, idx).reduce(function (a, x) { return a + x.secs; }, 0) + (p.secs - left / 1000), all = plan.reduce(function (a, x) { return a + x.secs; }, 0);
+    $('bar').style.width = (done / all * 100) + '%';
+    if (sec !== lastSec && sec <= 3 && sec > 0 && pausedLeft == null) beep(660, .1); lastSec = sec;
+    if (left <= 0 && pausedLeft == null) enter(idx + 1);
+  }
+  function loop() { tick(); raf = requestAnimationFrame(loop); }
+  function finish() {
+    cancelAnimationFrame(raf); idx = -1; $('go').textContent = 'Start'; say('Workout complete. Great job!'); beep(1046, .5);
+    $('stage').style.setProperty('--c', 'var(--done)'); $('phase').textContent = 'Done'; $('ex').textContent = 'Workout complete 💪'; $('count').textContent = '✓'; $('next').textContent = ''; $('bar').style.width = '100%';
+    var d = new Date(), k = mkey(d), m = read(k, {}); if (typeof m !== 'object' || Array.isArray(m)) m = {}; m[d.getDate()] = (m[d.getDate()] || 0) + 1; write(k, m); calendar();
+  }
+  $('go').addEventListener('click', function () {
+    if (idx < 0) { sfx(); build(); enter(0); loop(); this.textContent = 'Pause'; return; }
+    if (pausedLeft == null) { pausedLeft = Math.max(0, endAt - Date.now()); this.textContent = 'Resume'; say('Paused'); }
+    else { endAt = Date.now() + pausedLeft; pausedLeft = null; this.textContent = 'Pause'; }
+  });
+  $('skip').addEventListener('click', function () { if (idx >= 0) enter(idx + 1); });
+  $('stop').addEventListener('click', function () { cancelAnimationFrame(raf); idx = -1; $('go').textContent = 'Start'; $('phase').textContent = 'Ready'; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; $('count').textContent = s.work; $('next').textContent = 'Tap Start when you’re ready'; $('bar').style.width = 0; $('stage').style.removeProperty('--c'); try { speechSynthesis.cancel(); } catch (e) {} });
+  function calendar() {
+    var box = $('cal'); box.textContent = ''; ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { box.append(Object.assign(document.createElement('span'), { textContent: d })); });
+    var today = new Date(); today.setHours(12); var start = new Date(today.getTime() - (27 + ((today.getDay() + 6) % 7) - 6) * 86400000);
+    var streak = 0, counting = true;
+    for (var i = 0; i < 28; i++) {
+      var d = new Date(start.getTime() + i * 86400000), m = read(mkey(d), {}), n = m && m[d.getDate()];
+      var cell = document.createElement('span'); cell.className = 'd' + (n ? ' on' : '') + (d.toDateString() === today.toDateString() ? ' today' : ''); cell.textContent = d.getDate(); cell.setAttribute('aria-label', d.toDateString() + (n ? ', ' + n + ' workout' + (n > 1 ? 's' : '') : '')); box.append(cell);
+      if (d > today) cell.style.visibility = 'hidden';
+    }
+    for (var t = new Date(today); ; t = new Date(t.getTime() - 86400000)) { var mm = read(mkey(t), {}); if (mm && mm[t.getDate()]) streak++; else if (t.toDateString() !== today.toDateString()) break; if (streak > 400) break; }
+    $('streak').textContent = streak ? '🔥 ' + streak + '-day streak' : 'Finish a workout to start a streak.';
+  }
+  function syncForm() { $('work').value = String(s.work); $('rest').value = String(s.rest); $('rounds').value = String(s.rounds); $('voice').checked = !!s.voice; $('list').value = s.list.join('\n'); $('count').textContent = s.work; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; }
+  ['work', 'rest', 'rounds'].forEach(function (k) { $(k).addEventListener('change', function () { s[k] = Number(this.value); write(KEY, s); if (idx < 0) syncForm(); }); });
+  $('voice').addEventListener('change', function () { s.voice = this.checked; write(KEY, s); });
+  $('list').addEventListener('change', function () { var l = this.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (l.length) { s.list = l.slice(0, 30); write(KEY, s); if (idx < 0) syncForm(); } });
+  syncForm(); calendar();
+})();
+</script>
+</body>
+</html>

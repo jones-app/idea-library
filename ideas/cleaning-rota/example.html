@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Recurring cleaning tasks for every room that tell you what’s due today.">
+<meta name="jones:icon" content="🧽">
+<title>Cleaning Rota</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f6f7; --surface: #ffffff; --fg: #142326; --muted: #5d7276; --line: #dbe6e8; --fresh: #2b8a3e; --ok: #f59f00; --due: #e8590c; --over: #c92a2a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --line: #223336; --fresh: #51cf66; --ok: #fcc419; --due: #ff922b; --over: #ff6b6b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --line: #223336; --fresh: #51cf66; --ok: #fcc419; --due: #ff922b; --over: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .today { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .today h1 { margin: 0; font-size: 20px; }
+  .today p { margin: 4px 0 0; color: var(--muted); }
+  .score { font: 800 32px ui-rounded, -apple-system, sans-serif; }
+  #rooms { display: flex; flex-direction: column; gap: 12px; }
+  .room { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+  .room header { display: flex; align-items: center; gap: 10px; }
+  .room header .emoji { font-size: 26px; }
+  .room header h2 { margin: 0; font-size: 17px; flex: 1; }
+  .fresh { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
+  .fresh span { display: block; height: 100%; border-radius: inherit; transition: width .4s; }
+  .task { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
+  .task:first-of-type { border-top: 0; }
+  .task .name { flex: 1; }
+  .task .when { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .task .when.due { color: var(--due); font-weight: 600; } .task .when.over { color: var(--over); font-weight: 700; }
+  .task button { min-width: 44px; min-height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 18px; }
+  .task button.didit { background: var(--fresh); border-color: var(--fresh); color: #fff; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--fresh); outline-offset: 2px; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 30px; }
+  /* The task gets a full row; room, how often and Add share the next. */
+  form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; }
+  form #taskName { grid-column: 1 / -1; }
+  form input, form select { font: inherit; color: var(--fg); min-height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 8px; min-width: 0; }
+  form button { min-height: 42px; border-radius: 10px; border: 0; background: var(--fg); color: var(--bg); padding: 0 14px; font: inherit; font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .fresh span { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
+     below it; the gap to the content only appears when it is open. */
+  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details[open] > summary { margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="today"><h1 id="head"></h1><p id="subhead"></p></section>
+  <div id="rooms"></div>
+  <details><summary>Add a task</summary>
+    <form id="add"><input id="taskName" placeholder="e.g. Descale kettle" aria-label="Task" maxlength="40"><select id="roomSel" aria-label="Room"></select><select id="freq" aria-label="How often"><option value="1">Daily</option><option value="3">Every 3 days</option><option value="7" selected>Weekly</option><option value="14">Fortnightly</option><option value="30">Monthly</option></select><button type="submit">Add</button></form>
+  </details>
+</main>
+<script>
+(function () {
+  // Each room is its own key with its tasks and when they were last done, so
+  // two people ticking off different rooms never collide.
+  var INDEX = 'cleaning:rooms', ROOM = 'cleaning:room:', DAY = 86400000;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var index = read(INDEX, null);
+  if (!Array.isArray(index)) {
+    var now = Date.now(), seed = {
+      kitchen: ['🍳', 'Kitchen', [['Wipe counters', 1, 0], ['Clean hob', 7, 5], ['Mop floor', 7, 8], ['Clean fridge', 30, 20]]],
+      bathroom: ['🛁', 'Bathroom', [['Wipe sink & mirror', 3, 2], ['Clean toilet', 7, 6], ['Scrub shower', 7, 9], ['Wash bath mats', 14, 4]]],
+      bedroom: ['🛏️', 'Bedroom', [['Change sheets', 7, 3], ['Dust surfaces', 14, 10], ['Vacuum', 7, 1]]],
+      living: ['🛋️', 'Living room', [['Tidy up', 1, 1], ['Vacuum', 7, 4], ['Dust shelves', 14, 16]]],
+      hallway: ['🚪', 'Hallway', [['Sweep', 7, 2], ['Wipe door handles', 14, 12]]],
+    };
+    index = Object.keys(seed);
+    index.forEach(function (id) { var r = seed[id]; write(ROOM + id, { emoji: r[0], name: r[1], tasks: r[2].map(function (t, i) { return { id: id + i, name: t[0], every: t[1], last: now - t[2] * DAY }; }) }); });
+    write(INDEX, index);
+  }
+  function room(id) { var r = read(ROOM + id, null); return r && Array.isArray(r.tasks) ? r : null; }
+  function dueIn(t) { return Math.round((t.last + t.every * DAY - Date.now()) / DAY); }
+  function freshness(r) { if (!r.tasks.length) return 1; return r.tasks.reduce(function (s, t) { return s + Math.max(0, Math.min(1, 1 - (Date.now() - t.last) / (t.every * DAY))); }, 0) / r.tasks.length; }
+  function colour(f) { return f > .6 ? 'var(--fresh)' : f > .35 ? 'var(--ok)' : f > .1 ? 'var(--due)' : 'var(--over)'; }
+  function render() {
+    var box = $('rooms'); box.textContent = ''; var dueCount = 0, total = 0, fsum = 0, n = 0;
+    index.forEach(function (id) {
+      var r = room(id); if (!r) return; var f = freshness(r); fsum += f; n++;
+      var sec = document.createElement('section'); sec.className = 'room';
+      sec.innerHTML = '<header><span class="emoji"></span><h2></h2><span class="pct"></span></header><div class="fresh"><span></span></div>';
+      sec.querySelector('.emoji').textContent = r.emoji; sec.querySelector('h2').textContent = r.name;
+      sec.querySelector('.pct').textContent = Math.round(f * 100) + '% fresh'; sec.querySelector('.pct').style.color = colour(f);
+      var bar = sec.querySelector('.fresh span'); bar.style.width = Math.max(4, f * 100) + '%'; bar.style.background = colour(f);
+      r.tasks.slice().sort(function (a, b) { return dueIn(a) - dueIn(b); }).forEach(function (t) {
+        var d = dueIn(t); total++; if (d <= 0) dueCount++;
+        var row = document.createElement('div'); row.className = 'task';
+        var name = document.createElement('span'); name.className = 'name'; name.textContent = t.name;
+        var when = document.createElement('span'); when.className = 'when' + (d < 0 ? ' over' : d === 0 ? ' due' : '');
+        when.textContent = d < 0 ? Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' overdue' : d === 0 ? 'due today' : 'in ' + d + ' day' + (d === 1 ? '' : 's');
+        var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '✓'; btn.setAttribute('aria-label', 'Done: ' + t.name);
+        if (Date.now() - t.last < 3600000) btn.className = 'didit';
+        btn.addEventListener('click', function () { var cur = room(id), x = cur && cur.tasks.find(function (y) { return y.id === t.id; }); if (!x) return; x.prev = x.last; x.last = Date.now(); write(ROOM + id, cur); if (navigator.vibrate) navigator.vibrate(20); render(); });
+        btn.addEventListener('contextmenu', function (e) { e.preventDefault(); var cur = room(id), x = cur.tasks.find(function (y) { return y.id === t.id; }); if (x && x.prev) { x.last = x.prev; delete x.prev; write(ROOM + id, cur); render(); } });
+        row.append(name, when, btn); sec.append(row);
+      });
+      box.append(sec);
+    });
+    var avg = n ? fsum / n : 1;
+    $('head').innerHTML = ''; var share = total ? dueCount / total : 0;
+    $('head').append(document.createTextNode(share === 0 ? '✨ Looking good' : share <= .3 ? '🧽 A few things to do' : '🧹 Time for a tidy'));
+    $('subhead').textContent = dueCount ? dueCount + ' of ' + total + ' tasks are due or overdue. No rush — one at a time.' : 'Nothing due today. Enjoy it.';
+    var sel = $('roomSel'); sel.textContent = ''; index.forEach(function (id) { var r = room(id); if (r) sel.append(Object.assign(document.createElement('option'), { value: id, textContent: r.name })); });
+  }
+  $('add').addEventListener('submit', function (e) {
+    e.preventDefault(); var id = $('roomSel').value, r = room(id), name = $('taskName').value.trim(); if (!r || !name) return;
+    r.tasks.push({ id: id + Date.now().toString(36), name: name, every: Number($('freq').value), last: Date.now() - Number($('freq').value) * DAY }); write(ROOM + id, r); $('taskName').value = ''; render();
+  });
+  render(); setInterval(render, 60000);
+})();
+</script>
+</body>
+</html>

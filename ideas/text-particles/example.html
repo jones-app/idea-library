@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Words made of glittering particles that scatter at a touch and reassemble.">
+<meta name="jones:icon" content="🌟">
+<title>Gold Dust Text</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f1e7; --panel: rgba(255,255,255,.85); --fg: #221c12; --line: rgba(34,28,18,.15); --accent: #a8741a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0906; --panel: rgba(20,16,10,.8); --fg: #f3e9d5; --line: rgba(243,233,213,.15); --accent: #e7b75a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0906; --panel: rgba(20,16,10,.8); --fg: #f3e9d5; --line: rgba(243,233,213,.15); --accent: #e7b75a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  form { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; display: flex; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  input, select, button { font: inherit; color: var(--fg); min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: transparent; padding: 0 10px; min-width: 0; }
+  input { flex: 1; }
+  button { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+  button.cyc { background: transparent; border-color: var(--line); color: var(--fg); font-weight: 600; padding: 0 12px; } button.cyc[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Text drawn with thousands of particles. Touch to scatter them; they drift back into place."></canvas>
+<form id="form">
+  <input id="text" maxlength="160" aria-label="Words to draw — separate several with commas" placeholder="Words, separated by commas" autocomplete="off">
+  <select id="palette" aria-label="Palette"><option value="gold">Gold dust</option><option value="rainbow">Rainbow</option><option value="ice">Ice</option><option value="neon">Neon</option></select>
+  <button type="button" class="cyc" id="cyc" aria-pressed="true" title="Cycle through the words" aria-label="Cycle through the words">⟳</button>
+  <button type="submit">Draw</button>
+</form>
+<script>
+(function () {
+  // The text can be one word or a comma-separated list; with cycling on, a list takes turns (each word up to 14 letters).
+  var KEY = 'gold-dust:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d');
+  var W, H, dpr, parts = [], pointer = { x: -1e4, y: -1e4, down: false }, cycling = true, cycleIndex = 0;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var s = { text: 'Hello, Jones, Dig deeper, Relic', palette: 'gold', cycle: true };
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved) { Object.assign(s, saved); if (typeof saved.cycle !== 'boolean') s.cycle = false; } } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function words() { var w = String(s.text || '').split(',').map(function (x) { return x.trim().slice(0, 14); }).filter(Boolean); return w.length ? w : ['Hello']; }
+  cycling = s.cycle !== false;
+  function showCycle() { $('cyc').setAttribute('aria-pressed', String(cycling)); }
+  $('text').value = s.text; $('palette').value = s.palette; showCycle();
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function colour(i, n) {
+    var dark = isDark(), k = i / n;
+    if (s.palette === 'rainbow') return 'hsl(' + Math.round(k * 330) + ',90%,' + (dark ? 62 : 45) + '%)';
+    if (s.palette === 'ice') return 'hsl(' + (190 + k * 30) + ',80%,' + (dark ? 70 + k * 15 : 40 + k * 10) + '%)';
+    if (s.palette === 'neon') return ['#ff2bd6', '#00f0ff', '#b6ff00'][i % 3];
+    return 'hsl(' + (36 + k * 12) + ',85%,' + (dark ? 55 + (i % 5) * 6 : 36 + (i % 5) * 4) + '%)';
+  }
+
+  function targets(text) {
+    var off = document.createElement('canvas'), ow = Math.min(W, 900), oh = Math.min(H * 0.6, 420);
+    off.width = ow; off.height = oh; var o = off.getContext('2d');
+    var size = oh * 0.7; o.font = '800 ' + size + 'px -apple-system, "Helvetica Neue", Arial, sans-serif';
+    while (o.measureText(text).width > ow * 0.9 && size > 10) { size *= 0.92; o.font = '800 ' + size + 'px -apple-system, "Helvetica Neue", Arial, sans-serif'; }
+    o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillStyle = '#000'; o.fillText(text, ow / 2, oh / 2);
+    var data = o.getImageData(0, 0, ow, oh).data, gap = Math.max(3, Math.round(size / 48)), pts = [];
+    for (var y = 0; y < oh; y += gap) for (var x = 0; x < ow; x += gap) if (data[(y * ow + x) * 4 + 3] > 128) pts.push([x + (W - ow) / 2, y + (H - oh) / 2 - H * 0.06]);
+    return pts;
+  }
+  function setText(text) {
+    var pts = targets(text || ' ');
+    // Reuse particles so the old word flows into the new one.
+    while (parts.length < pts.length) parts.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0 });
+    parts.length = pts.length;
+    pts.sort(function () { return Math.random() - 0.5; });
+    parts.forEach(function (p, i) { p.tx = pts[i][0]; p.ty = pts[i][1]; p.c = colour(i, parts.length); });
+  }
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cycleIndex = cycleIndex % words().length; setText(words()[cycleIndex]);
+  }
+  function frame() {
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i], dx = p.x - pointer.x, dy = p.y - pointer.y, d2 = dx * dx + dy * dy;
+      if (d2 < 9000) { var f = (9000 - d2) / 9000 * 5; var d = Math.sqrt(d2) || 1; p.vx += dx / d * f; p.vy += dy / d * f; }
+      p.vx += (p.tx - p.x) * 0.045; p.vy += (p.ty - p.y) * 0.045; p.vx *= 0.82; p.vy *= 0.82;
+      if (reduced) { p.x = p.tx; p.y = p.ty; } else { p.x += p.vx; p.y += p.vy; }
+      ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 2.6, 2.6);
+    }
+    requestAnimationFrame(frame);
+  }
+  canvas.addEventListener('pointerdown', function (e) { pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; });
+  canvas.addEventListener('pointermove', function (e) { if (pointer.down || e.pointerType === 'mouse') { pointer.x = e.clientX; pointer.y = e.clientY; } });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { canvas.addEventListener(ev, function () { pointer.down = false; pointer.x = pointer.y = -1e4; }); });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault(); s.text = $('text').value.trim() || 'Hello'; s.palette = $('palette').value; cycleIndex = 0;
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (err) {} setText(words()[0]); $('text').blur();
+  });
+  $('palette').addEventListener('change', function () { s.palette = this.value; parts.forEach(function (p, i) { p.c = colour(i, parts.length); }); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (err) {} });
+  $('cyc').addEventListener('click', function () { cycling = !cycling; s.cycle = cycling; showCycle(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (err) {} });
+  setInterval(function () { var w = words(); if (cycling && !reduced && w.length > 1) { cycleIndex = (cycleIndex + 1) % w.length; setText(w[cycleIndex]); } }, 4500);
+  function recolour() { parts.forEach(function (p, i) { p.c = colour(i, parts.length); }); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour);
+  window.addEventListener('reliccolorschemechange', recolour);
+  window.addEventListener('resize', resize);
+  resize(); frame();
+})();
+</script>
+</body>
+</html>

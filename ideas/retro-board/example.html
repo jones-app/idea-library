@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Run a sprint retro on one screen: notes, votes, and a summary to copy.">
+<meta name="jones:icon" content="🔄">
+<title>Sprint Retro</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f4f7; --col: #e8eaf0; --card: #ffffff; --ink: #1d2130; --muted: #6d7387; --line: #dcdfe8; --good: #d3f9d8; --bad: #ffe3e3; --act: #e5dbff; --accent: #5c7cfa; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1116; --col: #171a22; --card: #20242e; --ink: #e7e9f0; --muted: #8f96aa; --line: #2c3140; --good: #1c3524; --bad: #3a1e22; --act: #2a2344; --accent: #91a7ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1116; --col: #171a22; --card: #20242e; --ink: #e7e9f0; --muted: #8f96aa; --line: #2c3140; --good: #1c3524; --bad: #3a1e22; --act: #2a2344; --accent: #91a7ff; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { max-width: 1100px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; flex: 1; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* On a phone one column fills the view with the next peeking in; a swipe moves one column at a time. */
+  .board { max-width: 1100px; margin: 0 auto; padding: 0 14px max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, minmax(min(300px, calc(100vw - 64px)), 1fr)); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 14px; overscroll-behavior-x: contain; }
+  .col { background: var(--col); border-radius: 16px; padding: 10px; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; gap: 8px; min-height: 60vh; }
+  .col h2 { margin: 2px 4px 2px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+  .col h2 small { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .note { position: relative; background: var(--card); border-radius: 12px; padding: 10px 10px 8px; box-shadow: 0 1px 2px rgba(0,0,0,.08); border-left: 4px solid var(--tint); }
+  .note p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note.blur p { filter: blur(5px); user-select: none; }
+  .note footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .vote { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 30px; padding: 0 10px; }
+  .vote.mine { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .note .x { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 28px; min-height: 28px; }
+  .note.act label { display: flex; gap: 8px; align-items: flex-start; } .note.act input { width: 18px; height: 18px; accent-color: var(--accent); margin-top: 2px; flex: none; } .note.act.done p { text-decoration: line-through; color: var(--muted); }
+  form { display: flex; gap: 6px; margin-top: auto; }
+  form textarea { flex: 1; min-width: 0; font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px dashed var(--line); border-radius: 10px; min-height: 44px; padding: 10px; resize: none; }
+  form button { font: 700 18px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 10px; min-width: 44px; }
+  .votes-left { font-size: 13px; color: var(--muted); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<header><h1>🔁 Sprint 14 retro</h1><span class="votes-left" id="left"></span><button type="button" class="btn" id="sort" aria-pressed="false">Sort by votes</button><button type="button" class="btn" id="hide" aria-pressed="false">Hide others’ notes</button><button type="button" class="btn" id="export">Copy summary</button><button type="button" class="btn" id="who"></button></header>
+<div class="board" id="board"></div>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Every note is its own key ("retro:note:<id>"), and each person's votes
+  // are their own key ("retro:votes:<name>") — so a whole team adding
+  // notes and voting from their own phones never overwrite each other.
+  // Who is voting is asked, not stored: everything in localStorage is shared
+  // with paired devices, so a device id kept there would end up on every phone.
+  // The name lives in sessionStorage, which stays on this device for the visit.
+  var NOTE = 'retro:note:', VOTES = 'retro:votes:', WHO = 'retro:who', MAX_VOTES = 5, MAX_NOTES = 150;
+  var COLS = [['good', '🌞 Went well', '--good'], ['bad', '🌧 To improve', '--bad'], ['act', '🎯 Action items', '--act']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var name = null; try { name = sessionStorage.getItem(WHO); } catch (e) {}
+  var me = name ? slug(name) : null;
+  function slug(s) { return 'p-' + String(s).trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30); }
+  // Runs then() once this person has said who they are.
+  function asMe(then) {
+    if (me) return then();
+    ask({ text: 'Who’s this? Your name keeps your votes and notes yours when the board is shared between phones.', value: '', ok: 'Continue' }).then(function (v) {
+      v = (v || '').trim().slice(0, 30); if (!v || slug(v) === 'p-') return;
+      name = v; me = slug(v); try { sessionStorage.setItem(WHO, v); } catch (e) {} who(); then();
+    });
+  }
+  function who() { $('who').textContent = name ? '👤 ' + name : '👤 Who’s this?'; }
+  var sortVotes = false, hideOthers = false;
+  function keys(pre) { try { return Object.keys(localStorage).filter(function (k) { return k.indexOf(pre) === 0 && k.slice(-11) !== ':unreadable'; }); } catch (e) { return []; } }
+  function notes() { return keys(NOTE).map(function (k) { var v = read(k, null); return v && v.col && typeof v.text === 'string' ? Object.assign({ id: k.slice(NOTE.length), k: k }, v) : null; }).filter(Boolean); }
+  function tally() { var t = {}; keys(VOTES).forEach(function (k) { var v = read(k, []); if (Array.isArray(v)) v.forEach(function (id) { t[id] = (t[id] || 0) + 1; }); }); return t; }
+  function myVotes() { if (!me) return []; var v = read(VOTES + me, []); return Array.isArray(v) ? v : []; }
+  if (!keys(NOTE).length) {
+    [['good', 'Release went out on Tuesday with zero rollbacks 🎉', 'x1'], ['good', 'Pairing on the search bug was really effective', 'x2'], ['bad', 'Too many meetings on Thursday — no focus time', 'x3'], ['bad', 'Flaky end-to-end tests blocked merges twice', 'x1'], ['act', 'Quarantine flaky tests and fix one per day', 'x2']].forEach(function (n, i) { write(NOTE + 'seed' + i, { col: n[0], text: n[1], by: n[2], at: i }); });
+    write(VOTES + 'x1', ['seed3', 'seed2']); write(VOTES + 'x2', ['seed3']);
+  }
+  function render() {
+    var all = notes(), t = tally(), mine = myVotes(), board = $('board'), focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.col : null; board.textContent = '';
+    $('left').textContent = (MAX_VOTES - mine.length) + ' of ' + MAX_VOTES + ' votes left';
+    COLS.forEach(function (c) {
+      var col = document.createElement('section'); col.className = 'col'; var list = all.filter(function (n) { return n.col === c[0]; }).sort(function (a, b) { return sortVotes ? (t[b.id] || 0) - (t[a.id] || 0) || a.at - b.at : a.at - b.at; });
+      var h = document.createElement('h2'); h.innerHTML = '<span></span><small></small>'; h.firstChild.textContent = c[1]; h.lastChild.textContent = list.length; col.append(h);
+      list.forEach(function (n) {
+        var el = document.createElement('article'); el.className = 'note' + (c[0] === 'act' ? ' act' : '') + (n.done ? ' done' : '') + (hideOthers && (!me || n.by !== me) ? ' blur' : ''); el.style.setProperty('--tint', 'var(' + c[2] + ')');
+        var p = document.createElement('p'); p.textContent = n.text;
+        if (c[0] === 'act') { var l = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!n.done; cb.setAttribute('aria-label', 'Done: ' + n.text); cb.addEventListener('change', function () { var v = read(n.k, null); if (v) { v.done = cb.checked; write(n.k, v); render(); } }); l.append(cb, p); el.append(l); } else el.append(p);
+        var f = document.createElement('footer'), vb = document.createElement('button'); vb.type = 'button'; var voted = mine.indexOf(n.id) >= 0; vb.className = 'vote' + (voted ? ' mine' : ''); vb.textContent = '▲ ' + (t[n.id] || 0); vb.setAttribute('aria-label', (voted ? 'Remove your vote from: ' : 'Vote for: ') + n.text + ' (' + (t[n.id] || 0) + ' votes)');
+        vb.addEventListener('click', function () { asMe(function () { var v = myVotes(), i = v.indexOf(n.id); if (i >= 0) v.splice(i, 1); else if (v.length < MAX_VOTES) v.push(n.id); else { $('left').textContent = 'Out of votes — take one back first'; return; } write(VOTES + me, v); render(); }); });
+        var right = document.createElement('span'); if (me && n.by === me) { var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Delete note'); x.addEventListener('click', function () { try { localStorage.removeItem(n.k); } catch (e) {} render(); }); right.append(x); } else right.textContent = '';
+        f.append(vb, right); el.append(f); col.append(el);
+      });
+      var form = document.createElement('form'), ta = document.createElement('textarea'); ta.rows = 1; ta.placeholder = 'Add a note…'; ta.maxLength = 280; ta.dataset.col = c[0]; ta.setAttribute('aria-label', 'Add to ' + c[1]); var b = document.createElement('button'); b.type = 'submit'; b.textContent = '+'; b.setAttribute('aria-label', 'Add note');
+      ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      form.addEventListener('submit', function (e) { e.preventDefault(); var v = ta.value.trim(); if (!v || keys(NOTE).length >= MAX_NOTES) return; asMe(function () { write(NOTE + Date.now().toString(36) + '-' + me.slice(2), { col: c[0], text: v, by: me, name: name, at: Date.now() }); ta.value = ''; render(); var again = document.querySelector('textarea[data-col="' + c[0] + '"]'); if (again) again.focus(); }); });
+      form.append(ta, b); col.append(form); board.append(col);
+    });
+    if (focus) { var f2 = document.querySelector('textarea[data-col="' + focus + '"]'); if (f2) f2.focus(); }
+  }
+  $('sort').addEventListener('click', function () { sortVotes = !sortVotes; $('sort').setAttribute('aria-pressed', sortVotes); render(); });
+  $('hide').addEventListener('click', function () { hideOthers = !hideOthers; $('hide').setAttribute('aria-pressed', hideOthers); render(); });
+  $('export').addEventListener('click', function () { var t = tally(), all = notes(), out = COLS.map(function (c) { return c[1] + '\n' + all.filter(function (n) { return n.col === c[0]; }).sort(function (a, b) { return (t[b.id] || 0) - (t[a.id] || 0); }).map(function (n) { return '• ' + n.text + (t[n.id] ? ' (' + t[n.id] + ' votes)' : '') + (n.done ? ' ✓' : ''); }).join('\n'); }).join('\n\n'); if (navigator.clipboard) navigator.clipboard.writeText(out).then(function () { $('export').textContent = 'Copied ✓'; setTimeout(function () { $('export').textContent = 'Copy summary'; }, 1400); }, function () {}); });
+  $('who').addEventListener('click', function () { var was = me; me = null; asMe(function () {}); if (!me) me = was; });
+  who();
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('retro:') === 0 && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA' && document.activeElement.value)) render(); });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Tap to fly a paper plane between temple pillars — simple, hard, and endlessly retried.">
+<meta name="jones:icon" content="🐦">
+<title>Paper Plane</title>
+<style>
+  :root { color-scheme: light dark; --sky1: #bfe3f2; --sky2: #fbe7c6; --far: #d8c7a6; --near: #b39b72; --pillar: #c9a66b; --pillar2: #a8834a; --fg: #2d2418; --panel: rgba(255,250,240,.9); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky1: #0c1830; --sky2: #2b1d3a; --far: #2a2238; --near: #1c1726; --pillar: #6e5a3d; --pillar2: #4e3f2a; --fg: #f3ead8; --panel: rgba(20,16,28,.88); }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky1: #0c1830; --sky2: #2b1d3a; --far: #2a2238; --near: #1c1726; --pillar: #6e5a3d; --pillar2: #4e3f2a; --fg: #f3ead8; --panel: rgba(20,16,28,.88); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky2); user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); color: var(--fg); border-radius: 18px; padding: 20px 22px; text-align: center; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; width: min(86vw, 320px); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .card[hidden] { display: none; }
+  .card h1 { margin: 0 0 4px; font-size: 26px; }
+  .card .medal { font-size: 44px; }
+  .card button { margin-top: 12px; min-height: 48px; min-width: 160px; border-radius: 12px; border: 0; background: var(--fg); color: var(--panel); font: 700 17px -apple-system, sans-serif; }
+  .card button:focus-visible { outline: 3px solid #e0a64a; outline-offset: 2px; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: 800 44px -apple-system, sans-serif; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35); pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game: tap to lift the paper plane through gaps between temple pillars."></canvas>
+<div class="hud" id="hud"></div>
+<div class="card" id="card">
+  <div class="medal" id="medal">✈️</div>
+  <h1 id="title">Paper Plane</h1>
+  <p id="text">Tap, click, or press space to lift the plane. Fly between the temple pillars.</p>
+  <button type="button" id="go">Fly</button>
+</div>
+<script>
+(function () {
+  var KEY = 'paper-plane:best';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d');
+  var W, H, dpr, S, plane, pillars, score, best = 0, state = 'menu', t = 0, speed, spawnX, parallax = 0;
+  try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    S = Math.min(W, H) / 400; // world scale so phones and tablets play alike
+  }
+  function reset() {
+    plane = { x: W * 0.28, y: H * 0.45, vy: 0 }; pillars = []; score = 0; speed = 150 * S; spawnX = W + 40; $('hud').textContent = '0';
+  }
+  function flap() {
+    if (state === 'menu' || state === 'over') return;
+    plane.vy = -300 * S;
+  }
+  function spawn() {
+    var gap = Math.max(130, 175 - score * 1.5) * S, top = 70 * S + Math.random() * (H - 140 * S - gap - 60 * S);
+    pillars.push({ x: W + 30 * S, top: top, gap: gap, w: 62 * S, scored: false });
+  }
+  function update(dt) {
+    t += dt;
+    if (state !== 'play') { plane.y = H * 0.45 + Math.sin(t * 2.5) * 10 * S; return; }
+    parallax += dt * speed;
+    plane.vy += 900 * S * dt; plane.y += plane.vy * dt;
+    speed = (150 + Math.min(90, score * 3)) * S;
+    pillars.forEach(function (p) { p.x -= speed * dt; });
+    if (!pillars.length || pillars[pillars.length - 1].x < W - 220 * S) spawn();
+    pillars = pillars.filter(function (p) { return p.x > -p.w - 10; });
+    var r = 13 * S, ground = H - 50 * S;
+    if (plane.y + r > ground || plane.y - r < 0) return crash();
+    for (var i = 0; i < pillars.length; i++) {
+      var p = pillars[i];
+      if (plane.x + r > p.x && plane.x - r < p.x + p.w && (plane.y - r < p.top || plane.y + r > p.top + p.gap)) return crash();
+      if (!p.scored && p.x + p.w < plane.x) { p.scored = true; score++; $('hud').textContent = score; blip(); }
+    }
+  }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function blip() { try { var a = sfx(); if (!a) return; var audio = a.ctx, o = audio.createOscillator(), g = audio.createGain(), tt = audio.currentTime + 0.02; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.05, tt + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.12); o.connect(g).connect(a.out); o.start(tt); o.stop(tt + 0.13); } catch (e) {} }
+  function crash() {
+    state = 'over'; if (navigator.vibrate) navigator.vibrate(120);
+    var isBest = score > best; if (isBest) { best = score; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    var medal = score >= 40 ? '🏆' : score >= 20 ? '🥇' : score >= 10 ? '🥈' : score >= 5 ? '🥉' : '📜';
+    $('medal').textContent = medal; $('title').textContent = score + (score === 1 ? ' pillar' : ' pillars');
+    $('text').textContent = (isBest ? 'New best! ' : 'Best: ' + best + '. ') + (score < 5 ? 'Bronze at 5.' : score < 10 ? 'Silver at 10.' : score < 20 ? 'Gold at 20.' : score < 40 ? 'Trophy at 40.' : 'Legendary pilot.');
+    $('go').textContent = 'Fly again'; setTimeout(function () { $('card').hidden = false; $('go').focus(); }, 350);
+  }
+  function start() { sfx(); reset(); state = 'play'; $('card').hidden = true; flap(); }
+
+  function drawHills(color, amp, base, freq, off) {
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H);
+    for (var x = 0; x <= W + 10; x += 10) ctx.lineTo(x, base + Math.sin((x + off) * freq) * amp + Math.sin((x + off) * freq * 2.7) * amp * 0.4);
+    ctx.lineTo(W, H); ctx.fill();
+  }
+  function draw() {
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, css('--sky1')); g.addColorStop(1, css('--sky2')); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    drawHills(css('--far'), 30 * S, H * 0.62, 0.006 / S, parallax * 0.2);
+    drawHills(css('--near'), 20 * S, H * 0.78, 0.011 / S, parallax * 0.5);
+    var pc = css('--pillar'), pc2 = css('--pillar2');
+    pillars.forEach(function (p) {
+      [[0, p.top], [p.top + p.gap, H - (p.top + p.gap)]].forEach(function (seg, i) {
+        ctx.fillStyle = pc; ctx.fillRect(p.x, seg[0], p.w, seg[1]);
+        ctx.fillStyle = pc2; for (var k = 1; k < 4; k++) ctx.fillRect(p.x + p.w * k / 4 - 1.5 * S, seg[0], 3 * S, seg[1]);
+        var capY = i === 0 ? p.top - 14 * S : p.top + p.gap;
+        ctx.fillStyle = pc2; ctx.fillRect(p.x - 7 * S, capY, p.w + 14 * S, 14 * S);
+      });
+    });
+    ctx.fillStyle = css('--pillar2'); ctx.fillRect(0, H - 50 * S, W, 50 * S);
+    // The plane tilts with its vertical speed.
+    ctx.save(); ctx.translate(plane.x, plane.y); ctx.rotate(Math.max(-0.5, Math.min(0.9, (state === 'play' ? plane.vy : 0) / (600 * S))));
+    ctx.scale(S, S);
+    ctx.fillStyle = '#fffdf6'; ctx.strokeStyle = '#6b5a45'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-16, -11); ctx.lineTo(-8, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8e1d0'; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, 0); ctx.lineTo(-14, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  var last = performance.now();
+  function loop(now) { var dt = Math.min(0.033, (now - last) / 1000); last = now; update(reduced && state !== 'play' ? 0 : dt); draw(); requestAnimationFrame(loop); }
+  canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); if (state === 'play') flap(); });
+  document.addEventListener('keydown', function (e) { if (e.code === 'Space' || e.key === 'ArrowUp') { e.preventDefault(); if (state === 'play') flap(); else if (!$('card').hidden) start(); } });
+  $('go').addEventListener('click', start);
+  document.addEventListener('visibilitychange', function () { if (document.hidden && state === 'play') crash(); });
+  window.addEventListener('resize', function () { resize(); if (state !== 'play') reset(); });
+  resize(); reset(); $('text').textContent += best ? ' Best: ' + best + '.' : ''; requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

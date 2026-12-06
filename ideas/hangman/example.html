@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Guess the letters before the temple door closes on the explorer.">
+<meta name="jones:icon" content="🔤">
+<title>Temple Door</title>
+<style>
+  :root { color-scheme: light dark; --bg: #efe6d2; --stone: #b9a684; --stone2: #9c8a69; --fg: #2c2217; --muted: #74654d; --panel: #f8f2e4; --line: #d8c9a8; --gold: #b7791f; --bad: #b0381e; --good: #2f7d4f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #14100a; --stone: #4a3f2e; --stone2: #3a3124; --fg: #f1e6cf; --muted: #b3a283; --panel: #1f1912; --line: #3a3124; --gold: #e0a64a; --bad: #ff7a5c; --good: #6bd49a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #14100a; --stone: #4a3f2e; --stone2: #3a3124; --fg: #f1e6cf; --muted: #b3a283; --panel: #1f1912; --line: #3a3124; --gold: #e0a64a; --bad: #ff7a5c; --good: #6bd49a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 Georgia, "Times New Roman", serif; padding: max(12px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .04em; }
+  .score { font: 13px ui-monospace, monospace; color: var(--muted); text-align: right; }
+  .scene { position: relative; height: 190px; background: linear-gradient(var(--stone), var(--stone2)); border-radius: 12px; overflow: hidden; border: 3px solid var(--stone2); }
+  .scene .doorway { position: absolute; left: 50%; bottom: 0; width: 150px; height: 160px; margin-left: -75px; background: #0d0905; border-radius: 75px 75px 0 0; overflow: hidden; }
+  .scene .door { position: absolute; left: 0; right: 0; top: 0; height: 160px; background: repeating-linear-gradient(90deg, #6b5537 0 24px, #5b4730 24px 26px); transform: translateY(-100%); transition: transform .5s cubic-bezier(.5,0,.6,1.4); box-shadow: inset 0 -6px 0 rgba(0,0,0,.4); }
+  .scene .hero { position: absolute; left: 50%; bottom: 6px; font-size: 44px; transform: translateX(-50%); transition: transform .4s; }
+  .scene .glyph { position: absolute; top: 10px; font-size: 20px; opacity: .6; }
+  .scene.won .hero { transform: translateX(160%) scaleX(-1); }
+  .word { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; font: 700 clamp(24px, 7vw, 32px) ui-monospace, "Courier New", monospace; }
+  .word span { min-width: 1.1em; border-bottom: 3px solid var(--fg); text-align: center; text-transform: uppercase; }
+  .word span.gap { border: 0; }
+  .word span.miss { color: var(--bad); }
+  .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  .kbd { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+  .kbd button { min-height: 46px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 700 16px ui-monospace, monospace; text-transform: uppercase; padding: 0; }
+  .kbd button.hit { background: var(--good); color: #fff; border-color: var(--good); }
+  .kbd button.miss { background: transparent; color: var(--muted); opacity: .4; }
+  .kbd .spacer { grid-column: span 1; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row button, .row select { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: inherit; font-size: 15px; padding: 0 10px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .result { text-align: center; font-size: 18px; min-height: 26px; }
+  .result.win { color: var(--good); } .result.lose { color: var(--bad); }
+  .hintline { text-align: center; color: var(--muted); font-style: italic; min-height: 22px; }
+  @media (prefers-reduced-motion: reduce) { .scene .door, .scene .hero { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>The Temple Door</h1><div class="score" id="score"></div></header>
+  <div class="scene" id="scene" aria-hidden="true">
+    <span class="glyph" style="left:12px">𓂀</span><span class="glyph" style="right:12px">𓆣</span>
+    <div class="doorway"><div class="door" id="door"></div></div>
+    <div class="hero" id="hero">🤠</div>
+  </div>
+  <div class="word" id="word" aria-live="polite"></div>
+  <div class="meta"><span id="category"></span><span id="lives"></span></div>
+  <div class="hintline" id="hintline"></div>
+  <div class="result" id="result" role="status"></div>
+  <div class="kbd" id="kbd"></div>
+  <div class="row">
+    <select id="cat" aria-label="Word category"><option value="all">All words</option><option value="animals">Animals</option><option value="countries">Countries</option><option value="foods">Foods</option></select>
+    <button type="button" id="new">New word</button>
+    <button type="button" id="two">Two players</button>
+  </div>
+</main>
+<script>
+(function () {
+  var WORDS = {
+    animals: [['armadillo', 'Rolls into an armoured ball'], ['chameleon', 'Changes colour to blend in'], ['flamingo', 'Pink from what it eats'], ['hedgehog', 'Spiny and nocturnal'], ['kangaroo', 'Carries its young in a pouch'], ['octopus', 'Eight arms, three hearts'], ['penguin', 'A bird that flies underwater'], ['platypus', 'A mammal that lays eggs'], ['rhinoceros', 'Its horn is made of keratin'], ['scorpion', 'Glows under ultraviolet light'], ['tortoise', 'Can live well past a hundred'], ['walrus', 'Tusks and whiskers'], ['jaguar', 'Big cat of the Americas'], ['pelican', 'Stores fish in its throat pouch']],
+    countries: [['argentina', 'Home of the tango'], ['cambodia', 'Angkor Wat stands here'], ['egypt', 'Pyramids of Giza'], ['iceland', 'Land of fire and ice'], ['jordan', 'The rose-red city of Petra'], ['mexico', 'Chichén Itzá'], ['morocco', 'Blue city of Chefchaouen'], ['peru', 'Machu Picchu'], ['portugal', 'Birthplace of fado'], ['greece', 'The Acropolis'], ['turkey', 'Göbekli Tepe'], ['vietnam', 'Ha Long Bay'], ['norway', 'Fjords and Vikings'], ['kenya', 'Great Rift Valley']],
+    foods: [['avocado', 'Green and creamy'], ['burrito', 'Wrapped in a tortilla'], ['croissant', 'Flaky and French'], ['dumpling', 'Filled and steamed'], ['falafel', 'Fried chickpea balls'], ['lasagne', 'Layers of pasta'], ['pancake', 'Flipped in a pan'], ['pretzel', 'Twisted and salty'], ['risotto', 'Stirred Italian rice'], ['tiramisu', '“Pick me up” dessert'], ['waffle', 'Grid-patterned breakfast'], ['paella', 'Spanish rice pan'], ['hummus', 'Chickpea dip'], ['noodles', 'Slurp them']],
+  };
+  var LIVES = 7, KEY = 'temple-door:stats';
+  var $ = function (id) { return document.getElementById(id); };
+  var stats = { won: 0, lost: 0, streak: 0 };
+  try { Object.assign(stats, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  var game;
+  function saveStats() { try { localStorage.setItem(KEY, JSON.stringify(stats)); } catch (e) {} }
+
+  function start(word, hint, category) {
+    game = { word: word.toLowerCase(), hint: hint, category: category, guessed: {}, misses: 0, over: false };
+    $('result').textContent = ''; $('result').className = 'result'; $('scene').classList.remove('won'); $('hintline').textContent = '';
+    build(); render();
+  }
+  function random() {
+    var cat = $('cat').value, pool = cat === 'all' ? [].concat(WORDS.animals.map(t('Animal')), WORDS.countries.map(t('Country')), WORDS.foods.map(t('Food'))) : WORDS[cat].map(t(cat === 'animals' ? 'Animal' : cat === 'countries' ? 'Country' : 'Food'));
+    function t(label) { return function (w) { return [w[0], w[1], label]; }; }
+    var pick = pool[Math.floor(Math.random() * pool.length)]; start(pick[0], pick[1], pick[2]);
+  }
+  function build() {
+    var k = $('kbd'); k.textContent = '';
+    ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].forEach(function (row, r) {
+      if (r) { var sp = document.createElement('span'); sp.className = 'spacer'; if (r === 2) sp.style.gridColumn = 'span 2'; k.append(sp); }
+      row.split('').forEach(function (ch) { var b = document.createElement('button'); b.type = 'button'; b.textContent = ch; b.dataset.ch = ch; b.setAttribute('aria-label', 'Guess ' + ch); b.addEventListener('click', function () { guess(ch); }); k.append(b); });
+    });
+  }
+  function letters() { return game.word.replace(/[^a-z]/g, '').split(''); }
+  function guess(ch) {
+    if (game.over || game.guessed[ch]) return;
+    game.guessed[ch] = true;
+    if (game.word.indexOf(ch) < 0) { game.misses++; if (navigator.vibrate) navigator.vibrate(40); }
+    if (game.misses === 3 && game.hint) $('hintline').textContent = 'Hint: ' + game.hint;
+    var solved = letters().every(function (c) { return game.guessed[c]; });
+    if (solved) { game.over = true; stats.won++; stats.streak++; saveStats(); $('result').textContent = 'The explorer slips through! 🎉'; $('result').className = 'result win'; $('scene').classList.add('won'); }
+    else if (game.misses >= LIVES) { game.over = true; stats.lost++; stats.streak = 0; saveStats(); $('result').textContent = 'The door is sealed. It was “' + game.word.toUpperCase() + '”.'; $('result').className = 'result lose'; }
+    render();
+  }
+  function render() {
+    var w = $('word'); w.textContent = '';
+    game.word.split('').forEach(function (c) {
+      var s = document.createElement('span');
+      if (!/[a-z]/.test(c)) { s.className = 'gap'; s.textContent = c === ' ' ? ' ' : c; }
+      else if (game.guessed[c]) s.textContent = c;
+      else if (game.over) { s.textContent = c; s.className = 'miss'; }
+      else s.textContent = ' ';
+      w.append(s);
+    });
+    w.setAttribute('aria-label', game.word.split('').map(function (c) { return game.guessed[c] ? c : 'blank'; }).join(' '));
+    document.querySelectorAll('#kbd button').forEach(function (b) {
+      var ch = b.dataset.ch; b.className = game.guessed[ch] ? (game.word.indexOf(ch) >= 0 ? 'hit' : 'miss') : ''; b.disabled = !!game.guessed[ch] || game.over;
+    });
+    var left = LIVES - game.misses;
+    $('lives').textContent = '❤️'.repeat(Math.max(0, left)) + '🖤'.repeat(Math.min(LIVES, game.misses));
+    $('category').textContent = game.category;
+    $('door').style.transform = 'translateY(' + (-100 + (game.misses / LIVES) * 100) + '%)';
+    $('score').textContent = 'Won ' + stats.won + ' · Lost ' + stats.lost + ' · Streak ' + stats.streak;
+  }
+  document.addEventListener('keydown', function (e) { if (/^[a-z]$/i.test(e.key) && game && !e.metaKey && !e.ctrlKey) guess(e.key.toLowerCase()); });
+  $('new').addEventListener('click', random);
+  $('cat').addEventListener('change', random);
+  $('two').addEventListener('click', function () {
+    var w = prompt('Player 1: type a secret word (letters and spaces only). Hand the phone over after.');
+    if (!w) return; w = w.toLowerCase().replace(/[^a-z ]/g, '').trim(); if (!w) return;
+    start(w, '', 'Two-player word');
+  });
+  random();
+})();
+</script>
+</body>
+</html>

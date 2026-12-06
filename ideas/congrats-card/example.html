@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A big well-done for Jamie’s new job, with trumpets and fireworks.">
+<meta name="jones:icon" content="🥳">
+<title>Congratulations, Jamie!</title>
+<style>
+  :root { color-scheme: light dark; --sky1: #6a5acd; --sky2: #ff9a8b; --card: rgba(255,255,255,.9); --ink: #221a33; --muted: #6c5f82; --gold: #c28a00; --line: rgba(34,26,51,.12); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky1: #05061a; --sky2: #1b1440; --card: rgba(20,18,40,.85); --ink: #f5efff; --muted: #b6a9d4; --gold: #ffd166; --line: rgba(245,239,255,.14); }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky1: #05061a; --sky2: #1b1440; --card: rgba(20,18,40,.85); --ink: #f5efff; --muted: #b6a9d4; --gold: #ffd166; --line: rgba(245,239,255,.14); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: linear-gradient(var(--sky1), var(--sky2)); color: var(--ink); font: 17px/1.5 Georgia, serif; min-height: 100vh; overflow-x: hidden; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  main { position: relative; max-width: 480px; margin: 0 auto; padding: max(40px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  .hero { text-align: center; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.35); padding: 20px 0 10px; }
+  .hero .trophy { font-size: 70px; line-height: 1; display: inline-block; animation: bob 2s ease-in-out infinite; }
+  .hero h1 { margin: 6px 0 0; font-size: clamp(34px, 10vw, 48px); line-height: 1.05; letter-spacing: .01em; }
+  .hero h1 span { display: inline-block; opacity: 0; transform: translateY(20px) scale(.8); animation: in .6s cubic-bezier(.3,1.5,.5,1) forwards; }
+  .hero p { margin: 6px 0 0; font-size: 20px; font-style: italic; opacity: 0; animation: fade 1s 1.4s forwards; }
+  .msgs { display: flex; flex-direction: column; gap: 10px; }
+  .msg { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; animation: fade .6s forwards; }
+  .msg b { display: block; font: 600 13px -apple-system, sans-serif; color: var(--gold); text-transform: uppercase; letter-spacing: .06em; }
+  form { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+  input, textarea { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; justify-content: center; }
+  button { font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; min-height: 44px; padding: 0 16px; }
+  button.primary { background: var(--gold); color: #1a1300; border-color: var(--gold); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @keyframes in { to { opacity: 1; transform: none; } }
+  @keyframes fade { to { opacity: 1; } }
+  @keyframes bob { 50% { transform: translateY(-8px) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .hero h1 span, .hero p, .msg { animation: none; opacity: 1; transform: none; } .hero .trophy { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<main>
+  <section class="hero"><div class="trophy">🏆</div><h1 id="title" aria-label="Congratulations, Jamie!"></h1><p>on the new job!</p></section>
+  <div class="row"><button type="button" id="sound" aria-pressed="false">🔈 Fanfare</button><button type="button" id="again">🎆 More fireworks</button></div>
+  <div class="msgs" id="msgs" aria-label="Messages"></div>
+  <form id="form"><input id="who" placeholder="Your name" maxlength="30" aria-label="Your name"><textarea id="what" placeholder="Add your own message…" maxlength="300" aria-label="Your message"></textarea><button type="submit" class="primary">Add message</button></form>
+</main>
+<script>
+(function () {
+  // Each message is its own key, so friends signing on paired phones all appear.
+  var MSG = 'congrats:msg:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function keys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(MSG) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out.sort(); }
+  if (!keys().length) [['Priya', 'So proud of you! They’re lucky to have you. 🎉'], ['The whole team', 'We’ll miss you on Fridays — go show them how it’s done.'], ['Sam', 'Drinks on you now, right? 😄']].forEach(function (m, i) { write(MSG + '0' + i, { who: m[0], text: m[1], at: Date.now() - (3 - i) * 60000 }); });
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  'Congratulations, Jamie!'.split('').forEach(function (ch, i) { var s = document.createElement('span'); s.textContent = ch === ' ' ? ' ' : ch; s.setAttribute('aria-hidden', 'true'); s.style.animationDelay = (0.3 + i * 0.04) + 's'; $('title').append(s); });
+  function renderMsgs() {
+    var box = $('msgs'); box.textContent = '';
+    keys().forEach(function (k, i) { var m = read(k, null); if (!m || typeof m.text !== 'string') return; var d = document.createElement('div'); d.className = 'msg'; d.style.animationDelay = (1.6 + i * .2) + 's'; d.append(Object.assign(document.createElement('b'), { textContent: m.who || 'A friend' }), document.createTextNode(m.text)); box.append(d); });
+  }
+  // Fireworks: rockets rise, burst into sparks that fall and fade.
+  var c = $('fx'), x = c.getContext('2d'), W, H, rockets = [], sparks = [], running = false;
+  function size() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); }
+  function launch(n) { if (reduced) return; for (var i = 0; i < n; i++) rockets.push({ x: W * (.15 + Math.random() * .7), y: H, vy: -(H * .9 + Math.random() * H * .4), ty: H * (.12 + Math.random() * .3), hue: Math.random() * 360, delay: i * .35 }); if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
+  var last = 0;
+  function loop(now) {
+    var dt = Math.min(.033, (now - last) / 1000); last = now; x.clearRect(0, 0, W, H);
+    rockets = rockets.filter(function (r) { if ((r.delay -= dt) > 0) return true; r.y += r.vy * dt; x.fillStyle = 'hsl(' + r.hue + ',100%,80%)'; x.fillRect(r.x - 1.5, r.y, 3, 8); if (r.y <= r.ty) { for (var i = 0; i < 70; i++) { var a = Math.random() * 6.283, v = 60 + Math.random() * 200; sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, hue: r.hue + Math.random() * 40 }); } boom(); return false; } return true; });
+    sparks = sparks.filter(function (p) { p.vy += 140 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * .7; x.globalAlpha = Math.max(0, p.life); x.fillStyle = 'hsl(' + p.hue + ',100%,65%)'; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); return p.life > 0; });
+    x.globalAlpha = 1;
+    if (rockets.length || sparks.length) requestAnimationFrame(loop); else { running = false; x.clearRect(0, 0, W, H); }
+  }
+  // A short brass-like fanfare synthesised on demand; muted until asked for.
+  var soundOn = false;
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function boom() { if (!soundOn || !sfxAudio) return; var audio = sfxAudio.ctx, n = audio.createBufferSource(), b = audio.createBuffer(1, audio.sampleRate * .4, audio.sampleRate), d = b.getChannelData(0), rise = audio.sampleRate * .003; for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3) * Math.min(1, i / rise); n.buffer = b; var g = audio.createGain(); g.gain.value = .15; n.connect(g).connect(sfxAudio.out); n.start(audio.currentTime + .02); }
+  function fanfare() {
+    var a = sfx(); if (!a) return; var audio = a.ctx;
+    var t = audio.currentTime + .05; [[392, .18], [392, .18], [392, .18], [523, .7], [466, .35], [523, 1]].reduce(function (at, n) {
+      [1, 2, 3].forEach(function (h) { var o = audio.createOscillator(), g = audio.createGain(); o.type = 'sawtooth'; o.frequency.value = n[0] * h; g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.06 / h, at + .03); g.gain.setValueAtTime(.06 / h, at + n[1] * .7); g.gain.exponentialRampToValueAtTime(.0001, at + n[1]); var f = audio.createBiquadFilter(); f.frequency.value = 2200; o.connect(f).connect(g).connect(a.out); o.start(at); o.stop(at + n[1] + .05); });
+      return at + n[1];
+    }, t);
+  }
+  $('sound').addEventListener('click', function () { soundOn = !soundOn; this.setAttribute('aria-pressed', String(soundOn)); this.textContent = soundOn ? '🔊 Fanfare on' : '🔈 Fanfare'; if (soundOn) { fanfare(); launch(4); } });
+  $('again').addEventListener('click', function () { launch(6); if (soundOn) fanfare(); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var t = $('what').value.trim(); if (!t) return; write(MSG + Date.now().toString(36), { who: $('who').value.trim(), text: t, at: Date.now() }); $('what').value = ''; renderMsgs(); launch(2); });
+  window.addEventListener('resize', size);
+  size(); renderMsgs(); setTimeout(function () { launch(5); }, 500);
+})();
+</script>
+</body>
+</html>

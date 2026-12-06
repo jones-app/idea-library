@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Assets and debts on one page, with a snapshot saved each month.">
+<meta name="jones:icon" content="📈">
+<title>Net Worth Snapshot</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f6f5; --card: #ffffff; --ink: #18211d; --muted: #6a7770; --line: #dfe5e2; --asset: #2b8a3e; --debt: #c92a2a; --accent: #0b7285; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d1110; --card: #161c1a; --ink: #e4ebe7; --muted: #8e9d95; --line: #26302c; --asset: #69db7c; --debt: #ff8787; --accent: #3bc9db; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d1110; --card: #161c1a; --ink: #e4ebe7; --muted: #8e9d95; --line: #26302c; --asset: #69db7c; --debt: #ff8787; --accent: #3bc9db; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .hero { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+  .hero small { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+  .hero .big { font: 800 40px/1.1 -apple-system, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0; }
+  .hero .chg { font-weight: 700; font-size: 14px; }
+  .hero svg { width: 100%; height: 110px; display: block; margin-top: 10px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .split div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; } .split b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; } .split small { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 14px 10px; }
+  .card h2 { margin: 10px 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; display: flex; justify-content: space-between; }
+  .card.assets h2 { color: var(--asset); } .card.debts h2 { color: var(--debt); }
+  .acct { display: grid; grid-template-columns: 1fr 120px 28px; gap: 8px; align-items: center; min-height: 46px; border-top: 1px solid var(--line); }
+  .acct input { min-width: 0; font: 15px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; outline: none; padding: 6px 0; }
+  .acct input.v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; border-bottom: 1px dashed var(--line); }
+  .acct button { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 28px; min-height: 28px; }
+  .addrow { width: 100%; font: 600 13px -apple-system, sans-serif; color: var(--accent); background: none; border: 1px dashed var(--line); border-radius: 10px; min-height: 38px; margin-top: 6px; }
+  .snap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { font: 600 15px -apple-system, sans-serif; color: var(--card); background: var(--accent); border: 0; border-radius: 12px; min-height: 48px; padding: 0 18px; flex: 1; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hist { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; } .hist li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; } .hist li:first-child { border-top: 0; } .hist span:last-child { font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>💼 Net worth snapshot</h1>
+  <section class="hero"><small>Net worth today</small><div class="big" id="net"></div><div class="chg" id="chg"></div><div id="chart"></div></section>
+  <div class="split"><div><small>Assets</small><b id="tA" style="color:var(--asset)"></b></div><div><small>Debts</small><b id="tD" style="color:var(--debt)"></b></div></div>
+  <section class="card assets"><h2><span>Assets</span><span id="nA"></span></h2><div id="assets"></div><button type="button" class="addrow" data-k="a">+ Add an asset</button></section>
+  <section class="card debts"><h2><span>Debts</span><span id="nD"></span></h2><div id="debts"></div><button type="button" class="addrow" data-k="d">+ Add a debt</button></section>
+  <div class="snap"><button type="button" class="btn" id="snap">Save this month’s snapshot</button><span class="muted" id="snapMsg"></span></div>
+  <section class="card"><h2 style="color:var(--muted)">Monthly snapshots</h2><ul class="hist" id="hist"></ul></section>
+  <p class="muted">Tip: update the numbers once a month (same day each time) and save a snapshot — the trend matters more than any single value.</p>
+</main>
+<script>
+(function () {
+  // The account list is one key; each month's snapshot is its own key
+  // ("networth:month:2027-03"), so history syncs without conflicts.
+  var ACCTS = 'networth:accounts', MONTH = 'networth:month:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var cur = /^en-US/.test(navigator.language) ? 'USD' : /^en-GB/.test(navigator.language) ? 'GBP' : 'EUR';
+  function money(n, compact) { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0, notation: compact && Math.abs(n) >= 1e5 ? 'compact' : 'standard' }).format(n); } catch (e) { return Math.round(n) + ''; } }
+  function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  var acc = read(ACCTS, null);
+  if (!acc || !Array.isArray(acc.a)) {
+    acc = { a: [['Current account', 3200], ['Savings', 14500], ['Pension', 41800], ['Index fund ISA', 12600], ['Car (resale value)', 6500]], d: [['Car loan', 4800], ['Credit card', 650]] }; write(ACCTS, acc);
+    var now = new Date(); for (var i = 11; i >= 1; i--) { var d = new Date(now.getFullYear(), now.getMonth() - i, 1), a = 62000 + (11 - i) * 1500 + Math.round(Math.sin(i) * 1800), dd = 9800 - (11 - i) * 380; write(MONTH + ym(d), { a: a, d: dd }); }
+  }
+  function totals() { var a = acc.a.reduce(function (s, x) { return s + (+x[1] || 0); }, 0), d = acc.d.reduce(function (s, x) { return s + (+x[1] || 0); }, 0); return { a: a, d: d, n: a - d }; }
+  function months() { try { return Object.keys(localStorage).filter(function (k) { return /^networth:month:\d{4}-\d{2}$/.test(k); }).sort().map(function (k) { var v = read(k, null); return v && typeof v.a === 'number' ? { m: k.slice(MONTH.length), a: v.a, d: v.d, n: v.a - v.d } : null; }).filter(Boolean); } catch (e) { return []; } }
+  function renderList(kind) {
+    var box = $(kind === 'a' ? 'assets' : 'debts'); box.textContent = '';
+    acc[kind].forEach(function (x, i) {
+      var row = document.createElement('div'); row.className = 'acct'; var n = document.createElement('input'); n.value = x[0]; n.maxLength = 50; n.setAttribute('aria-label', 'Name'); var v = document.createElement('input'); v.className = 'v'; v.type = 'number'; v.inputMode = 'decimal'; v.step = '1'; v.value = x[1]; v.setAttribute('aria-label', x[0] + ' value');
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove ' + x[0]);
+      n.addEventListener('change', function () { acc[kind][i][0] = n.value.trim() || 'Account'; write(ACCTS, acc); });
+      v.addEventListener('input', function () { acc[kind][i][1] = Math.max(0, +v.value || 0); write(ACCTS, acc); summary(); });
+      del.addEventListener('click', function () { if (confirm('Remove ' + x[0] + '?')) { acc[kind].splice(i, 1); write(ACCTS, acc); render(); } });
+      row.append(n, v, del); box.append(row);
+    });
+  }
+  function summary() {
+    var t = totals(), ms = months(), prev = ms.filter(function (m) { return m.m < ym(new Date()); }).pop();
+    $('net').textContent = money(t.n); $('tA').textContent = money(t.a); $('tD').textContent = money(t.d); $('nA').textContent = acc.a.length; $('nD').textContent = acc.d.length;
+    if (prev) { var diff = t.n - prev.n; $('chg').textContent = (diff >= 0 ? '▲ ' : '▼ ') + money(Math.abs(diff)) + ' since ' + new Date(prev.m + '-15').toLocaleDateString([], { month: 'long' }); $('chg').style.color = diff >= 0 ? 'var(--asset)' : 'var(--debt)'; } else $('chg').textContent = '';
+    var pts = ms.filter(function (m) { return m.m !== ym(new Date()); }).concat([{ m: ym(new Date()), n: t.n }]).slice(-24);
+    if (pts.length > 1) { var W = 560, H = 110, vs = pts.map(function (p) { return p.n; }), mn = Math.min.apply(null, vs.concat([0])), mx = Math.max.apply(null, vs), X = function (i) { return i / (pts.length - 1) * W; }, Y = function (v) { return 8 + (1 - (v - mn) / (mx - mn || 1)) * (H - 26); };
+      var path = pts.map(function (p, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.n).toFixed(1); }).join('');
+      $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Net worth trend"><path d="' + path + ' L' + W + ' ' + (H - 18) + ' L0 ' + (H - 18) + 'Z" fill="var(--asset)" opacity=".12"/><path d="' + path + '" fill="none" stroke="var(--asset)" stroke-width="2.5" vector-effect="non-scaling-stroke"/><text x="0" y="' + (H - 3) + '" font-size="11" fill="var(--muted)">' + new Date(pts[0].m + '-15').toLocaleDateString([], { month: 'short', year: '2-digit' }) + '</text><text x="' + W + '" y="' + (H - 3) + '" font-size="11" text-anchor="end" fill="var(--muted)">now</text></svg>'; }
+    var h = $('hist'); h.textContent = ''; ms.slice().reverse().slice(0, 12).forEach(function (m, i, arr) { var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = new Date(m.m + '-15').toLocaleDateString([], { month: 'long', year: 'numeric' }); var nx = arr[i + 1]; b.textContent = money(m.n) + (nx ? '  ' + (m.n >= nx.n ? '▲' : '▼') : ''); li.append(a, b); h.append(li); });
+    var thisMonth = ms.filter(function (m) { return m.m === ym(new Date()); })[0]; $('snapMsg').textContent = thisMonth ? 'Saved for ' + new Date().toLocaleDateString([], { month: 'long' }) + ' — saving again updates it.' : '';
+  }
+  function render() { renderList('a'); renderList('d'); summary(); }
+  document.querySelectorAll('.addrow').forEach(function (b) { b.addEventListener('click', function () { var k = b.dataset.k; if (acc[k].length >= 40) return; acc[k].push([k === 'a' ? 'New asset' : 'New debt', 0]); write(ACCTS, acc); render(); var ins = $(k === 'a' ? 'assets' : 'debts').querySelectorAll('input:not(.v)'); ins[ins.length - 1].select(); }); });
+  $('snap').addEventListener('click', function () { var t = totals(); write(MONTH + ym(new Date()), { a: t.a, d: t.d }); summary(); if (navigator.vibrate) navigator.vibrate(15); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('networth:') === 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { acc = read(ACCTS, acc) || acc; render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

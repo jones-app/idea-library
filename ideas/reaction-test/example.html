@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Measure your reaction time with targets and colour-word tests, and challenge friends.">
+<meta name="jones:icon" content="⚡">
+<title>Reflex Lab</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f8; --surface: #ffffff; --fg: #15171c; --muted: #646a76; --line: #e0e3ea; --wait: #d6336c; --go: #2f9e44; --accent: #3b5bdb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --line: #262a32; --wait: #e64980; --go: #40c057; --accent: #748ffc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --line: #262a32; --wait: #e64980; --go: #40c057; --accent: #748ffc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .tabs button { flex: 1; min-height: 40px; border: 0; background: none; color: var(--muted); font: inherit; border-radius: 9px; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pad { position: relative; height: min(52vh, 380px); border-radius: 20px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; touch-action: manipulation; cursor: pointer; overflow: hidden; }
+  .pad.wait { background: var(--wait); color: #fff; }
+  .pad.go { background: var(--go); color: #fff; }
+  .pad .big { font-size: clamp(36px, 12vw, 56px); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pad .small { font-size: 16px; opacity: .9; }
+  .target { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); border: 0; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .stroop { font-size: clamp(40px, 13vw, 64px); font-weight: 900; letter-spacing: .04em; }
+  .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; margin-top: 18px; }
+  .choices button { min-height: 50px; border-radius: 12px; border: 0; color: #fff; font: 700 16px -apple-system, sans-serif; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  canvas { width: 100%; height: 130px; display: block; }
+  ol { margin: 0; padding-left: 22px; }
+  ol li { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+  form { display: flex; gap: 8px; margin-top: 10px; }
+  form input { flex: 1; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; padding: 0 10px; min-width: 0; }
+  form button { min-height: 42px; border: 0; border-radius: 10px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 600; padding: 0 14px; }
+  .hidden { display: none !important; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="tabs" role="group" aria-label="Test" id="tabs">
+    <button type="button" data-mode="react">Reaction</button>
+    <button type="button" data-mode="targets">Targets</button>
+    <button type="button" data-mode="stroop">Colour-word</button>
+  </div>
+  <div class="pad" id="pad" role="button" tabindex="0" aria-live="assertive"></div>
+  <section class="card"><h2>Your results</h2><canvas id="hist" aria-label="Bar chart of your recent times, newest on the right; the dashed line is your average"></canvas><p id="summary" style="margin:6px 0 0;color:var(--muted)"></p></section>
+  <section class="card"><h2>Leaderboard</h2><ol id="board"></ol>
+    <form id="nameForm" class="hidden"><input id="name" placeholder="Your name" maxlength="16" aria-label="Name for the leaderboard"><button type="submit">Save score</button></form>
+  </section>
+</main>
+<script>
+(function () {
+  var KEY = 'reflex-lab:data';
+  var $ = function (id) { return document.getElementById(id); };
+  var data = { mode: 'react', history: { react: [], targets: [], stroop: [] }, board: { react: [], targets: [], stroop: [] } };
+  try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.history && d.board) data = d; } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function save() { try { var json = JSON.stringify(data); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  var round = null, timer = null, pending = null;
+  var COLORS = [['RED', '#e03131'], ['BLUE', '#1c7ed6'], ['GREEN', '#2f9e44'], ['YELLOW', '#f59f00']];
+  var LABEL = { react: 'Tap when it turns green. Five tries.', targets: 'Tap each dot as fast as you can. Ten dots.', stroop: 'Tap the colour of the ink, not the word. Ten rounds.' };
+
+  function pad(cls, big, small) { var p = $('pad'); p.className = 'pad ' + (cls || ''); p.innerHTML = ''; var b = document.createElement('div'); b.className = 'big'; b.textContent = big; var s = document.createElement('div'); s.className = 'small'; s.textContent = small || ''; p.append(b, s); }
+  function idle() { clearTimeout(timer); round = null; pad('', 'Tap to start', LABEL[data.mode]); }
+
+  function startReact() { round = { mode: 'react', times: [], state: 'wait' }; waitReact(); }
+  function waitReact() { round.state = 'wait'; pad('wait', 'Wait…', 'Try ' + (round.times.length + 1) + ' of 5'); timer = setTimeout(function () { round.state = 'go'; round.t0 = performance.now(); pad('go', 'TAP!', ''); }, 1200 + Math.random() * 2300); }
+  function tapReact() {
+    if (round.state === 'wait') { clearTimeout(timer); pad('', 'Too soon!', 'Tap to try again'); round.state = 'early'; return; }
+    if (round.state === 'early') return waitReact();
+    if (round.state === 'go') {
+      var ms = Math.round(performance.now() - round.t0); round.times.push(ms); round.state = 'shown';
+      pad('', ms + ' ms', round.times.length < 5 ? 'Tap to continue' : 'Tap to see your average');
+      return;
+    }
+    if (round.state === 'shown') { if (round.times.length < 5) waitReact(); else finish(avg(round.times)); }
+  }
+
+  function startTargets() { round = { mode: 'targets', hits: 0, t0: performance.now() }; $('pad').className = 'pad'; $('pad').innerHTML = ''; placeTarget(); }
+  function placeTarget() {
+    var p = $('pad'), r = p.getBoundingClientRect(), b = document.createElement('button');
+    b.type = 'button'; b.className = 'target'; b.setAttribute('aria-label', 'Target ' + (round.hits + 1));
+    b.style.left = Math.random() * (r.width - 64) + 'px'; b.style.top = Math.random() * (r.height - 64) + 'px';
+    b.addEventListener('pointerdown', function (e) { e.stopPropagation(); b.remove(); round.hits++; if (round.hits >= 10) finish(Math.round((performance.now() - round.t0) / 10)); else placeTarget(); });
+    p.append(b);
+  }
+
+  function startStroop() { round = { mode: 'stroop', n: 0, wrong: 0, t0: performance.now() }; nextStroop(); }
+  function nextStroop() {
+    var word = COLORS[Math.floor(Math.random() * 4)], ink; do { ink = COLORS[Math.floor(Math.random() * 4)]; } while (ink === word && Math.random() < 0.75);
+    round.ink = ink[0];
+    var p = $('pad'); p.className = 'pad'; p.innerHTML = '';
+    var w = document.createElement('div'); w.className = 'stroop'; w.textContent = word[0]; w.style.color = ink[1];
+    var choices = document.createElement('div'); choices.className = 'choices';
+    COLORS.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c[0]; b.style.background = c[1]; b.addEventListener('click', function (e) { e.stopPropagation(); answer(c[0]); }); choices.append(b); });
+    var s = document.createElement('div'); s.className = 'small'; s.style.marginTop = '8px'; s.textContent = (round.n + 1) + ' / 10' + (round.wrong ? ' · ' + round.wrong + ' wrong (+500 ms each)' : '');
+    p.append(w, choices, s);
+  }
+  function answer(name) { if (name !== round.ink) { round.wrong++; if (navigator.vibrate) navigator.vibrate(60); } round.n++; if (round.n >= 10) finish(Math.round((performance.now() - round.t0 + round.wrong * 500) / 10)); else nextStroop(); }
+
+  function avg(a) { return Math.round(a.reduce(function (x, y) { return x + y; }, 0) / a.length); }
+  function finish(ms) {
+    var m = data.mode; data.history[m].push(ms); data.history[m] = data.history[m].slice(-50); save();
+    pending = ms; round = null;
+    var bestAll = Math.min.apply(null, data.history[m]);
+    pad('', ms + ' ms', (m === 'react' ? 'average reaction' : 'per ' + (m === 'targets' ? 'target' : 'answer')) + (ms === bestAll ? ' · personal best!' : '') + ' · tap to go again');
+    $('nameForm').classList.remove('hidden'); render();
+  }
+  function render() {
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === data.mode)); });
+    var h = data.history[data.mode], c = $('hist'), dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+    c.width = W * dpr; c.height = H * dpr; var x = c.getContext('2d'); x.scale(dpr, dpr);
+    var st = getComputedStyle(document.documentElement);
+    if (!h.length) { $('summary').textContent = 'No results yet.'; } else {
+      // One bar per recent try (newest on the right), on a scale zoomed to the spread of your times: a histogram of a
+      // handful of results drew bars of the same height, and a scale from zero hid differences of a few dozen ms.
+      var min = Math.min.apply(null, h), max = Math.max.apply(null, h), recent = h.slice(-30), mean = avg(h);
+      var step = max - min > 200 ? 50 : max - min > 60 ? 20 : 10, lo = Math.max(0, Math.floor((min - (max - min) * .25 - 1) / step) * step), hi = Math.ceil((max + 1) / step) * step;
+      var L = 44, T = 6, B = H - 6, bw = (W - L) / Math.max(recent.length, 8), yOf = function (v) { return B - (v - lo) / (hi - lo) * (B - T); };
+      x.font = '11px -apple-system, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'right'; x.lineWidth = 1;
+      [lo, Math.round((lo + hi) / 2 / step) * step, hi].forEach(function (v) { var y = Math.round(yOf(v)) + .5; x.strokeStyle = st.getPropertyValue('--line') || 'rgba(128,128,128,.25)'; x.beginPath(); x.moveTo(L, y); x.lineTo(W, y); x.stroke(); x.fillStyle = st.getPropertyValue('--muted'); x.fillText(v + ' ms', L - 6, y); });
+      recent.forEach(function (v, i) { var y = yOf(v); x.fillStyle = v === min ? st.getPropertyValue('--go') : st.getPropertyValue('--accent'); x.globalAlpha = i === recent.length - 1 ? 1 : .75; x.fillRect(L + i * bw + 2, y, Math.max(2, bw - 4), Math.max(2, B - y)); });
+      x.globalAlpha = 1; var ay = Math.round(yOf(mean)) + .5; x.setLineDash([4, 4]); x.strokeStyle = st.getPropertyValue('--fg') || st.getPropertyValue('--muted'); x.beginPath(); x.moveTo(L, ay); x.lineTo(W, ay); x.stroke(); x.setLineDash([]);
+      $('summary').textContent = h.length + ' results · best ' + min + ' ms · average ' + avg(h) + ' ms';
+    }
+    var ol = $('board'); ol.textContent = '';
+    data.board[data.mode].forEach(function (e) { var li = document.createElement('li'); var a = document.createElement('span'); a.textContent = e.name; var b = document.createElement('b'); b.textContent = e.ms + ' ms'; li.append(a, b); ol.append(li); });
+    if (!data.board[data.mode].length) { var li = document.createElement('li'); li.textContent = 'Finish a test and add your name.'; ol.append(li); }
+  }
+  $('pad').addEventListener('pointerdown', function () {
+    if (data.mode === 'react' && round) return tapReact();
+    if (!round) { $('nameForm').classList.add('hidden'); pending = null; if (data.mode === 'react') startReact(); else if (data.mode === 'targets') startTargets(); else startStroop(); }
+  });
+  $('pad').addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('pad').dispatchEvent(new PointerEvent('pointerdown')); } });
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { data.mode = b.dataset.mode; save(); $('nameForm').classList.add('hidden'); idle(); render(); }); });
+  $('nameForm').addEventListener('submit', function (e) {
+    e.preventDefault(); if (pending == null) return;
+    var name = $('name').value.trim() || 'Anonymous', b = data.board[data.mode];
+    b.push({ name: name.slice(0, 16), ms: pending }); b.sort(function (a, c) { return a.ms - c.ms; }); data.board[data.mode] = b.slice(0, 10); save();
+    pending = null; $('nameForm').classList.add('hidden'); render();
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  window.addEventListener('reliccolorschemechange', render);
+  idle(); render();
+})();
+</script>
+</body>
+</html>

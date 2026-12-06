@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Spin a wheel to settle it — dinner, chores, or who goes first.">
+<meta name="jones:icon" content="🎡">
+<title>Decision Wheel</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f3ff; --surface: #ffffff; --fg: #1d1830; --muted: #6a6480; --line: #e3def2; --accent: #6d4aff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #120f1c; --surface: #1c1829; --fg: #f1eefb; --muted: #a39cbd; --line: #2d2740; --accent: #9d86ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #120f1c; --surface: #1c1829; --fg: #f1eefb; --muted: #a39cbd; --line: #2d2740; --accent: #9d86ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; gap: 8px; align-items: center; }
+  select, input, button { font: inherit; color: var(--fg); }
+  select, input[type="text"] { flex: 1; min-height: 44px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 12px; }
+  button { min-height: 44px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 0 14px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .stage { position: relative; width: min(92vw, 420px); aspect-ratio: 1; margin: 0 auto; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .pointer { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid var(--fg); filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+  .spin { position: absolute; inset: 0; margin: auto; width: 26%; height: 26%; border-radius: 50%; background: var(--surface); border: 3px solid var(--fg); font-weight: 700; letter-spacing: .06em; }
+  .result { text-align: center; min-height: 2.2em; font-size: 22px; font-weight: 700; margin: 0; }
+  .row { display: flex; gap: 8px; }
+  .options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .options li { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 4px 4px 12px; }
+  .options li span.swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .options li span.name { flex: 1; overflow-wrap: anywhere; }
+  .options li button { border: 0; background: none; color: var(--muted); min-width: 44px; }
+  label.toggle { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; min-height: 44px; cursor: pointer; }
+  label.toggle input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+  canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <select id="wheels" aria-label="Saved wheels"></select>
+    <button type="button" id="newWheel" aria-label="New wheel">＋</button>
+    <button type="button" id="deleteWheel" aria-label="Delete this wheel">🗑</button>
+  </header>
+
+  <div class="stage">
+    <canvas id="wheel" width="840" height="840" aria-label="Decision wheel"></canvas>
+    <div class="pointer" aria-hidden="true"></div>
+    <button type="button" class="spin" id="spin">SPIN</button>
+  </div>
+  <p class="result" id="result" aria-live="polite"></p>
+
+  <form class="row" id="addForm">
+    <input type="text" id="newOption" placeholder="Add an option" maxlength="40" autocomplete="off" aria-label="New option">
+    <button type="submit">Add</button>
+  </form>
+  <label class="toggle"><input type="checkbox" id="removeWinner"> Remove the winner after each spin</label>
+  <ul class="options" id="options"></ul>
+</main>
+<canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+
+<script>
+(function () {
+  var KEY = 'decision-wheel:wheels';
+  var COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#748ffc', '#da77f2', '#f783ac', '#a9e34b'];
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY));
+      if (data && Array.isArray(data.wheels) && data.wheels.length) return data;
+    } catch (e) {}
+    return { current: 0, removeWinner: false, wheels: [{ name: 'What’s for dinner?', options: ['pizza', 'sushi', 'tacos', 'curry', 'pasta', 'salad'] }] };
+  }
+  var data = load();
+  function save() { try { var json = JSON.stringify(data); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  function wheel() { return data.wheels[Math.min(data.current, data.wheels.length - 1)]; }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('wheel'), ctx = canvas.getContext('2d');
+  var angle = 0, spinning = false;
+
+  function fg() { return getComputedStyle(document.documentElement).getPropertyValue('--fg').trim(); }
+
+  function draw() {
+    var opts = wheel().options, n = opts.length, r = canvas.width / 2;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save(); ctx.translate(r, r); ctx.rotate(angle);
+    if (!n) {
+      ctx.beginPath(); ctx.arc(0, 0, r - 8, 0, Math.PI * 2); ctx.fillStyle = '#8884'; ctx.fill();
+    }
+    for (var i = 0; i < n; i++) {
+      var a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r - 8, a0, a1); ctx.closePath();
+      ctx.fillStyle = COLORS[i % COLORS.length]; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.save(); ctx.rotate((a0 + a1) / 2);
+      ctx.fillStyle = '#1b1b1b'; ctx.font = '600 ' + Math.max(26, Math.min(48, 380 / n)) + 'px -apple-system, sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      var label = opts[i].length > 16 ? opts[i].slice(0, 15) + '…' : opts[i];
+      ctx.fillText(label, r - 40, 0); ctx.restore();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(r, r, r - 6, 0, Math.PI * 2); ctx.strokeStyle = fg(); ctx.lineWidth = 8; ctx.stroke();
+  }
+
+  function renderList() {
+    var sel = $('wheels'); sel.textContent = '';
+    data.wheels.forEach(function (w, i) {
+      var o = document.createElement('option'); o.value = i; o.textContent = w.name; sel.append(o);
+    });
+    sel.value = String(data.current);
+    var list = $('options'); list.textContent = '';
+    wheel().options.forEach(function (name, i) {
+      var li = document.createElement('li');
+      var sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = COLORS[i % COLORS.length];
+      var label = document.createElement('span'); label.className = 'name'; label.textContent = name;
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'Remove ' + name);
+      del.addEventListener('click', function () { wheel().options.splice(i, 1); save(); renderList(); draw(); });
+      li.append(sw, label, del); list.append(li);
+    });
+    $('removeWinner').checked = !!data.removeWinner;
+    $('deleteWheel').disabled = data.wheels.length < 2;
+  }
+
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function tick() {
+    try {
+      var a = sfx(); if (!a) return; var audio = a.ctx;
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.02;
+      o.type = 'square'; o.frequency.value = 1400;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+      o.connect(g).connect(a.out); o.start(t); o.stop(t + 0.04);
+    } catch (e) {}
+  }
+
+  function winnerIndex() {
+    var n = wheel().options.length;
+    // The pointer sits at the top (-90°); find the slice under it.
+    var a = ((-Math.PI / 2 - angle) % (Math.PI * 2) + Math.PI * 4) % (Math.PI * 2);
+    return Math.floor(a / (Math.PI * 2 / n)) % n;
+  }
+
+  function spin() {
+    var opts = wheel().options;
+    if (spinning || opts.length < 2) { if (opts.length < 2) $('result').textContent = 'Add at least two options.'; return; }
+    spinning = true; $('result').textContent = ''; sfx(); // open audio inside the tap, so later sounds can play
+    var start = angle, extra = Math.PI * 2 * (reduced ? 1 : 5 + Math.random() * 3) + Math.random() * Math.PI * 2;
+    var duration = reduced ? 600 : 4200 + Math.random() * 1200, t0 = performance.now();
+    var lastSlice = winnerIndex();
+    function frame(now) {
+      var p = Math.min(1, (now - t0) / duration);
+      var eased = 1 - Math.pow(1 - p, 4);
+      angle = start + extra * eased; draw();
+      var slice = winnerIndex(); if (slice !== lastSlice) { lastSlice = slice; tick(); }
+      if (p < 1) requestAnimationFrame(frame); else done();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function done() {
+    spinning = false;
+    var i = winnerIndex(), name = wheel().options[i];
+    $('result').textContent = '🎉 ' + name;
+    confetti();
+    if (data.removeWinner) {
+      setTimeout(function () { wheel().options.splice(i, 1); save(); renderList(); draw(); }, 1200);
+    }
+  }
+
+  function confetti() {
+    if (reduced) return;
+    var c = $('confetti'), x = c.getContext('2d');
+    c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+    var parts = [];
+    for (var i = 0; i < 140; i++) parts.push({ x: c.width / 2, y: c.height * 0.4, vx: (Math.random() - .5) * 26, vy: -Math.random() * 26 - 6, s: 6 + Math.random() * 8, c: COLORS[i % COLORS.length], r: Math.random() * 6 });
+    var frames = 0;
+    (function loop() {
+      x.clearRect(0, 0, c.width, c.height);
+      parts.forEach(function (p) { p.vy += 0.8; p.x += p.vx; p.y += p.vy; p.r += 0.2; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); });
+      if (++frames < 110) requestAnimationFrame(loop); else x.clearRect(0, 0, c.width, c.height);
+    })();
+  }
+
+  $('spin').addEventListener('click', spin);
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('newOption').value.trim(); if (!v) return;
+    wheel().options.push(v); $('newOption').value = ''; save(); renderList(); draw();
+  });
+  $('removeWinner').addEventListener('change', function (e) { data.removeWinner = e.target.checked; save(); });
+  $('wheels').addEventListener('change', function (e) { data.current = Number(e.target.value); save(); renderList(); draw(); });
+  $('newWheel').addEventListener('click', function () {
+    var name = prompt('Name the new wheel', 'Who goes first?');
+    if (!name) return;
+    data.wheels.push({ name: name.slice(0, 40), options: [] }); data.current = data.wheels.length - 1; save(); renderList(); draw();
+    $('newOption').focus();
+  });
+  $('deleteWheel').addEventListener('click', function () {
+    if (data.wheels.length < 2 || !confirm('Delete “' + wheel().name + '”?')) return;
+    data.wheels.splice(data.current, 1); data.current = 0; save(); renderList(); draw();
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  window.addEventListener('reliccolorschemechange', draw);
+
+  renderList(); draw();
+})();
+</script>
+</body>
+</html>

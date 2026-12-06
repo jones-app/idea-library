@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Throttle and tilt to set a rocket booster down gently on a barge at sea.">
+<meta name="jones:icon" content="🛬">
+<title>Booster Landing</title>
+<style>
+  :root { color-scheme: light dark; --sky1: #9ed0f5; --sky2: #e8f3fb; --ink: #13202c; --panel: rgba(255,255,255,.75); --line: rgba(19,32,44,.15); --sea: #1c7ed6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky1: #050816; --sky2: #1a2447; --ink: #e8eef8; --panel: rgba(20,28,52,.8); --line: rgba(232,238,248,.15); --sea: #0b3a6e; }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky1: #050816; --sky2: #1a2447; --ink: #e8eef8; --panel: rgba(20,28,52,.8); --line: rgba(232,238,248,.15); --sea: #0b3a6e; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: linear-gradient(var(--sky1), var(--sky2)); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
+  .hud div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; font: 600 12px ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .hud .warn { color: #e03131; }
+  .hud .ok { color: #fff; background: #2f9e44; border-color: #2f9e44; }
+  .pad { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+  .pad.l { left: 14px; } .pad.r { right: 14px; }
+  .pad button { width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 26px; touch-action: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .pad button.on { filter: brightness(.85); transform: scale(.95); }
+  .pad .thrust { width: 88px; height: 88px; font-size: 15px; font-weight: 800; }
+  .msg { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.3); z-index: 5; padding: 16px; }
+  .msg > div { background: var(--panel); border-radius: 18px; padding: 20px; text-align: center; max-width: 340px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .msg h2 { margin: 0 0 6px; } .msg p { margin: 0 0 12px; }
+  .msg button { font: 700 16px -apple-system, sans-serif; color: #fff; background: #e8590c; border: 0; border-radius: 12px; min-height: 48px; padding: 0 22px; }
+  button:focus-visible { outline: 3px solid #e8590c; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Rocket landing — hold thrust to slow down, tilt to steer onto the barge"></canvas>
+<div class="hud"><div id="alt"></div><div id="vs" title="Speed now / target landing speed, in m/s"></div><div id="off"></div><div id="fuel"></div></div>
+<div class="pad l"><button type="button" id="left" aria-label="Tilt left">↺</button><button type="button" id="right" aria-label="Tilt right">↻</button></div>
+<div class="pad r"><button type="button" class="thrust" id="thrust" aria-label="Thrust">BURN</button></div>
+<div class="msg" id="msg"><div><h2 id="mT">Booster landing</h2><p id="mP">Land gently on the barge: slower than 10 m/s (the speed readout turns green), nearly upright. Hold BURN (or ↑) to fire the engine, tilt with ↺ ↻ (or ← →). Fuel is limited!</p><button type="button" id="mB">Launch</button></div></div>
+<script>
+(function () {
+  // Best landing score and number of successful landings are saved.
+  var KEY = 'booster:best';
+  var $ = function (id) { return document.getElementById(id); };
+  var rec = null; try { rec = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!rec || typeof rec.best !== 'number') rec = { best: 0, landings: 0, attempts: 0 };
+  function saveRec() { try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch (e) {} }
+  var c = $('c'), ctx = c.getContext('2d'), W, H, dpr, S; // S = pixels per metre
+  // Touchdown speed that still counts as a landing; the HUD shows it as the target.
+  var SAFE = 10;
+  var r, keys = {}, state = 'menu', particles = [], level = 0;
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; S = H / 420; }
+  function reset() { var seaY = 0; level++; r = { x: 60 + Math.random() * 80, y: 300, vx: (Math.random() - .5) * 10, vy: -30, a: (Math.random() - .5) * .2, va: 0, fuel: 100, barge: 120 + (Math.random() - .5) * 60, bargeV: (Math.random() - .5) * 2.5, wind: (Math.random() - .5) * .6 }; particles = []; rec.attempts++; saveRec(); }
+  function update(dt) {
+    var thrust = keys.t && r.fuel > 0, tl = keys.l, tr = keys.r;
+    // Gimbal steering: hold to lean up to ~20°, let go and it rights itself.
+    var aim = ((tr ? 1 : 0) - (tl ? 1 : 0)) * .35; r.a += (aim - r.a) * Math.min(1, dt * 3);
+    var ax = r.wind, ay = -9.8;
+    if (thrust) { var T = 22; ax += Math.sin(r.a) * T; ay += Math.cos(r.a) * T; r.fuel = Math.max(0, r.fuel - 6 * dt); for (var i = 0; i < 3; i++) particles.push({ x: r.x - Math.sin(r.a) * 13, y: r.y - Math.cos(r.a) * 13, vx: -Math.sin(r.a) * 30 + (Math.random() - .5) * 10, vy: -Math.cos(r.a) * 30 + (Math.random() - .5) * 10, life: .5 }); }
+    r.vx += ax * dt; r.vy += ay * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.barge += r.bargeV * dt; if (r.barge < 60 || r.barge > 180) r.bargeV *= -1;
+    particles.forEach(function (p) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }); particles = particles.filter(function (p) { return p.life > 0; });
+    if (r.y <= 6) land();
+    var ww = W / S; if (r.x < -40 || r.x > ww + 40 || r.y > 700) crash('Lost the booster off-course.');
+  }
+  function land() {
+    var speed = Math.hypot(r.vx, r.vy), tilt = Math.abs(((r.a + Math.PI) % (Math.PI * 2)) - Math.PI) * 180 / Math.PI, off = Math.abs(r.x - r.barge);
+    r.y = 6;
+    if (off > 16) return crash('Splashdown — missed the barge by ' + Math.round(off - 16) + ' m.');
+    if (speed > SAFE) return crash('Hit the deck at ' + speed.toFixed(1) + ' m/s. Too fast!');
+    if (tilt > 12) return crash('Tipped over — ' + Math.round(tilt) + '° off vertical.');
+    var score = Math.round(100 + r.fuel * 3 + (SAFE - speed) * 12 + (16 - off) * 5 + (12 - tilt) * 5); rec.landings++; var isBest = score > rec.best; if (isBest) rec.best = score; saveRec();
+    state = 'done'; if (navigator.vibrate) navigator.vibrate([20, 60, 20]);
+    msg('Touchdown! 🎉', 'Speed ' + speed.toFixed(1) + ' m/s · ' + Math.round(r.fuel) + '% fuel left · score ' + score + (isBest ? ' — new best!' : ' (best ' + rec.best + ')') + '. ' + rec.landings + ' landing' + (rec.landings === 1 ? '' : 's') + ' so far.', 'Fly again');
+  }
+  function crash(why) { state = 'done'; r.crashed = true; for (var i = 0; i < 60; i++) particles.push({ x: r.x, y: Math.max(6, r.y), vx: (Math.random() - .5) * 60, vy: Math.random() * 50, life: 1.2, boom: true }); if (navigator.vibrate) navigator.vibrate(200); setTimeout(function () { msg('💥 Rapid unscheduled disassembly', why, 'Try again'); }, 700); }
+  function msg(t, p, b) { $('mT').textContent = t; $('mP').textContent = p; $('mB').textContent = b; $('msg').hidden = false; $('mB').focus(); }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    var gy = H - 60; function X(x) { return x * S; } function Y(y) { return gy - y * S; }
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--sea'); ctx.fillRect(0, gy + 4, W, H - gy);
+    if (r) {
+      // Barge
+      var bx = X(r.barge); ctx.fillStyle = '#495057'; ctx.fillRect(bx - 16 * S, gy - 2, 32 * S, 10); ctx.fillStyle = '#ffd43b'; ctx.fillRect(bx - 3 * S, gy - 3, 6 * S, 3); ctx.fillStyle = '#343a40'; ctx.fillRect(bx - 16 * S, gy + 8, 32 * S, 6);
+      // Flame and debris
+      particles.forEach(function (p) { ctx.globalAlpha = Math.max(0, p.life * 2); ctx.fillStyle = p.boom ? '#f76707' : '#ffa94d'; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), (p.boom ? 3 : 2) * S * .6 + 1, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1;
+      if (!r.crashed) { ctx.save(); ctx.translate(X(r.x), Y(r.y)); ctx.rotate(r.a); var s = S; ctx.fillStyle = '#f1f3f5'; ctx.strokeStyle = '#495057'; ctx.lineWidth = 1; ctx.fillRect(-2 * s, -30 * s, 4 * s, 30 * s); ctx.strokeRect(-2 * s, -30 * s, 4 * s, 30 * s); ctx.fillStyle = '#212529'; ctx.fillRect(-2 * s, -30 * s, 4 * s, 4 * s); ctx.fillStyle = '#495057'; ctx.beginPath(); ctx.moveTo(-2 * s, -2 * s); ctx.lineTo(-6 * s, 4 * s); ctx.lineTo(-2 * s, 1 * s); ctx.moveTo(2 * s, -2 * s); ctx.lineTo(6 * s, 4 * s); ctx.lineTo(2 * s, 1 * s); ctx.fill(); ctx.restore(); }
+      var speed = Math.hypot(r.vx, r.vy);
+      $('alt').textContent = 'ALT ' + Math.max(0, r.y).toFixed(0) + ' m'; $('vs').textContent = 'SPD ' + speed.toFixed(1) + ' / ' + SAFE; $('vs').className = speed <= SAFE ? 'ok' : r.y < 60 ? 'warn' : ''; $('fuel').textContent = 'FUEL ' + Math.round(r.fuel) + '%'; $('fuel').className = r.fuel < 20 ? 'warn' : ''; var off = r.barge - r.x; $('off').textContent = 'PAD ' + (Math.abs(off) < 1 ? '✓' : (off > 0 ? '→ ' : '← ') + Math.abs(off).toFixed(0) + ' m'); $('off').className = Math.abs(off) > 16 && r.y < 60 ? 'warn' : '';
+    }
+  }
+  var last = performance.now();
+  function frame(t) { var dt = Math.min(.033, (t - last) / 1000); last = t; if (state === 'play') update(dt); draw(); requestAnimationFrame(frame); }
+  function hold(id, k) { var b = $(id); function on(e) { e.preventDefault(); keys[k] = true; b.classList.add('on'); } function off() { keys[k] = false; b.classList.remove('on'); } b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off); }
+  hold('left', 'l'); hold('right', 'r'); hold('thrust', 't');
+  addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') keys.l = true; if (e.key === 'ArrowRight') keys.r = true; if (e.key === 'ArrowUp' || e.key === ' ') { keys.t = true; e.preventDefault(); } });
+  addEventListener('keyup', function (e) { if (e.key === 'ArrowLeft') keys.l = false; if (e.key === 'ArrowRight') keys.r = false; if (e.key === 'ArrowUp' || e.key === ' ') keys.t = false; });
+  $('mB').addEventListener('click', function () { $('msg').hidden = true; reset(); state = 'play'; });
+  addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () { keys = {}; });
+  resize(); reset(); rec.attempts--; draw(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

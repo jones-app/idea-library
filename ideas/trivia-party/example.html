@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A pass-the-phone trivia quiz for a group, with scores for each player.">
+<meta name="jones:icon" content="🎉">
+<title>Pass-the-Phone Trivia</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff4e6; --card: #ffffff; --ink: #2b1d0e; --muted: #8c7a66; --line: #f1dfc8; --accent: #f76707; --good: #2f9e44; --bad: #e03131; --a: #4263eb; --b: #ae3ec9; --c: #0ca678; --d: #e67700; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #1a130c; --card: #251c13; --ink: #fbeee0; --muted: #b8a38c; --line: #3b2e21; --accent: #ff922b; --good: #69db7c; --bad: #ff8787; --a: #5c7cfa; --b: #cc5de8; --c: #20c997; --d: #d9480f; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #1a130c; --card: #251c13; --ink: #fbeee0; --muted: #b8a38c; --line: #3b2e21; --accent: #ff922b; --good: #69db7c; --bad: #ff8787; --a: #5c7cfa; --b: #cc5de8; --c: #20c997; --d: #d9480f; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  h1 { margin: 0; font: 900 32px/1.1 -apple-system, sans-serif; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  .muted { color: var(--muted); }
+  #setup, #end { display: grid; gap: 14px; align-content: start; }
+  #setup h1, #setup p, #end h1 { margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
+  #players { display: grid; gap: 10px; }
+  .player { display: flex; gap: 8px; align-items: center; }
+  .player .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .player input { flex: 1; min-width: 0; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 12px; }
+  .player button { background: none; border: 0; color: var(--muted); font-size: 22px; min-width: 40px; min-height: 40px; }
+  .btn { font: 700 16px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 14px; min-height: 54px; padding: 0 18px; width: 100%; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); min-height: 44px; font-weight: 600; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  select { font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 8px; width: 100%; }
+  label.opt { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .pass { text-align: center; padding: 40px 16px; }
+  .pass .who { font: 900 44px -apple-system, sans-serif; margin: 10px 0; }
+  .qhead { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .cat { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .q { font: 700 22px/1.3 -apple-system, sans-serif; margin: 4px 0 6px; }
+  .answers { display: grid; gap: 8px; }
+  .answers button { position: relative; text-align: left; font: 600 16px -apple-system, sans-serif; color: #fff; border: 0; border-radius: 14px; min-height: 56px; padding: 10px 14px 10px 50px; background: var(--c); text-shadow: 0 1px 2px rgba(0,0,0,.3); transition: opacity .2s, transform .1s; }
+  .answers button::before { content: attr(data-l); position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 8px; background: rgba(255,255,255,.25); display: grid; place-items: center; font-weight: 800; }
+  .answers button:active { transform: scale(.98); }
+  .answers.revealed button { opacity: .35; }
+  .answers.revealed button.right { opacity: 1; box-shadow: 0 0 0 3px var(--good); }
+  .answers.revealed button.picked:not(.right) { opacity: 1; box-shadow: 0 0 0 3px var(--bad); }
+  .timer { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .timer i { display: block; height: 100%; background: var(--accent); width: 100%; }
+  .verdict { text-align: center; font: 800 22px -apple-system, sans-serif; min-height: 30px; }
+  .board li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 18px; }
+  .board li:first-child { border-top: 0; }
+  .board ol { list-style: none; margin: 0; padding: 0; }
+  .board b { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .board .medal { width: 28px; text-align: center; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="setup">
+    <h1>Pass-the-phone <span>trivia</span></h1>
+    <p class="muted">Add everyone playing. Each turn, hand the phone to the named player — no peeking!</p>
+    <div class="card"><div id="players"></div><button type="button" class="btn ghost" id="addP">+ Add player</button></div>
+    <div class="card"><div class="row"><label class="opt">Rounds<select id="rounds"><option>3</option><option selected>5</option><option>8</option></select></label><label class="opt">Timer<select id="secs"><option value="0">Off</option><option value="15">15 s</option><option value="20" selected>20 s</option><option value="30">30 s</option></select></label></div></div>
+    <button type="button" class="btn" id="start">Start game</button>
+    <div class="card board" id="lastWrap" hidden><b>Last game</b><ol id="last"></ol></div>
+  </section>
+  <section id="pass" class="card pass" hidden><div class="muted">Pass the phone to</div><div class="who" id="who"></div><div class="muted" id="passSub"></div><button type="button" class="btn" id="ready" style="margin-top:20px">I’m ready</button></section>
+  <section id="play" class="card" hidden>
+    <div class="qhead"><span id="qwho"></span><span id="qnum"></span></div>
+    <div class="timer" id="timerWrap"><i id="timer"></i></div>
+    <div><span class="cat" id="cat"></span><div class="q" id="q"></div></div>
+    <div class="answers" id="answers"></div>
+    <div class="verdict" id="verdict" aria-live="assertive"></div>
+    <button type="button" class="btn" id="next" hidden>Next</button>
+  </section>
+  <section id="end" hidden><h1>Final <span>scores</span></h1><div class="card board"><ol id="final"></ol></div><div class="row"><button type="button" class="btn" id="again">Play again</button><button type="button" class="btn ghost" id="toSetup">Change players</button></div></section>
+</main>
+<script>
+(function () {
+  // Player names and the game in progress share one key, so a game can
+  // be resumed after the phone locks; the last result is kept separately.
+  var KEY = 'trivia:state', LAST = 'trivia:last', COLORS = ['#f76707', '#4263eb', '#0ca678', '#ae3ec9', '#e03131', '#f59f00', '#1098ad', '#d6336c'];
+  var Q = [
+    ['Science', 'What planet is known as the Red Planet?', 'Mars', 'Venus', 'Jupiter', 'Mercury'], ['Science', 'What gas do plants take in from the air?', 'Carbon dioxide', 'Oxygen', 'Nitrogen', 'Helium'], ['Science', 'How many bones are in an adult human body?', '206', '186', '226', '306'], ['Science', 'What is the chemical symbol for gold?', 'Au', 'Ag', 'Gd', 'Go'], ['Science', 'Which is the largest organ of the human body?', 'Skin', 'Liver', 'Brain', 'Lungs'], ['Science', 'What is the hardest natural substance?', 'Diamond', 'Quartz', 'Granite', 'Titanium'],
+    ['Geography', 'What is the capital of Australia?', 'Canberra', 'Sydney', 'Melbourne', 'Perth'], ['Geography', 'Which river flows through Cairo?', 'Nile', 'Tigris', 'Euphrates', 'Jordan'], ['Geography', 'Which is the smallest country in the world?', 'Vatican City', 'Monaco', 'San Marino', 'Malta'], ['Geography', 'Mount Kilimanjaro is in which country?', 'Tanzania', 'Kenya', 'Uganda', 'Ethiopia'], ['Geography', 'Which ocean is the largest?', 'Pacific', 'Atlantic', 'Indian', 'Arctic'], ['Geography', 'What is the capital of Canada?', 'Ottawa', 'Toronto', 'Vancouver', 'Montreal'],
+    ['History', 'In which year did the first person walk on the Moon?', '1969', '1965', '1972', '1959'], ['History', 'Who painted the Mona Lisa?', 'Leonardo da Vinci', 'Michelangelo', 'Raphael', 'Botticelli'], ['History', 'Which ancient wonder stood in Alexandria?', 'The Lighthouse', 'The Colossus', 'The Hanging Gardens', 'The Mausoleum'], ['History', 'The Berlin Wall fell in which year?', '1989', '1991', '1985', '1979'], ['History', 'Which empire built Machu Picchu?', 'Inca', 'Aztec', 'Maya', 'Olmec'],
+    ['Nature', 'What is a group of crows called?', 'A murder', 'A flock', 'A parliament', 'A crowd'], ['Nature', 'How many hearts does an octopus have?', 'Three', 'One', 'Two', 'Eight'], ['Nature', 'What is the fastest land animal?', 'Cheetah', 'Pronghorn', 'Lion', 'Greyhound'], ['Nature', 'Which bird can fly backwards?', 'Hummingbird', 'Swift', 'Kingfisher', 'Sparrow'], ['Nature', 'What do pandas mostly eat?', 'Bamboo', 'Eucalyptus', 'Berries', 'Fish'],
+    ['Culture', 'How many strings does a standard guitar have?', 'Six', 'Five', 'Seven', 'Four'], ['Culture', 'Which language has the most native speakers?', 'Mandarin Chinese', 'English', 'Spanish', 'Hindi'], ['Culture', 'In chess, which piece can only move diagonally?', 'Bishop', 'Rook', 'Knight', 'Queen'], ['Culture', 'How many players are on a football (soccer) team on the pitch?', 'Eleven', 'Ten', 'Nine', 'Twelve'], ['Culture', 'Which instrument has 88 keys?', 'Piano', 'Organ', 'Harpsichord', 'Accordion'],
+    ['Food', 'Which country is the origin of the croissant’s ancestor, the kipferl?', 'Austria', 'France', 'Italy', 'Belgium'], ['Food', 'What is the main ingredient of guacamole?', 'Avocado', 'Lime', 'Tomato', 'Pepper'], ['Food', 'Which spice comes from the crocus flower?', 'Saffron', 'Turmeric', 'Paprika', 'Cumin'], ['Food', 'Which nut is used to make marzipan?', 'Almond', 'Hazelnut', 'Cashew', 'Pistachio'], ['Food', 'Sushi rice is seasoned with which vinegar?', 'Rice vinegar', 'Malt vinegar', 'Balsamic', 'Cider vinegar']
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || !Array.isArray(st.players)) st = { players: ['Alex', 'Sam'], rounds: 5, secs: 20, game: null };
+  function save() { write(KEY, st); }
+  function show(id) { ['setup', 'pass', 'play', 'end'].forEach(function (s) { $(s).hidden = s !== id; }); scrollTo(0, 0); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function renderPlayers() {
+    var box = $('players'); box.textContent = '';
+    st.players.forEach(function (p, i) {
+      var row = document.createElement('div'); row.className = 'player'; var d = document.createElement('span'); d.className = 'dot'; d.style.background = COLORS[i % COLORS.length];
+      var inp = document.createElement('input'); inp.value = p; inp.maxLength = 20; inp.placeholder = 'Player ' + (i + 1); inp.setAttribute('aria-label', 'Player ' + (i + 1) + ' name'); inp.addEventListener('input', function () { st.players[i] = inp.value; save(); });
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove player ' + (i + 1)); del.disabled = st.players.length <= 1; del.addEventListener('click', function () { st.players.splice(i, 1); save(); renderPlayers(); });
+      row.append(d, inp, del); box.append(row);
+    });
+    $('addP').hidden = st.players.length >= 8; $('rounds').value = String(st.rounds); $('secs').value = String(st.secs);
+    var last = read(LAST, null); $('lastWrap').hidden = !last || !Array.isArray(last.scores); if (last && Array.isArray(last.scores)) board($('last'), last.scores);
+  }
+  function names() { return st.players.map(function (p, i) { return (p || '').trim() || 'Player ' + (i + 1); }); }
+  $('addP').addEventListener('click', function () { st.players.push(''); save(); renderPlayers(); var ins = $('players').querySelectorAll('input'); ins[ins.length - 1].focus(); });
+  $('rounds').addEventListener('change', function () { st.rounds = +$('rounds').value; save(); });
+  $('secs').addEventListener('change', function () { st.secs = +$('secs').value; save(); });
+  function begin() {
+    var ps = names(), total = ps.length * st.rounds, order = shuffle(Q.map(function (_, i) { return i; }));
+    while (order.length < total) order = order.concat(shuffle(Q.map(function (_, i) { return i; })));
+    st.game = { names: ps, scores: ps.map(function () { return 0; }), order: order.slice(0, total), turn: 0, answered: false };
+    save(); pass();
+  }
+  $('start').addEventListener('click', begin);
+  $('again').addEventListener('click', begin);
+  $('toSetup').addEventListener('click', function () { st.game = null; save(); renderPlayers(); show('setup'); });
+  function pass() {
+    var g = st.game, n = g.names.length; if (g.turn >= g.order.length) return end();
+    $('who').textContent = g.names[g.turn % n]; $('who').style.color = COLORS[g.turn % n % COLORS.length];
+    $('passSub').textContent = 'Round ' + (Math.floor(g.turn / n) + 1) + ' of ' + g.order.length / n; show('pass');
+  }
+  var tmr = 0, t0 = 0, opts = [];
+  $('ready').addEventListener('click', ask);
+  function ask() {
+    var g = st.game, n = g.names.length, q = Q[g.order[g.turn]]; g.answered = false;
+    $('qwho').textContent = g.names[g.turn % n]; $('qnum').textContent = 'Question ' + (g.turn + 1) + ' / ' + g.order.length;
+    $('cat').textContent = q[0]; $('q').textContent = q[1]; $('verdict').textContent = ''; $('next').hidden = true;
+    opts = shuffle([2, 3, 4, 5]); var box = $('answers'); box.textContent = ''; box.classList.remove('revealed');
+    opts.forEach(function (k, i) { var b = document.createElement('button'); b.type = 'button'; b.dataset.l = 'ABCD'[i]; b.style.background = 'var(--' + 'abcd'[i] + ')'; b.textContent = q[k]; if (k === 2) b.classList.add('right'); b.addEventListener('click', function () { answer(b, k === 2); }); box.append(b); });
+    show('play');
+    clearInterval(tmr); $('timerWrap').hidden = !st.secs;
+    if (st.secs) { t0 = Date.now(); tmr = setInterval(function () { var left = 1 - (Date.now() - t0) / (st.secs * 1000); $('timer').style.width = Math.max(0, left * 100) + '%'; if (left <= 0) answer(null, false); }, 100); }
+  }
+  function answer(btn, right) {
+    var g = st.game; if (g.answered) return; g.answered = true; clearInterval(tmr);
+    var pts = 0; if (right) { pts = 100; if (st.secs) pts += Math.round(Math.max(0, 1 - (Date.now() - t0) / (st.secs * 1000)) * 50); g.scores[g.turn % g.names.length] += pts; }
+    if (btn) btn.classList.add('picked'); $('answers').classList.add('revealed');
+    $('verdict').textContent = right ? '✅ Correct! +' + pts : btn ? '❌ Not quite' : '⏰ Time’s up';
+    $('verdict').style.color = right ? 'var(--good)' : 'var(--bad)'; if (navigator.vibrate) navigator.vibrate(right ? 20 : [40, 40, 40]);
+    g.turn++; save(); $('next').hidden = false; $('next').textContent = g.turn >= g.order.length ? 'See results' : 'Next player';
+  }
+  $('next').addEventListener('click', pass);
+  function board(ol, scores) { ol.textContent = ''; scores.slice().sort(function (a, b) { return b[1] - a[1]; }).forEach(function (s, i) { var li = document.createElement('li'); var m = document.createElement('span'); m.className = 'medal'; m.textContent = ['🥇', '🥈', '🥉'][i] || i + 1; var nm = document.createElement('span'); nm.textContent = s[0]; var b = document.createElement('b'); b.textContent = s[1]; li.append(m, nm, b); ol.append(li); }); }
+  function end() {
+    var g = st.game, scores = g.names.map(function (nm, i) { return [nm, g.scores[i]]; });
+    board($('final'), scores); write(LAST, { at: Date.now(), scores: scores }); st.game = null; save(); show('end');
+    if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 120]);
+  }
+  renderPlayers();
+  if (st.game && Array.isArray(st.game.order) && st.game.turn < st.game.order.length) pass(); else show('setup');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A tiny pixel axolotl to feed, play with, and keep happy.">
+<meta name="jones:icon" content="👾">
+<title>Pixel Pet</title>
+<style>
+  :root { color-scheme: light dark; --bg: #e9eef2; --shell: #f06595; --shell2: #d6336c; --screen: #c9e8c3; --pix: #1f3b2c; --fg: #1d1f22; --muted: #6a7178; --btn: #ffe066; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0e11; --shell: #862e56; --shell2: #5e1f3c; --screen: #1f3528; --pix: #bff2c3; --fg: #eef0f3; --muted: #9aa1a8; --btn: #b8961f; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0e11; --shell: #862e56; --shell2: #5e1f3c; --screen: #1f3528; --pix: #bff2c3; --fg: #eef0f3; --muted: #9aa1a8; --btn: #b8961f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  .egg { width: min(92vw, 360px); background: radial-gradient(circle at 35% 25%, var(--shell), var(--shell2)); border-radius: 48% 48% 44% 44% / 55% 55% 40% 40%; padding: 46px 30px 34px; box-shadow: inset -10px -14px 0 rgba(0,0,0,.15), 0 16px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .name { color: #fff; font-weight: 700; letter-spacing: .1em; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .screen { width: 100%; aspect-ratio: 1.1; background: var(--screen); border-radius: 16px; border: 6px solid rgba(0,0,0,.25); position: relative; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .meters { width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .meter { background: rgba(0,0,0,.2); border-radius: 8px; padding: 4px 6px; color: #fff; font-size: 11px; }
+  .meter .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); margin-top: 3px; overflow: hidden; }
+  .meter .bar span { display: block; height: 100%; background: #fff; }
+  .btns { display: flex; gap: 12px; }
+  .btns button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--btn); box-shadow: 0 5px 0 rgba(0,0,0,.25); font-size: 26px; }
+  .btns button:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+  .say { min-height: 20px; color: #fff; text-align: center; font-size: 13px; }
+  .age { color: rgba(255,255,255,.85); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="egg">
+  <div class="name" id="name">AXO</div>
+  <div class="screen"><canvas id="c" width="64" height="58" aria-label="Your pixel axolotl"></canvas></div>
+  <div class="meters">
+    <div class="meter">FOOD<div class="bar"><span id="mFood"></span></div></div>
+    <div class="meter">JOY<div class="bar"><span id="mJoy"></span></div></div>
+    <div class="meter">ENERGY<div class="bar"><span id="mEnergy"></span></div></div>
+  </div>
+  <div class="say" id="say" aria-live="polite"></div>
+  <div class="btns"><button type="button" id="feed" aria-label="Feed">🍤</button><button type="button" id="play" aria-label="Play">🎾</button><button type="button" id="sleep" aria-label="Sleep or wake">💤</button></div>
+  <div class="age" id="age"></div>
+</div>
+<script>
+(function () {
+  // Needs change with real time: the pet is recalculated from timestamps
+  // whenever the page opens. It can get sad, but it never dies.
+  var KEY = 'pixel-pet:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var HOUR = 3600000;
+  function fresh() { var now = Date.now(); return { name: 'AXO', born: now, food: 80, joy: 80, energy: 80, asleep: false, at: now }; }
+  var p;
+  try { p = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!p || typeof p.food !== 'number') p = fresh();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} }
+  function clamp(v) { return Math.max(0, Math.min(100, v)); }
+  function tickTo(now) {
+    var h = Math.max(0, (now - p.at) / HOUR);
+    p.food = clamp(p.food - h * 6); p.joy = clamp(p.joy - h * 4 - (p.food < 20 ? h * 4 : 0));
+    p.energy = clamp(p.asleep ? p.energy + h * 25 : p.energy - h * 5);
+    if (p.asleep && p.energy >= 100) p.asleep = false;
+    p.at = now;
+  }
+  tickTo(Date.now());
+  function stage() { var days = (Date.now() - p.born) / (24 * HOUR); return days < 1 ? 'baby' : days < 4 ? 'kid' : 'adult'; }
+  function mood() { if (p.asleep) return 'asleep'; var m = Math.min(p.food, p.joy, p.energy); return m < 20 ? 'sad' : m < 50 ? 'meh' : 'happy'; }
+  var canvas = $('c'), ctx = canvas.getContext('2d'), t = 0, anim = null, animT = 0;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  // Sprite drawn from rectangles on a 64×58 grid.
+  function draw() {
+    var ink = css('--pix'); ctx.fillStyle = css('--screen'); ctx.fillRect(0, 0, 64, 58);
+    ctx.fillStyle = ink; for (var i = 0; i < 64; i += 4) ctx.fillRect(i, 52 + (i / 4 % 2), 2, 1);
+    var sc = stage() === 'baby' ? .7 : stage() === 'kid' ? .85 : 1, m = mood();
+    var bob = m === 'asleep' ? 0 : Math.round(Math.sin(t * (m === 'happy' ? 4 : 2)) * (anim === 'play' ? 4 : 1.5));
+    var jump = anim === 'play' ? -Math.abs(Math.round(Math.sin(animT * 10) * 8)) : 0;
+    var cx = 32 + (anim ? 0 : Math.round(Math.sin(t * .6) * 6)), cy = 34 + bob + jump;
+    function px(x, y, w, h) { ctx.fillRect(Math.round(cx + x * sc), Math.round(cy + y * sc), Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc))); }
+    ctx.fillStyle = ink;
+    px(-12, -8, 24, 16); px(-14, -5, 28, 10); px(10, 5, 10, 4); px(17, 3, 4, 3);
+    var g = Math.sin(t * 5) > 0 ? 1 : 0; [[-16, -9], [-17, -4], [-16, 1]].forEach(function (q, i) { px(q[0] - g, q[1], 3, 2); px(-q[0] - 3 + g, q[1], 3, 2); });
+    px(-10, 8, 3, 4); px(6, 8, 3, 4);
+    ctx.fillStyle = css('--screen');
+    if (m === 'asleep') { px(-8, -3, 5, 1); px(3, -3, 5, 1); }
+    else { px(-8, -4, 4, 4); px(4, -4, 4, 4); ctx.fillStyle = ink; px(-7, -3, 2, 2); px(5, -3, 2, 2); ctx.fillStyle = css('--screen'); }
+    if (m === 'happy' || anim) { px(-3, 2, 6, 1); px(-4, 1, 1, 1); px(3, 1, 1, 1); } else if (m === 'sad') { px(-3, 3, 6, 1); px(-4, 4, 1, 1); px(3, 4, 1, 1); } else px(-2, 2, 4, 1);
+    ctx.fillStyle = ink;
+    if (m === 'asleep') { var z = Math.floor(t * 2) % 3; ctx.font = '8px monospace'; ctx.fillText('z'.repeat(z + 1), 44, 16); }
+    if (m === 'sad' && Math.floor(t * 2) % 2) px(9, -2, 1, 3);
+    if (anim === 'feed') { var fx = 50 - animT * 30; ctx.fillRect(Math.max(cx + 10, fx), 30, 4, 3); }
+    if (anim === 'play') { var bx = 32 + Math.sin(animT * 6) * 22, by = 12 + Math.abs(Math.cos(animT * 6)) * 20; ctx.beginPath(); ctx.arc(bx, by, 2.5, 0, 7); ctx.fill(); }
+  }
+  function ui() {
+    [['mFood', p.food], ['mJoy', p.joy], ['mEnergy', p.energy]].forEach(function (m) { $(m[0]).style.width = m[1] + '%'; });
+    var d = Math.floor((Date.now() - p.born) / (24 * HOUR)); $('age').textContent = stage().toUpperCase() + ' · DAY ' + (d + 1);
+    $('sleep').textContent = p.asleep ? '☀️' : '💤'; $('sleep').setAttribute('aria-label', p.asleep ? 'Wake up' : 'Put to sleep');
+    var m = mood(); if (!anim) $('say').textContent = p.asleep ? 'Shh… sleeping.' : p.food < 25 ? 'I’m hungry!' : p.joy < 25 ? 'Play with me?' : p.energy < 25 ? 'So sleepy…' : m === 'happy' ? '♥' : '';
+  }
+  function act(kind, fn, text) { if (p.asleep && kind !== 'sleep') { $('say').textContent = 'Zzz… (it’s asleep)'; return; } fn(); anim = kind === 'sleep' ? null : kind; animT = 0; $('say').textContent = text; save(); ui(); if (navigator.vibrate) navigator.vibrate(20); }
+  $('feed').addEventListener('click', function () { act('feed', function () { tickTo(Date.now()); p.food = clamp(p.food + 30); p.energy = clamp(p.energy + 5); }, p.food > 90 ? 'Too full!' : 'Nom nom!'); });
+  $('play').addEventListener('click', function () { act('play', function () { tickTo(Date.now()); p.joy = clamp(p.joy + 25); p.energy = clamp(p.energy - 10); p.food = clamp(p.food - 5); }, 'Wheee!'); });
+  $('sleep').addEventListener('click', function () { act('sleep', function () { tickTo(Date.now()); p.asleep = !p.asleep; }, p.asleep ? 'Good morning!' : 'Night night…'); });
+  $('name').addEventListener('click', function () { var n = prompt('Name your pet', p.name); if (n) { p.name = n.slice(0, 10).toUpperCase(); $('name').textContent = p.name; save(); } });
+  $('name').textContent = p.name;
+  var last = performance.now(), saveT = 0;
+  (function loop(now) { var dt = Math.min(.1, (now - last) / 1000); last = now; t += dt; if (anim) { animT += dt; if (animT > 1.6) anim = null; } saveT += dt; if (saveT > 10) { saveT = 0; tickTo(Date.now()); save(); ui(); } draw(); requestAnimationFrame(loop); })(last);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  save(); ui();
+})();
+</script>
+</body>
+</html>

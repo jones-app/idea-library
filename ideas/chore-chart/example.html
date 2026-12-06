@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Weekly rotating chores for the family, with stars to earn and rewards to spend them on.">
+<meta name="jones:icon" content="🧹">
+<title>Family Chore Chart</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff8e7; --card: #ffffff; --ink: #2f2a1f; --muted: #8f8570; --line: #f0e4c6; --star: #fab005; --accent: #1c7ed6; --done: #e7f5ff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16140f; --card: #211e17; --ink: #f4edd9; --muted: #aa9f86; --line: #37311f; --star: #ffd43b; --accent: #74c0fc; --done: #17293a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16140f; --card: #211e17; --ink: #f4edd9; --muted: #aa9f86; --line: #37311f; --star: #ffd43b; --accent: #74c0fc; --done: #17293a; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; }
+  .wk { color: var(--muted); font-size: 13px; }
+  .kids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .kid { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 10px 6px; text-align: center; min-width: 0; }
+  @media (max-width: 480px) { .kid .av { font-size: 28px; } .kid .stars { font-size: 18px; } .kid small { font-size: 11px; } .kid button { font-size: 12px; padding: 0 8px; } }
+  .kid .av { font-size: 38px; line-height: 1; }
+  /* Tapping the emoji or name opens the editor. */
+  .kid .who, .kid .who:is(button) { display: block; width: 100%; margin: 0; padding: 0; background: none; border: 0; border-radius: 12px; color: inherit; font: inherit; min-height: 0; cursor: pointer; }
+  .kid .av { display: block; }
+  .kid form { display: grid; gap: 6px; } .kid input { font: 16px sans-serif; font-family: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 8px; width: 100%; min-width: 0; text-align: center; }
+  .kid b { display: block; font-size: 17px; margin-top: 2px; }
+  /* While editing, the emoji field is as tall as the emoji it replaces and Save sits where Spend was, so nothing jumps. */
+  .kid.editing { display: flex; flex-direction: column; } .kid.editing form { flex: 1; grid-template-rows: auto auto 1fr; }
+  .kid input.em { font-size: 38px; line-height: 1; height: 48px; padding: 0; }
+  .kid.editing button[type="submit"] { align-self: end; margin: 8px 0 0; }
+  /* Spend and Save fill the card, so they are the same width. */
+  .kid button.spend, .kid.editing button[type="submit"] { width: 100%; }
+  /* Cards in a row stretch to the tallest; Spend sits at the bottom of each, whatever wraps above it. */
+  .kid:not(.editing) { display: flex; flex-direction: column; } .kid:not(.editing) > br { display: none; } .kid:not(.editing) > small { margin-bottom: 8px; } .kid .spend { margin-top: auto; }
+  @media (max-width: 480px) { .kid input.em { font-size: 28px; height: 40px; } }
+  .kid .stars { font-size: 22px; font-weight: 800; color: var(--star); font-variant-numeric: tabular-nums; }
+  .kid .goal { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
+  .kid .goal i { display: block; height: 100%; background: var(--star); }
+  .kid small { color: var(--muted); }
+  .kid button { margin-top: 8px; font: 700 13px sans-serif; font-family: inherit; color: #3b2a00; background: var(--star); border: 0; border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .kid button:disabled { opacity: .35; }
+  @media (max-width: 480px) { .kid button { font-size: 12px; } }
+  .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+  table { border-collapse: collapse; width: 100%; min-width: 560px; }
+  th, td { padding: 6px; text-align: center; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  th.today { color: var(--accent); }
+  th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; }
+  td.chore { text-align: left; font-weight: 700; white-space: nowrap; padding-left: 12px; position: sticky; left: 0; background: var(--card); z-index: 1; box-shadow: 1px 0 0 var(--line); }
+  td.chore small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .cellb { width: 44px; height: 44px; border-radius: 12px; border: 2px dashed var(--line); background: none; font-size: 20px; cursor: pointer; display: inline-grid; place-items: center; color: inherit; position: relative; }
+  .cellb.who { border-style: solid; font-size: 18px; }
+  .cellb.done { background: var(--done); border-color: var(--accent); }
+  .cellb.done::after { content: '⭐'; position: absolute; font-size: 11px; right: -6px; top: -7px; }
+  .cellb:disabled { opacity: .25; cursor: default; }
+  .legend { font-size: 13px; color: var(--muted); }
+  .rewards { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; }
+  .rewards h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .rewards li { margin: 4px 0; }
+  .toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .scroll { padding-bottom: 12px !important; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line; border-radius: 16px; background: var(--card; color: var(--ink; box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line; border-radius: 10px; background: var(--bg; color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line; border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--ink; border-color: var(--ink; color: var(--card; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🧹 Chore chart</h1><span class="wk" id="wk"></span></header>
+  <div class="kids" id="kids"></div>
+  <div class="scroll"><table id="tbl" aria-label="This week's chores"></table></div>
+  <p class="legend">Chores rotate every week. Tap a box when it’s done to earn a star ⭐ — tap again to undo.</p>
+  <section class="rewards"><h2>Rewards (10 ⭐ each)</h2><ul><li>🍦 Pick the Friday dessert</li><li>🎮 30 extra minutes of games</li><li>🎬 Choose the family film</li><li>🛌 Stay up 20 minutes later</li></ul></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  // One key per week for ticks ("chores:week:2027-03-08") plus a small
+  // key of redeemed stars, so two parents ticking on different phones
+  // only ever conflict on the same week.
+  var WEEK = 'chores:week:', SPENT = 'chores:spent', GOAL = 10;
+  // Names and emoji can be changed (tap a child's emoji or name) and are saved; stars stay with each person's place.
+  var PEOPLE = 'chores:people', DEFAULT_KIDS = [{ n: 'Mia', a: '🦊' }, { n: 'Leo', a: '🐼' }, { n: 'Ava', a: '🐸' }], KIDS = DEFAULT_KIDS, editing = -1;
+  var CHORES = [{ n: 'Set the table', e: '🍽', days: [0, 1, 2, 3, 4, 5, 6] }, { n: 'Feed the cat', e: '🐈', days: [0, 1, 2, 3, 4, 5, 6] }, { n: 'Tidy bedroom', e: '🧸', days: [2, 5] }, { n: 'Water plants', e: '🪴', days: [0, 3, 6] }, { n: 'Empty bins', e: '🗑', days: [1, 4] }, { n: 'Help with laundry', e: '🧺', days: [5] }];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate()); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  var weekIdx = Math.floor((mon - new Date(2026, 0, 5)) / 6048e5), todayIdx = (now.getDay() + 6) % 7, wkKey = WEEK + iso(mon);
+  var ticks = read(wkKey, {}) || {}, spent = read(SPENT, {}) || {};
+  function loadPeople() { var p = read(PEOPLE, null); KIDS = DEFAULT_KIDS.map(function (d, i) { var o = p && p[i]; return { n: o && typeof o.n === 'string' && o.n.trim() ? o.n.slice(0, 16) : d.n, a: o && typeof o.a === 'string' && o.a.trim() ? o.a.slice(0, 4) : d.a }; }); }
+  loadPeople();
+  function owner(ci) { return ((ci + weekIdx) % KIDS.length + KIDS.length) % KIDS.length; }
+  // Stars earned across every stored week, minus stars spent on rewards.
+  function earned() { var e = KIDS.map(function () { return 0; }); try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(WEEK) !== 0 || k.slice(-11) === ':unreadable') return; var t = read(k, {}) || {}; Object.keys(t).forEach(function (id) { var kid = t[id]; if (kid >= 0 && kid < KIDS.length) e[kid]++; }); }); } catch (x) {} return e; }
+  // Asks inside the page: embedded browsers block confirm() and prompt(), so buttons that asked first looked dead.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').classList.remove('on'); }, 1600); }
+  function render() {
+    $('wk').textContent = 'Week of ' + mon.toLocaleDateString([], { day: 'numeric', month: 'long' });
+    var e = earned(), kb = $('kids'); kb.textContent = '';
+    KIDS.forEach(function (k, i) {
+      var bal = e[i] - (spent[i] || 0), d = document.createElement('div'); d.className = 'kid';
+      if (editing === i) {
+        var f = document.createElement('form'), em = document.createElement('input'), nm = document.createElement('input'), ok = document.createElement('button');
+        d.classList.add('editing'); em.className = 'em'; em.value = k.a; em.maxLength = 4; em.setAttribute('aria-label', 'Emoji'); nm.value = k.n; nm.maxLength = 16; nm.required = true; nm.setAttribute('aria-label', 'Name'); ok.type = 'submit'; ok.textContent = 'Save';
+        f.addEventListener('submit', function (ev) { ev.preventDefault(); if (!nm.value.trim()) return; KIDS[i] = { n: nm.value.trim().slice(0, 16), a: em.value.trim().slice(0, 4) || k.a }; write(PEOPLE, KIDS); editing = -1; render(); });
+        f.append(em, nm, ok); d.append(f); kb.append(d); setTimeout(function () { nm.focus(); }, 0); return;
+      }
+      d.innerHTML = '<button type="button" class="who"><span class="av"></span><b></b></button><div class="stars"></div><div class="goal"><i></i></div><small></small><br><button type="button" class="spend"></button>';
+      d.querySelector('.av').textContent = k.a; d.querySelector('b').textContent = k.n; d.querySelector('.stars').textContent = '⭐ ' + bal;
+      d.querySelector('.goal i').style.width = Math.min(100, (bal % GOAL) / GOAL * 100 + (bal >= GOAL ? 100 : 0)) + '%';
+      d.querySelector('small').textContent = bal >= GOAL ? 'Reward ready!' : (GOAL - bal) + ' more for a reward';
+      var who = d.querySelector('.who'); who.setAttribute('aria-label', 'Change ' + k.n + '’s name and emoji'); who.addEventListener('click', function () { editing = i; render(); });
+      var btn = d.querySelector('.spend'); btn.textContent = 'Spend 10 ⭐'; btn.disabled = bal < GOAL;
+      btn.addEventListener('click', function () { ask({ text: k.n + ' spends 10 stars on a reward?', ok: 'Spend' }).then(function (yes) { if (!yes) return; spent[i] = (spent[i] || 0) + GOAL; write(SPENT, spent); toast('🎉 Enjoy your reward, ' + k.n + '!'); render(); }); });
+      kb.append(d);
+    });
+    var t = $('tbl'); t.textContent = ''; var hr = document.createElement('tr'); hr.append(document.createElement('th'));
+    for (var di = 0; di < 7; di++) { var th = document.createElement('th'); var dd = new Date(mon); dd.setDate(mon.getDate() + di); th.textContent = dd.toLocaleDateString([], { weekday: 'short' }); if (di === todayIdx) th.className = 'today'; hr.append(th); }
+    t.append(hr);
+    CHORES.forEach(function (c, ci) {
+      var tr = document.createElement('tr'), who = KIDS[owner(ci)], name = document.createElement('td'); name.className = 'chore'; name.textContent = c.e + ' ' + c.n; var sm = document.createElement('small'); sm.textContent = who.a + ' ' + who.n + ' this week'; name.append(sm); tr.append(name);
+      for (var d = 0; d < 7; d++) {
+        var td = document.createElement('td'), b = document.createElement('button'); b.type = 'button'; var id = ci + '-' + d, on = c.days.indexOf(d) >= 0;
+        b.className = 'cellb' + (ticks[id] != null ? ' done who' : ''); b.disabled = !on || d > todayIdx; b.textContent = ticks[id] != null ? KIDS[ticks[id]].a : on ? '' : '·';
+        b.setAttribute('aria-label', c.n + ', ' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d] + (ticks[id] != null ? ' — done by ' + KIDS[ticks[id]].n : on ? '' : ' — not needed'));
+        (function (id, ci) { b.addEventListener('click', function () { if (ticks[id] != null) delete ticks[id]; else { ticks[id] = owner(ci); if (navigator.vibrate) navigator.vibrate(20); toast('⭐ +1 for ' + KIDS[owner(ci)].n); } write(wkKey, ticks); render(); }); })(id, ci);
+        td.append(b); tr.append(td);
+      }
+      t.append(tr);
+    });
+  }
+  // First visit: a few ticks so the stars and chart show how it works.
+  if (!Object.keys(ticks).length && !Object.keys(localStorage).some(function (k) { return k.indexOf(WEEK) === 0; })) { for (var d = 0; d < todayIdx; d++) { ticks['0-' + d] = owner(0); ticks['1-' + d] = owner(1); } write(wkKey, ticks); }
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('chores:') !== 0) return; if (e.key === PEOPLE && editing >= 0) return; loadPeople(); ticks = read(wkKey, {}) || {}; spent = read(SPENT, {}) || {}; render(); });
+  render();
+  var sc = document.querySelector('.scroll'), cellW = 56; sc.scrollLeft = Math.max(0, todayIdx - 3) * cellW;
+})();
+</script>
+</body>
+</html>

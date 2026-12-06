@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Watch bubble, insertion, merge, and quick sort work step by step.">
+<meta name="jones:icon" content="📶">
+<title>Sorting, Visualised</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f6f8; --surface: #ffffff; --fg: #15181d; --muted: #646b77; --line: #e0e3e8; --bar: #8d99ae; --cmp: #f59f00; --swap: #e03131; --done: #2f9e44; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0e11; --surface: #15181d; --fg: #e9ecf1; --muted: #949ba7; --line: #262b33; --bar: #5c677d; --cmp: #ffc233; --swap: #ff6b6b; --done: #51cf66; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0e11; --surface: #15181d; --fg: #e9ecf1; --muted: #949ba7; --line: #262b33; --bar: #5c677d; --cmp: #ffc233; --swap: #ff6b6b; --done: #51cf66; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); }
+  main { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .algos { display: flex; gap: 6px; overflow-x: auto; }
+  .algos button { flex: none; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; padding: 0 14px; }
+  .algos button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+  .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; height: 240px; padding: 10px; display: flex; align-items: flex-end; gap: 2px; }
+  .stage span { flex: 1; background: var(--bar); border-radius: 2px 2px 0 0; transition: height .06s; }
+  .stage span.c { background: var(--cmp); } .stage span.s { background: var(--swap); } .stage span.d { background: var(--done); }
+  .stats { display: flex; gap: 8px; }
+  .stat { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .stat b { display: block; font-size: 20px; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bar button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; padding: 0 14px; }
+  .bar .primary { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; min-width: 84px; }
+  .bar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; flex: 1; min-width: 140px; }
+  .bar input { flex: 1; accent-color: var(--cmp); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--cmp); outline-offset: 2px; }
+  .explain { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .explain h2 { margin: 0 0 4px; font-size: 16px; }
+  .explain p { margin: 0 0 6px; color: var(--muted); }
+  .explain code { font-size: 13px; }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #algos { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="algos" role="group" aria-label="Algorithm" id="algos"></div>
+  <div class="stage" id="stage" role="img" aria-label="Bars being sorted"></div>
+  <div class="legend"><span><i style="background:var(--cmp)"></i>comparing</span><span><i style="background:var(--swap)"></i>writing</span><span><i style="background:var(--done)"></i>sorted</span></div>
+  <div class="stats"><div class="stat">Comparisons<b id="cmp">0</b></div><div class="stat">Writes<b id="wr">0</b></div><div class="stat">Bars<b id="n">0</b></div></div>
+  <div class="bar">
+    <button type="button" class="primary" id="play">Play</button>
+    <button type="button" id="step">Step</button>
+    <button type="button" id="shuffle">Shuffle</button>
+    <label>Speed <input type="range" id="speed" min="1" max="100" aria-label="Speed"></label>
+  </div>
+  <label class="bar" style="color:var(--muted);font-size:14px">Bars <input type="range" id="size" min="8" max="120" aria-label="Number of bars" style="flex:1;accent-color:var(--cmp)"></label>
+  <section class="explain"><h2 id="title"></h2><p id="idea"></p><p><code id="big"></code></p></section>
+</main>
+<script>
+(function () {
+  var INFO = {
+    bubble: ['Bubble sort', 'Walk the list swapping neighbours that are out of order; the largest value bubbles to the end each pass.', 'O(n²) time · O(1) space · stable'],
+    insertion: ['Insertion sort', 'Take each value and slide it left into its place among the already-sorted values — like sorting cards in your hand.', 'O(n²) worst, O(n) nearly sorted · stable'],
+    selection: ['Selection sort', 'Find the smallest remaining value and put it next. Few writes, many comparisons.', 'O(n²) time · O(1) space · not stable'],
+    merge: ['Merge sort', 'Split the list in halves, sort each, then merge the two sorted halves by repeatedly taking the smaller front value.', 'O(n log n) time · O(n) space · stable'],
+    quick: ['Quicksort', 'Pick a pivot, move smaller values before it and larger after, then sort each side. Fast in practice.', 'O(n log n) average, O(n²) worst · in place'],
+    heap: ['Heap sort', 'Arrange values as a max-heap, then repeatedly move the largest to the end and restore the heap.', 'O(n log n) time · O(1) space · not stable'],
+  };
+  var KEY = 'sorting-visualiser:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { algo: 'quick', size: 48, speed: 60 };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!INFO[s.algo]) s.algo = 'quick';
+  function save() { try { var j = JSON.stringify(s); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  var arr = [], steps = [], pos = 0, timer = null, bars = [], counts = { c: 0, w: 0 };
+
+  // Each algorithm records a list of steps ('c' compare, 'w' write, 'd' done)
+  // against a copy of the array, which the player then replays.
+  function record(a) {
+    var out = [], x = a.slice();
+    function c(i, j) { out.push(['c', i, j]); return x[i] - x[j]; }
+    function w(i, v) { x[i] = v; out.push(['w', i, v]); }
+    function sw(i, j) { var t = x[i]; w(i, x[j]); w(j, t); }
+    var n = x.length, i, j;
+    if (s.algo === 'bubble') { for (i = 0; i < n; i++) { for (j = 0; j < n - i - 1; j++) if (c(j, j + 1) > 0) sw(j, j + 1); out.push(['d', n - i - 1]); } }
+    if (s.algo === 'insertion') { for (i = 1; i < n; i++) { j = i; while (j > 0 && c(j - 1, j) > 0) { sw(j - 1, j); j--; } } }
+    if (s.algo === 'selection') { for (i = 0; i < n; i++) { var m = i; for (j = i + 1; j < n; j++) if (c(j, m) < 0) m = j; if (m !== i) sw(i, m); out.push(['d', i]); } }
+    if (s.algo === 'merge') { (function ms(lo, hi) { if (hi - lo < 1) return; var mid = (lo + hi) >> 1; ms(lo, mid); ms(mid + 1, hi); var tmp = [], a1 = lo, b1 = mid + 1; while (a1 <= mid && b1 <= hi) tmp.push(c(a1, b1) <= 0 ? x[a1++] : x[b1++]); while (a1 <= mid) tmp.push(x[a1++]); while (b1 <= hi) tmp.push(x[b1++]); tmp.forEach(function (v, k) { w(lo + k, v); }); })(0, n - 1); }
+    if (s.algo === 'quick') { (function qs(lo, hi) { if (lo >= hi) { if (lo === hi) out.push(['d', lo]); return; } var p = hi, st = lo; for (var k = lo; k < hi; k++) if (c(k, p) < 0) { sw(k, st); st++; } sw(st, hi); out.push(['d', st]); qs(lo, st - 1); qs(st + 1, hi); })(0, n - 1); }
+    if (s.algo === 'heap') { function sift(k, end) { while (true) { var l = 2 * k + 1, r = l + 1, big = k; if (l < end && c(l, big) > 0) big = l; if (r < end && c(r, big) > 0) big = r; if (big === k) return; sw(k, big); k = big; } } for (i = (n >> 1) - 1; i >= 0; i--) sift(i, n); for (i = n - 1; i > 0; i--) { sw(0, i); out.push(['d', i]); sift(0, i); } }
+    for (i = 0; i < n; i++) out.push(['d', i]);
+    return out;
+  }
+  function shuffle() {
+    stop(); arr = []; for (var i = 0; i < s.size; i++) arr.push(i + 1);
+    for (i = arr.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    steps = record(arr); pos = 0; counts = { c: 0, w: 0 }; build(); stats();
+  }
+  function build() {
+    var stage = $('stage'); stage.textContent = ''; bars = [];
+    stage.style.gap = s.size > 60 ? '1px' : '2px';
+    arr.forEach(function (v) { var b = document.createElement('span'); b.style.height = (v / s.size * 100) + '%'; stage.append(b); bars.push(b); });
+  }
+  var marked = [];
+  function apply(st) {
+    marked.forEach(function (b) { b.classList.remove('c', 's'); }); marked = [];
+    if (st[0] === 'c') { counts.c++; [st[1], st[2]].forEach(function (i) { bars[i].classList.add('c'); marked.push(bars[i]); }); }
+    if (st[0] === 'w') { counts.w++; arr[st[1]] = st[2]; bars[st[1]].style.height = (st[2] / s.size * 100) + '%'; bars[st[1]].classList.add('s'); marked.push(bars[st[1]]); }
+    if (st[0] === 'd') bars[st[1]].classList.add('d');
+  }
+  function stats() { $('cmp').textContent = counts.c; $('wr').textContent = counts.w; $('n').textContent = s.size; }
+  function tick() {
+    var per = Math.max(1, Math.round(Math.pow(s.speed / 100, 3) * 40));
+    for (var k = 0; k < per && pos < steps.length; k++) apply(steps[pos++]);
+    stats(); if (pos >= steps.length) stop();
+  }
+  function play() { if (pos >= steps.length) shuffle(); $('play').textContent = 'Pause'; timer = setInterval(tick, Math.max(8, 120 - s.speed)); }
+  function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
+  function describe() { var i = INFO[s.algo]; $('title').textContent = i[0]; $('idea').textContent = i[1]; $('big').textContent = i[2]; }
+  Object.keys(INFO).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.dataset.a = k; b.textContent = INFO[k][0].replace(' sort', ''); b.addEventListener('click', function () { s.algo = k; save(); sync(); shuffle(); describe(); }); $('algos').append(b); });
+  function sync() {
+    document.querySelectorAll('#algos button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.a === s.algo)); });
+    var on = document.querySelector('#algos [aria-pressed="true"]'); if (on) $('algos').scrollLeft = on.offsetLeft - ($('algos').clientWidth - on.offsetWidth) / 2;
+    $('speed').value = s.speed; $('size').value = s.size;
+  }
+  $('play').addEventListener('click', function () { timer ? stop() : play(); });
+  $('step').addEventListener('click', function () { stop(); if (pos < steps.length) { apply(steps[pos++]); stats(); } });
+  $('shuffle').addEventListener('click', shuffle);
+  $('speed').addEventListener('input', function () { s.speed = Number(this.value); save(); if (timer) { stop(); play(); } });
+  $('size').addEventListener('change', function () { s.size = Number(this.value); save(); shuffle(); });
+  sync(); describe(); shuffle();
+})();
+</script>
+</body>
+</html>

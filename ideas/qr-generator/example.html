@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Turn links, Wi-Fi details, contacts, or text into a QR code, offline.">
+<meta name="jones:icon" content="🔳">
+<title>QR Code Maker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f4f6; --card: #ffffff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --accent: #0f766e; --field: #f9fafb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0f14; --card: #151b23; --ink: #e5e7eb; --muted: #9ca3af; --line: #273140; --accent: #2dd4bf; --field: #0f141b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0f14; --card: #151b23; --ink: #e5e7eb; --muted: #9ca3af; --line: #273140; --accent: #2dd4bf; --field: #0f141b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  h1 { margin: 4px 0 0; font-size: 22px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
+  .tabs button { font: 600 13px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 38px; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--card); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, textarea, select { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 8px 10px; width: 100%; }
+  textarea { min-height: 80px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .qr { display: grid; place-items: center; gap: 8px; padding: 18px; }
+  .qr .frame { background: #fff; padding: 14px; border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.12); line-height: 0; }
+  .qr .frame svg { width: min(64vw, 240px); height: auto; display: block; }
+  .qr .cap { font-size: 13px; color: var(--muted); text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 14px; }
+  .btn.primary { background: var(--accent); color: var(--card); border-color: var(--accent); }
+  .hist h2 { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .hist ul { list-style: none; margin: 0; padding: 0; }
+  .hist li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+  .hist li button.open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; padding: 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist li button.open small { color: var(--muted); margin-right: 6px; }
+  .hist li button.del { background: none; border: 0; color: var(--muted); font-size: 18px; min-width: 32px; min-height: 32px; }
+  .err { color: #dc2626; font-size: 13px; text-align: center; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <h1>QR code maker</h1>
+  <div class="tabs" role="tablist" id="tabs">
+    <button type="button" role="tab" data-k="link">Link</button><button type="button" role="tab" data-k="wifi">Wi-Fi</button><button type="button" role="tab" data-k="contact">Contact</button><button type="button" role="tab" data-k="text">Text</button>
+  </div>
+  <form class="card" id="form" autocomplete="off">
+    <div data-k="link"><label>Web address<input id="url" type="url" inputmode="url" placeholder="https://example.com" autocapitalize="off"></label></div>
+    <div data-k="wifi" class="row"><label>Network name<input id="ssid" autocapitalize="off"></label><label>Password<input id="pass" autocapitalize="off"></label><label>Security<select id="sec"><option value="WPA">WPA / WPA2</option><option value="WEP">WEP</option><option value="nopass">None</option></select></label><label>Hidden network<select id="hid"><option value="">No</option><option value="true">Yes</option></select></label></div>
+    <div data-k="contact" class="row"><label>Name<input id="cname"></label><label>Phone<input id="phone" type="tel"></label><label>Email<input id="email" type="email" autocapitalize="off"></label><label>Company<input id="org"></label></div>
+    <div data-k="text"><label>Any text<textarea id="text" maxlength="1200"></textarea></label></div>
+  </form>
+  <section class="card qr" aria-live="polite"><div class="frame" id="frame"></div><div class="cap" id="cap"></div><div class="err" id="err"></div>
+    <div class="actions"><button type="button" class="btn primary" id="png">Save PNG</button><button type="button" class="btn" id="svg">Save SVG</button><button type="button" class="btn" id="keep">Keep in list</button></div>
+  </section>
+  <section class="card hist" id="hist" hidden><h2>Saved codes</h2><ul id="list"></ul></section>
+</main>
+<script>
+(function () {
+  // The form draft is one key; each kept code is its own key, so the list
+  // syncs without conflicts. Note: Wi-Fi passwords are stored like any field.
+  var DRAFT = 'qr:draft', SAVED = 'qr:saved:', MAX = 40, FIELDS = ['url', 'ssid', 'pass', 'sec', 'hid', 'cname', 'phone', 'email', 'org', 'text'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var d = read(DRAFT, null) || { kind: 'link', f: { url: 'https://github.com/dnnsmnstrr/Jones', sec: 'WPA' } };
+  var kind = d.kind || 'link';
+  FIELDS.forEach(function (id) { if (d.f && d.f[id] != null) $(id).value = d.f[id]; });
+
+  function esc(s) { return String(s).replace(/([\\;,:"])/g, '\\$1'); }
+  function payload() {
+    var v = function (id) { return $(id).value.trim(); };
+    if (kind === 'link') { var u = v('url'); if (u && !/^[a-z][\w+.-]*:/i.test(u)) u = 'https://' + u; return { data: u, label: u }; }
+    if (kind === 'wifi') return v('ssid') ? { data: 'WIFI:T:' + $('sec').value + ';S:' + esc(v('ssid')) + ';' + ($('sec').value !== 'nopass' ? 'P:' + esc($('pass').value) + ';' : '') + ($('hid').value ? 'H:true;' : '') + ';', label: 'Wi-Fi · ' + v('ssid') } : { data: '' };
+    if (kind === 'contact') return v('cname') ? { data: ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + v('cname'), v('org') && 'ORG:' + v('org'), v('phone') && 'TEL:' + v('phone'), v('email') && 'EMAIL:' + v('email'), 'END:VCARD'].filter(Boolean).join('\n'), label: 'Contact · ' + v('cname') } : { data: '' };
+    return { data: $('text').value, label: $('text').value.slice(0, 60) };
+  }
+  var current = null;
+  function render() {
+    $('tabs').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.k === kind); });
+    $('form').querySelectorAll('[data-k]').forEach(function (el) { el.hidden = el.dataset.k !== kind; });
+    var f = {}; FIELDS.forEach(function (id) { f[id] = $(id).value; }); write(DRAFT, { kind: kind, f: f });
+    var p = payload(); current = null; $('err').textContent = '';
+    if (!p.data) { $('frame').innerHTML = ''; $('frame').hidden = true; $('cap').textContent = 'Fill in the form to make a code.'; return; }
+    try {
+      var qr = qrcode(0, 'M'); qr.addData(unescape(encodeURIComponent(p.data)), 'Byte'); qr.make();
+      $('frame').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); $('frame').hidden = false;
+      current = { qr: qr, p: p }; $('cap').textContent = p.label;
+    } catch (e) { $('frame').hidden = true; $('err').textContent = 'That’s too much for one code — try shortening it.'; $('cap').textContent = ''; }
+  }
+  function list() {
+    var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(SAVED) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.kind && v.f) out.push(Object.assign({ key: k }, v)); } } } catch (e) {}
+    out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    var ul = $('list'); ul.textContent = ''; $('hist').hidden = !out.length;
+    out.forEach(function (x) {
+      var li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'open';
+      var s = document.createElement('small'); s.textContent = { link: '🔗', wifi: '📶', contact: '👤', text: '📝' }[x.kind] || ''; b.append(s, document.createTextNode(x.label || ''));
+      b.addEventListener('click', function () { kind = x.kind; FIELDS.forEach(function (id) { $(id).value = x.f[id] != null ? x.f[id] : id === 'sec' ? 'WPA' : ''; }); render(); scrollTo({ top: 0, behavior: 'smooth' }); });
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove ' + (x.label || 'code'));
+      del.addEventListener('click', function () { try { localStorage.removeItem(x.key); } catch (e) {} list(); });
+      li.append(b, del); ul.append(li);
+    });
+    return out;
+  }
+  function download(name, href) { var a = document.createElement('a'); a.href = href; a.download = name; document.body.append(a); a.click(); a.remove(); }
+  function slug() { return (current.p.label || 'qr').replace(/^https?:\/\//, '').replace(/[^\w]+/g, '-').slice(0, 40) || 'qr'; }
+  $('png').addEventListener('click', function () {
+    if (!current) return; var n = current.qr.getModuleCount(), cell = 12, pad = 4 * cell, size = n * cell + pad * 2, c = document.createElement('canvas'); c.width = c.height = size;
+    var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); ctx.fillStyle = '#000';
+    for (var r = 0; r < n; r++) for (var col = 0; col < n; col++) if (current.qr.isDark(r, col)) ctx.fillRect(pad + col * cell, pad + r * cell, cell, cell);
+    download(slug() + '.png', c.toDataURL('image/png'));
+  });
+  $('svg').addEventListener('click', function () { if (current) download(slug() + '.svg', 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(current.qr.createSvgTag({ cellSize: 8, margin: 4 }))); });
+  $('keep').addEventListener('click', function () {
+    if (!current) return; var all = list();
+    if (all.some(function (x) { return x.kind === kind && x.label === current.p.label; })) { $('keep').textContent = 'Already kept'; return; }
+    if (all.length >= MAX) { $('keep').textContent = 'List is full'; return; }
+    var f = {}; FIELDS.forEach(function (id) { if ($(id).value) f[id] = $(id).value; });
+    write(SAVED + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), { kind: kind, f: f, label: current.p.label, at: Date.now() }); $('keep').textContent = 'Kept ✓'; list();
+  });
+  $('tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { kind = b.dataset.k; render(); } });
+  $('form').addEventListener('input', function () { $('keep').textContent = 'Keep in list'; render(); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); });
+  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(SAVED) === 0) list(); });
+  render(); list();
+})();
+</script>
+</body>
+</html>

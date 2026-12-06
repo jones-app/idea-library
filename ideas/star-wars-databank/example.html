@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Search Star Wars characters, planets, and starships from a free live API.">
+<meta name="jones:icon" content="🌠">
+<title>Star Wars Databank</title>
+<style>
+  :root { color-scheme: light dark; --bg: #e9efe6; --panel: #f6faf3; --ink: #0f3d22; --dim: #4f7a5f; --line: #b9cfbf; --hi: #0a7a3d; --warn: #9a4a00; --glow: transparent; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #030805; --panel: #07120b; --ink: #7dffb0; --dim: #3fa56a; --line: #164a2b; --hi: #c8ffdd; --warn: #ffb35c; --glow: rgba(125,255,176,.35); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #030805; --panel: #07120b; --ink: #7dffb0; --dim: #3fa56a; --line: #164a2b; --hi: #c8ffdd; --warn: #ffb35c; --glow: rgba(125,255,176,.35); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-shadow: 0 0 6px var(--glow); }
+  main { max-width: 640px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  main > * { min-width: 0; }
+  header { border: 1px solid var(--line); background: var(--panel); padding: 10px 12px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 17px; letter-spacing: .14em; text-transform: uppercase; }
+  .status { font-size: 11px; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
+  .status.off { color: var(--warn); }
+  .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .tabs button { min-height: 42px; border: 1px solid var(--line); background: var(--panel); color: var(--dim); font: 600 11px/1.1 sans-serif; font-family: inherit; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; padding: 2px; text-shadow: inherit; }
+  .tabs button[aria-selected="true"] { color: var(--hi); border-color: var(--ink); background: var(--bg); }
+  .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel); padding: 0 10px; }
+  .search span { color: var(--dim); }
+  .search input { flex: 1; min-width: 0; min-height: 46px; border: 0; background: none; color: var(--hi); font: 16px/1 sans-serif; font-family: inherit; caret-color: var(--ink); outline: none; text-shadow: inherit; }
+  .search input::placeholder { color: var(--dim); opacity: .8; }
+  .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); background: var(--panel); }
+  .list li + li { border-top: 1px solid var(--line); }
+  .list button { width: 100%; min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; background: none; color: var(--ink); font: 15px/1.3 sans-serif; font-family: inherit; text-align: left; padding: 8px 12px; cursor: pointer; text-shadow: inherit; }
+  .list button small { color: var(--dim); font-size: 12px; flex: none; }
+  .list button:active { background: var(--bg); }
+  .more, .act { min-height: 44px; border: 1px solid var(--ink); background: none; color: var(--ink); font: 600 13px/1 sans-serif; font-family: inherit; letter-spacing: .1em; text-transform: uppercase; padding: 0 14px; cursor: pointer; text-shadow: inherit; }
+  .msg { border: 1px dashed var(--line); padding: 14px 12px; color: var(--dim); }
+  .msg.err { color: var(--warn); border-color: var(--warn); }
+  .msg .act { margin-top: 10px; border-color: currentColor; color: inherit; }
+  .blink::after { content: '▌'; margin-left: 2px; }
+  @media (prefers-reduced-motion: no-preference) { .blink::after { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } } }
+  .detail { border: 1px solid var(--line); background: var(--panel); padding: 12px; display: grid; gap: 12px; }
+  .detail h2 { margin: 0; font-size: 20px; color: var(--hi); letter-spacing: .04em; overflow-wrap: anywhere; }
+  .kind { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  dl { margin: 0; display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 4px 12px; font-size: 14px; }
+  dt { color: var(--dim); text-transform: uppercase; font-size: 11px; letter-spacing: .08em; padding-top: 3px; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .crawl { white-space: pre-line; font-size: 13px; color: var(--dim); border-left: 2px solid var(--line); padding-left: 10px; }
+  .rel h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .rel .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rel .links button { min-height: 38px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 13px/1.2 sans-serif; font-family: inherit; padding: 4px 10px; cursor: pointer; text-shadow: inherit; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+  .rel .links span { color: var(--dim); font-size: 13px; padding: 8px 0; }
+  .fav[aria-pressed="true"] { background: var(--ink); color: var(--bg); text-shadow: none; }
+  .foot { color: var(--dim); font-size: 11px; text-align: center; letter-spacing: .06em; }
+  .foot a { color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>▣ Databank</h1><span class="status" id="status">Link established</span></header>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <label class="search" id="searchBox"><span aria-hidden="true">&gt;</span><input id="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="search people"></label>
+  <section id="view" aria-live="polite"></section>
+  <p class="foot">Live data from <a href="https://swapi.dev" target="_blank" rel="noopener">SWAPI</a>. Records you open are kept on this device and work offline.</p>
+</main>
+<script>
+(function () {
+  var API = 'https://swapi.dev/api/';
+  var SECTIONS = [
+    { id: 'people', label: 'People', one: 'Character', name: 'name', sub: function (r) { return r.birth_year; },
+      fields: [['birth_year', 'Born'], ['gender', 'Gender'], ['height', 'Height (cm)'], ['mass', 'Mass (kg)'], ['hair_color', 'Hair'], ['eye_color', 'Eyes'], ['skin_color', 'Skin']],
+      rel: [['homeworld', 'Homeworld'], ['films', 'Films'], ['species', 'Species'], ['starships', 'Starships'], ['vehicles', 'Vehicles']] },
+    { id: 'planets', label: 'Planets', one: 'Planet', name: 'name', sub: function (r) { return r.climate; },
+      fields: [['climate', 'Climate'], ['terrain', 'Terrain'], ['population', 'Population'], ['diameter', 'Diameter (km)'], ['gravity', 'Gravity'], ['rotation_period', 'Day (hours)'], ['orbital_period', 'Year (days)']],
+      rel: [['residents', 'Residents'], ['films', 'Films']] },
+    { id: 'starships', label: 'Ships', one: 'Starship', name: 'name', sub: function (r) { return r.starship_class; },
+      fields: [['model', 'Model'], ['manufacturer', 'Maker'], ['starship_class', 'Class'], ['cost_in_credits', 'Cost (credits)'], ['length', 'Length (m)'], ['crew', 'Crew'], ['passengers', 'Passengers'], ['hyperdrive_rating', 'Hyperdrive']],
+      rel: [['pilots', 'Pilots'], ['films', 'Films']] },
+    { id: 'films', label: 'Films', one: 'Film', name: 'title', sub: function (r) { return 'Ep. ' + r.episode_id; },
+      fields: [['episode_id', 'Episode'], ['director', 'Director'], ['producer', 'Producer'], ['release_date', 'Released']],
+      rel: [['characters', 'Characters'], ['planets', 'Planets'], ['starships', 'Starships']] }
+  ];
+  var CACHE = 'swapi:cache:', FAVS = 'swapi:favs', LAST = 'swapi:last';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function secure(u) { return String(u).replace(/^http:/, 'https:'); }
+  function sectionOf(url) { for (var i = 0; i < SECTIONS.length; i++) if (url.indexOf(API + SECTIONS[i].id + '/') === 0) return SECTIONS[i]; return null; }
+  function title(r) { return r.name || r.title || '?'; }
+  function grouped(v) { return /^\d{4,}$/.test(v) ? v.replace(/\B(?=(\d{3})+$)/g, ',') : v; }
+
+  var favs = read(FAVS, []); if (!Array.isArray(favs)) favs = [];
+  var state = read(LAST, null) || {}; var tab = state.tab || 'people', stack = Array.isArray(state.stack) ? state.stack : [], query = '';
+  function remember() { write(LAST, { tab: tab, stack: stack.slice(-8) }); }
+
+  function setStatus(online) { var s = $('status'); s.textContent = online ? 'Link established' : 'No signal · saved records'; s.classList.toggle('off', !online); }
+
+  // Every response is kept, so anything seen once opens again offline.
+  // Records never change, so a saved copy is used without asking again.
+  var inflight = {};
+  function get(url) {
+    url = secure(url);
+    var saved = read(CACHE + url, null);
+    if (saved) return Promise.resolve(saved);
+    if (inflight[url]) return inflight[url];
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    inflight[url] = fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 404 ? 'Record not found' : 'The archive answered ' + r.status);
+      return r.json();
+    }).then(function (data) { setStatus(true); write(CACHE + url, data); return data; }, function (e) {
+      if (!navigator.onLine || e.name === 'AbortError' || e instanceof TypeError) setStatus(false);
+      throw e;
+    }).then(function (d) { clearTimeout(timer); delete inflight[url]; return d; }, function (e) { clearTimeout(timer); delete inflight[url]; throw e; });
+    return inflight[url];
+  }
+  // A search offline falls back to matching saved records by name.
+  function offlineSearch(section, q) {
+    var out = [];
+    try { Object.keys(localStorage).forEach(function (k) {
+      if (k.indexOf(CACHE + API + section.id + '/') !== 0 || /[?]/.test(k) || /:unreadable$/.test(k)) return;
+      var r = read(k, null); if (r && title(r).toLowerCase().indexOf(q.toLowerCase()) >= 0) out.push(r);
+    }); } catch (e) {}
+    return out.sort(function (a, b) { return title(a).localeCompare(title(b)); });
+  }
+
+  function renderTabs() {
+    var box = $('tabs'); box.textContent = '';
+    SECTIONS.concat([{ id: 'favs', label: '★ Saved' }]).forEach(function (s) {
+      var b = el('button', null, s.label); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(tab === s.id));
+      b.addEventListener('click', function () { tab = s.id; stack = []; query = ''; $('q').value = ''; remember(); show(); });
+      box.append(b);
+    });
+    var sec = SECTIONS.filter(function (s) { return s.id === tab; })[0];
+    $('searchBox').hidden = !!stack.length || tab === 'favs';
+    if (sec) $('q').placeholder = 'search ' + sec.label.toLowerCase();
+  }
+
+  function message(text, err, retry) {
+    var v = $('view'); v.textContent = '';
+    var m = el('div', 'msg' + (err ? ' err' : ''), text); if (!err && !retry) m.classList.add('blink');
+    if (retry) { var b = el('button', 'act', 'Retry'); b.type = 'button'; b.addEventListener('click', retry); m.append(el('br'), b); }
+    v.append(m);
+  }
+
+  function listRows(rows, section) {
+    var ul = el('ul', 'list');
+    rows.forEach(function (r) {
+      var s = section || sectionOf(secure(r.url)); if (!s) return;
+      var li = el('li'), b = el('button'); b.type = 'button';
+      b.append(el('span', null, title(r)), el('small', null, section ? (s.sub(r) || '') : s.one));
+      b.addEventListener('click', function () { open(secure(r.url)); });
+      li.append(b); ul.append(li);
+    });
+    return ul;
+  }
+
+  var seq = 0;
+  function showList() {
+    var section = SECTIONS.filter(function (s) { return s.id === tab; })[0], mine = ++seq, q = query.trim();
+    var url = API + section.id + '/' + (q ? '?search=' + encodeURIComponent(q) : '');
+    message('Querying archive');
+    var rows = [];
+    function page(u) {
+      return get(u).then(function (data) {
+        if (mine !== seq) return;
+        rows = rows.concat(data.results || []);
+        var v = $('view'); v.textContent = '';
+        if (!rows.length) { v.append(el('div', 'msg', 'No records match “' + q + '”.')); return; }
+        v.append(listRows(rows, section));
+        if (data.next) {
+          var more = el('button', 'more', 'Load more (' + (data.count - rows.length) + ')'); more.type = 'button'; more.style.marginTop = '8px';
+          more.addEventListener('click', function () { more.disabled = true; more.textContent = 'Loading…'; page(data.next).catch(function () { more.disabled = false; more.textContent = 'Retry loading more'; }); });
+          v.append(more);
+        }
+      });
+    }
+    page(url).catch(function (e) {
+      if (mine !== seq) return;
+      var saved = offlineSearch(section, q);
+      if (saved.length) {
+        var v = $('view'); v.textContent = '';
+        v.append(el('div', 'msg err', 'Can’t reach the archive — showing ' + saved.length + ' saved record' + (saved.length === 1 ? '' : 's') + '.'), listRows(saved, section));
+      } else message('Can’t reach the archive (' + (e.name === 'AbortError' ? 'timed out' : e.message || 'offline') + '). Nothing saved matches yet.', true, showList);
+    });
+  }
+
+  function showFavs() {
+    var v = $('view'); v.textContent = '';
+    if (!favs.length) { v.append(el('div', 'msg', 'Nothing saved yet. Open a record and tap ☆ Save.')); return; }
+    v.append(listRows(favs.map(function (f) { return { url: f.url, name: f.name }; })));
+  }
+
+  function open(url) { stack.push(url); remember(); show(); scrollTo(0, 0); }
+  function back() { stack.pop(); remember(); show(); }
+
+  function showDetail(url) {
+    var mine = ++seq, section = sectionOf(url);
+    message('Retrieving record');
+    get(url).then(function (r) {
+      if (mine !== seq) return;
+      var v = $('view'); v.textContent = '';
+      var box = el('article', 'detail');
+      var bar = el('div', 'bar'), backBtn = el('button', 'act', '← Back'); backBtn.type = 'button'; backBtn.addEventListener('click', back);
+      var isFav = favs.some(function (f) { return f.url === url; });
+      var fav = el('button', 'act fav', isFav ? '★ Saved' : '☆ Save'); fav.type = 'button'; fav.setAttribute('aria-pressed', String(isFav));
+      fav.addEventListener('click', function () {
+        if (favs.some(function (f) { return f.url === url; })) favs = favs.filter(function (f) { return f.url !== url; });
+        else favs.unshift({ url: url, name: title(r) });
+        write(FAVS, favs); showDetail(url);
+      });
+      bar.append(backBtn, fav);
+      var head = el('div'); head.append(el('div', 'kind', section ? section.one : 'Record'), el('h2', null, title(r)));
+      box.append(bar, head);
+      if (section) {
+        var dl = el('dl');
+        section.fields.forEach(function (f) { if (r[f[0]] == null || r[f[0]] === '') return; dl.append(el('dt', null, f[1]), el('dd', null, grouped(String(r[f[0]])))); });
+        box.append(dl);
+        if (r.opening_crawl) box.append(el('div', 'crawl', r.opening_crawl.replace(/\r\n\r\n/g, '\n\n').replace(/\r\n/g, ' ')));
+        section.rel.forEach(function (rel) {
+          var urls = r[rel[0]]; if (!urls) return; if (!Array.isArray(urls)) urls = [urls];
+          var group = el('div', 'rel'), links = el('div', 'links'); group.append(el('h3', null, rel[1] + (urls.length > 1 ? ' · ' + urls.length : '')), links);
+          if (!urls.length) links.append(el('span', null, 'None on record'));
+          urls.forEach(function (u) {
+            u = secure(u); var b = el('button', null, '…'); b.type = 'button'; b.disabled = true; links.append(b);
+            b.addEventListener('click', function () { open(u); });
+            queue(function () { return get(u).then(function (x) { b.textContent = title(x); b.disabled = false; }, function () { b.textContent = sectionOf(u) ? sectionOf(u).one + ' (offline)' : 'Unavailable'; b.disabled = !sectionOf(u); }); });
+          });
+          box.append(group);
+        });
+      }
+      v.append(box);
+    }).catch(function (e) {
+      if (mine !== seq) return;
+      message('Can’t retrieve this record (' + (e.message || 'offline') + ').', true, function () { showDetail(url); });
+      var b = el('button', 'act', '← Back'); b.type = 'button'; b.style.marginTop = '8px'; b.addEventListener('click', back); $('view').append(b);
+    });
+  }
+  // At most four linked records are fetched at once.
+  var waiting = [], running = 0;
+  function queue(job) { waiting.push(job); pump(); }
+  function pump() { while (running < 4 && waiting.length) { running++; waiting.shift()().then(done, done); } }
+  function done() { running--; pump(); }
+
+  function show() {
+    renderTabs();
+    if (stack.length) showDetail(stack[stack.length - 1]);
+    else if (tab === 'favs') showFavs();
+    else showList();
+  }
+  var typing;
+  $('q').addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { query = $('q').value; showList(); }, 350); });
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(typing); query = $('q').value; showList(); $('q').blur(); } });
+  addEventListener('online', function () { setStatus(true); show(); });
+  addEventListener('offline', function () { setStatus(false); });
+  addEventListener('storage', function (e) { if (e.key === FAVS) { favs = read(FAVS, []); if (!Array.isArray(favs)) favs = []; if (tab === 'favs' && !stack.length) showFavs(); } });
+  setStatus(navigator.onLine !== false);
+  show();
+})();
+</script>
+</body>
+</html>

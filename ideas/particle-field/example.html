@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Thousands of particles that swirl around your finger like a flock of starlings.">
+<meta name="jones:icon" content="✨">
+<title>Murmuration</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef1f6; --panel: rgba(255,255,255,.85); --fg: #172033; --muted: #5b6579; --line: rgba(23,32,51,.14); --accent: #3558d6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #04060c; --panel: rgba(10,14,24,.8); --fg: #e6ecff; --muted: #8e98b3; --line: rgba(230,236,255,.14); --accent: #8aa4ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #04060c; --panel: rgba(10,14,24,.8); --fg: #e6ecff; --muted: #8e98b3; --line: rgba(230,236,255,.14); --accent: #8aa4ff; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  details { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 10px; left: 10px; max-width: 320px; margin-left: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  summary { list-style: none; padding: 10px 14px; min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; }
+  summary::-webkit-details-marker { display: none; }
+  .body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
+  input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-height: 36px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fps { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Thousands of particles flocking like starlings. Touch to attract or repel them."></canvas>
+<details id="panel">
+  <summary>Murmuration <span class="fps" id="fps"></span></summary>
+  <div class="body">
+    <div class="seg" role="group" aria-label="Touch effect" id="mode">
+      <button type="button" data-mode="attract">Attract</button>
+      <button type="button" data-mode="repel">Repel</button>
+    </div>
+    <label>Particles <input type="range" id="count" min="500" max="12000" step="500" value="5000"></label>
+    <label>Trails <input type="range" id="trail" min="0.02" max="0.4" step="0.01" value="0.12"></label>
+    <div class="seg" role="group" aria-label="Palette" id="palette">
+      <button type="button" data-p="aurora">Aurora</button>
+      <button type="button" data-p="ember">Ember</button>
+      <button type="button" data-p="ice">Ice</button>
+      <button type="button" data-p="rainbow">Rainbow</button>
+    </div>
+  </div>
+</details>
+<script>
+(function () {
+  var KEY = 'murmuration:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { mode: 'attract', count: 5000, trail: 0.12, palette: 'aurora' };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function save() { try { var json = JSON.stringify(s); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  var PAL = {
+    aurora: function (k) { return [40 + 60 * k, 200 + 55 * (1 - k), 180 + 60 * k]; },
+    ember: function (k) { return [255, 90 + 140 * k, 30 + 60 * k]; },
+    ice: function (k) { return [150 + 100 * k, 200 + 55 * k, 255]; },
+    rainbow: null,
+  };
+  var canvas = $('c'), ctx = canvas.getContext('2d', { alpha: false });
+  var W, H, dpr, X, Y, VX, VY, n = 0, t = 0;
+  var pointer = { x: 0, y: 0, active: false };
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function bg() { return getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); }
+
+  function alloc(count) {
+    var ox = X, oy = Y, ovx = VX, ovy = VY, keep = Math.min(n, count);
+    X = new Float32Array(count); Y = new Float32Array(count); VX = new Float32Array(count); VY = new Float32Array(count);
+    for (var i = 0; i < count; i++) {
+      if (i < keep) { X[i] = ox[i]; Y[i] = oy[i]; VX[i] = ovx[i]; VY[i] = ovy[i]; }
+      else { X[i] = Math.random() * W; Y[i] = Math.random() * H; var a = Math.random() * 6.283; VX[i] = Math.cos(a); VY[i] = Math.sin(a); }
+    }
+    n = count;
+  }
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H);
+    if (!n) alloc(s.count);
+  }
+
+  // A cheap murmuration: each particle follows a slowly turning flow field
+  // (the "flock"), keeps its speed, and is pulled toward a wandering centre.
+  function field(x, y) {
+    return Math.sin(x * 0.004 + t * 0.6) * 1.3 + Math.cos(y * 0.005 - t * 0.4) * 1.1 + Math.sin((x + y) * 0.002 + t * 0.2);
+  }
+  function step(dt) {
+    t += dt;
+    var cx = W / 2 + Math.cos(t * 0.23) * W * 0.25, cy = H / 2 + Math.sin(t * 0.31) * H * 0.2;
+    var px = pointer.x, py = pointer.y, sign = s.mode === 'attract' ? 1 : -1;
+    for (var i = 0; i < n; i++) {
+      var x = X[i], y = Y[i], a = field(x, y);
+      var vx = VX[i] * 0.94 + Math.cos(a) * 0.14 + (cx - x) * 0.00012;
+      var vy = VY[i] * 0.94 + Math.sin(a) * 0.14 + (cy - y) * 0.00012;
+      if (pointer.active) {
+        var dx = px - x, dy = py - y, d2 = dx * dx + dy * dy + 400;
+        var f = sign * 900 / d2; vx += dx * f * 0.02; vy += dy * f * 0.02;
+      }
+      var sp = Math.sqrt(vx * vx + vy * vy) || 1, max = 3.2;
+      if (sp > max) { vx = vx / sp * max; vy = vy / sp * max; }
+      x += vx * dt * 60; y += vy * dt * 60;
+      if (x < 0) x += W; else if (x > W) x -= W;
+      if (y < 0) y += H; else if (y > H) y -= H;
+      X[i] = x; Y[i] = y; VX[i] = vx; VY[i] = vy;
+    }
+  }
+  // Particles are bucketed (by speed, or by index for the rainbow) so each
+  // colour is set once per frame and drawn as a single path.
+  function draw() {
+    var dark = isDark(), buckets = 6, pal = PAL[s.palette];
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = s.trail; ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+    var paths = []; for (var b = 0; b < buckets; b++) paths.push(new Path2D());
+    for (var i = 0; i < n; i++) {
+      var k = pal ? Math.min(buckets - 1, Math.floor((Math.abs(VX[i]) + Math.abs(VY[i])) / 4.6 * buckets)) : i % buckets;
+      paths[k].rect(X[i], Y[i], 1.6, 1.6);
+    }
+    var alpha = dark ? 0.55 : 0.75;
+    for (b = 0; b < buckets; b++) {
+      if (pal) {
+        var c = pal(b / (buckets - 1));
+        if (!dark) c = c.map(function (v) { return v * 0.55; });
+        ctx.fillStyle = 'rgba(' + c.map(Math.round).join(',') + ',' + alpha + ')';
+      } else {
+        ctx.fillStyle = 'hsla(' + Math.round((b * 60 + t * 30) % 360) + ',90%,' + (dark ? 60 : 42) + '%,' + alpha + ')';
+      }
+      ctx.fill(paths[b]);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  var last = performance.now(), frames = 0, fpsT = last;
+  function loop(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!reduced || pointer.active) step(dt);
+    draw();
+    frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
+    requestAnimationFrame(loop);
+  }
+
+  function sync() {
+    document.querySelectorAll('#mode button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === s.mode)); });
+    document.querySelectorAll('#palette button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.p === s.palette)); });
+    $('count').value = s.count; $('trail').value = s.trail;
+  }
+  document.querySelectorAll('#mode button').forEach(function (b) { b.addEventListener('click', function () { s.mode = b.dataset.mode; save(); sync(); }); });
+  document.querySelectorAll('#palette button').forEach(function (b) { b.addEventListener('click', function () { s.palette = b.dataset.p; save(); sync(); }); });
+  $('count').addEventListener('input', function () { s.count = Number(this.value); alloc(s.count); save(); });
+  $('trail').addEventListener('input', function () { s.trail = Number(this.value); save(); });
+  canvas.addEventListener('pointerdown', function (e) { pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', function (e) { pointer.x = e.clientX; pointer.y = e.clientY; if (e.pointerType === 'mouse') pointer.active = e.buttons > 0 || pointer.active; });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { canvas.addEventListener(ev, function () { pointer.active = false; }); });
+  window.addEventListener('resize', resize);
+  function repaint() { ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
+  window.addEventListener('reliccolorschemechange', repaint);
+  resize(); sync(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

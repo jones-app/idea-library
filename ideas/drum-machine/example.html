@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A 16-step drum machine with synthesised kicks, snares, and hats you tap out on a grid.">
+<meta name="jones:icon" content="🥁">
+<title>Drum Machine</title>
+<style>
+  :root { color-scheme: light dark; --bg: #e9e6df; --body: #f7f5f0; --fg: #1f1c18; --muted: #6f685e; --line: #d4cfc5; --off: #dcd7cc; --on: #ff6b2c; --beat: #c9c3b6; --play: #2a2724; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0d; --body: #1b1917; --fg: #f1ece4; --muted: #9c9488; --line: #2d2a26; --off: #2a2724; --on: #ff7a3d; --beat: #37332e; --play: #f1ece4; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0d; --body: #1b1917; --fg: #f1ece4; --muted: #9c9488; --line: #2d2a26; --off: #2a2724; --on: #ff7a3d; --beat: #37332e; --play: #f1ece4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom)); }
+  main { max-width: 760px; margin: 0 auto; background: var(--body); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+  /* Title and Play share the top row; tempo and swing get the next row side by side. */
+  header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'title play' 'tempo swing'; align-items: center; gap: 12px 16px; }
+  header h1 { grid-area: title; } header .transport { display: contents; } header .play { grid-area: play; justify-self: end; }
+  header label.knob:nth-of-type(1) { grid-area: tempo; } header label.knob:nth-of-type(2) { grid-area: swing; } header label.knob input { width: 100%; }
+  h1 { margin: 0; font: 800 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; }
+  .transport { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button, select { font: inherit; color: var(--fg); min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--off); padding: 0 12px; }
+  .play { background: var(--play); color: var(--body); min-width: 88px; font-weight: 700; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
+  label.knob { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; gap: 2px; }
+  label.knob span { color: var(--fg); font: 700 15px ui-monospace, monospace; }
+  input[type="range"] { accent-color: var(--on); }
+  .grid { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  table { border-collapse: separate; border-spacing: 4px; }
+  th { text-align: left; font: 700 12px ui-monospace, monospace; padding-right: 6px; white-space: nowrap; }
+  th small { display: block; font-weight: 400; }
+  th input { width: 64px; }
+  td button { width: 34px; height: 42px; min-height: 0; padding: 0; border-radius: 7px; background: var(--off); border: 0; }
+  td.beat button { background: var(--beat); }
+  td button[aria-pressed="true"] { background: var(--on); box-shadow: 0 0 12px color-mix(in srgb, var(--on) 60%, transparent); }
+  td button.now { outline: 2px solid var(--fg); outline-offset: -2px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .presets button { min-height: 38px; font-size: 13px; }
+  .muted { color: var(--muted); margin: 0; font-size: 13px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .grid { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>BEAT‑16</h1>
+    <div class="transport">
+      <button type="button" class="play" id="play">▶ Play</button>
+      <label class="knob">Tempo <span id="bpmOut">110</span><input type="range" id="bpm" min="60" max="180" value="110" aria-label="Tempo in BPM"></label>
+      <label class="knob">Swing <span id="swingOut">0%</span><input type="range" id="swing" min="0" max="60" value="0" aria-label="Swing"></label>
+    </div>
+  </header>
+  <div class="grid"><table id="grid" aria-label="Step sequencer"></table></div>
+  <div class="presets" id="presets" aria-label="Presets"></div>
+  <div class="presets">
+    <button type="button" id="save">Save pattern</button>
+    <select id="saved" aria-label="Saved patterns"><option value="">My patterns…</option></select>
+    <button type="button" id="clear">Clear</button>
+  </div>
+  <p class="muted">Every sound is synthesised live with Web Audio — no samples. Tap Play first; phones only allow sound after a tap.</p>
+</main>
+<script>
+(function () {
+  var STEPS = 16, KEY = 'beat16:current', SAVED = 'beat16:saved';
+  var TRACKS = [
+    { id: 'kick', name: 'Kick' }, { id: 'snare', name: 'Snare' }, { id: 'hat', name: 'Hi-hat' },
+    { id: 'open', name: 'Open hat' }, { id: 'clap', name: 'Clap' }, { id: 'tom', name: 'Tom' },
+  ];
+  function p(s) { return s.split('').map(function (c) { return c === 'x'; }); }
+  var PRESETS = {
+    'Boom bap': { bpm: 90, swing: 30, kick: p('x.....x...x.....'), snare: p('....x.......x...'), hat: p('x.x.x.x.x.x.x.x.'), open: p('...............x'), clap: p('................'), tom: p('................') },
+    'House': { bpm: 124, swing: 0, kick: p('x...x...x...x...'), snare: p('................'), hat: p('..x...x...x...x.'), open: p('................'), clap: p('....x.......x...'), tom: p('................') },
+    'Techno': { bpm: 130, swing: 0, kick: p('x...x...x...x...'), snare: p('................'), hat: p('xxxxxxxxxxxxxxxx'), open: p('..x...x...x...x.'), clap: p('....x.......x...'), tom: p('..........x..x..') },
+    'Bossa': { bpm: 110, swing: 10, kick: p('x..x..x.x..x..x.'), snare: p('..x..x....x..x..'), hat: p('x.xxx.xxx.xxx.xx'), open: p('................'), clap: p('................'), tom: p('................') },
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var state = read(KEY, null);
+  if (!state || !Array.isArray(state.kick)) { state = clone(PRESETS['Boom bap']); state.bpm = 110; state.swing = 0; }
+  state.vol = state.vol || {}; TRACKS.forEach(function (t) { if (state.vol[t.id] == null) state.vol[t.id] = 0.8; if (!Array.isArray(state[t.id])) state[t.id] = new Array(STEPS).fill(false); });
+  var saved = read(SAVED, {}); if (!saved || typeof saved !== 'object') saved = {};
+
+  var audio, noise, master, playing = false, step = 0, nextTime = 0, timer, cells = {};
+  function ensureAudio() {
+    if (audio) return;
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    master = audio.createDynamicsCompressor(); master.connect(audio.destination);
+    // A silent tone keeps the output open between hits and while stopped, so the speaker doesn't snap on and off.
+    var hold = audio.createOscillator(), silent = audio.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(audio.destination); hold.start();
+    // Hidden, the timers that feed the scheduler slow down and notes would stutter: stop, then let the hardware sleep.
+    document.addEventListener('visibilitychange', function () { try { if (document.hidden) { if (playing) toggle(); setTimeout(function () { if (document.hidden) audio.suspend(); }, 600); } } catch (e) {} });
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    var d = noise.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  function out(vol) { var g = audio.createGain(); g.gain.value = vol; g.connect(master); return g; }
+  function env(g, t, peak, decay) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + decay); }
+  function noiseSrc(t, dur) { var s = audio.createBufferSource(); s.buffer = noise; s.start(t); s.stop(t + dur); return s; }
+  var VOICES = {
+    kick: function (t, v) { var o = audio.createOscillator(), g = audio.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); env(g, t, 1, 0.45); o.connect(g).connect(out(v)); o.start(t); o.stop(t + 0.5); },
+    snare: function (t, v) { var n = noiseSrc(t, 0.25), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'highpass'; f.frequency.value = 1200; env(g, t, 0.7, 0.2); n.connect(f).connect(g).connect(out(v)); var o = audio.createOscillator(), og = audio.createGain(); o.frequency.value = 190; env(og, t, 0.5, 0.1); o.connect(og).connect(out(v)); o.start(t); o.stop(t + 0.15); },
+    hat: function (t, v) { var n = noiseSrc(t, 0.06), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'highpass'; f.frequency.value = 7000; env(g, t, 0.35, 0.05); n.connect(f).connect(g).connect(out(v)); },
+    open: function (t, v) { var n = noiseSrc(t, 0.35), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'highpass'; f.frequency.value = 6000; env(g, t, 0.3, 0.3); n.connect(f).connect(g).connect(out(v)); },
+    clap: function (t, v) { [0, 0.012, 0.024].forEach(function (d) { var n = noiseSrc(t + d, 0.2), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.8; env(g, t + d, 0.6, d === 0.024 ? 0.18 : 0.03); n.connect(f).connect(g).connect(out(v)); }); },
+    tom: function (t, v) { var o = audio.createOscillator(), g = audio.createGain(); o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.25); env(g, t, 0.8, 0.35); o.connect(g).connect(out(v)); o.start(t); o.stop(t + 0.4); },
+  };
+
+  // Look-ahead scheduler: a timer queues notes slightly ahead on the audio
+  // clock, so timing stays tight even when the page is busy.
+  function schedule() {
+    var sixteenth = 60 / state.bpm / 4;
+    while (nextTime < audio.currentTime + 0.12) {
+      var swing = step % 2 ? sixteenth * (state.swing / 100) * 0.5 : 0, t = nextTime + swing;
+      TRACKS.forEach(function (tr) { if (state[tr.id][step]) VOICES[tr.id](t, state.vol[tr.id]); });
+      (function (s, when) { setTimeout(function () { highlight(s); }, Math.max(0, (when - audio.currentTime) * 1000)); })(step, t);
+      nextTime += sixteenth; step = (step + 1) % STEPS;
+    }
+  }
+  function highlight(s) { document.querySelectorAll('td button.now').forEach(function (b) { b.classList.remove('now'); }); if (playing) TRACKS.forEach(function (tr) { cells[tr.id][s].classList.add('now'); }); }
+  function toggle() {
+    ensureAudio(); if (audio.state !== 'running') audio.resume();
+    playing = !playing;
+    if (playing) { step = 0; nextTime = audio.currentTime + 0.05; timer = setInterval(schedule, 25); schedule(); } else { clearInterval(timer); highlight(-1); }
+    $('play').textContent = playing ? '■ Stop' : '▶ Play';
+  }
+  function save() { write(KEY, state); }
+  function build() {
+    var table = $('grid'); table.textContent = '';
+    TRACKS.forEach(function (tr) {
+      var row = document.createElement('tr'), th = document.createElement('th');
+      th.textContent = tr.name;
+      var vol = document.createElement('input'); vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = state.vol[tr.id]; vol.setAttribute('aria-label', tr.name + ' volume');
+      vol.addEventListener('input', function () { state.vol[tr.id] = Number(vol.value); save(); });
+      var small = document.createElement('small'); small.append(vol); th.append(small); row.append(th);
+      cells[tr.id] = [];
+      for (var i = 0; i < STEPS; i++) (function (i) {
+        var td = document.createElement('td'); if (Math.floor(i / 4) % 2 === 0) td.className = 'beat';
+        var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', tr.name + ' step ' + (i + 1));
+        b.setAttribute('aria-pressed', String(!!state[tr.id][i]));
+        b.addEventListener('click', function () {
+          state[tr.id][i] = !state[tr.id][i]; b.setAttribute('aria-pressed', String(state[tr.id][i])); save();
+          if (state[tr.id][i]) { ensureAudio(); if (audio.state !== 'running') audio.resume(); VOICES[tr.id](audio.currentTime + 0.01, state.vol[tr.id]); }
+        });
+        cells[tr.id].push(b); td.append(b); row.append(td);
+      })(i);
+      table.append(row);
+    });
+    $('bpm').value = state.bpm; $('bpmOut').textContent = state.bpm;
+    $('swing').value = state.swing; $('swingOut').textContent = state.swing + '%';
+  }
+  function load(p) { var vol = state.vol; state = clone(p); state.vol = vol; save(); build(); }
+  Object.keys(PRESETS).forEach(function (name) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+    b.addEventListener('click', function () { load(PRESETS[name]); }); $('presets').append(b);
+  });
+  function renderSaved() {
+    var sel = $('saved'); sel.length = 1;
+    Object.keys(saved).forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n; sel.append(o); });
+  }
+  $('saved').addEventListener('change', function () { if (saved[this.value]) load(saved[this.value]); this.value = ''; });
+  $('save').addEventListener('click', function () { var n = prompt('Name this pattern', 'Beat ' + (Object.keys(saved).length + 1)); if (!n) return; saved[n.slice(0, 30)] = clone(state); write(SAVED, saved); renderSaved(); });
+  $('clear').addEventListener('click', function () { TRACKS.forEach(function (t) { state[t.id] = new Array(STEPS).fill(false); }); save(); build(); });
+  $('play').addEventListener('click', toggle);
+  $('bpm').addEventListener('input', function () { state.bpm = Number(this.value); $('bpmOut').textContent = state.bpm; save(); });
+  $('swing').addEventListener('input', function () { state.swing = Number(this.value); $('swingOut').textContent = state.swing + '%'; save(); });
+  document.addEventListener('keydown', function (e) { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); toggle(); } });
+  build(); renderSaved();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Four in a row against the computer, from easy to hard, with undo.">
+<meta name="jones:icon" content="♟️">
+<title>Four in a Row</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef2f8; --ink: #1c2436; --muted: #6a7389; --board: #2f5bd3; --hole: #eef2f8; --you: #f03e3e; --ai: #fcc419; --panel: #ffffff; --line: #d9dfeb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1019; --ink: #e5e9f2; --muted: #8e97ad; --board: #22418f; --hole: #0c1019; --you: #ff6b6b; --ai: #ffd43b; --panel: #161b27; --line: #262d3d; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1019; --ink: #e5e9f2; --muted: #8e97ad; --board: #22418f; --hole: #0c1019; --you: #ff6b6b; --ai: #ffd43b; --panel: #161b27; --line: #262d3d; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(16px, env(safe-area-inset-top)) 10px max(20px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  h1 { margin: 0; font-size: 22px; }
+  .status { font-weight: 700; min-height: 22px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+  .board { position: relative; width: min(96vw, 460px); background: var(--board); border-radius: 16px; padding: clamp(6px, 2vw, 10px); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 8px); box-shadow: 0 12px 30px rgba(0,0,0,.2); }
+  /* Holes take their size from the column width, so they stay round at any board size. */
+  .col { display: grid; grid-template-rows: repeat(6, auto); gap: clamp(4px, 1.6vw, 8px); cursor: pointer; border: 0; padding: 0; background: none; border-radius: 10px; }
+  .col:hover .cell:empty, .col:focus-visible .cell:empty { box-shadow: inset 0 0 0 3px rgba(255,255,255,.25); }
+  .col:focus-visible { outline: 3px solid var(--ai); outline-offset: 2px; }
+  .cell { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--hole); box-shadow: inset 0 3px 6px rgba(0,0,0,.3); position: relative; overflow: hidden; }
+  .cell i { position: absolute; inset: 6%; border-radius: 50%; animation: drop .35s cubic-bezier(.4,1.5,.6,1); }
+  .cell i.y { background: radial-gradient(circle at 35% 30%, #fff5, transparent 40%), var(--you); } .cell i.a { background: radial-gradient(circle at 35% 30%, #fff5, transparent 40%), var(--ai); }
+  .cell i.win { box-shadow: 0 0 0 4px #fff, 0 0 16px 4px #fff; animation: pulse .8s ease-in-out infinite; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .bar button, .bar select { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 14px; }
+  .score { display: flex; gap: 18px; color: var(--muted); font-variant-numeric: tabular-nums; } .score b { color: var(--ink); }
+  @keyframes drop { from { transform: translateY(-600%); } }
+  @keyframes pulse { 50% { transform: scale(.9); } }
+  @media (prefers-reduced-motion: reduce) { .cell i { animation: none !important; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<h1>🔴 Four in a Row 🟡</h1>
+<div class="status" id="status" aria-live="polite"></div>
+<div class="board" id="board" role="group" aria-label="Board — pick a column"></div>
+<div class="score" id="score"></div>
+<div class="bar"><select id="level" aria-label="Difficulty"><option value="2">Easy</option><option value="4">Medium</option><option value="7">Hard</option></select><button type="button" id="undo">Undo</button><button type="button" id="new">New game</button></div>
+<script>
+(function () {
+  // The game in progress, difficulty and win/loss record are saved.
+  var KEY = 'fourrow:state', ROWS = 6, COLS = 7;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || !Array.isArray(st.moves)) st = { moves: [], depth: 4, rec: { w: 0, l: 0, d: 0 }, first: 1 };
+  $('level').value = String(st.depth);
+  var grid, over = false, winLine = null, thinking = false;
+  function replay() { grid = []; for (var c = 0; c < COLS; c++) grid.push([]); st.moves.forEach(function (c, i) { grid[c].push(((i + (st.first === 1 ? 0 : 1)) % 2) ? 2 : 1); }); }
+  function turn() { return ((st.moves.length + (st.first === 1 ? 0 : 1)) % 2) ? 2 : 1; } // 1 = you, 2 = computer
+  function at(g, c, r) { return g[c] && g[c][r] || 0; }
+  function winner(g) {
+    var dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    for (var c = 0; c < COLS; c++) for (var r = 0; r < ROWS; r++) { var p = at(g, c, r); if (!p) continue; for (var d = 0; d < 4; d++) { var line = [[c, r]], k; for (k = 1; k < 4; k++) { var cc = c + dirs[d][0] * k, rr = r + dirs[d][1] * k; if (at(g, cc, rr) !== p) break; line.push([cc, rr]); } if (k === 4) return { p: p, line: line }; } }
+    return null;
+  }
+  // Minimax with alpha-beta; scores windows of four for a quick heuristic.
+  function evalWin(w, p) { var me = 0, op = 0, e = 0; w.forEach(function (v) { if (v === p) me++; else if (v) op++; else e++; }); if (me === 4) return 1000; if (me === 3 && e === 1) return 6; if (me === 2 && e === 2) return 2; if (op === 3 && e === 1) return -8; return 0; }
+  function heur(g, p) { var s = 0; for (var r = 0; r < ROWS; r++) if (at(g, 3, r) === p) s += 3; var dirs = [[1, 0], [0, 1], [1, 1], [1, -1]]; for (var c = 0; c < COLS; c++) for (r = 0; r < ROWS; r++) dirs.forEach(function (d) { var ec = c + d[0] * 3, er = r + d[1] * 3; if (ec < 0 || ec >= COLS || er < 0 || er >= ROWS) return; var w = []; for (var k = 0; k < 4; k++) w.push(at(g, c + d[0] * k, r + d[1] * k)); s += evalWin(w, p); }); return s; }
+  var ORDER = [3, 2, 4, 1, 5, 0, 6];
+  function search(g, depth, a, b, maxing) {
+    var w = winner(g); if (w) return w.p === 2 ? 100000 + depth : -100000 - depth;
+    var moves = ORDER.filter(function (c) { return g[c].length < ROWS; }); if (!moves.length) return 0; if (depth === 0) return heur(g, 2) - heur(g, 1);
+    var best = maxing ? -Infinity : Infinity;
+    for (var i = 0; i < moves.length; i++) { var c = moves[i]; g[c].push(maxing ? 2 : 1); var v = search(g, depth - 1, a, b, !maxing); g[c].pop(); if (maxing) { if (v > best) best = v; if (best > a) a = best; } else { if (v < best) best = v; if (best < b) b = best; } if (a >= b) break; }
+    return best;
+  }
+  function aiMove() {
+    var g = grid.map(function (c) { return c.slice(); }), best = -Infinity, pick = 3, moves = ORDER.filter(function (c) { return g[c].length < ROWS; });
+    // Easy mode sometimes makes a random (but legal) move.
+    if (st.depth <= 2 && Math.random() < .3) return moves[Math.floor(Math.random() * moves.length)];
+    moves.forEach(function (c) { g[c].push(2); var v = search(g, st.depth - 1, -Infinity, Infinity, false); g[c].pop(); if (v > best) { best = v; pick = c; } });
+    return pick;
+  }
+  function play(c) {
+    if (over || grid[c].length >= ROWS) return false;
+    st.moves.push(c); grid[c].push(turn() === 1 ? 2 : 1); // turn() already advanced
+    var w = winner(grid); if (w) { over = true; winLine = w.line; if (w.p === 1) st.rec.w++; else st.rec.l++; if (navigator.vibrate) navigator.vibrate(w.p === 1 ? [30, 50, 80] : 60); }
+    else if (st.moves.length === ROWS * COLS) { over = true; st.rec.d++; }
+    write(KEY, st); render(); return true;
+  }
+  function you(c) {
+    if (thinking || over || turn() !== 1) return; if (!play(c)) return; if (navigator.vibrate) navigator.vibrate(8);
+    if (!over) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 350); }
+  }
+  function render() {
+    var b = $('board'); b.textContent = '';
+    for (var c = 0; c < COLS; c++) { var col = document.createElement('button'); col.type = 'button'; col.className = 'col'; col.dataset.c = c; col.setAttribute('aria-label', 'Column ' + (c + 1) + (grid[c].length >= ROWS ? ' (full)' : ''));
+      for (var r = ROWS - 1; r >= 0; r--) { var cell = document.createElement('div'); cell.className = 'cell'; var v = at(grid, c, r); if (v) { var i = document.createElement('i'); i.className = (v === 1 ? 'y' : 'a') + (winLine && winLine.some(function (p) { return p[0] === c && p[1] === r; }) ? ' win' : ''); if (!(st.moves.length && st.moves[st.moves.length - 1] === c && r === grid[c].length - 1)) i.style.animation = winLine && i.className.indexOf('win') > 0 ? '' : 'none'; cell.append(i); } col.append(cell); }
+      col.addEventListener('click', function () { you(+this.dataset.c); }); b.append(col); }
+    var s = $('status'); s.innerHTML = ''; var dot = document.createElement('span'); dot.className = 'dot';
+    var w = winner(grid);
+    if (w) { dot.style.background = w.p === 1 ? 'var(--you)' : 'var(--ai)'; s.append(dot, w.p === 1 ? ' You win! 🎉' : ' The computer wins'); }
+    else if (over) s.textContent = 'A draw — well played';
+    else if (thinking || turn() === 2) { dot.style.background = 'var(--ai)'; s.append(dot, ' Thinking…'); }
+    else { dot.style.background = 'var(--you)'; s.append(dot, ' Your move — tap a column'); }
+    $('score').innerHTML = ''; [['You', st.rec.w], ['Computer', st.rec.l], ['Draws', st.rec.d]].forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x[0] + ' '; var bb = document.createElement('b'); bb.textContent = x[1]; sp.append(bb); $('score').append(sp); });
+    $('undo').disabled = over || thinking || st.moves.length < 2;
+  }
+  $('new').addEventListener('click', function () { if (!over && st.moves.length > 2 && !confirm('Resign this game?')) return; if (!over && st.moves.length > 2) st.rec.l++; st.moves = []; st.first = st.first === 1 ? 2 : 1; over = false; winLine = null; replay(); write(KEY, st); render(); if (turn() === 2) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 400); } });
+  $('undo').addEventListener('click', function () { if (st.moves.length < 2 || over) return; st.moves.splice(-2); replay(); write(KEY, st); render(); });
+  $('level').addEventListener('change', function () { st.depth = +$('level').value; write(KEY, st); });
+  document.addEventListener('keydown', function (e) { if (/^[1-7]$/.test(e.key)) you(+e.key - 1); });
+  replay(); var w0 = winner(grid); if (w0) { over = true; winLine = w0.line; } else if (st.moves.length === ROWS * COLS) over = true;
+  render();
+  if (!over && turn() === 2) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 400); }
+})();
+</script>
+</body>
+</html>

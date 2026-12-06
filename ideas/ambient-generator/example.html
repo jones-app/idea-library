@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mix rain, wind, waves, a crackling fire, and a soft drone into your own background sound — all generated live.">
+<meta name="jones:icon" content="🌧️">
+<title>Soundscape Mixer</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #e7eef3; --bg2: #f4efe8; --card: rgba(255,255,255,.7); --ink: #1f2a33; --muted: #6a7784; --line: rgba(31,42,51,.12); --accent: #2b8a9e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #0b1117; --bg2: #141019; --card: rgba(30,36,46,.7); --ink: #e3e9ef; --muted: #8b98a6; --line: rgba(227,233,239,.1); --accent: #66d9e8; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #0b1117; --bg2: #141019; --card: rgba(30,36,46,.7); --ink: #e3e9ef; --muted: #8b98a6; --line: rgba(227,233,239,.1); --accent: #66d9e8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 600; }
+  .play { display: grid; grid-template-columns: 84px 1fr; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .play button { width: 84px; height: 84px; border-radius: 50%; border: 0; background: var(--accent); color: var(--bg1); font-size: 32px; cursor: pointer; box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .play.on button { animation: breathe 5s ease-in-out infinite; }
+  .play b { display: block; font-size: 17px; } .play small { color: var(--muted); }
+  .timer { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; } .timer button { width: auto; height: auto; min-height: 32px; padding: 0 10px; border-radius: 99px; font: 600 12px -apple-system, sans-serif; background: none; color: var(--ink); border: 1px solid var(--line); box-shadow: none; animation: none !important; } .timer button[aria-pressed="true"] { background: var(--ink); color: var(--bg1); }
+  .ch { display: grid; grid-template-columns: 40px 1fr 48px; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .ch .e { font-size: 26px; text-align: center; transition: transform .3s; }
+  .ch.on .e { transform: scale(1.15); }
+  .ch label { display: grid; gap: 2px; font-weight: 600; } .ch label small { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .ch input { width: 100%; accent-color: var(--accent); height: 28px; }
+  .ch output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .presets { display: flex; gap: 6px; overflow-x: auto; }
+  .presets button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 0 14px; }
+  .note { color: var(--muted); font-size: 12px; text-align: center; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @keyframes breathe { 50% { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { .play.on button { animation: none; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #presets { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌧️ Soundscape mixer</h1>
+  <section class="play" id="play"><button type="button" id="go" aria-label="Play">▶</button><div><b id="state">Tap play to begin</b><small id="sub">Everything is generated live — no recordings.</small><div class="timer" id="timer"></div></div></section>
+  <div class="presets" id="presets"></div>
+  <div id="channels" style="display:grid;gap:8px"></div>
+  <p class="note">Sounds keep playing in the background on most devices. Headphones recommended.</p>
+</main>
+<script>
+(function () {
+  // Your mix and sleep-timer choice are saved in one key.
+  var KEY = 'soundscape:mix';
+  var CH = [['rain', '🌧', 'Rain', 'Soft patter on the roof'], ['wind', '🌬', 'Wind', 'Slow gusts through trees'], ['waves', '🌊', 'Waves', 'A shore breathing in and out'], ['fire', '🔥', 'Fire', 'Crackling logs'], ['drone', '🎐', 'Drone', 'A warm, slowly shifting chord'], ['birds', '🐦', 'Birds', 'The occasional chirp']];
+  var PRESETS = [['Rainy study', { rain: 70, wind: 15, drone: 25 }], ['Cabin fire', { fire: 70, wind: 30, rain: 20 }], ['Seaside', { waves: 75, wind: 25, birds: 20 }], ['Deep focus', { drone: 60, rain: 25 }], ['Forest morning', { birds: 55, wind: 30, drone: 15 }]];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || !st.vol) st = { vol: { rain: 60, wind: 20, waves: 0, fire: 0, drone: 25, birds: 0 }, timer: 0 };
+  var ac = null, nodes = {}, playing = false, stopAt = 0, tickT = 0;
+  // Loops seamlessly: the buffer is generated a little long and its overhang is crossfaded into the start,
+  // so the wrap from last sample to first has no jump (which clicks once per loop).
+  function noise(ctx, type) { var len = ctx.sampleRate * 3, fade = Math.round(ctx.sampleRate * .1), buf = ctx.createBuffer(2, len, ctx.sampleRate); for (var c = 0; c < 2; c++) { var d = new Float32Array(len + fade), b = 0, b0 = 0, b1 = 0, b2 = 0; for (var i = 0; i < len + fade; i++) { var w = Math.random() * 2 - 1; if (type === 'brown') { b = (b + .02 * w) / 1.02; d[i] = b * 3.5; } else if (type === 'pink') { b0 = .99765 * b0 + w * .099; b1 = .963 * b1 + w * .2965; b2 = .57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * .1848) * .18; } else d[i] = w * .5; } for (var j = 0; j < fade; j++) { var x = j / fade; d[j] = d[j] * Math.sqrt(x) + d[len + j] * Math.sqrt(1 - x); } buf.getChannelData(c).set(d.subarray(0, len)); } var s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; return s; }
+  function lfo(ctx, freq, depth, target, offset) { var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = freq; g.gain.value = depth; o.connect(g); g.connect(target); if (offset != null) target.value = offset; o.start(); return o; }
+  function build() {
+    var A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A({ latencyHint: 'playback' }); var master = ac.createGain(); master.gain.value = .9;
+    // A limiter so several loud channels together cannot clip, and a silent tone that keeps the output open while paused.
+    var lim = ac.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25; master.connect(lim); lim.connect(ac.destination); nodes.master = master;
+    var hold = ac.createOscillator(), silent = ac.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(ac.destination); hold.start();
+    function chan(id) { var g = ac.createGain(); g.gain.value = 0; g.connect(master); nodes[id] = g; return g; }
+    // Rain: pink noise through a bandpass, plus random droplet ticks.
+    var rain = chan('rain'), rn = noise(ac, 'pink'), bp = ac.createBiquadFilter(); bp.type = 'highpass'; bp.frequency.value = 900; rn.connect(bp); bp.connect(rain); rn.start();
+    // Wind: brown noise with a slowly swept lowpass.
+    var wind = chan('wind'), wn = noise(ac, 'brown'), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4; wn.connect(lp); lp.connect(wind); lfo(ac, .07, 300, lp.frequency, 500); wn.start();
+    // Waves: brown noise with a slow volume swell.
+    var waves = chan('waves'), wv = noise(ac, 'brown'), wg = ac.createGain(), wl = ac.createBiquadFilter(); wl.type = 'lowpass'; wl.frequency.value = 1200; wv.connect(wl); wl.connect(wg); wg.connect(waves); lfo(ac, .11, .45, wg.gain, .55); wv.start();
+    // Fire: low rumble plus crackles scheduled in the ticker below.
+    var fire = chan('fire'), fn = noise(ac, 'brown'), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 400; var fg = ac.createGain(); fg.gain.value = .5; fn.connect(fl); fl.connect(fg); fg.connect(fire); fn.start();
+    // Drone: a soft detuned chord with a slow filter sweep.
+    var drone = chan('drone'), dl = ac.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 700; dl.connect(drone); lfo(ac, .03, 350, dl.frequency, 700);
+    [110, 164.81, 220, 277.18].forEach(function (f, i) { [-4, 4].forEach(function (det) { var o = ac.createOscillator(), g = ac.createGain(); o.type = i % 2 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.detune.value = det; g.gain.value = .05; o.connect(g); g.connect(dl); o.start(); }); });
+    chan('birds');
+    return true;
+  }
+  function blip(target, f0, f1, dur, vol, type) { var t = ac.currentTime + .02, o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(target); o.start(t); o.stop(t + dur + .02); }
+  var whiteBuf = null;
+  function crackle() { if (!whiteBuf) whiteBuf = noise(ac, 'white').buffer; var t = ac.currentTime + .02, s = ac.createBufferSource(); s.buffer = whiteBuf; var g = ac.createGain(), hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500 + Math.random() * 2000; g.gain.setValueAtTime(.6 * Math.random(), t); g.gain.exponentialRampToValueAtTime(.001, t + .03 + Math.random() * .05); s.connect(hp); hp.connect(g); g.connect(nodes.fire); s.start(t, Math.random()); s.stop(t + .1); }
+  function tick() {
+    if (!playing) return;
+    if (st.vol.fire > 0 && Math.random() < .5) crackle();
+    if (st.vol.rain > 0 && Math.random() < .6) blip(nodes.rain, 2500 + Math.random() * 2500, 800, .04, .15);
+    if (st.vol.birds > 0 && Math.random() < .03) { var base = 2200 + Math.random() * 1600, n = 2 + Math.floor(Math.random() * 4); for (var i = 0; i < n; i++) setTimeout(function () { blip(nodes.birds, base * (1 + Math.random() * .3), base * .8, .12, .25); }, i * 140); }
+    if (stopAt && Date.now() > stopAt) { fadeOut(); return; }
+    if (stopAt) { var m = Math.ceil((stopAt - Date.now()) / 6e4); $('sub').textContent = 'Fading out in ' + m + ' min'; }
+    tickT = setTimeout(tick, 60);
+  }
+  function applyVol(id, ramp) { if (!ac || !nodes[id]) return; var v = Math.pow(st.vol[id] / 100, 2) * (id === 'drone' ? .7 : 1); nodes[id].gain.setTargetAtTime(v, ac.currentTime, ramp || .15); }
+  function start() { if (!ac && !build()) { $('state').textContent = 'Audio isn’t available in this browser.'; return; } if (ac.state !== 'running') ac.resume(); nodes.master.gain.setTargetAtTime(.9, ac.currentTime, .4); playing = true; CH.forEach(function (c) { applyVol(c[0], .6); }); stopAt = st.timer ? Date.now() + st.timer * 6e4 : 0; $('play').classList.add('on'); $('go').textContent = '❚❚'; $('go').setAttribute('aria-label', 'Pause'); $('state').textContent = 'Playing'; $('sub').textContent = st.timer ? '' : 'Everything is generated live — no recordings.'; tick(); }
+  function fadeOut() { playing = false; clearTimeout(tickT); if (ac) { nodes.master.gain.setTargetAtTime(0, ac.currentTime, .8); } $('play').classList.remove('on'); $('go').textContent = '▶'; $('go').setAttribute('aria-label', 'Play'); $('state').textContent = 'Paused'; $('sub').textContent = 'Everything is generated live — no recordings.'; }
+  $('go').addEventListener('click', function () { playing ? fadeOut() : start(); });
+  // Paused and out of sight: let the audio hardware sleep. The master is already silent, so there is nothing to cut off.
+  document.addEventListener('visibilitychange', function () { if (!ac) return; try { if (document.hidden) { if (!playing) ac.suspend(); } else if (ac.state !== 'running') ac.resume(); } catch (e) {} });
+  function renderChannels() {
+    var box = $('channels'); box.textContent = '';
+    CH.forEach(function (c) { var row = document.createElement('div'); row.className = 'ch' + (st.vol[c[0]] > 0 ? ' on' : ''); row.innerHTML = '<span class="e"></span><label><span></span><small></small><input type="range" min="0" max="100"></label><output></output>';
+      row.querySelector('.e').textContent = c[1]; row.querySelector('label span').textContent = c[2]; row.querySelector('small').textContent = c[3];
+      var inp = row.querySelector('input'), out = row.querySelector('output'); inp.value = st.vol[c[0]] || 0; inp.setAttribute('aria-label', c[2] + ' volume'); out.textContent = inp.value + '%';
+      inp.addEventListener('input', function () { st.vol[c[0]] = +inp.value; out.textContent = inp.value + '%'; row.classList.toggle('on', +inp.value > 0); applyVol(c[0]); write(KEY, st); });
+      box.append(row); });
+  }
+  PRESETS.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.textContent = p[0]; b.addEventListener('click', function () { CH.forEach(function (c) { st.vol[c[0]] = p[1][c[0]] || 0; applyVol(c[0], .8); }); write(KEY, st); renderChannels(); if (!playing) start(); }); $('presets').append(b); });
+  function renderTimer() { var t = $('timer'); t.textContent = ''; [[0, 'No timer'], [15, '15 min'], [30, '30 min'], [60, '1 hour']].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.setAttribute('aria-pressed', st.timer === x[0]); b.addEventListener('click', function () { st.timer = x[0]; write(KEY, st); stopAt = playing && x[0] ? Date.now() + x[0] * 6e4 : 0; if (!x[0] && playing) $('sub').textContent = 'Everything is generated live — no recordings.'; renderTimer(); }); t.append(b); }); }
+  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && n.vol) { st = n; renderChannels(); renderTimer(); CH.forEach(function (c) { applyVol(c[0]); }); } } });
+  renderChannels(); renderTimer();
+})();
+</script>
+</body>
+</html>

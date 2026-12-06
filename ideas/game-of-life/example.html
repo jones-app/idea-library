@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Conway’s Game of Life with glowing cells you paint with your finger.">
+<meta name="jones:icon" content="🧫">
+<title>Life Garden</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f5f4; --panel: #ffffff; --fg: #10201c; --muted: #5a6d67; --line: #d6e1dd; --accent: #0e8a6f; --board: #e7eeec; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #050a0c; --panel: #0d1518; --fg: #dff5ef; --muted: #86a39b; --line: #1c2a2e; --accent: #3ef0c4; --board: #03080a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #050a0c; --panel: #0d1518; --fg: #dff5ef; --muted: #86a39b; --line: #1c2a2e; --accent: #3ef0c4; --board: #03080a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)); gap: 8px; }
+  .stage { flex: 1; min-height: 0; position: relative; border-radius: 12px; overflow: hidden; background: var(--board); border: 1px solid var(--line); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  button, select { font: inherit; color: var(--fg); min-height: 40px; border-radius: 9px; border: 1px solid var(--line); background: transparent; padding: 0 12px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; min-width: 72px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  label.speed { display: flex; align-items: center; gap: 6px; color: var(--muted); flex: 1; min-width: 150px; }
+  label.speed input { flex: 1; accent-color: var(--accent); }
+  .gen { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; text-align: center; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="c" aria-label="Game of Life grid. Drag to paint living cells."></canvas></div>
+<div class="bar">
+  <button type="button" class="primary" id="play">Play</button>
+  <button type="button" id="step">Step</button>
+  <button type="button" id="clear">Clear</button>
+  <button type="button" id="random">Random</button>
+  <select id="pattern" aria-label="Place a pattern">
+    <option value="">Patterns…</option>
+    <option value="glider">Glider</option>
+    <option value="lwss">Spaceship</option>
+    <option value="pulsar">Pulsar</option>
+    <option value="gun">Gosper glider gun</option>
+    <option value="acorn">Acorn</option>
+    <option value="rpent">R-pentomino</option>
+  </select>
+  <label class="speed">Speed <input type="range" id="speed" min="1" max="40" value="12"></label>
+  <span class="gen" id="gen">Gen 0 · 0 alive</span>
+</div>
+<p class="hint">Drag to paint cells. Cells glow brighter the longer they survive. The grid wraps at the edges.</p>
+<script>
+(function () {
+  var PATTERNS = {
+    glider: ['.O.', '..O', 'OOO'],
+    lwss: ['.O..O', 'O....', 'O...O', 'OOOO.'],
+    pulsar: ['..OOO...OOO..', '.............', 'O....O.O....O', 'O....O.O....O', 'O....O.O....O', '..OOO...OOO..', '.............', '..OOO...OOO..', 'O....O.O....O', 'O....O.O....O', 'O....O.O....O', '.............', '..OOO...OOO..'],
+    gun: ['........................O...........', '......................O.O...........', '............OO......OO............OO', '...........O...O....OO............OO', 'OO........O.....O...OO..............', 'OO........O...O.OO....O.O...........', '..........O.....O.......O...........', '...........O...O....................', '............OO......................'],
+    acorn: ['.O.....', '...O...', 'OO..OOO'],
+    rpent: ['.OO', 'OO.', '.O.'],
+  };
+  var KEY = 'life-garden:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d');
+  var CELL = 9, cols = 0, rows = 0, age = new Uint16Array(0), next = new Uint16Array(0), gen = 0, running = false, acc = 0, last = 0;
+  var dark = true;
+
+  function isDark() {
+    var m = document.documentElement.dataset.relicColorScheme;
+    return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function resize() {
+    var stage = $('stage'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = stage.clientWidth, h = stage.clientHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var nc = Math.max(10, Math.floor(w / CELL)), nr = Math.max(10, Math.floor(h / CELL));
+    if (nc !== cols || nr !== rows) {
+      var old = age, oc = cols, or = rows;
+      cols = nc; rows = nr; age = new Uint16Array(cols * rows); next = new Uint16Array(cols * rows);
+      for (var r = 0; r < Math.min(or, rows); r++) for (var c = 0; c < Math.min(oc, cols); c++) age[r * cols + c] = old[r * oc + c];
+    }
+    draw();
+  }
+
+  function stepOnce() {
+    for (var r = 0; r < rows; r++) {
+      var up = ((r - 1 + rows) % rows) * cols, mid = r * cols, down = ((r + 1) % rows) * cols;
+      for (var c = 0; c < cols; c++) {
+        var l = (c - 1 + cols) % cols, rr = (c + 1) % cols;
+        var n = (age[up + l] > 0) + (age[up + c] > 0) + (age[up + rr] > 0) + (age[mid + l] > 0) + (age[mid + rr] > 0) + (age[down + l] > 0) + (age[down + c] > 0) + (age[down + rr] > 0);
+        var a = age[mid + c];
+        next[mid + c] = a ? ((n === 2 || n === 3) ? Math.min(a + 1, 999) : 0) : (n === 3 ? 1 : 0);
+      }
+    }
+    var t = age; age = next; next = t; gen++;
+  }
+
+  function draw() {
+    var w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    var alive = 0;
+    for (var i = 0; i < age.length; i++) {
+      var a = age[i]; if (!a) continue; alive++;
+      var k = Math.min(1, a / 40);
+      // Newborns are warm, survivors cool toward the accent colour.
+      var hue = 40 + k * 130, light = dark ? 55 + k * 10 : 42 - k * 8;
+      ctx.fillStyle = 'hsl(' + hue + ',85%,' + light + '%)';
+      ctx.fillRect((i % cols) * CELL, Math.floor(i / cols) * CELL, CELL - 1, CELL - 1);
+    }
+    $('gen').textContent = 'Gen ' + gen + ' · ' + alive + ' alive';
+  }
+
+  // Live cells are saved as a hex bitset (4 cells per character), so even a
+  // tablet-sized grid stays a few kilobytes — well inside Jones's value limit.
+  function save() {
+    var hex = '';
+    for (var i = 0; i < age.length; i += 4) hex += ((age[i] ? 8 : 0) | (age[i + 1] ? 4 : 0) | (age[i + 2] ? 2 : 0) | (age[i + 3] ? 1 : 0)).toString(16);
+    try {
+      var json = JSON.stringify({ v: 2, cols: cols, rows: rows, cells: hex, gen: gen, speed: Number($('speed').value) });
+      if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json);
+    } catch (e) {}
+  }
+  function restore() {
+    var raw = null;
+    try {
+      raw = localStorage.getItem(KEY); var s = JSON.parse(raw);
+      if (!s || s.v !== 2 || typeof s.cells !== 'string') { if (raw) keepUnreadable(raw); return false; }
+      for (var i = 0; i < s.cells.length * 4; i++) {
+        var on = (parseInt(s.cells[i >> 2], 16) >> (3 - (i & 3))) & 1, r = Math.floor(i / s.cols), c = i % s.cols;
+        if (on && r < rows && c < cols) age[r * cols + c] = 1;
+      }
+      gen = s.gen || 0; if (s.speed) $('speed').value = s.speed; return true;
+    } catch (e) { if (raw) keepUnreadable(raw); return false; }
+  }
+  function keepUnreadable(raw) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', raw); } catch (e) {} }
+
+  function place(name) {
+    var p = PATTERNS[name]; if (!p) return;
+    var r0 = Math.floor(rows / 2 - p.length / 2), c0 = Math.floor(cols / 2 - p[0].length / 2);
+    p.forEach(function (line, r) { for (var c = 0; c < line.length; c++) if (line[c] === 'O') age[((r0 + r + rows) % rows) * cols + ((c0 + c + cols) % cols)] = 1; });
+    draw(); save();
+  }
+  function randomise() { for (var i = 0; i < age.length; i++) age[i] = Math.random() < 0.22 ? 1 : 0; gen = 0; draw(); save(); }
+
+  var painting = false, paintValue = 1;
+  function cellAt(e) { var rect = canvas.getBoundingClientRect(); var c = Math.floor((e.clientX - rect.left) / CELL), r = Math.floor((e.clientY - rect.top) / CELL); return (r >= 0 && r < rows && c >= 0 && c < cols) ? r * cols + c : -1; }
+  canvas.addEventListener('pointerdown', function (e) { var i = cellAt(e); if (i < 0) return; painting = true; paintValue = age[i] ? 0 : 1; age[i] = paintValue; canvas.setPointerCapture(e.pointerId); draw(); });
+  canvas.addEventListener('pointermove', function (e) { if (!painting) return; var i = cellAt(e); if (i >= 0) { age[i] = paintValue; draw(); } });
+  canvas.addEventListener('pointerup', function () { painting = false; save(); });
+
+  function setRunning(v) { running = v; $('play').textContent = running ? 'Pause' : 'Play'; if (!running) save(); }
+  $('play').addEventListener('click', function () { setRunning(!running); });
+  $('step').addEventListener('click', function () { setRunning(false); stepOnce(); draw(); save(); });
+  $('clear').addEventListener('click', function () { setRunning(false); age.fill(0); gen = 0; draw(); save(); });
+  $('random').addEventListener('click', randomise);
+  $('pattern').addEventListener('change', function (e) { place(e.target.value); e.target.value = ''; });
+  $('speed').addEventListener('change', save);
+
+  function loop(t) {
+    var dt = Math.min(250, t - (last || t)); last = t;
+    if (running) {
+      acc += dt; var interval = 1000 / Number($('speed').value);
+      var steps = 0; while (acc >= interval && steps < 4) { acc -= interval; stepOnce(); steps++; }
+      if (steps) draw();
+      if (gen % 50 === 0) save();
+    } else acc = 0;
+    requestAnimationFrame(loop);
+  }
+
+  function theme() { dark = isDark(); draw(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  window.addEventListener('reliccolorschemechange', theme);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) setRunning(false); });
+  window.addEventListener('resize', resize);
+  dark = isDark(); resize();
+  if (!restore()) place('gun');
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

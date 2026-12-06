@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Swap gems into lines of three, with cascades, combos, and hints.">
+<meta name="jones:icon" content="💎">
+<title>Gem Swap</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #f3e8ff; --bg2: #dbeafe; --board: rgba(255,255,255,.55); --cell: rgba(255,255,255,.5); --ink: #2e1065; --muted: #6b5b95; --sel: #f59e0b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #1a0b2e; --bg2: #0b1a33; --board: rgba(255,255,255,.06); --cell: rgba(255,255,255,.05); --ink: #efe7ff; --muted: #a99bd0; --sel: #fbbf24; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #1a0b2e; --bg2: #0b1a33; --board: rgba(255,255,255,.06); --cell: rgba(255,255,255,.05); --ink: #efe7ff; --muted: #a99bd0; --sel: #fbbf24; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: var(--ink); font: 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; overflow: hidden; touch-action: none; }
+  .hud { width: min(96vw, 440px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .hud div { background: var(--board); border-radius: 14px; padding: 8px 4px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .hud b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .hud small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .goal { height: 8px; width: min(96vw, 440px); border-radius: 4px; background: var(--board); overflow: hidden; }
+  .goal i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a855f7, #3b82f6); transition: width .3s; }
+  #board { position: relative; width: min(96vw, 440px, calc(100vh - 250px)); aspect-ratio: 1; background: var(--board); border-radius: 18px; padding: 6px; box-shadow: 0 10px 40px rgba(46,16,101,.15); }
+  .gem { position: absolute; display: grid; place-items: center; transition: transform .22s cubic-bezier(.3,1.3,.6,1), opacity .2s; cursor: pointer; }
+  .gem::before { content: ''; position: absolute; inset: 8%; border-radius: 12px; background: var(--cell); }
+  .gem svg { position: relative; width: 78%; height: 78%; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+  .gem.sel svg { animation: wobble .6s infinite; } .gem.sel::before { box-shadow: 0 0 0 3px var(--sel); }
+  .gem.pop { opacity: 0; transform: scale(1.4) !important; }
+  .gem.hint svg { animation: wobble .5s 3; }
+  .combo { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font: 900 38px -apple-system, sans-serif; color: #fff; text-shadow: 0 3px 0 #7c3aed, 0 6px 16px rgba(0,0,0,.3); pointer-events: none; animation: combo .9s forwards; z-index: 20; white-space: nowrap; }
+  .bar { display: flex; gap: 8px; }
+  .bar button { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--board); border: 0; border-radius: 99px; min-height: 42px; padding: 0 16px; }
+  .over { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); z-index: 30; }
+  .over div { background: var(--bg1); border-radius: 20px; padding: 22px 28px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .over h2 { margin: 0 0 6px; font-size: 26px; }
+  .over button { margin-top: 14px; font: 700 16px -apple-system, sans-serif; color: #fff; background: linear-gradient(90deg, #a855f7, #3b82f6); border: 0; border-radius: 99px; min-height: 48px; padding: 0 26px; }
+  button:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+  @keyframes wobble { 25% { transform: rotate(-8deg) scale(1.06); } 75% { transform: rotate(8deg) scale(1.06); } }
+  @keyframes combo { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .gem { transition: none; } .gem.sel svg, .gem.hint svg { animation: none; } }
+</style>
+</head>
+<body>
+<div class="hud"><div><b id="score">0</b><small>score</small></div><div><b id="moves">20</b><small>moves</small></div><div><b id="level">1</b><small>level</small></div></div>
+<div class="goal" aria-hidden="true"><i id="goal"></i></div>
+<div id="board" role="grid" aria-label="Gem board — tap two neighbouring gems to swap"></div>
+<div class="bar"><button type="button" id="hintBtn">💡 Hint</button><button type="button" id="restart">↺ Restart</button><span id="best" style="align-self:center;font-size:13px;color:var(--muted)"></span></div>
+<div class="over" id="over" hidden><div><h2 id="overT"></h2><div id="overS"></div><button type="button" id="overB"></button></div></div>
+<script>
+(function () {
+  // The run in progress (board, score, level) is one key, the best score another.
+  var GAME = 'gems:game', BEST = 'gems:best', N = 8, TYPES = 6;
+  var SHAPES = [
+    ['#ef4444', '<polygon points="50,6 94,50 50,94 6,50"/>'],
+    ['#3b82f6', '<circle cx="50" cy="50" r="42"/>'],
+    ['#22c55e', '<polygon points="50,6 92,30 92,70 50,94 8,70 8,30"/>'],
+    ['#eab308', '<polygon points="50,4 62,36 96,38 69,59 79,93 50,73 21,93 31,59 4,38 38,36"/>'],
+    ['#a855f7', '<polygon points="50,8 94,88 6,88"/>'],
+    ['#f97316', '<rect x="10" y="10" width="80" height="80" rx="18"/>']
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var g, best = read(BEST, 0) || 0, busy = false, sel = -1, els = [], nextId = 1;
+  function target(level) { return 600 + (level - 1) * 450; }
+  function rnd() { return Math.floor(Math.random() * TYPES); }
+  function matchesAt(b) {
+    var hit = new Set();
+    for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) {
+      var t = b[r * N + c]; if (t < 0) continue;
+      if (c <= N - 3 && b[r * N + c + 1] === t && b[r * N + c + 2] === t) { var k = c; while (k < N && b[r * N + k] === t) hit.add(r * N + k++); }
+      if (r <= N - 3 && b[(r + 1) * N + c] === t && b[(r + 2) * N + c] === t) { k = r; while (k < N && b[k * N + c] === t) hit.add(k++ * N + c); }
+    }
+    return hit;
+  }
+  function findMove(b) { for (var i = 0; i < N * N; i++) { var r = Math.floor(i / N), c = i % N; var nb = [c < N - 1 ? i + 1 : -1, r < N - 1 ? i + N : -1]; for (var k = 0; k < 2; k++) { var j = nb[k]; if (j < 0) continue; var t = b.slice(); var x = t[i]; t[i] = t[j]; t[j] = x; if (matchesAt(t).size) return [i, j]; } } return null; }
+  function freshBoard() { var b; do { b = []; for (var i = 0; i < N * N; i++) { var t; do { t = rnd(); } while ((i % N >= 2 && b[i - 1] === t && b[i - 2] === t) || (i >= 2 * N && b[i - N] === t && b[i - 2 * N] === t)); b.push(t); } } while (!findMove(b)); return b; }
+  function newGame(level, score) { g = { b: freshBoard(), score: score || 0, levelStart: score || 0, level: level || 1, moves: 20 }; save(); build(); }
+  function save() { write(GAME, g); }
+  // Each cell holds a gem element; ids let gems slide instead of being re-created.
+  var ids = [];
+  function build() { $('board').querySelectorAll('.gem').forEach(function (e) { e.remove(); }); els = []; ids = []; g.b.forEach(function (t, i) { var e = make(t); els[i] = e; place(e, i); }); hud(); }
+  function make(t) { var e = document.createElement('div'); e.className = 'gem'; e.setAttribute('role', 'gridcell'); setType(e, t); $('board').append(e); return e; }
+  function setType(e, t) { e.dataset.t = t; e.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="' + SHAPES[t][0] + '" stroke="rgba(255,255,255,.6)" stroke-width="4">' + SHAPES[t][1] + '</g></svg>'; e.setAttribute('aria-label', ['Red diamond', 'Blue circle', 'Green hexagon', 'Yellow star', 'Purple triangle', 'Orange square'][t]); }
+  function size() { return ($('board').clientWidth - 12) / N; }
+  function place(e, i, fromRow) { var s = size(), r = Math.floor(i / N), c = i % N; e.style.width = e.style.height = s + 'px'; e.style.left = 6 + c * s + 'px'; e.style.top = '6px'; e.dataset.i = i; if (fromRow != null) { e.style.transition = 'none'; e.style.transform = 'translateY(' + fromRow * s + 'px)'; void e.offsetWidth; e.style.transition = ''; } e.style.transform = 'translateY(' + r * s + 'px)'; }
+  function hud() { $('score').textContent = g.score; $('moves').textContent = g.moves; $('level').textContent = g.level; $('goal').style.width = Math.min(100, (g.score - g.levelStart) / target(g.level) * 100) + '%'; $('best').textContent = best ? 'Best ' + best : ''; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function combo(txt) { var d = document.createElement('div'); d.className = 'combo'; d.textContent = txt; $('board').append(d); setTimeout(function () { d.remove(); }, 900); }
+  async function swap(i, j) {
+    busy = true; sel = -1; els.forEach(function (e) { e.classList.remove('sel', 'hint'); });
+    var b = g.b; var t = b[i]; b[i] = b[j]; b[j] = t; var e = els[i]; els[i] = els[j]; els[j] = e; place(els[i], i); place(els[j], j);
+    await wait(230);
+    if (!matchesAt(b).size) { t = b[i]; b[i] = b[j]; b[j] = t; e = els[i]; els[i] = els[j]; els[j] = e; place(els[i], i); place(els[j], j); if (navigator.vibrate) navigator.vibrate(30); await wait(230); busy = false; return; }
+    g.moves--; var chain = 0;
+    for (;;) {
+      var hit = matchesAt(b); if (!hit.size) break; chain++;
+      g.score += hit.size * 10 * chain + (hit.size >= 5 ? 100 : hit.size === 4 ? 40 : 0);
+      if (chain > 1) combo(['', '', 'Nice!', 'Great!', 'Amazing!', 'Unreal!'][Math.min(5, chain)] + ' ×' + chain);
+      hit.forEach(function (k) { els[k].classList.add('pop'); b[k] = -1; });
+      hud(); await wait(210);
+      hit.forEach(function (k) { els[k].remove(); els[k] = null; });
+      // Gravity: slide survivors down each column, then drop new gems from above.
+      for (var c = 0; c < N; c++) {
+        var slot = N - 1;
+        for (var r = N - 1; r >= 0; r--) { var k = r * N + c; if (b[k] >= 0) { var to = slot * N + c; if (to !== k) { b[to] = b[k]; els[to] = els[k]; b[k] = -1; els[k] = null; place(els[to], to); } slot--; } }
+        for (var nr = slot, drop = 0; nr >= 0; nr--, drop++) { var kk = nr * N + c; b[kk] = rnd(); els[kk] = make(b[kk]); place(els[kk], kk, -1 - drop); }
+      }
+      await wait(260);
+    }
+    if (navigator.vibrate) navigator.vibrate(chain > 1 ? [15, 30, 15] : 12);
+    if (!findMove(b)) { combo('Shuffle!'); await wait(500); g.b = freshBoard(); build(); }
+    if (g.score > best) { best = g.score; write(BEST, best); }
+    save(); hud(); busy = false;
+    if (g.score - g.levelStart >= target(g.level)) end(true); else if (g.moves <= 0) end(false);
+  }
+  function end(won) {
+    $('overT').textContent = won ? 'Level ' + g.level + ' cleared! ✨' : 'Out of moves';
+    $('overS').textContent = won ? 'Score ' + g.score + ' — on to level ' + (g.level + 1) + '.' : 'You reached level ' + g.level + ' with ' + g.score + ' points.' + (g.score >= best ? ' New best!' : '');
+    $('overB').textContent = won ? 'Next level' : 'Play again'; $('overB').onclick = function () { $('over').hidden = true; if (won) newGame(g.level + 1, g.score); else newGame(1, 0); };
+    $('over').hidden = false;
+  }
+  function neighbours(i, j) { var ri = Math.floor(i / N), rj = Math.floor(j / N); return (ri === rj && Math.abs(i - j) === 1) || Math.abs(i - j) === N; }
+  var start = null;
+  $('board').addEventListener('pointerdown', function (e) { var el = e.target.closest('.gem'); if (!el || busy) return; start = { i: +el.dataset.i, x: e.clientX, y: e.clientY }; });
+  $('board').addEventListener('pointerup', function (e) {
+    if (!start || busy) { start = null; return; }
+    var dx = e.clientX - start.x, dy = e.clientY - start.y, i = start.i; start = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > size() * .35) { var c = i % N, r = Math.floor(i / N), j = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? (c < N - 1 ? i + 1 : -1) : (c > 0 ? i - 1 : -1)) : (dy > 0 ? (r < N - 1 ? i + N : -1) : (r > 0 ? i - N : -1)); if (j >= 0) swap(i, j); return; }
+    if (sel < 0) { sel = i; els[i].classList.add('sel'); }
+    else if (sel === i) { els[i].classList.remove('sel'); sel = -1; }
+    else if (neighbours(sel, i)) swap(sel, i);
+    else { els[sel].classList.remove('sel'); sel = i; els[i].classList.add('sel'); }
+  });
+  $('hintBtn').addEventListener('click', function () { var m = findMove(g.b); if (m && !busy) m.forEach(function (k) { els[k].classList.remove('hint'); void els[k].offsetWidth; els[k].classList.add('hint'); }); });
+  $('restart').addEventListener('click', function () { if (confirm('Restart from level 1?')) newGame(1, 0); });
+  addEventListener('resize', function () { els.forEach(function (e, i) { if (e) place(e, i); }); });
+  g = read(GAME, null);
+  if (!g || !Array.isArray(g.b) || g.b.length !== N * N || g.b.some(function (t) { return !(t >= 0 && t < TYPES); })) newGame(1, 0); else build();
+})();
+</script>
+</body>
+</html>

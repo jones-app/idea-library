@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Build a multi-slide social carousel in one consistent style and export every slide.">
+<meta name="jones:icon" content="🎠">
+<title>Carousel Builder</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f2ef; --panel: #ffffff; --ink: #1d1c1a; --muted: #75716a; --line: #e2dfd8; --accent: #e8590c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0d; --panel: #1a1917; --ink: #ecE9e3; --muted: #9e988e; --line: #2d2b28; --accent: #ff922b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0d; --panel: #1a1917; --ink: #ece9e3; --muted: #9e988e; --line: #2d2b28; --accent: #ff922b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } h1 { margin: 0; font-size: 20px; flex: 1; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* Room on every side for the selected slide's outline (3px, 2px out) and below for the scroll bar. */
+  .strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 10px 14px; scroll-padding-inline: 10px; }
+  .slide { flex: none; width: min(78vw, 320px); scroll-snap-align: center; display: grid; gap: 6px; }
+  .slide canvas { width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; box-shadow: 0 8px 20px rgba(0,0,0,.15); display: block; cursor: pointer; }
+  .slide.sel canvas { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .slide small { color: var(--muted); text-align: center; }
+  .edit { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+  .edit label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  .edit input, .edit textarea, .edit select { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; width: 100%; }
+  .edit textarea { min-height: 70px; padding: 8px 10px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .shapes { display: flex; gap: 6px; flex-wrap: wrap; } .shapes button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; min-height: 34px; padding: 0 11px; } .shapes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .themes { display: flex; gap: 8px; flex-wrap: wrap; } .themes button { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; padding: 0; } .themes button[aria-pressed="true"] { border-color: var(--ink); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🎠 Carousel builder</h1><button type="button" class="btn" id="addSlide">+ Slide</button><button type="button" class="btn primary" id="export">Save all slides</button></header>
+  <div class="strip" id="strip"></div>
+  <section class="edit"><div class="row"><b id="which" style="flex:1"></b><button type="button" class="btn" id="left" aria-label="Move slide left">←</button><button type="button" class="btn" id="right" aria-label="Move slide right">→</button><button type="button" class="btn" id="del">Delete</button></div>
+    <label>Layout<select id="kind"><option value="cover">Cover</option><option value="point">Numbered point</option><option value="quote">Quote</option><option value="cta">Call to action</option><option value="photo">Photo</option></select></label>
+    <div class="row" id="photoRow" hidden><button type="button" class="btn" id="pick">Choose photo</button><button type="button" class="btn" id="unpick">Remove photo</button><input type="file" id="photoFile" accept="image/*" hidden></div>
+    <label>Headline<input id="head" maxlength="70"></label><label>Body<textarea id="body" maxlength="220"></textarea></label>
+    <div class="row"><span style="color:var(--muted);font-size:12px">Theme for all slides</span><div class="themes" id="themes"></div></div>
+    <div class="row" id="shapeRow"><span style="color:var(--muted);font-size:12px">Cover shape</span><div class="shapes" id="shapes"></div></div>
+    <label>Handle<input id="handle" maxlength="30"></label></section>
+</main>
+<script>
+(function () {
+  // The whole carousel (slides, theme, handle) is one key — it's one piece of work.
+  var KEY = 'carousel:deck', MAXS = 10, W = 1080, H = 1350;
+  var THEMES = [['#fff4e6', '#1d1c1a', '#e8590c'], ['#0b132b', '#f1f3f5', '#5bc0be'], ['#f3f0ff', '#2b1b5a', '#7048e8'], ['#e6fcf5', '#0b3d2e', '#0ca678'], ['#1d1c1a', '#fff9db', '#fcc419'], ['#fff0f6', '#3b0a24', '#e64980'], ['#e7f5ff', '#0b1f33', '#1c7ed6']];
+  var SHAPES = [['circle', 'Circle'], ['arch', 'Arch'], ['stripes', 'Stripes'], ['dots', 'Dots'], ['blob', 'Blob']];
+  var $ = function (id) { return document.getElementById(id); };
+  var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!d || !Array.isArray(d.slides) || !d.slides.length) d = { theme: 0, handle: '@greenthumbclub', slides: [{ kind: 'cover', head: '5 houseplants that are almost impossible to kill', body: 'Swipe for the list →' }, { kind: 'point', head: 'Snake plant', body: 'Thrives on neglect. Water once a month and forget it exists.' }, { kind: 'point', head: 'Pothos', body: 'Trails beautifully and tells you when it’s thirsty by drooping.' }, { kind: 'point', head: 'ZZ plant', body: 'Happy in dim corners. Shiny leaves, zero drama.' }, { kind: 'quote', head: '“I have killed a cactus. I have not killed my ZZ.”', body: '— every beginner' }, { kind: 'cta', head: 'Save this for your next plant shop trip', body: 'Follow for weekly plant tips 🌿' }] };
+  var sel = 0;
+  function save() { try { var j = JSON.stringify(d); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function wrap(ctx, text, maxW) { var words = (text || '').split(/\s+/), out = [], line = ''; words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }); if (line) out.push(line); return out; }
+  function fit(ctx, text, maxW, maxH, start, min, weight, family, lh) { var s = start; do { ctx.font = weight + ' ' + s + 'px ' + family; var l = wrap(ctx, text, maxW); if (l.length * s * lh <= maxH) return [l, s]; s *= .92; } while (s > min); return [wrap(ctx, text, maxW), s]; }
+  // Photos: each in its own key ("carousel:img:<id>"), shrunk to stay well under the per-value limit, so the deck
+  // itself stays small. Decoded images are cached; a photo that finishes loading repaints the slides.
+  var IMG = 'carousel:img:', imgs = {};
+  function photo(id) {
+    if (!id) return null;
+    var im = imgs[id];
+    if (!im) { var src = null; try { src = localStorage.getItem(IMG + id); } catch (e) {} if (!src) return null; im = imgs[id] = new Image(); im.onload = function () { render(false); }; im.src = src; }
+    return im.complete && im.naturalWidth ? im : null;
+  }
+  function dropUnusedPhotos() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(IMG) === 0 && k.slice(-11) !== ':unreadable' && !d.slides.some(function (s) { return IMG + s.img === k; })) { localStorage.removeItem(k); delete imgs[k.slice(IMG.length)]; } }); } catch (e) {} }
+  function shrink(file, done) {
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () { var k = Math.min(1, 1080 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); var q = .78, out = c.toDataURL('image/jpeg', q); while (out.length > 110000 && q > .3) { q -= .08; out = c.toDataURL('image/jpeg', q); } done(out); };
+    im.onerror = function () { URL.revokeObjectURL(url); done(null); };
+    im.src = url;
+  }
+  // The cover's accent shape, drawn in the top-right corner.
+  function deco(ctx, c, shape) {
+    ctx.save(); ctx.fillStyle = c; ctx.strokeStyle = c;
+    if (shape === 'arch') { ctx.beginPath(); ctx.moveTo(W - 300, 460); ctx.lineTo(W - 300, 240); ctx.arc(W - 150, 240, 150, Math.PI, 0); ctx.lineTo(W, 460); ctx.closePath(); ctx.fill(); }
+    else if (shape === 'stripes') { ctx.beginPath(); ctx.rect(W - 380, 60, 380, 360); ctx.clip(); ctx.lineWidth = 26; for (var k = -400; k < 800; k += 64) { ctx.beginPath(); ctx.moveTo(W - 380 + k, 60); ctx.lineTo(W - 380 + k + 360, 420); ctx.stroke(); } }
+    else if (shape === 'dots') { for (var r = 0; r < 5; r++) for (var q = 0; q < 5; q++) { ctx.beginPath(); ctx.arc(W - 330 + q * 64, 100 + r * 64, 14, 0, 7); ctx.fill(); } }
+    else if (shape === 'blob') { ctx.beginPath(); ctx.moveTo(W - 60, 90); ctx.bezierCurveTo(W + 60, 180, W - 10, 400, W - 170, 420); ctx.bezierCurveTo(W - 330, 440, W - 380, 300, W - 330, 200); ctx.bezierCurveTo(W - 280, 90, W - 170, 20, W - 60, 90); ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(W - 120, 260, 160, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  function paint(cv, i) {
+    var sl = d.slides[i], t = THEMES[d.theme] || THEMES[0], ctx = cv.getContext('2d'), sans = '-apple-system, "Helvetica Neue", Arial, sans-serif', serif = 'Georgia, serif', pad = 100, n = d.slides.length;
+    ctx.fillStyle = t[0]; ctx.fillRect(0, 0, W, H); ctx.fillStyle = t[2]; ctx.fillRect(0, 0, W, 18);
+    ctx.fillStyle = t[1]; ctx.textBaseline = 'alphabetic';
+    if (sl.kind === 'cover') { deco(ctx, t[2], d.shape || 'circle'); var r = fit(ctx, sl.head, W - pad * 2, 700, 120, 50, '900', sans, 1.05); ctx.fillStyle = t[1]; var y = 520; r[0].forEach(function (l) { ctx.fillText(l, pad, y); y += r[1] * 1.05; }); ctx.font = '600 44px ' + sans; ctx.fillStyle = t[2]; ctx.fillText(sl.body || '', pad, y + 60); }
+    else if (sl.kind === 'point') { var num = d.slides.slice(0, i + 1).filter(function (s) { return s.kind === 'point'; }).length; ctx.fillStyle = t[2]; ctx.font = '900 260px ' + sans; ctx.fillText(String(num), pad - 10, 420); ctx.fillStyle = t[1]; var r2 = fit(ctx, sl.head, W - pad * 2, 300, 96, 44, '800', sans, 1.08), y2 = 560; r2[0].forEach(function (l) { ctx.fillText(l, pad, y2); y2 += r2[1] * 1.08; }); ctx.globalAlpha = .8; var r3 = fit(ctx, sl.body, W - pad * 2, 420, 50, 30, '500', sans, 1.35); y2 += 30; r3[0].forEach(function (l) { ctx.fillText(l, pad, y2); y2 += r3[1] * 1.35; }); ctx.globalAlpha = 1; }
+    else if (sl.kind === 'quote') { ctx.fillStyle = t[2]; ctx.font = '700 300px ' + serif; ctx.fillText('“', pad - 20, 420); ctx.fillStyle = t[1]; var q = fit(ctx, sl.head.replace(/^[“"]|[”"]$/g, ''), W - pad * 2, 560, 86, 40, 'italic 600', serif, 1.2), y3 = 540; q[0].forEach(function (l) { ctx.fillText(l, pad, y3); y3 += q[1] * 1.2; }); ctx.font = '600 44px ' + sans; ctx.fillStyle = t[2]; ctx.fillText(sl.body || '', pad, y3 + 50); }
+    else if (sl.kind === 'photo') {
+      // The photo fills the top, cropped to cover; the headline and body sit underneath.
+      var ph = 780, im = photo(sl.img);
+      if (im) { var sc = Math.max(W / im.naturalWidth, ph / im.naturalHeight), iw = im.naturalWidth * sc, ih = im.naturalHeight * sc; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, ph); ctx.clip(); ctx.drawImage(im, (W - iw) / 2, (ph - ih) / 2, iw, ih); ctx.restore(); }
+      else { ctx.fillStyle = t[2]; ctx.globalAlpha = .18; ctx.fillRect(0, 0, W, ph); ctx.globalAlpha = 1; ctx.fillStyle = t[1]; ctx.font = '600 46px ' + sans; ctx.textAlign = 'center'; ctx.fillText('Add a photo', W / 2, ph / 2); ctx.textAlign = 'left'; }
+      ctx.fillStyle = t[2]; ctx.fillRect(0, 0, W, 18);
+      ctx.fillStyle = t[1]; var r5 = fit(ctx, sl.head, W - pad * 2, 170, 84, 40, '800', sans, 1.08), y5 = 860 + r5[1]; r5[0].forEach(function (l) { ctx.fillText(l, pad, y5); y5 += r5[1] * 1.08; });
+      ctx.globalAlpha = .8; var r6 = fit(ctx, sl.body, W - pad * 2, 100, 44, 28, '500', sans, 1.3); y5 += 6; r6[0].forEach(function (l) { ctx.fillText(l, pad, y5); y5 += r6[1] * 1.3; }); ctx.globalAlpha = 1;
+    }
+    else { ctx.fillStyle = t[2]; ctx.fillRect(pad, 420, W - pad * 2, 520); ctx.fillStyle = t[0]; var c2 = fit(ctx, sl.head, W - pad * 2 - 100, 300, 90, 40, '900', sans, 1.05), y4 = 540 + c2[1] * .5; ctx.textAlign = 'center'; c2[0].forEach(function (l) { ctx.fillText(l, W / 2, y4); y4 += c2[1] * 1.05; }); ctx.font = '600 44px ' + sans; ctx.fillText(sl.body || '', W / 2, 890); ctx.textAlign = 'left'; }
+    ctx.fillStyle = t[1]; ctx.globalAlpha = .7; ctx.font = '600 38px ' + sans; ctx.fillText(d.handle || '', pad, H - 80); ctx.textAlign = 'right'; ctx.fillText((i + 1) + ' / ' + n, W - pad, H - 80); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+    // Dots showing position in the carousel.
+    for (var k = 0; k < n; k++) { ctx.fillStyle = t[k === i ? 2 : 1]; ctx.globalAlpha = k === i ? 1 : .25; ctx.beginPath(); ctx.arc(W / 2 - (n - 1) * 18 + k * 36, H - 170, 9, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+  }
+  function render(scroll) {
+    var strip = $('strip'); strip.textContent = '';
+    d.slides.forEach(function (s, i) { var wrapEl = document.createElement('div'); wrapEl.className = 'slide' + (i === sel ? ' sel' : ''); var cv = document.createElement('canvas'); cv.width = W / 2; cv.height = H / 2; var cx = cv.getContext('2d'); cx.scale(.5, .5); paint(cv, i); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Slide ' + (i + 1) + ': ' + s.head); cv.addEventListener('click', function () { sel = i; render(false); }); var sm = document.createElement('small'); sm.textContent = 'Slide ' + (i + 1); wrapEl.append(cv, sm); strip.append(wrapEl); });
+    if (scroll !== false) { var el = strip.children[sel]; if (el) strip.scrollLeft = el.offsetLeft - (strip.clientWidth - el.clientWidth) / 2; }
+    var s = d.slides[sel]; $('which').textContent = 'Editing slide ' + (sel + 1) + ' of ' + d.slides.length; $('kind').value = s.kind; if (document.activeElement !== $('head')) $('head').value = s.head; if (document.activeElement !== $('body')) $('body').value = s.body; if (document.activeElement !== $('handle')) $('handle').value = d.handle;
+    $('left').disabled = sel === 0; $('right').disabled = sel === d.slides.length - 1; $('del').disabled = d.slides.length <= 1; $('addSlide').disabled = d.slides.length >= MAXS;
+    var th = $('themes'); th.textContent = ''; THEMES.forEach(function (t, i) { var b = document.createElement('button'); b.type = 'button'; b.style.background = 'linear-gradient(135deg,' + t[0] + ' 50%,' + t[2] + ' 50%)'; b.setAttribute('aria-label', 'Theme ' + (i + 1)); b.setAttribute('aria-pressed', d.theme === i); b.addEventListener('click', function () { d.theme = i; save(); render(false); }); th.append(b); });
+    // Only the cover draws a shape; only a photo slide takes a photo.
+    $('shapeRow').hidden = s.kind !== 'cover'; $('photoRow').hidden = s.kind !== 'photo'; $('unpick').disabled = !s.img;
+    var sh = $('shapes'); sh.textContent = ''; SHAPES.forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.setAttribute('aria-pressed', (d.shape || 'circle') === x[0]); b.addEventListener('click', function () { d.shape = x[0]; save(); render(false); }); sh.append(b); });
+  }
+  $('kind').addEventListener('change', function () { d.slides[sel].kind = $('kind').value; save(); render(false); });
+  $('pick').addEventListener('click', function () { $('photoFile').click(); });
+  $('photoFile').addEventListener('change', function () {
+    var file = this.files && this.files[0], slide = d.slides[sel]; this.value = ''; if (!file) return;
+    shrink(file, function (data) {
+      if (!data) { alert('That photo couldn’t be opened.'); return; }
+      var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      try { localStorage.setItem(IMG + id, data); } catch (e) { alert('There’s no room for another photo. Remove one from another slide first.'); return; }
+      slide.img = id; save(); dropUnusedPhotos(); render(false);
+    });
+  });
+  $('unpick').addEventListener('click', function () { delete d.slides[sel].img; save(); dropUnusedPhotos(); render(false); });
+  $('head').addEventListener('input', function () { d.slides[sel].head = $('head').value; save(); render(false); });
+  $('body').addEventListener('input', function () { d.slides[sel].body = $('body').value; save(); render(false); });
+  $('handle').addEventListener('input', function () { d.handle = $('handle').value; save(); render(false); });
+  $('addSlide').addEventListener('click', function () { d.slides.splice(sel + 1, 0, { kind: 'point', head: 'New point', body: 'Say something useful here.' }); sel++; save(); render(); });
+  $('del').addEventListener('click', function () { if (d.slides.length <= 1 || !confirm('Delete slide ' + (sel + 1) + '?')) return; d.slides.splice(sel, 1); sel = Math.min(sel, d.slides.length - 1); save(); dropUnusedPhotos(); render(); });
+  function move(dir) { var j = sel + dir; if (j < 0 || j >= d.slides.length) return; var t = d.slides[sel]; d.slides[sel] = d.slides[j]; d.slides[j] = t; sel = j; save(); render(); }
+  $('left').addEventListener('click', function () { move(-1); }); $('right').addEventListener('click', function () { move(1); });
+  $('export').addEventListener('click', function () { d.slides.forEach(function (_, i) { setTimeout(function () { var cv = document.createElement('canvas'); cv.width = W; cv.height = H; paint(cv, i); var a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'carousel-' + String(i + 1).padStart(2, '0') + '.png'; document.body.append(a); a.click(); a.remove(); }, i * 350); }); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(IMG) === 0) { delete imgs[e.key.slice(IMG.length)]; render(false); } });
+  addEventListener('storage', function (e) { if (e.key === KEY && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { try { var n = JSON.parse(e.newValue); if (n && Array.isArray(n.slides) && n.slides.length) { d = n; sel = Math.min(sel, d.slides.length - 1); render(false); } } catch (x) {} } });
+  render();
+})();
+</script>
+</body>
+</html>

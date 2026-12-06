@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Your camera feed turned into live, glowing text art you can copy.">
+<meta name="jones:icon" content="📸">
+<title>ASCII Camera</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f1e8; --ink: #1d1a14; --glow: #1d1a14; --panel: rgba(255,255,255,.8); --line: rgba(29,26,20,.15); --muted: #7a7466; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #030a05; --ink: #6bff9a; --glow: rgba(107,255,154,.55); --panel: rgba(10,24,14,.85); --line: rgba(107,255,154,.2); --muted: #3f8a55; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #030a05; --ink: #6bff9a; --glow: rgba(107,255,154,.55); --panel: rgba(10,24,14,.85); --line: rgba(107,255,154,.2); --muted: #3f8a55; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+  pre { flex: 1; min-height: 0; margin: 0; display: grid; place-items: center; font: 700 var(--fs, 10px)/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; white-space: pre; text-shadow: 0 0 6px var(--glow); overflow: hidden; }
+  .bar { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 10px max(12px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+  .bar button, .bar select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 0 12px; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; } .bar input { width: 90px; accent-color: currentColor; }
+  .note { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); pointer-events: none; }
+  video, canvas { display: none; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<div class="note" id="note">Demo mode — tap “Camera” to use yours</div>
+<pre id="out" aria-label="ASCII art view" role="img"></pre>
+<div class="bar"><button type="button" id="cam">📷 Camera</button><button type="button" id="demo" aria-pressed="true">✨ Demo</button><select id="set" aria-label="Character set"><option value=" .:-=+*#%@">Classic</option><option value=" ░▒▓█">Blocks</option><option value=" .oO0@">Bubbles</option><option value=" 01">Binary</option></select><label>Detail <input type="range" id="cols" min="40" max="120" step="4" aria-label="Detail"></label><button type="button" id="inv">Invert</button><button type="button" id="snap">Copy text</button></div>
+<video id="v" playsinline muted></video><canvas id="c"></canvas>
+<script>
+(function () {
+  // Remembers your character set, detail level and invert choice.
+  var KEY = 'ascii:settings';
+  var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!s || typeof s.set !== 'string') s = { set: ' .:-=+*#%@', cols: 72, inv: false };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); }, out = $('out'), v = $('v'), c = $('c'), ctx = c.getContext('2d', { willReadFrequently: true }), stream = null, mode = 'demo', t0 = performance.now();
+  $('set').value = s.set; $('cols').value = s.cols; $('inv').setAttribute('aria-pressed', s.inv);
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function size() { var cols = s.cols, rows = Math.round(cols * (out.clientHeight / out.clientWidth) * .6); /* characters are ~0.6 as wide as tall */ var fs = Math.min(out.clientWidth / (cols * .6), out.clientHeight / rows); out.style.setProperty('--fs', fs.toFixed(2) + 'px'); return [cols, Math.max(10, rows)]; }
+  function demo(W, H, t) {
+    // A drifting plasma with a bouncing ring, drawn straight into the canvas.
+    var img = ctx.createImageData(W, H), d = img.data, bx = W / 2 + Math.sin(t * .7) * W * .3, by = H / 2 + Math.cos(t * .9) * H * .3;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var v2 = Math.sin(x * .12 + t) + Math.sin(y * .18 - t * 1.3) + Math.sin((x + y) * .07 + t * .6), r = Math.hypot(x - bx, (y - by) * 1.8), ring = Math.exp(-Math.pow(r - W * .14, 2) / 6) * 2.5, L = Math.max(0, Math.min(255, (v2 / 3 * .5 + .5) * 140 + ring * 115)), j = (y * W + x) * 4; d[j] = d[j + 1] = d[j + 2] = L; d[j + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+  }
+  function frame(now) {
+    var sz = size(), W = sz[0], H = sz[1]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    if (mode === 'cam' && v.readyState >= 2) { ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(v, 0, 0, W, H); ctx.restore(); } else demo(W, H, (now - t0) / 1000);
+    var px = ctx.getImageData(0, 0, W, H).data, chars = s.set, n = chars.length - 1, lines = [], flip = s.inv !== dark();
+    // In light mode dark text on a light page means bright pixels should be sparse characters, so the ramp flips.
+    for (var y = 0; y < H; y++) { var line = ''; for (var x = 0; x < W; x++) { var j = (y * W + x) * 4, L = (px[j] * .299 + px[j + 1] * .587 + px[j + 2] * .114) / 255; if (flip) L = 1 - L; line += chars[Math.min(n, Math.floor(L * (n + 1)))]; } lines.push(line); }
+    out.textContent = lines.join('\n'); requestAnimationFrame(frame);
+  }
+  function setMode(m) { mode = m; $('demo').setAttribute('aria-pressed', m === 'demo'); $('cam').setAttribute('aria-pressed', m === 'cam'); }
+  $('cam').addEventListener('click', function () {
+    if (stream) { setMode('cam'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('note').textContent = 'No camera access here — enjoy the demo instead'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }).then(function (st) { stream = st; v.srcObject = st; v.play(); setMode('cam'); $('note').textContent = ''; }, function () { $('note').textContent = 'Camera access was refused — enjoy the demo instead'; });
+  });
+  $('demo').addEventListener('click', function () { setMode('demo'); $('note').textContent = 'Demo mode'; });
+  $('set').addEventListener('change', function () { s.set = $('set').value; save(); });
+  $('cols').addEventListener('input', function () { s.cols = +$('cols').value; save(); });
+  $('inv').addEventListener('click', function () { s.inv = !s.inv; $('inv').setAttribute('aria-pressed', s.inv); save(); });
+  $('snap').addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(out.textContent).then(function () { $('snap').textContent = 'Copied ✓'; setTimeout(function () { $('snap').textContent = 'Copy text'; }, 1400); }, function () {}); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; setMode('demo'); } });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Roll a steel marble through ever-larger wooden mazes by tilting your phone, dodging trap holes.">
+<meta name="jones:icon" content="🌀">
+<title>Tilt Maze</title>
+<style>
+  :root { color-scheme: light dark; --bg: #efe6d6; --ink: #3a2a1a; --muted: #8a7458; --card: #fffaf1; --line: #e0d2bb; --accent: #b4582a; --board: #d9b27c; --board2: #c99c62; --wall: #7a4f2a; --wallTop: #9a6a3c; --hole: #2a1a0e; --goal: #3fae5a; --trap: #c43c2c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16120d; --ink: #f0e4d2; --muted: #a8957a; --card: #221b14; --line: #3a2f23; --accent: #e88a52; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16120d; --ink: #f0e4d2; --muted: #a8957a; --card: #221b14; --line: #3a2f23; --accent: #e88a52; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .hud { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
+  .hud .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; min-height: 42px; display: grid; align-content: center; }
+  .hud .stat small { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .hud .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .hud .spacer { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 42px; min-height: 42px; padding: 0 12px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; min-height: 50px; }
+  .stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .help { text-align: center; color: var(--muted); font-size: 13px; padding: 6px 12px max(10px, env(safe-area-inset-bottom)); }
+  .card { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); z-index: 2; }
+  .card > div { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px; width: min(100%, 360px); text-align: center; display: grid; gap: 10px; box-shadow: 0 20px 40px rgba(0,0,0,.2); max-height: 100%; overflow: auto; }
+  .card h2 { margin: 0; font-size: 24px; }
+  .card p { margin: 0; color: var(--muted); }
+  .levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .levels button { padding: 0; min-height: 46px; display: grid; align-content: center; line-height: 1.1; }
+  .levels button small { font-size: 10px; color: var(--muted); }
+  .levels button:disabled { opacity: .35; cursor: default; }
+  .levels button[aria-current="true"] { border-color: var(--accent); border-width: 2px; }
+  .big { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="stat"><small>Level</small><b id="lvl">1</b></div>
+  <div class="stat"><small>Time</small><b id="time">0.0</b></div>
+  <div class="stat"><small>Falls</small><b id="falls">0</b></div>
+  <div class="spacer"></div>
+  <button type="button" id="calib" title="Recentre tilt" aria-label="Recentre tilt">⊙</button>
+  <button type="button" id="pause" aria-label="Pause">❚❚</button>
+</div>
+<div class="stage" id="stage">
+  <canvas id="c" aria-label="Maze board"></canvas>
+  <div class="card" id="startCard"><div>
+    <h2 id="startTitle">Tilt Maze</h2>
+    <p id="startText">Roll the marble to the green hole. Hold the phone the way that feels comfortable – that becomes “level”.</p>
+    <button type="button" class="primary" id="go">Enable tilt &amp; play</button>
+    <button type="button" id="noTilt">Play with touch or keys</button>
+    <button type="button" id="pick">Choose level</button>
+  </div></div>
+  <div class="card" id="winCard" hidden><div>
+    <h2 id="winTitle">Level complete!</h2>
+    <div class="big" id="winTime"></div>
+    <p id="winNote"></p>
+    <button type="button" class="primary" id="next">Next level</button>
+    <button type="button" id="again">Play again</button>
+    <button type="button" id="pick2">Choose level</button>
+  </div></div>
+  <div class="card" id="levelCard" hidden><div>
+    <h2>Levels</h2>
+    <div class="levels" id="levels"></div>
+    <button type="button" id="closeLevels">Back</button>
+  </div></div>
+  <div class="card" id="pauseCard" hidden><div>
+    <h2>Paused</h2>
+    <button type="button" class="primary" id="resume">Resume</button>
+    <button type="button" id="restart">Restart level</button>
+    <button type="button" id="pick3">Choose level</button>
+  </div></div>
+</div>
+<div class="help" id="help">Tilt to roll · or drag on the board · arrow keys work too</div>
+<script>
+(function () {
+  var KEY = 'tilt-maze:progress', MAX_LEVEL = 20;
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  function progress() { var p = read(KEY, null); return p && typeof p === 'object' ? { unlocked: Math.max(1, Math.min(MAX_LEVEL, p.unlocked | 0)), best: p.best || {} } : { unlocked: 1, best: {} }; }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- Maze ----------
+  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  var T = 0.14, R = 0.27, HOLE = 0.34;
+  function makeLevel(n) {
+    var cols = Math.min(4 + Math.ceil(n / 2), 12), rows = Math.round(cols * 1.4), rand = rng(n * 7919 + 13);
+    var cells = []; for (var i = 0; i < cols * rows; i++) cells.push({ n: 1, s: 1, e: 1, w: 1, v: 0 });
+    function at(x, y) { return cells[y * cols + x]; }
+    var stack = [[0, 0]]; at(0, 0).v = 1;
+    while (stack.length) {
+      var cur = stack[stack.length - 1], x = cur[0], y = cur[1], opts = [];
+      if (y > 0 && !at(x, y - 1).v) opts.push([x, y - 1, 'n', 's']);
+      if (y < rows - 1 && !at(x, y + 1).v) opts.push([x, y + 1, 's', 'n']);
+      if (x > 0 && !at(x - 1, y).v) opts.push([x - 1, y, 'w', 'e']);
+      if (x < cols - 1 && !at(x + 1, y).v) opts.push([x + 1, y, 'e', 'w']);
+      if (!opts.length) { stack.pop(); continue; }
+      var o = opts[Math.floor(rand() * opts.length)];
+      at(x, y)[o[2]] = 0; at(o[0], o[1])[o[3]] = 0; at(o[0], o[1]).v = 1; stack.push([o[0], o[1]]);
+    }
+    var walls = [];
+    for (var cy = 0; cy < rows; cy++) for (var cx = 0; cx < cols; cx++) {
+      var c = at(cx, cy);
+      if (c.e) walls.push([cx + 1 - T / 2, cy - T / 2, T, 1 + T]);
+      if (c.s) walls.push([cx - T / 2, cy + 1 - T / 2, 1 + T, T]);
+      if (cy === 0 && c.n) walls.push([cx - T / 2, -T / 2, 1 + T, T]);
+      if (cx === 0 && c.w) walls.push([-T / 2, cy - T / 2, T, 1 + T]);
+    }
+    // Trap holes sit in dead ends, so a wrong turn taken too fast costs you.
+    var traps = [];
+    if (n >= 3) {
+      var dead = [];
+      for (var yy = 0; yy < rows; yy++) for (var xx = 0; xx < cols; xx++) {
+        var d = at(xx, yy); if ((xx + yy === 0) || (xx === cols - 1 && yy === rows - 1)) continue;
+        if (d.n + d.s + d.e + d.w === 3) dead.push([xx + 0.5, yy + 0.5]);
+      }
+      for (var k = dead.length - 1; k > 0; k--) { var j = Math.floor(rand() * (k + 1)), t = dead[k]; dead[k] = dead[j]; dead[j] = t; }
+      traps = dead.slice(0, Math.min(dead.length, Math.floor(1 + n * 0.8)));
+    }
+    return { n: n, cols: cols, rows: rows, walls: walls, traps: traps, start: [0.5, 0.5], goal: [cols - 0.5, rows - 0.5] };
+  }
+
+  // ---------- State ----------
+  var level, ball, running = false, paused = false, elapsed = 0, timing = false, falls = 0, falling = null;
+  var tilt = { x: 0, y: 0 }, keys = {}, drag = null, lastBump = 0;
+  function startLevel(n) {
+    level = makeLevel(n); falls = 0; elapsed = 0; timing = false; falling = null;
+    resetBall(); prerender(); hud();
+  }
+  function resetBall() { ball = { x: level.start[0], y: level.start[1], vx: 0, vy: 0, s: 1 }; }
+  function hud() {
+    document.getElementById('lvl').textContent = level.n;
+    document.getElementById('time').textContent = (elapsed / 1000).toFixed(1);
+    document.getElementById('falls').textContent = falls;
+  }
+
+  // ---------- Input ----------
+  var base = null, useTilt = false;
+  function onOrient(e) {
+    if (e.beta == null || e.gamma == null) return;
+    var ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    if (!base) base = { b: e.beta, g: e.gamma };
+    var gx = (e.gamma - base.g) / 22, gy = (e.beta - base.b) / 22;
+    var x = gx, y = gy;
+    if (ang === 90) { x = gy; y = -gx; } else if (ang === -90 || ang === 270) { x = -gy; y = gx; } else if (ang === 180) { x = -gx; y = -gy; }
+    tilt.x = Math.max(-1, Math.min(1, x)); tilt.y = Math.max(-1, Math.min(1, y));
+  }
+  function enableTilt() {
+    base = null;
+    if (!window.DeviceOrientationEvent) return Promise.resolve(false);
+    var req = DeviceOrientationEvent.requestPermission;
+    var p = typeof req === 'function' ? req.call(DeviceOrientationEvent).then(function (s) { return s === 'granted'; }, function () { return false; }) : Promise.resolve(true);
+    return p.then(function (ok) { if (ok) { addEventListener('deviceorientation', onOrient); useTilt = true; } return ok; });
+  }
+  var canvas = document.getElementById('c'), stage = document.getElementById('stage');
+  canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY }; });
+  canvas.addEventListener('pointermove', function (e) { if (drag) { drag.cx = e.clientX; drag.cy = e.clientY; } });
+  function endDrag() { drag = null; }
+  canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+  addEventListener('keydown', function (e) {
+    var k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', a: 'l', d: 'r', w: 'u', s: 'd' }[e.key];
+    if (k) { keys[k] = 1; e.preventDefault(); }
+    if (e.key === 'Escape' || e.key === 'p') togglePause();
+  });
+  addEventListener('keyup', function (e) { var k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', a: 'l', d: 'r', w: 'u', s: 'd' }[e.key]; if (k) keys[k] = 0; });
+  function input() {
+    var x = 0, y = 0;
+    if (useTilt) { x += tilt.x; y += tilt.y; }
+    if (drag) { var px = scale * 1.6; x += (drag.cx - drag.x) / px; y += (drag.cy - drag.y) / px; }
+    x += (keys.r || 0) - (keys.l || 0); y += (keys.d || 0) - (keys.u || 0);
+    var m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    return { x: x, y: y };
+  }
+
+  // ---------- Physics ----------
+  function step(dt, inp) {
+    var A = 16;
+    ball.vx += inp.x * A * dt; ball.vy += inp.y * A * dt;
+    var f = Math.exp(-1.1 * dt); ball.vx *= f; ball.vy *= f;
+    var sp = Math.hypot(ball.vx, ball.vy); if (sp > 10) { ball.vx *= 10 / sp; ball.vy *= 10 / sp; }
+    // Holes pull the marble in when it rolls close.
+    var holes = level.traps.map(function (t) { return [t[0], t[1], 'trap']; }).concat([[level.goal[0], level.goal[1], 'goal']]);
+    for (var h = 0; h < holes.length; h++) {
+      var dx = holes[h][0] - ball.x, dy = holes[h][1] - ball.y, d = Math.hypot(dx, dy);
+      if (d < HOLE + R * 0.4) { ball.vx += dx / (d + 1e-6) * 9 * dt; ball.vy += dy / (d + 1e-6) * 9 * dt; }
+      if (d < HOLE * 0.62) { fall(holes[h]); return; }
+    }
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    var impact = 0;
+    for (var i = 0; i < level.walls.length; i++) {
+      var w = level.walls[i];
+      if (ball.x < w[0] - R || ball.x > w[0] + w[2] + R || ball.y < w[1] - R || ball.y > w[1] + w[3] + R) continue;
+      var px = Math.max(w[0], Math.min(ball.x, w[0] + w[2])), py = Math.max(w[1], Math.min(ball.y, w[1] + w[3]));
+      var ex = ball.x - px, ey = ball.y - py, d2 = ex * ex + ey * ey;
+      if (d2 >= R * R) continue;
+      var nx, ny, push;
+      if (d2 > 1e-10) { var dd = Math.sqrt(d2); nx = ex / dd; ny = ey / dd; push = R - dd; }
+      else {
+        var l = ball.x - w[0], r = w[0] + w[2] - ball.x, t = ball.y - w[1], b = w[1] + w[3] - ball.y, m = Math.min(l, r, t, b);
+        nx = m === l ? -1 : m === r ? 1 : 0; ny = m === t ? -1 : m === b ? 1 : 0; push = m + R;
+      }
+      ball.x += nx * push; ball.y += ny * push;
+      var vn = ball.vx * nx + ball.vy * ny;
+      if (vn < 0) { ball.vx -= 1.4 * vn * nx; ball.vy -= 1.4 * vn * ny; impact = Math.max(impact, -vn); }
+    }
+    if (impact > 2.2 && navigator.vibrate && performance.now() - lastBump > 90) { navigator.vibrate(Math.min(30, Math.round(impact * 3))); lastBump = performance.now(); }
+  }
+  function fall(hole) {
+    falling = { hole: hole, t: 0, from: [ball.x, ball.y] };
+    ball.vx = ball.vy = 0;
+    if (hole[2] === 'trap') { falls++; if (navigator.vibrate) navigator.vibrate([20, 40, 60]); }
+    else { timing = false; if (navigator.vibrate) navigator.vibrate([15, 30, 15, 30, 40]); }
+    hud();
+  }
+  function finishFall() {
+    var hole = falling.hole; falling = null;
+    if (hole[2] === 'trap') { resetBall(); return; }
+    running = false; win();
+  }
+
+  // ---------- Screens ----------
+  function show(id) { ['startCard', 'winCard', 'levelCard', 'pauseCard'].forEach(function (c) { document.getElementById(c).hidden = c !== id; }); }
+  function play() { show(null); running = true; paused = false; last = performance.now(); }
+  function win() {
+    var p = progress(), n = level.n, best = p.best[n], t = elapsed;
+    var isBest = best == null || t < best;
+    if (isBest) p.best[n] = Math.round(t);
+    if (n + 1 > p.unlocked) p.unlocked = Math.min(MAX_LEVEL, n + 1);
+    write(KEY, p);
+    document.getElementById('winTitle').textContent = n === MAX_LEVEL ? 'You beat every maze! 🏆' : 'Level ' + n + ' complete!';
+    document.getElementById('winTime').textContent = (t / 1000).toFixed(1) + ' s';
+    document.getElementById('winNote').textContent = (isBest ? (best == null ? 'First clear' : 'New best – ' + ((best - t) / 1000).toFixed(1) + ' s faster') : 'Best: ' + (best / 1000).toFixed(1) + ' s') + (falls ? ' · ' + falls + (falls === 1 ? ' fall' : ' falls') : ' · no falls');
+    document.getElementById('next').hidden = n >= MAX_LEVEL;
+    show('winCard');
+  }
+  function levelsCard(back) {
+    var p = progress(), el = document.getElementById('levels'); el.innerHTML = '';
+    for (var i = 1; i <= MAX_LEVEL; i++) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.innerHTML = '<b>' + i + '</b><small>' + (p.best[i] != null ? (p.best[i] / 1000).toFixed(1) + 's' : i <= p.unlocked ? 'new' : '🔒') + '</small>';
+      b.disabled = i > p.unlocked; if (level && i === level.n) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', (function (n) { return function () { startLevel(n); play(); }; })(i));
+      el.appendChild(b);
+    }
+    levelsBack = back; show('levelCard');
+  }
+  var levelsBack = 'startCard';
+  document.getElementById('go').addEventListener('click', function () {
+    enableTilt().then(function (ok) {
+      document.getElementById('help').textContent = ok ? 'Tilt to roll · ⊙ recentres · drag works too' : 'Tilt isn’t available here – drag on the board or use arrow keys';
+      play();
+    });
+  });
+  document.getElementById('noTilt').addEventListener('click', function () { document.getElementById('help').textContent = 'Drag from anywhere on the board in the direction to roll · arrow keys work too'; play(); });
+  document.getElementById('pick').addEventListener('click', function () { levelsCard('startCard'); });
+  document.getElementById('pick2').addEventListener('click', function () { levelsCard('winCard'); });
+  document.getElementById('pick3').addEventListener('click', function () { levelsCard('pauseCard'); });
+  document.getElementById('closeLevels').addEventListener('click', function () { show(levelsBack); });
+  document.getElementById('next').addEventListener('click', function () { startLevel(level.n + 1); play(); });
+  document.getElementById('again').addEventListener('click', function () { startLevel(level.n); play(); });
+  document.getElementById('resume').addEventListener('click', play);
+  document.getElementById('restart').addEventListener('click', function () { startLevel(level.n); play(); });
+  document.getElementById('calib').addEventListener('click', function () { base = null; });
+  function togglePause() {
+    if (!document.getElementById('pauseCard').hidden) return play();
+    if (running) { running = false; paused = true; show('pauseCard'); }
+  }
+  document.getElementById('pause').addEventListener('click', togglePause);
+  document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); });
+
+  // ---------- Drawing ----------
+  var ctx = canvas.getContext('2d'), board = document.createElement('canvas'), bctx = board.getContext('2d');
+  var scale = 30, ox = 0, oy = 0, dpr = 1, colors = {};
+  function readColors() { var cs = getComputedStyle(document.documentElement); ['board', 'board2', 'wall', 'wallTop', 'hole', 'goal', 'trap', 'bg'].forEach(function (k) { colors[k] = cs.getPropertyValue('--' + k).trim(); }); }
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    prerender();
+  }
+  function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function prerender() {
+    if (!level) return;
+    readColors();
+    var W = canvas.width, H = canvas.height, pad = 14 * dpr;
+    scale = Math.min((W - pad * 2) / (level.cols + 0.6), (H - pad * 2) / (level.rows + 0.6));
+    ox = (W - level.cols * scale) / 2; oy = (H - level.rows * scale) / 2;
+    board.width = W; board.height = H;
+    var c = bctx; c.clearRect(0, 0, W, H);
+    var m = scale * 0.3;
+    rr(c, ox - m, oy - m, level.cols * scale + 2 * m, level.rows * scale + 2 * m, scale * 0.35);
+    var g = c.createLinearGradient(ox, oy, ox + level.cols * scale, oy + level.rows * scale); g.addColorStop(0, colors.board); g.addColorStop(1, colors.board2);
+    c.fillStyle = g; c.fill();
+    // Wood grain.
+    c.save(); c.clip(); c.globalAlpha = 0.08; c.strokeStyle = colors.wall; c.lineWidth = Math.max(1, scale * 0.03);
+    var r = rng(level.n);
+    for (var i = 0; i < level.rows * 3; i++) { var y = oy - m + i * (level.rows * scale + 2 * m) / (level.rows * 3); c.beginPath(); c.moveTo(ox - m, y); for (var x = ox - m; x < ox + level.cols * scale + m; x += scale) c.lineTo(x, y + Math.sin(x / scale * 1.3 + i) * scale * 0.06 + (r() - 0.5) * scale * 0.04); c.stroke(); }
+    c.restore();
+    function hole(p, ring) {
+      var hx = ox + p[0] * scale, hy = oy + p[1] * scale, hr = HOLE * scale;
+      if (ring) { c.beginPath(); c.arc(hx, hy, hr * 1.35, 0, 7); c.fillStyle = ring; c.globalAlpha = 0.35; c.fill(); c.globalAlpha = 1; }
+      var hg = c.createRadialGradient(hx - hr * 0.3, hy - hr * 0.3, hr * 0.1, hx, hy, hr);
+      hg.addColorStop(0, colors.hole); hg.addColorStop(0.75, colors.hole); hg.addColorStop(1, 'rgba(0,0,0,0.55)');
+      c.beginPath(); c.arc(hx, hy, hr, 0, 7); c.fillStyle = hg; c.fill();
+    }
+    level.traps.forEach(function (t) { hole(t, colors.trap); });
+    hole(level.goal, colors.goal);
+    // Start mark.
+    c.beginPath(); c.arc(ox + level.start[0] * scale, oy + level.start[1] * scale, R * scale * 1.25, 0, 7); c.strokeStyle = colors.wallTop; c.globalAlpha = 0.5; c.lineWidth = Math.max(1, scale * 0.04); c.stroke(); c.globalAlpha = 1;
+    // Walls with a soft shadow, then a lighter top.
+    c.fillStyle = 'rgba(0,0,0,0.22)';
+    level.walls.forEach(function (w) { c.fillRect(ox + (w[0] + 0.05) * scale, oy + (w[1] + 0.07) * scale, w[2] * scale, w[3] * scale); });
+    c.fillStyle = colors.wall;
+    level.walls.forEach(function (w) { c.fillRect(ox + w[0] * scale, oy + w[1] * scale, w[2] * scale, w[3] * scale); });
+    c.fillStyle = colors.wallTop;
+    level.walls.forEach(function (w) { c.fillRect(ox + w[0] * scale, oy + w[1] * scale, w[2] * scale, w[3] * scale * 0.45); });
+  }
+  function drawBall() {
+    var s = ball.s, bx = ox + ball.x * scale, by = oy + ball.y * scale, br = R * scale * s;
+    ctx.beginPath(); ctx.ellipse(bx + br * 0.25, by + br * 0.35, br, br * 0.9, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,' + (0.25 * s) + ')'; ctx.fill();
+    var g = ctx.createRadialGradient(bx - br * 0.4, by - br * 0.45, br * 0.08, bx, by, br);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, '#e3e8ee'); g.addColorStop(0.7, '#8a96a3'); g.addColorStop(1, '#4b5560');
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fillStyle = g; ctx.fill();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(board, 0, 0);
+    drawBall();
+    if (drag && running) {
+      ctx.beginPath(); ctx.moveTo(drag.x * dpr - canvas.getBoundingClientRect().left * dpr, drag.y * dpr - canvas.getBoundingClientRect().top * dpr);
+      var rct = canvas.getBoundingClientRect();
+      ctx.lineTo((drag.cx - rct.left) * dpr, (drag.cy - rct.top) * dpr);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 4 * dpr; ctx.lineCap = 'round'; ctx.stroke();
+    }
+  }
+
+  // ---------- Loop ----------
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (running && level) {
+      if (falling) {
+        falling.t += dt / (reduced ? 0.05 : 0.45);
+        var k = Math.min(1, falling.t);
+        ball.x = falling.from[0] + (falling.hole[0] - falling.from[0]) * k; ball.y = falling.from[1] + (falling.hole[1] - falling.from[1]) * k;
+        ball.s = 1 - 0.7 * k;
+        if (falling.t >= 1) finishFall();
+      } else {
+        var inp = input();
+        if (!timing && (Math.abs(inp.x) + Math.abs(inp.y) > 0.08)) timing = true;
+        if (timing) elapsed += dt * 1000;
+        var n = Math.ceil(dt / (1 / 240));
+        for (var i = 0; i < n && !falling; i++) step(dt / n, inp);
+      }
+      hud();
+    }
+    if (level) draw();
+    requestAnimationFrame(frame);
+  }
+
+  function retheme() { readColors(); prerender(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  addEventListener('reliccolorschemechange', retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
+  addEventListener('storage', function (e) { if (e.key === KEY && !document.getElementById('levelCard').hidden) levelsCard(levelsBack); });
+
+  var p0 = progress();
+  startLevel(p0.unlocked);
+  if (p0.unlocked > 1) { document.getElementById('startTitle').textContent = 'Level ' + p0.unlocked; document.getElementById('startText').textContent = 'Welcome back. Tilt to roll the marble to the green hole – red holes send you back to the start.'; }
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

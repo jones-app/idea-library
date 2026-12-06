@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A playful valentine whose “no” button runs away.">
+<meta name="jones:icon" content="💝">
+<title>A Question for You</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #ffe3ec; --bg2: #ffc2d4; --card: #fffafb; --ink: #5a1830; --muted: #a2566f; --yes: #e0245e; --no: #ffffff; --line: rgba(90,24,48,.14); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #25101a; --bg2: #3a1223; --card: #2e1520; --ink: #ffdbe7; --muted: #e59ab4; --yes: #ff4d85; --no: #4a2332; --line: rgba(255,219,231,.14); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #25101a; --bg2: #3a1223; --card: #2e1520; --ink: #ffdbe7; --muted: #e59ab4; --yes: #ff4d85; --no: #4a2332; --line: rgba(255,219,231,.14); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: radial-gradient(circle at 30% 20%, var(--bg1), var(--bg2)); color: var(--ink); font: 18px/1.45 Georgia, serif; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .card { position: relative; width: min(90vw, 380px); background: var(--card); border-radius: 26px; padding: 30px 22px 26px; text-align: center; box-shadow: 0 20px 60px rgba(160,20,60,.25); border: 1px solid var(--line); }
+  .big { font-size: 72px; line-height: 1; margin-bottom: 6px; animation: beat 1.4s ease-in-out infinite; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  p { margin: 0 0 22px; color: var(--muted); font-style: italic; }
+  .choices { display: flex; justify-content: center; gap: 14px; min-height: 56px; }
+  button { font: 700 18px -apple-system, BlinkMacSystemFont, sans-serif; border-radius: 999px; min-height: 52px; padding: 0 28px; border: 2px solid var(--yes); cursor: pointer; }
+  #yes { background: var(--yes); color: #fff; transition: transform .2s; }
+  #no { background: var(--no); color: var(--yes); position: relative; transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .answer { display: none; }
+  .said-yes .question { display: none; }
+  .said-yes .answer { display: block; }
+  .answer h1 { font-size: 30px; }
+  .answer .msg { font-size: 19px; margin: 0 0 16px; color: var(--ink); font-style: normal; }
+  .answer small { color: var(--muted); font: 13px -apple-system, sans-serif; }
+  .reset { margin-top: 14px; background: none; border: 1px solid var(--line); color: var(--muted); font-weight: 500; font-size: 14px; min-height: 38px; padding: 0 14px; }
+  .heart { position: fixed; bottom: -40px; pointer-events: none; animation: rise linear forwards; }
+  @keyframes rise { to { transform: translateY(-115vh) rotate(var(--r)); opacity: .2; } }
+  @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } 30% { transform: scale(1); } 45% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .big { animation: none; } #no { transition: none; } }
+</style>
+</head>
+<body>
+<main class="card" id="card">
+  <div class="question">
+    <div class="big" aria-hidden="true">💌</div>
+    <h1>Hey you,</h1>
+    <p>Will you be my valentine?</p>
+    <div class="choices"><button type="button" id="yes">Yes!</button><button type="button" id="no">No</button></div>
+  </div>
+  <div class="answer" role="status">
+    <div class="big" aria-hidden="true">💖</div>
+    <h1>Yay!</h1>
+    <p class="msg">Best decision you’ve made all day. Dinner’s on me.</p>
+    <small id="when"></small><br>
+    <button type="button" class="reset" id="reset">Ask again</button>
+  </div>
+</main>
+<script>
+(function () {
+  // The answer is saved, so the card remembers a yes when it's reopened.
+  var KEY = 'valentine:answer';
+  var $ = function (id) { return document.getElementById(id); };
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var answer = null;
+  try { answer = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  var dodges = 0, NO = ['No', 'Are you sure?', 'Really?', 'Think again!', 'Nope, can’t click me', 'Just say yes 🙂'];
+  function dodge(e) {
+    if (e) e.preventDefault();
+    var no = $('no'), card = $('card').getBoundingClientRect(), b = no.getBoundingClientRect();
+    dodges++; no.textContent = NO[Math.min(dodges, NO.length - 1)];
+    $('yes').style.transform = 'scale(' + Math.min(1.6, 1 + dodges * 0.1) + ')';
+    // Jump somewhere else inside the card, away from where the finger is.
+    var maxX = card.width / 2 - b.width / 2 - 10, maxY = 90, dx = (Math.random() < .5 ? -1 : 1) * (40 + Math.random() * maxX), dy = (Math.random() - .5) * 2 * maxY;
+    no.style.transform = reduced ? 'none' : 'translate(' + Math.max(-maxX, Math.min(maxX, dx)) + 'px,' + dy + 'px)';
+    if (reduced && dodges > 1) no.hidden = true;
+  }
+  function hearts() {
+    if (reduced) return;
+    for (var i = 0; i < 40; i++) {
+      var h = document.createElement('div'); h.className = 'heart'; h.textContent = ['💖', '💕', '❤️', '💗'][i % 4];
+      h.style.left = Math.random() * 100 + 'vw'; h.style.fontSize = 18 + Math.random() * 26 + 'px'; h.style.setProperty('--r', (Math.random() * 90 - 45) + 'deg');
+      h.style.animationDuration = 3 + Math.random() * 3 + 's'; h.style.animationDelay = Math.random() * 1.5 + 's';
+      document.body.append(h); setTimeout(function (el) { el.remove(); }, 7000, h);
+    }
+  }
+  function showYes() {
+    document.body.classList.add('said-yes'); $('card').classList.add('said-yes');
+    $('when').textContent = 'Said yes on ' + new Date(answer.at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  $('no').addEventListener('pointerenter', dodge);
+  $('no').addEventListener('pointerdown', dodge);
+  $('no').addEventListener('click', dodge);
+  $('yes').addEventListener('click', function () {
+    answer = { yes: true, at: Date.now() };
+    try { localStorage.setItem(KEY, JSON.stringify(answer)); } catch (e) {}
+    showYes(); hearts(); if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+  });
+  $('reset').addEventListener('click', function () { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); });
+  if (answer && answer.yes) showYes();
+})();
+</script>
+</body>
+</html>

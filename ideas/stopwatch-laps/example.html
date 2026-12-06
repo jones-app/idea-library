@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Time several runners at once, with laps, splits, and a CSV to copy.">
+<meta name="jones:icon" content="⏱️">
+<title>Race Stopwatch</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f4f6; --surface: #ffffff; --fg: #121417; --muted: #626a73; --line: #dfe3e8; --go: #2b8a3e; --stop: #c92a2a; --lap: #1971c2; --best: #2b8a3e; --worst: #c92a2a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0c0e; --surface: #16181b; --fg: #eceef1; --muted: #939aa3; --line: #262a2f; --go: #40c057; --stop: #fa5252; --lap: #4dabf7; --best: #69db7c; --worst: #ff8787; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0c0e; --surface: #16181b; --fg: #eceef1; --muted: #939aa3; --line: #262a2f; --go: #40c057; --stop: #fa5252; --lap: #4dabf7; --best: #69db7c; --worst: #ff8787; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 10px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  header { display: flex; gap: 8px; }
+  .btn { font: inherit; color: var(--fg); min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .btn.all { flex: 1; background: var(--go); border-color: var(--go); color: #fff; font-weight: 700; font-size: 17px; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--lap); outline-offset: 2px; }
+  #runners { display: flex; flex-direction: column; gap: 10px; }
+  .runner { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .top input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: 600 16px -apple-system, sans-serif; min-height: 36px; }
+  .top .x { border: 0; background: none; color: var(--muted); min-width: 36px; min-height: 36px; }
+  .time { font: 700 clamp(30px, 10vw, 40px) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .ctrl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .ctrl button { min-height: 48px; border-radius: 12px; border: 0; font: 700 15px -apple-system, sans-serif; color: #fff; }
+  .ctrl .start { background: var(--go); } .ctrl .stop { background: var(--stop); } .ctrl .lap { background: var(--lap); } .ctrl .reset { background: var(--muted); }
+  .ctrl button:disabled { opacity: .35; }
+  .laps { display: flex; flex-direction: column; gap: 2px; font: 13px ui-monospace, monospace; font-variant-numeric: tabular-nums; max-height: 160px; overflow-y: auto; }
+  .laps div { display: grid; grid-template-columns: 50px 1fr 1fr; gap: 6px; padding: 2px 4px; }
+  .laps .best { color: var(--best); } .laps .worst { color: var(--worst); }
+  .summary { font-size: 13px; color: var(--muted); }
+  .bottom { display: flex; gap: 8px; }
+  .bottom .btn { flex: 1; }
+  p.status { margin: 0; color: var(--muted); font-size: 13px; min-height: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <header><button type="button" class="btn all" id="startAll">Start all</button><button type="button" class="btn" id="stopAll">Stop all</button></header>
+  <div id="runners"></div>
+  <div class="bottom"><button type="button" class="btn" id="add">Add runner</button><button type="button" class="btn" id="csv">Copy CSV</button><button type="button" class="btn" id="resetAll">Reset all</button></div>
+  <p class="status" id="status" role="status"></p>
+</main>
+<script>
+(function () {
+  // Timing uses stored start timestamps, so closing the page mid-race loses
+  // nothing. Each runner is its own key.
+  var INDEX = 'stopwatch:index', RUNNER = 'stopwatch:runner:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function fresh(name) { return { name: name, startedAt: null, elapsed: 0, laps: [] }; }
+  var index = read(INDEX, null), runners = {};
+  if (!Array.isArray(index)) { index = ['r1', 'r2', 'r3']; ['Mia', 'Leo', 'Zara'].forEach(function (n, i) { write(RUNNER + index[i], fresh(n)); }); write(INDEX, index); }
+  index.forEach(function (id) { var r = read(RUNNER + id, null); runners[id] = r && Array.isArray(r.laps) ? r : fresh('Runner'); });
+  function save(id) { write(RUNNER + id, runners[id]); }
+  function total(r) { return r.elapsed + (r.startedAt ? Date.now() - r.startedAt : 0); }
+  function fmt(ms) { var cs = Math.floor(ms / 10) % 100, s = Math.floor(ms / 1000) % 60, m = Math.floor(ms / 60000); return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(cs).padStart(2, '0'); }
+  function start(id) { var r = runners[id]; if (!r.startedAt) { r.startedAt = Date.now(); save(id); } }
+  function stop(id) { var r = runners[id]; if (r.startedAt) { r.elapsed = total(r); r.startedAt = null; save(id); } }
+  function lap(id) { var r = runners[id], t = total(r), prev = r.laps.length ? r.laps[r.laps.length - 1] : 0; if (!r.startedAt || t - prev < 200) return; r.laps.push(t); save(id); if (navigator.vibrate) navigator.vibrate(20); }
+  function reset(id) { var n = runners[id].name; runners[id] = fresh(n); save(id); }
+  var els = {};
+  function build() {
+    var box = $('runners'); box.textContent = ''; els = {};
+    index.forEach(function (id) {
+      var r = runners[id], card = document.createElement('section'); card.className = 'runner';
+      card.innerHTML = '<div class="top"><input aria-label="Runner name" maxlength="24"><button type="button" class="x" aria-label="Remove runner">✕</button></div><div class="time" aria-live="off"></div><div class="ctrl"><button type="button" class="start">Start</button><button type="button" class="lap">Lap</button><button type="button" class="reset">Reset</button></div><div class="summary"></div><div class="laps"></div>';
+      var q = function (s) { return card.querySelector(s); };
+      q('input').value = r.name; q('input').addEventListener('change', function () { r.name = this.value.trim() || 'Runner'; save(id); });
+      q('.x').addEventListener('click', function () { if (index.length < 2 || !confirm('Remove ' + r.name + '?')) return; index = index.filter(function (x) { return x !== id; }); write(INDEX, index); try { localStorage.removeItem(RUNNER + id); } catch (e) {} build(); });
+      q('.start').addEventListener('click', function () { runners[id].startedAt ? stop(id) : start(id); paint(); });
+      q('.lap').addEventListener('click', function () { lap(id); paint(); });
+      q('.reset').addEventListener('click', function () { reset(id); paint(); });
+      els[id] = { time: q('.time'), start: q('.start'), lap: q('.lap'), reset: q('.reset'), laps: q('.laps'), summary: q('.summary'), n: -1 };
+      box.append(card);
+    });
+    paint();
+  }
+  function paint() {
+    index.forEach(function (id) {
+      var r = runners[id], e = els[id]; if (!e) return;
+      e.time.textContent = fmt(total(r));
+      e.start.textContent = r.startedAt ? 'Stop' : (r.elapsed ? 'Resume' : 'Start'); e.start.className = r.startedAt ? 'stop' : 'start';
+      e.lap.disabled = !r.startedAt; e.reset.disabled = !!r.startedAt || (!r.elapsed && !r.laps.length);
+      if (e.n !== r.laps.length) {
+        e.n = r.laps.length; e.laps.textContent = '';
+        var splits = r.laps.map(function (t, i) { return t - (i ? r.laps[i - 1] : 0); }), best = Math.min.apply(null, splits), worst = Math.max.apply(null, splits);
+        splits.slice().reverse().forEach(function (sp, k) { var i = splits.length - 1 - k, row = document.createElement('div'); if (splits.length > 1 && sp === best) row.className = 'best'; else if (splits.length > 1 && sp === worst) row.className = 'worst'; row.innerHTML = '<span></span><span></span><span></span>'; row.children[0].textContent = 'Lap ' + (i + 1); row.children[1].textContent = fmt(sp); row.children[2].textContent = fmt(r.laps[i]); e.laps.append(row); });
+        e.summary.textContent = splits.length ? splits.length + ' laps · average ' + fmt(splits.reduce(function (a, b) { return a + b; }, 0) / splits.length) + ' · best ' + fmt(best) : '';
+      }
+    });
+  }
+  $('startAll').addEventListener('click', function () { var now = Date.now(); index.forEach(function (id) { if (!runners[id].startedAt) { runners[id].startedAt = now; save(id); } }); paint(); });
+  $('stopAll').addEventListener('click', function () { index.forEach(stop); paint(); });
+  $('resetAll').addEventListener('click', function () { if (!confirm('Reset every runner?')) return; index.forEach(function (id) { stop(id); reset(id); }); paint(); });
+  $('add').addEventListener('click', function () { if (index.length >= 20) return; var id = 'r' + Date.now().toString(36); runners[id] = fresh('Runner ' + (index.length + 1)); save(id); index.push(id); write(INDEX, index); build(); });
+  $('csv').addEventListener('click', function () {
+    var rows = [['runner', 'lap', 'split', 'total']];
+    index.forEach(function (id) { var r = runners[id]; r.laps.forEach(function (t, i) { rows.push([r.name, i + 1, fmt(t - (i ? r.laps[i - 1] : 0)), fmt(t)]); }); rows.push([r.name, 'final', '', fmt(total(r))]); });
+    var text = rows.map(function (r) { return r.map(function (c) { return /[",]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { $('status').textContent = 'CSV copied — paste it into a spreadsheet.'; }, function () { $('status').textContent = 'Clipboard unavailable.'; });
+  });
+  build();
+  (function loop() { paint(); requestAnimationFrame(loop); })();
+})();
+</script>
+</body>
+</html>

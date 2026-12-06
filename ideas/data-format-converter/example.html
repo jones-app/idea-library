@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Convert, validate and pretty-print JSON, YAML and CSV, with syntax colours.">
+<meta name="jones:icon" content="🔁">
+<title>Data Converter</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #ffffff; --ink: #1a1f29; --muted: #6b7384; --line: #e0e4ea; --accent: #0b7285; --ok: #2b8a3e; --bad: #c92a2a; --code: #f8f9fb; --tk: #1864ab; --ts: #2b8a3e; --tn: #c2410c; --tb: #9c36b5; --tc: #868e96; --tp: #868e96; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e1116; --card: #161a21; --ink: #e5e8ee; --muted: #8b93a4; --line: #272d37; --accent: #3bc9db; --ok: #69db7c; --bad: #ff8787; --code: #12161c; --tk: #74c0fc; --ts: #8ce99a; --tn: #ffa94d; --tb: #e599f7; --tc: #7d8594; --tp: #7d8594; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e1116; --card: #161a21; --ink: #e5e8ee; --muted: #8b93a4; --line: #272d37; --accent: #3bc9db; --ok: #69db7c; --bad: #ff8787; --code: #12161c; --tk: #74c0fc; --ts: #8ce99a; --tn: #ffa94d; --tb: #e599f7; --tc: #7d8594; --tp: #7d8594; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; flex: 1; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .bar b { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: auto; }
+  .seg { display: flex; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .seg button { font: 600 12px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 6px; min-height: 30px; padding: 0 10px; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  textarea { flex: 1; min-height: 300px; width: 100%; resize: vertical; border: 0; background: var(--code); color: var(--ink); font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; padding: 12px; outline: none; tab-size: 2; white-space: pre; }
+  /* Syntax colours: the textarea's own text is transparent over a coloured copy behind it (same font, padding and scroll). */
+  .ed { position: relative; flex: 1; display: flex; background: var(--code); min-height: 300px; }
+  .ed textarea { position: relative; z-index: 1; background: transparent; }
+  .ed.hl textarea { color: transparent; caret-color: var(--ink); -webkit-text-fill-color: transparent; }
+  .ed.hl textarea::selection { background: rgba(51,154,240,.3); }
+  .ed pre { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; padding: 12px; tab-size: 2; white-space: pre; color: var(--ink); }
+  .ed:not(.hl) pre { display: none; }
+  .tk { color: var(--tk); } .ts { color: var(--ts); } .tn { color: var(--tn); } .tb { color: var(--tb); } .tc { color: var(--tc); font-style: italic; } .tp { color: var(--tp); }
+  .c0 { color: var(--tk); } .c1 { color: var(--ts); } .c2 { color: var(--tn); } .c3 { color: var(--tb); }
+  .status { padding: 8px 12px; font-size: 13px; border-top: 1px solid var(--line); min-height: 36px; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
+  .small { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 30px; padding: 0 10px; }
+  select.small { padding: 0 6px; }
+  .samples { display: flex; gap: 6px; flex-wrap: wrap; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea, .ed pre) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🔁 JSON · YAML · CSV</h1><div class="samples" id="samples"></div></header>
+  <div class="panes">
+    <section class="pane"><div class="bar"><b>Input</b><div class="seg" id="inFmt"></div><button type="button" class="small" id="swap" title="Use the output as input">⇄</button></div><div class="ed"><pre aria-hidden="true"></pre><textarea id="in" spellcheck="false" aria-label="Input data"></textarea></div><div class="status" id="inStatus" role="status"></div></section>
+    <section class="pane"><div class="bar"><b>Output</b><div class="seg" id="outFmt"></div><select class="small" id="indent" aria-label="Indent"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="0">Minified</option></select><button type="button" class="small" id="copy">Copy</button><button type="button" class="small" id="dl">Save</button></div><div class="ed"><pre aria-hidden="true"></pre><textarea id="out" spellcheck="false" readonly aria-label="Output data"></textarea></div><div class="status" id="outStatus"></div></section>
+  </div>
+</main>
+<script>
+(function () {
+  // The input text and format choices are kept in one key (input capped to
+  // 100,000 characters so it always fits a single synced value).
+  var KEY = 'convert:state', MAX = 100000, FMTS = ['auto', 'json', 'yaml', 'csv'];
+  var SAMPLES = {
+    'JSON': '{\n  "trip": "Lisbon",\n  "days": 5,\n  "travellers": [\n    { "name": "Ana", "age": 34, "vegetarian": true },\n    { "name": "Leo", "age": 36, "vegetarian": false }\n  ],\n  "budget": { "hotel": 480, "food": 300 }\n}',
+    'YAML': 'service: web\nreplicas: 3\nports:\n  - 80\n  - 443\nenv:\n  NODE_ENV: production\n  LOG_LEVEL: info\n# comments are fine in YAML\nhealthcheck: { path: /health, interval: 30s }',
+    'CSV': 'name,team,points,active\nMia,Red,42,true\nLeo,Blue,37,true\nAva,Red,51,false\n"Smith, Jo",Green,29,true'
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || typeof st.text !== 'string') st = { text: SAMPLES.JSON, inF: 'auto', outF: 'yaml', indent: 2 };
+  $('in').value = st.text; $('indent').value = String(st.indent);
+  function seg(box, list, key) { box.textContent = ''; list.forEach(function (f) { var b = document.createElement('button'); b.type = 'button'; b.textContent = f.toUpperCase(); b.setAttribute('aria-pressed', st[key] === f); b.addEventListener('click', function () { st[key] = f; seg(box, list, key); run(); }); box.append(b); }); }
+  Object.keys(SAMPLES).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.className = 'small'; b.textContent = 'Sample ' + k; b.addEventListener('click', function () { $('in').value = SAMPLES[k]; st.inF = 'auto'; seg($('inFmt'), FMTS, 'inF'); run(); }); $('samples').append(b); });
+  function detect(t) { var s = t.trim(); if (!s) return null; if (/^[\[{]/.test(s)) return 'json'; var lines = s.split('\n'); if (lines.length > 1 && lines[0].indexOf(',') >= 0 && !/:\s/.test(lines[0])) return 'csv'; return 'yaml'; }
+  function parse(t, f) {
+    if (f === 'json') return JSON.parse(t);
+    if (f === 'yaml') return jsyaml.load(t);
+    var r = Papa.parse(t.trim(), { header: true, dynamicTyping: true, skipEmptyLines: true }); if (r.errors.length) { var e = r.errors[0]; throw new Error(e.message + (e.row != null ? ' (row ' + (e.row + 2) + ')' : '')); } return r.data;
+  }
+  function flat(o, p, out) { out = out || {}; Object.keys(o || {}).forEach(function (k) { var v = o[k], key = p ? p + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) flat(v, key, out); else out[key] = Array.isArray(v) ? JSON.stringify(v) : v; }); return out; }
+  function emit(data, f, ind) {
+    if (f === 'json') return JSON.stringify(data, null, ind || undefined);
+    if (f === 'yaml') return jsyaml.dump(data, { indent: ind || 2, flowLevel: ind ? -1 : 1, lineWidth: 100 });
+    // CSV: a list of objects becomes rows; a single object becomes one row;
+    // nested objects are flattened to dotted column names.
+    var rows = Array.isArray(data) ? data : data && typeof data === 'object' ? (function () { var arr = Object.keys(data).map(function (k) { return data[k]; }).filter(Array.isArray)[0]; return arr && arr.length && typeof arr[0] === 'object' ? arr : [data]; })() : [{ value: data }];
+    return Papa.unparse(rows.map(function (r) { return r && typeof r === 'object' ? flat(r) : { value: r }; }));
+  }
+  function stats(d) { if (Array.isArray(d)) return d.length + ' item' + (d.length === 1 ? '' : 's'); if (d && typeof d === 'object') return Object.keys(d).length + ' top-level key' + (Object.keys(d).length === 1 ? '' : 's'); return typeof d; }
+  // ---------- Syntax colours ----------
+  // A small tokenizer per format; very long text is left plain so typing stays quick.
+  var HL_MAX = 30000;
+  function esc(t) { return t.replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; }); }
+  function span(c, t) { return '<span class="' + c + '">' + esc(t) + '</span>'; }
+  function scalars(t) {
+    return t.replace(/("(?:\\.|[^"\\\n])*"?|'(?:[^'\n])*'?)|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|\b(true|false|null|yes|no|on|off|~)\b|([^"'\d\w]+|[\w.-]+)/g, function (m, str, num, bool, other) {
+      return str ? span('ts', str) : num ? span('tn', num) : bool ? span('tb', bool) : /^[\[\]{},:-]+$/.test(other || '') ? span('tp', m) : esc(m);
+    });
+  }
+  function hlJson(t) {
+    return t.replace(/("(?:\\.|[^"\\\n])*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])|([^"\d{}\[\],:tfn-]+|[\s\S])/g, function (m, str, colon, num, bool, punct) {
+      if (str) return span(colon ? 'tk' : 'ts', str) + (colon ? span('tp', colon) : '');
+      return num ? span('tn', num) : bool ? span('tb', bool) : punct ? span('tp', punct) : esc(m);
+    });
+  }
+  function hlYaml(t) {
+    return t.split('\n').map(function (line) {
+      var hash = line.search(/(^|\s)#/), comment = '';
+      if (hash >= 0 && (line.slice(0, hash).split('"').length % 2) && (line.slice(0, hash).split("'").length % 2)) { comment = line.slice(hash); line = line.slice(0, hash); }
+      var m = line.match(/^(\s*(?:-\s+)*)("[^"]*"|'[^']*'|[^\s#'"{\[][^:#]*?)(:)(?=\s|$)/), out;
+      if (m) out = esc(m[1]).replace(/-/g, '<span class="tp">-</span>') + span('tk', m[2]) + span('tp', m[3]) + scalars(line.slice(m[0].length));
+      else { var d = line.match(/^(\s*)(-)(?=\s|$)/); out = d ? esc(d[1]) + span('tp', d[2]) + scalars(line.slice(d[0].length)) : scalars(line); }
+      return out + (comment ? span('tc', comment) : '');
+    }).join('\n');
+  }
+  function hlCsv(t) {
+    // Columns take turns in four colours, so a row's fields line up by colour with the header.
+    return t.split('\n').map(function (line) {
+      var col = 0, out = '';
+      line.replace(/("(?:[^"]|"")*"?|[^,]*)(,?)/g, function (m, field, comma) { if (!m) return m; out += span('c' + (col % 4), field) + (comma ? span('tp', comma) : ''); col++; return m; });
+      return out;
+    }).join('\n');
+  }
+  function paint(ta, f) {
+    var ed = ta.parentNode, pre = ed.firstChild, t = ta.value;
+    var on = !!f && t.length <= HL_MAX; ed.classList.toggle('hl', on);
+    if (!on) { pre.textContent = ''; return; }
+    pre.innerHTML = (f === 'json' ? hlJson(t) : f === 'yaml' ? hlYaml(t) : hlCsv(t)) + '\n';
+    pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft;
+  }
+  ['in', 'out'].forEach(function (id) { var ta = $(id); ta.addEventListener('scroll', function () { var pre = ta.parentNode.firstChild; pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; }); });
+  function inFormat() { return st.inF === 'auto' ? detect($('in').value) : st.inF; }
+  function run() { convert(); paint($('in'), inFormat()); paint($('out'), $('out').value ? st.outF : null); }
+
+  function convert() {
+    var t = $('in').value; if (t.length > MAX) { t = t.slice(0, MAX); }
+    st.text = t; st.indent = +$('indent').value; write(KEY, st);
+    var f = st.inF === 'auto' ? detect(t) : st.inF, is = $('inStatus'), os = $('outStatus');
+    if (!f) { is.textContent = 'Paste JSON, YAML or CSV'; is.className = 'status'; $('out').value = ''; os.textContent = ''; return; }
+    try { var data = parse(t, f); is.textContent = '✓ Valid ' + f.toUpperCase() + (st.inF === 'auto' ? ' (detected)' : '') + ' · ' + stats(data); is.className = 'status ok';
+      try { var o = emit(data, st.outF === 'auto' ? 'json' : st.outF, st.indent); $('out').value = o; os.textContent = o.length.toLocaleString() + ' characters · ' + o.split('\n').length + ' lines'; os.className = 'status'; } catch (e2) { $('out').value = ''; os.textContent = 'Can’t write this as ' + st.outF.toUpperCase() + ': ' + e2.message; os.className = 'status bad'; }
+    } catch (e) { var msg = String(e.message || e).split('\n')[0]; is.textContent = '✗ ' + msg; is.className = 'status bad'; os.textContent = 'Fix the input to see output'; os.className = 'status'; }
+  }
+  $('in').addEventListener('input', function () { paint($('in'), inFormat()); clearTimeout(run.t); run.t = setTimeout(run, 150); });
+  $('in').addEventListener('keydown', function (e) { if (e.key === 'Tab') { e.preventDefault(); var ta = e.target, s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); run(); } });
+  $('indent').addEventListener('change', run);
+  $('swap').addEventListener('click', function () { if (!$('out').value) return; $('in').value = $('out').value; var from = st.inF; st.inF = st.outF; st.outF = from === 'auto' ? 'json' : from; seg($('inFmt'), FMTS, 'inF'); seg($('outFmt'), FMTS.slice(1), 'outF'); run(); });
+  $('copy').addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText($('out').value).then(function () { $('copy').textContent = 'Copied ✓'; setTimeout(function () { $('copy').textContent = 'Copy'; }, 1200); }, function () {}); });
+  $('dl').addEventListener('click', function () { var f = st.outF, a = document.createElement('a'); a.href = 'data:' + (f === 'json' ? 'application/json' : f === 'csv' ? 'text/csv' : 'text/yaml') + ';charset=utf-8,' + encodeURIComponent($('out').value); a.download = 'data.' + (f === 'yaml' ? 'yaml' : f); document.body.append(a); a.click(); a.remove(); });
+  if (st.outF === 'auto') st.outF = 'json';
+  seg($('inFmt'), FMTS, 'inF'); seg($('outFmt'), FMTS.slice(1), 'outF'); run();
+})();
+</script>
+</body>
+</html>

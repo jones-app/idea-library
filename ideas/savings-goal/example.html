@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A jar that fills up as you save toward a new bike.">
+<meta name="jones:icon" content="🪙">
+<title>Savings Jars</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f6f1; --surface: #ffffff; --fg: #17221a; --muted: #607064; --line: #dbe4dc; --coin: #f0b429; --glass: rgba(120,170,200,.18); --glass-edge: rgba(90,130,160,.55); --accent: #2b8a3e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c110d; --surface: #151c17; --fg: #e5efe7; --muted: #92a397; --line: #243028; --coin: #ffc94d; --glass: rgba(150,200,230,.10); --glass-edge: rgba(170,210,235,.45); --accent: #51cf66; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c110d; --surface: #151c17; --fg: #e5efe7; --muted: #92a397; --line: #243028; --coin: #ffc94d; --glass: rgba(150,200,230,.10); --glass-edge: rgba(170,210,235,.45); --accent: #51cf66; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  /* Goals scroll sideways; the New goal button stays beside them. */
+  .goalbar { display: flex; gap: 6px; align-items: flex-start; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; flex: 0 1 auto; min-width: 0; }
+  .newgoal { flex: none; min-height: 40px; border-radius: 999px; border: 1px dashed var(--line); background: transparent; color: var(--fg); font: inherit; font-size: 14px; padding: 0 14px; }
+  .tabs button { flex: none; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; padding: 0 14px; }
+  .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .hero { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+  .jar { position: relative; width: 140px; height: 180px; }
+  .jar .lid { position: absolute; top: 0; left: 28px; right: 28px; height: 18px; border-radius: 6px; background: var(--muted); opacity: .6; }
+  .jar .glass { position: absolute; top: 14px; left: 8px; right: 8px; bottom: 0; border: 3px solid var(--glass-edge); border-radius: 22px 22px 30px 30px; background: var(--glass); overflow: hidden; }
+  .jar .fill { position: absolute; left: 0; right: 0; bottom: 0; background: repeating-radial-gradient(circle at 20% 30%, var(--coin) 0 6px, color-mix(in srgb, var(--coin) 75%, #7a4d00) 6px 8px); transition: height 1s cubic-bezier(.3,1.3,.5,1); }
+  .jar .pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 26px ui-rounded, -apple-system, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.3); color: #fff; }
+  .info h1 { margin: 0; font-size: 22px; }
+  .info .amount { font: 800 26px ui-rounded, -apple-system, sans-serif; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .info .muted, .muted { color: var(--muted); font-size: 14px; margin: 0; }
+  form { display: flex; gap: 8px; }
+  input { font: inherit; color: var(--fg); min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 12px; min-width: 0; flex: 1; }
+  .btn { font: inherit; color: var(--fg); min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .quick { display: flex; gap: 6px; }
+  .quick button { flex: 1; min-height: 40px; }
+  h2 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .log { display: flex; flex-direction: column; gap: 4px; }
+  .log div { display: flex; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+  .log .neg { color: #c92a2a; }
+  .edit { display: flex; gap: 8px; flex-wrap: wrap; }
+  .coinfall { position: fixed; font-size: 26px; pointer-events: none; animation: fall .9s ease-in forwards; z-index: 5; }
+  @keyframes fall { from { transform: translateY(-40px) rotate(0); opacity: 1; } to { transform: translateY(160px) rotate(260deg); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .jar .fill { transition: none; } .coinfall { display: none; } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #tabs { padding-bottom: 12px !important; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line; border-radius: 16px; background: var(--surface; color: var(--fg; box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line; border-radius: 10px; background: var(--bg; color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line; border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--fg; border-color: var(--fg; color: var(--surface; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <div class="goalbar"><div class="tabs" role="group" aria-label="Goals" id="tabs"></div><button type="button" class="newgoal" id="newGoal">＋ New goal</button></div>
+  <section class="hero">
+    <div class="jar" aria-hidden="true"><div class="lid"></div><div class="glass"><div class="fill" id="fill"></div><div class="pct" id="pct"></div></div></div>
+    <div class="info"><h1 id="name"></h1><div class="amount" id="amount"></div><p class="muted" id="pace"></p></div>
+  </section>
+  <form id="dep"><input id="amt" inputmode="decimal" placeholder="Amount" aria-label="Amount to add"><button type="submit" class="btn primary">Add</button><button type="button" class="btn" id="withdraw">Take out</button></form>
+  <div class="quick" id="quick"></div>
+  <details class="muted"><summary>Edit goal</summary>
+    <div class="edit" style="margin-top:8px"><input id="gname" aria-label="Goal name" maxlength="30"><input id="gtarget" inputmode="decimal" aria-label="Target amount" style="max-width:130px"><button type="button" class="btn" id="delGoal">Delete</button></div>
+  </details>
+  <h2>History</h2>
+  <div class="log" id="log"></div>
+</main>
+<script>
+(function () {
+  // One key per goal (name, target, deposits), so saving toward different
+  // goals on paired phones merges.
+  var INDEX = 'savings:index', GOAL = 'savings:goal:', ACTIVE = 'savings:active';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' });
+  var index = read(INDEX, null);
+  if (!Array.isArray(index)) {
+    var now = Date.now(), day = 86400000;
+    write(GOAL + 'bike', { name: 'A new bike', target: 1200, log: [[now - 60 * day, 150], [now - 45 * day, 80], [now - 30 * day, 120], [now - 14 * day, 60], [now - 3 * day, 90]] });
+    index = ['bike']; write(INDEX, index);
+  }
+  var active = read(ACTIVE, index[0]); if (index.indexOf(active) < 0) active = index[0];
+  function goal() { var g = read(GOAL + active, null); return g && Array.isArray(g.log) ? g : { name: 'Goal', target: 100, log: [] }; }
+  function saved(g) { return g.log.reduce(function (s, e) { return s + e[1]; }, 0); }
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; }
+  function render() {
+    var tabs = $('tabs'); tabs.textContent = '';
+    index.forEach(function (id) { var g = read(GOAL + id, null); if (!g) return; var b = document.createElement('button'); b.type = 'button'; b.textContent = g.name; b.setAttribute('aria-pressed', String(id === active)); b.addEventListener('click', function () { active = id; write(ACTIVE, active); render(); }); tabs.append(b); });
+    var g = goal(), have = saved(g), pct = Math.max(0, Math.min(1, have / g.target));
+    $('name').textContent = g.name; $('amount').textContent = money.format(have) + ' / ' + money.format(g.target);
+    $('fill').style.height = (pct * 100) + '%'; $('pct').textContent = Math.round(pct * 100) + '%';
+    // Pace from the average over the saving period so far.
+    if (have >= g.target) $('pace').textContent = '🎉 Goal reached!';
+    else if (g.log.length >= 2) {
+      var first = g.log[0][0], days = Math.max(1, (Date.now() - first) / 86400000), perDay = have / days;
+      if (perDay > 0) { var eta = new Date(Date.now() + (g.target - have) / perDay * 86400000); $('pace').textContent = 'At this pace: ' + eta.toLocaleDateString([], { month: 'long', year: 'numeric' }) + ' · ' + money.format(perDay * 30) + ' a month'; }
+      else $('pace').textContent = 'Keep going!';
+    } else $('pace').textContent = 'Add a couple of deposits to see your pace.';
+    $('gname').value = g.name; $('gtarget').value = g.target; $('delGoal').disabled = index.length < 2;
+    var log = $('log'); log.textContent = '';
+    g.log.slice().reverse().slice(0, 30).forEach(function (e) { var d = document.createElement('div'); var a = document.createElement('span'); a.textContent = new Date(e[0]).toLocaleDateString(); var b = document.createElement('b'); b.textContent = (e[1] > 0 ? '+' : '') + money.format(e[1]); if (e[1] < 0) b.className = 'neg'; d.append(a, b); log.append(d); });
+    if (!g.log.length) log.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No deposits yet.' }));
+  }
+  function add(v) {
+    if (!isFinite(v) || !v) return; var g = goal(); g.log.push([Date.now(), v]); if (g.log.length > 400) g.log.splice(0, g.log.length - 400); write(GOAL + active, g);
+    if (v > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { var r = document.querySelector('.jar').getBoundingClientRect(); for (var i = 0; i < 4; i++) { var c = document.createElement('div'); c.className = 'coinfall'; c.textContent = '🪙'; c.style.left = r.left + 40 + Math.random() * 50 + 'px'; c.style.top = r.top - 10 + 'px'; c.style.animationDelay = i * 90 + 'ms'; document.body.append(c); setTimeout(function (el) { el.remove(); }, 1300, c); } }
+    render();
+  }
+  $('dep').addEventListener('submit', function (e) { e.preventDefault(); add(Math.abs(num($('amt').value))); $('amt').value = ''; });
+  $('withdraw').addEventListener('click', function () { var v = Math.abs(num($('amt').value)); if (v) add(-v); $('amt').value = ''; });
+  [5, 10, 20, 50].forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '+' + money.format(v).replace(/[.,]00/, ''); b.addEventListener('click', function () { add(v); }); $('quick').append(b); });
+  $('gname').addEventListener('change', function () { var g = goal(); g.name = this.value.trim() || 'Goal'; write(GOAL + active, g); render(); });
+  $('gtarget').addEventListener('change', function () { var g = goal(), t = num(this.value); if (t > 0) { g.target = t; write(GOAL + active, g); } render(); });
+  // Asks inside the page: embedded browsers block confirm() and prompt(), so buttons that asked first looked dead.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  $('newGoal').addEventListener('click', function () { var id = Date.now().toString(36); write(GOAL + id, { name: 'New goal', target: 500, log: [] }); index.push(id); write(INDEX, index); active = id; write(ACTIVE, active); render(); var ed = $('gname').closest('details'); if (ed) ed.open = true; $('gname').focus(); $('gname').select(); });
+  $('delGoal').addEventListener('click', function () { if (index.length < 2) return; var id = active; ask({ text: 'Delete “' + goal().name + '” and its history?', ok: 'Delete' }).then(function (yes) { if (!yes || index.indexOf(id) < 0) return; try { localStorage.removeItem(GOAL + id); } catch (e) {} index = index.filter(function (x) { return x !== id; }); write(INDEX, index); active = index[0]; write(ACTIVE, active); render(); }); });
+  render();
+})();
+</script>
+</body>
+</html>

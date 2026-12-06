@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Turn names and booking codes into NATO alphabet words to read out on the phone.">
+<meta name="jones:icon" content="📻">
+<title>Spell It Out</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f4f8; --surface: #ffffff; --fg: #111820; --muted: #5f6b78; --line: #dde3ea; --accent: #0b7285; --letter: #e7f5f8; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b1015; --surface: #141b22; --fg: #e8eef4; --muted: #93a1ae; --line: #23303b; --accent: #3bc9db; --letter: #11303a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b1015; --surface: #141b22; --fg: #e8eef4; --muted: #93a1ae; --line: #23303b; --accent: #3bc9db; --letter: #11303a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 4px 0 0; font-size: 22px; }
+  .input { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; min-height: 56px; font: 700 24px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; }
+  select, button { font: inherit; color: var(--fg); min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bar select { flex: 1; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; min-height: 64px; }
+  .card.now { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .card .ch { width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--letter); display: flex; align-items: center; justify-content: center; font: 800 22px ui-monospace, monospace; color: var(--accent); }
+  .card .word { font-size: 21px; font-weight: 700; overflow-wrap: anywhere; }
+  .card.space { opacity: .5; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 0; }
+  .history { display: flex; flex-wrap: wrap; gap: 6px; }
+  .history button { font-family: ui-monospace, monospace; letter-spacing: .08em; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Spell it out</h1>
+  <div class="input"><input id="text" placeholder="BOOKING REF" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Text to spell"></div>
+  <div class="bar">
+    <select id="alphabet" aria-label="Alphabet"><option value="nato">NATO / ICAO</option><option value="de">German (DIN 5009)</option><option value="it">Italian</option></select>
+    <button type="button" class="primary" id="speak">🔊 Read aloud</button>
+    <button type="button" id="keep">Keep</button>
+  </div>
+  <div class="cards" id="cards" aria-live="polite"></div>
+  <p class="muted" id="hint">Type a name, postcode, or booking reference. Read the big words out loud on the call.</p>
+  <h2>Recent</h2>
+  <div class="history" id="history"></div>
+</main>
+<script>
+(function () {
+  var A = {
+    nato: 'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(' '),
+    de: 'Aachen Berlin Chemnitz Düsseldorf Essen Frankfurt Goslar Hamburg Ingelheim Jena Köln Leipzig München Nürnberg Offenbach Potsdam Quickborn Rostock Salzwedel Tübingen Unna Völklingen Wuppertal Xanten Ypsilon Zwickau'.split(' '),
+    it: 'Ancona Bologna Como Domodossola Empoli Firenze Genova Hotel Imola Jolly Kappa Livorno Milano Napoli Otranto Palermo Quarto Roma Savona Torino Udine Venezia Washington Xilofono Yacht Zara'.split(' '),
+  };
+  var DIGITS = { nato: ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Niner'], de: ['Null', 'Eins', 'Zwo', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun'], it: ['Zero', 'Uno', 'Due', 'Tre', 'Quattro', 'Cinque', 'Sei', 'Sette', 'Otto', 'Nove'] };
+  var EXTRA = { de: { 'Ä': 'Umlaut Aachen', 'Ö': 'Umlaut Offenbach', 'Ü': 'Umlaut Unna', 'ß': 'Eszett' } };
+  var LANG = { nato: 'en-US', de: 'de-DE', it: 'it-IT' };
+  var SYM = { '-': 'Dash', '/': 'Slash', '.': 'Point', '@': 'At', '_': 'Underscore', '+': 'Plus', '#': 'Hash' };
+  var KEY = 'spell-it-out:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { alphabet: 'nato', text: 'JONES 42', history: [] };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function save() { try { var json = JSON.stringify(st); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  $('text').value = st.text; $('alphabet').value = st.alphabet;
+  if (!('speechSynthesis' in window)) $('speak').hidden = true;
+
+  function words(text) {
+    return Array.from(text.toUpperCase()).map(function (ch) {
+      if (ch === ' ') return [' ', '(space)'];
+      var ex = EXTRA[st.alphabet] && EXTRA[st.alphabet][ch]; if (ex) return [ch, ex];
+      var i = ch.charCodeAt(0) - 65; if (i >= 0 && i < 26) return [ch, A[st.alphabet][i]];
+      if (/[0-9]/.test(ch)) return [ch, DIGITS[st.alphabet][Number(ch)]];
+      return [ch, SYM[ch] || ch];
+    });
+  }
+  function render(active) {
+    var box = $('cards'); box.textContent = '';
+    words($('text').value).forEach(function (w, i) {
+      var c = document.createElement('div'); c.className = 'card' + (w[0] === ' ' ? ' space' : '') + (i === active ? ' now' : '');
+      var ch = document.createElement('span'); ch.className = 'ch'; ch.textContent = w[0] === ' ' ? '␣' : w[0];
+      var wd = document.createElement('span'); wd.className = 'word'; wd.textContent = w[1];
+      c.append(ch, wd); box.append(c);
+    });
+    renderHistory();
+  }
+  function renderHistory() {
+    var h = $('history'); h.textContent = '';
+    st.history.forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', function () { $('text').value = t; st.text = t; save(); render(); }); h.append(b); });
+    if (!st.history.length) { var p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Tap Keep to save a spell-out for later.'; h.append(p); }
+  }
+  function speak() {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    var list = words($('text').value).filter(function (w) { return w[0] !== ' '; });
+    list.forEach(function (w, i) {
+      var u = new SpeechSynthesisUtterance(w[1]); u.lang = LANG[st.alphabet]; u.rate = 0.85;
+      u.onstart = function () { var all = words($('text').value), idx = -1, n = -1; all.forEach(function (x, j) { if (x[0] !== ' ') n++; if (n === i && idx < 0) idx = j; }); render(idx); };
+      if (i === list.length - 1) u.onend = function () { render(); };
+      speechSynthesis.speak(u);
+    });
+  }
+  $('text').addEventListener('input', function () { st.text = this.value; save(); render(); });
+  $('alphabet').addEventListener('change', function () { st.alphabet = this.value; save(); render(); });
+  $('speak').addEventListener('click', speak);
+  $('keep').addEventListener('click', function () { var t = $('text').value.trim().toUpperCase(); if (!t) return; st.history = [t].concat(st.history.filter(function (x) { return x !== t; })).slice(0, 12); save(); renderHistory(); });
+  render();
+})();
+</script>
+</body>
+</html>

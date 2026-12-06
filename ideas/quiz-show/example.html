@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A general-knowledge game show for 2–4 players with buzzers, double points, and a jackpot final.">
+<meta name="jones:icon" content="🏆">
+<title>Showtime Quiz</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #eae6ff; --bg2: #fdf0ff; --ink: #1d1638; --muted: #6a6188; --panel: rgba(255,255,255,.78); --line: rgba(60,40,140,.14); --accent: #6b3cf0; --gold: #e0a100; --good: #18a058; --bad: #d83a3a; --beam: rgba(255,255,255,.55); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #0c0820; --bg2: #26104a; --ink: #f4f0ff; --muted: #a79cc9; --panel: rgba(30,20,60,.72); --line: rgba(200,180,255,.16); --accent: #9d7bff; --gold: #ffcc3d; --good: #3ddc84; --bad: #ff6464; --beam: rgba(180,150,255,.16); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #0c0820; --bg2: #26104a; --ink: #f4f0ff; --muted: #a79cc9; --panel: rgba(30,20,60,.72); --line: rgba(200,180,255,.16); --accent: #9d7bff; --gold: #ffcc3d; --good: #3ddc84; --bad: #ff6464; --beam: rgba(180,150,255,.16); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; }
+  body { color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: radial-gradient(120% 80% at 50% 0%, var(--bg2), var(--bg1)); background-color: var(--bg1); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; position: relative; }
+  .beams { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .beams i { position: absolute; top: -20%; width: 30%; height: 140%; background: linear-gradient(var(--beam), transparent 70%); transform-origin: top center; filter: blur(6px); animation: sweep 7s ease-in-out infinite alternate; }
+  .beams i:nth-child(1) { left: 5%; transform: rotate(-18deg); }
+  .beams i:nth-child(2) { right: 5%; transform: rotate(18deg); animation-delay: -3s; }
+  @keyframes sweep { from { transform: rotate(-22deg); } to { transform: rotate(14deg); } }
+  header { position: relative; display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 4px; }
+  header .logo { font-weight: 900; font-size: 20px; letter-spacing: -.02em; flex: 1; }
+  header .logo span { color: var(--accent); }
+  .tag { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; min-height: 44px; min-width: 44px; padding: 0 14px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 800; min-height: 54px; font-size: 18px; }
+  main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 14px; overflow: auto; }
+  .center { max-width: 640px; width: 100%; margin: auto; display: grid; gap: 12px; }
+  h1 { margin: 0; font-size: clamp(30px, 8vw, 52px); font-weight: 900; letter-spacing: -.03em; text-align: center; line-height: 1.05; }
+  h2 { margin: 0; font-size: 20px; }
+  .sub { text-align: center; color: var(--muted); margin: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .chips { display: flex; gap: 8px; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .players { display: grid; gap: 8px; margin-top: 10px; }
+  .players label { display: flex; align-items: center; gap: 10px; }
+  .players .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  .players input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 12px; }
+  .players kbd { font: 600 12px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+  .fame { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+  .fame li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+  .fame li b { color: var(--ink); }
+  .qcard { text-align: center; }
+  .qmeta { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .question { font-size: clamp(20px, 5.4vw, 30px); font-weight: 800; line-height: 1.2; margin: 0 0 4px; }
+  .timer { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 12px 0 4px; }
+  .timer i { display: block; height: 100%; background: var(--gold); width: 100%; }
+  .host { text-align: center; font-weight: 700; color: var(--muted); min-height: 24px; margin: 6px 0; }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .answers button { min-height: 62px; font-weight: 700; font-size: 16px; text-align: left; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 16px; transition: transform .12s, background .2s; }
+  .answers button b { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--line); flex: none; font-size: 14px; }
+  .answers button:disabled { cursor: default; opacity: 1; }
+  .answers.waiting button { opacity: .7; }
+  .answers button.right { background: var(--good); color: #fff; border-color: var(--good); }
+  .answers button.wrong { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .answers button.dim { opacity: .4; }
+  .buzzers { position: relative; display: grid; gap: 8px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
+  .buzz { --c: #888; min-height: 92px; border-radius: 20px; border: 0; color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 85%, #fff), var(--c)); box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 60%, #000), 0 10px 24px rgba(0,0,0,.25); display: grid; align-content: center; justify-items: center; padding: 4px; touch-action: manipulation; transition: transform .08s, box-shadow .08s, opacity .2s, filter .2s; }
+  .buzz:active { transform: translateY(4px); box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 60%, #000); }
+  .buzz .nm { font-weight: 800; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .buzz .sc { font-weight: 900; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .buzz .k { font: 600 11px ui-monospace, monospace; opacity: .8; }
+  .buzz.locked { opacity: .35; filter: grayscale(.7); }
+  .buzz.active { animation: glow .6s ease-in-out infinite alternate; }
+  @keyframes glow { from { box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 60%, #000), 0 0 0 0 var(--c); } to { box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 60%, #000), 0 0 0 10px color-mix(in srgb, var(--c) 35%, transparent); } }
+  .board { display: grid; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); font-weight: 800; font-size: 18px; }
+  .row .bar { flex: 1; height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .row .bar i { display: block; height: 100%; transition: width .8s cubic-bezier(.2,.8,.2,1); }
+  .row .pts { font-variant-numeric: tabular-nums; min-width: 54px; text-align: right; }
+  .podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; margin-top: 10px; }
+  .podium div { flex: 1; max-width: 130px; border-radius: 14px 14px 0 0; display: grid; align-content: start; justify-items: center; padding-top: 10px; color: #fff; font-weight: 800; }
+  .podium span { font-size: 13px; font-weight: 700; opacity: .9; }
+  .roundcard { text-align: center; }
+  .roundcard .big { font-size: clamp(44px, 14vw, 90px); font-weight: 900; letter-spacing: -.04em; line-height: 1; background: linear-gradient(90deg, var(--accent), var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pop { animation: pop .45s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+  canvas.confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  @media (min-width: 760px) { .buzz { min-height: 110px; } .answers button { min-height: 72px; font-size: 18px; } }
+  @media (prefers-reduced-motion: reduce) { .beams i, .buzz.active, .pop { animation: none; } .row .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="beams" aria-hidden="true"><i></i><i></i></div>
+<header><div class="logo">Showtime<span>★</span>Quiz</div><span class="tag" id="roundTag" hidden></span><button type="button" id="mute" aria-label="Mute sounds">🔊</button></header>
+<main id="main" aria-live="polite"></main>
+<div class="buzzers" id="buzzers" hidden></div>
+<canvas class="confetti" id="confetti" hidden></canvas>
+<script>
+(function () {
+  var PREFS_KEY = 'quiz-show:prefs', FAME_KEY = 'quiz-show:fame';
+  var COLORS = ['#e0457b', '#2f8cf0', '#f2a516', '#21b07a'], KEYS = ['a', 'l', 'z', 'm'];
+  var ROUNDS = [
+    { name: 'Warm-up', n: 5, pts: 100, penalty: 0, blurb: '100 points a question. No penalty for wrong answers – buzz bravely!' },
+    { name: 'Double Up', n: 5, pts: 200, penalty: 100, blurb: '200 points a question – but a wrong answer costs you 100.' },
+    { name: 'Jackpot', n: 1, pts: 500, penalty: 250, blurb: 'One question. 500 points. A wrong answer loses 250.' }
+  ];
+  var ASK_TIME = 15, ANSWER_TIME = 7;
+  // First answer is the correct one; they are shuffled when shown.
+  var BANK = [
+    ['Geography', 'Which is the largest ocean on Earth?', ['Pacific', 'Atlantic', 'Indian', 'Arctic']],
+    ['Science', 'Which gas do plants take from the air for photosynthesis?', ['Carbon dioxide', 'Oxygen', 'Nitrogen', 'Helium']],
+    ['Space', 'Which planet is known as the Red Planet?', ['Mars', 'Jupiter', 'Venus', 'Mercury']],
+    ['History', 'In which year did the Berlin Wall fall?', ['1989', '1991', '1985', '1979']],
+    ['Music', 'How many keys does a standard piano have?', ['88', '76', '92', '64']],
+    ['Nature', 'What is a group of crows called?', ['A murder', 'A pride', 'A gaggle', 'A pod']],
+    ['Food', 'Paella comes from which country?', ['Spain', 'Italy', 'Portugal', 'Mexico']],
+    ['Science', 'What is the chemical symbol for gold?', ['Au', 'Ag', 'Gd', 'Go']],
+    ['Geography', 'What is the capital of Canada?', ['Ottawa', 'Toronto', 'Vancouver', 'Montreal']],
+    ['Art', 'Who painted the Mona Lisa?', ['Leonardo da Vinci', 'Michelangelo', 'Raphael', 'Botticelli']],
+    ['Sport', 'How many players does a football (soccer) team have on the pitch?', ['11', '10', '9', '12']],
+    ['Animals', 'What is the fastest land animal?', ['Cheetah', 'Pronghorn', 'Lion', 'Greyhound']],
+    ['Language', 'Which language has the most native speakers?', ['Mandarin Chinese', 'English', 'Spanish', 'Hindi']],
+    ['Science', 'How many bones are in an adult human body?', ['206', '196', '212', '186']],
+    ['Space', 'What is the closest star to Earth?', ['The Sun', 'Proxima Centauri', 'Sirius', 'Polaris']],
+    ['Geography', 'Which is the longest river in South America?', ['Amazon', 'Paraná', 'Orinoco', 'Magdalena']],
+    ['History', 'Who was the first person to walk on the Moon?', ['Neil Armstrong', 'Buzz Aldrin', 'Yuri Gagarin', 'Michael Collins']],
+    ['Tech', 'In a web address, what does “www” stand for?', ['World Wide Web', 'Wide World Web', 'Web World Wide', 'World Web Window']],
+    ['Maths', 'What is the square root of 144?', ['12', '14', '11', '16']],
+    ['Nature', 'Bamboo is a giant type of what?', ['Grass', 'Tree', 'Fern', 'Moss']],
+    ['Food', 'Which nut is the main ingredient of marzipan?', ['Almond', 'Hazelnut', 'Cashew', 'Walnut']],
+    ['Science', 'At sea level, water boils at how many degrees Celsius?', ['100', '90', '110', '212']],
+    ['Animals', 'How many hearts does an octopus have?', ['3', '1', '2', '8']],
+    ['Geography', 'What is the largest hot desert in the world?', ['Sahara', 'Arabian', 'Gobi', 'Kalahari']],
+    ['Music', 'How many lines are in a standard musical staff?', ['5', '4', '6', '7']],
+    ['History', 'Which ancient wonder stood in Alexandria?', ['The Lighthouse', 'The Colossus', 'The Hanging Gardens', 'The Mausoleum']],
+    ['Science', 'What is the hardest natural material?', ['Diamond', 'Quartz', 'Granite', 'Topaz']],
+    ['Sport', 'In tennis, what is a score of zero called?', ['Love', 'Nil', 'Duck', 'Blank']],
+    ['Space', 'How many moons does Mars have?', ['2', '0', '1', '4']],
+    ['Geography', 'Mount Kilimanjaro is in which country?', ['Tanzania', 'Kenya', 'Uganda', 'Ethiopia']]
+  ];
+
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  var prefs = read(PREFS_KEY, null) || {};
+  var count = [2, 3, 4].indexOf(prefs.count) >= 0 ? prefs.count : 3;
+  var names = Array.isArray(prefs.names) ? prefs.names.slice(0, 4) : [];
+  ['Robin', 'Alex', 'Sam', 'Jo'].forEach(function (n, i) { if (!names[i]) names[i] = n; });
+  var muted = !!prefs.muted;
+  function savePrefs() { write(PREFS_KEY, { count: count, names: names, muted: muted }); }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- Sound ----------
+  var ac = null;
+  function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
+  function tone(freq, dur, type, vol, when, slide) {
+    if (muted) return; var a = audio(); if (!a) return;
+    var t = a.currentTime + (when || 0), o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  var sfx = {
+    buzz: function () { tone(220, 0.35, 'square', 0.12); tone(330, 0.35, 'square', 0.08); },
+    right: function () { tone(784, 0.15, 'triangle', 0.25); tone(1046, 0.35, 'triangle', 0.25, 0.12); },
+    wrong: function () { tone(160, 0.5, 'sawtooth', 0.12, 0, 90); },
+    tick: function () { tone(1200, 0.04, 'sine', 0.06); },
+    timeout: function () { tone(440, 0.2, 'triangle', 0.15); tone(330, 0.4, 'triangle', 0.15, 0.2); },
+    fanfare: function () { [523, 659, 784, 1046, 784, 1046].forEach(function (f, i) { tone(f, i === 5 ? 0.7 : 0.18, 'triangle', 0.2, i * 0.16); }); },
+    whoosh: function () { tone(300, 0.4, 'sine', 0.08, 0, 1200); }
+  };
+  var muteBtn = document.getElementById('mute');
+  function syncMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sounds' : 'Mute sounds'); }
+  muteBtn.addEventListener('click', function () { muted = !muted; savePrefs(); syncMute(); });
+  syncMute();
+
+  // ---------- Game state ----------
+  var main = document.getElementById('main'), buzzersEl = document.getElementById('buzzers'), roundTag = document.getElementById('roundTag');
+  var game = null, timer = null;
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function vib(p) { if (navigator.vibrate) navigator.vibrate(p); }
+  function stopTimer() { if (timer) { cancelAnimationFrame(timer.raf); timer = null; } }
+  function runTimer(seconds, onEnd) {
+    stopTimer();
+    var start = performance.now(), lastTick = Math.ceil(seconds), t = { raf: 0 };
+    timer = t;
+    (function loop(now) {
+      if (timer !== t) return;
+      var left = seconds - (now - start) / 1000, bar = document.querySelector('.timer i');
+      if (bar) bar.style.width = Math.max(0, left / seconds * 100) + '%';
+      if (left <= 3 && Math.ceil(left) < lastTick) { lastTick = Math.ceil(left); if (left > 0) sfx.tick(); }
+      if (left <= 0) { timer = null; onEnd(); return; }
+      t.raf = requestAnimationFrame(loop);
+    })(start);
+  }
+
+  // ---------- Setup ----------
+  function setup() {
+    stopTimer(); game = null; roundTag.hidden = true; buzzersEl.hidden = true;
+    var fame = read(FAME_KEY, []) || [];
+    main.innerHTML = '<div class="center pop">' +
+      '<h1>Tonight’s<br>contestants</h1><p class="sub">11 questions · 3 rounds · one jackpot</p>' +
+      '<div class="panel"><h2>How many players?</h2><div class="chips" style="margin-top:8px" role="group" aria-label="Number of players">' +
+      [2, 3, 4].map(function (n) { return '<button type="button" data-count="' + n + '" aria-pressed="' + (n === count) + '">' + n + ' players</button>'; }).join('') + '</div>' +
+      '<div class="players">' + names.slice(0, count).map(function (n, i) { return '<label><span class="dot" style="background:' + COLORS[i] + '"></span><input data-name="' + i + '" value="' + esc(n) + '" maxlength="14" aria-label="Player ' + (i + 1) + ' name"><kbd>' + KEYS[i].toUpperCase() + '</kbd></label>'; }).join('') + '</div>' +
+      '<p class="sub" style="text-align:left;margin-top:10px;font-size:14px">Everyone buzzes on their coloured button at the bottom – or with their letter key on a keyboard.</p></div>' +
+      '<button type="button" class="primary" data-act="start">Start the show ✨</button>' +
+      (fame.length ? '<div class="panel"><h2>🏆 Hall of fame</h2><ol class="fame">' + fame.slice(0, 6).map(function (f) { return '<li><span><b>' + esc(f.name) + '</b> beat ' + esc(f.others) + '</span><span>' + f.score + ' pts · ' + esc(f.date) + '</span></li>'; }).join('') + '</ol></div>' : '') +
+      '</div>';
+  }
+  main.addEventListener('input', function (e) { var i = e.target.dataset.name; if (i != null) { names[i] = e.target.value.trim() || ['Robin', 'Alex', 'Sam', 'Jo'][i]; savePrefs(); } });
+  main.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    audio();
+    if (b.dataset.count) { count = +b.dataset.count; savePrefs(); setup(); }
+    else if (b.dataset.act === 'start') startGame();
+    else if (b.dataset.act === 'continue') nextStep();
+    else if (b.dataset.act === 'again') startGame();
+    else if (b.dataset.act === 'setup') setup();
+    else if (b.dataset.ans != null) choose(+b.dataset.ans);
+  });
+
+  function startGame() {
+    var qs = shuffle(BANK), plan = [];
+    ROUNDS.forEach(function (r, ri) { for (var i = 0; i < r.n; i++) plan.push({ round: ri, q: qs.pop() }); });
+    game = { players: names.slice(0, count).map(function (n, i) { return { name: n, color: COLORS[i], score: 0 }; }), plan: plan, i: -1, round: -1 };
+    buzzersEl.hidden = false; buzzersEl.style.gridTemplateColumns = 'repeat(' + count + ', 1fr)';
+    buzzersEl.innerHTML = game.players.map(function (p, i) { return '<button type="button" class="buzz" data-buzz="' + i + '" style="--c:' + p.color + '"><span class="nm">' + esc(p.name) + '</span><span class="sc">0</span><span class="k">' + KEYS[i].toUpperCase() + '</span></button>'; }).join('');
+    nextStep();
+  }
+  function updateBuzzers() {
+    [].forEach.call(buzzersEl.children, function (b, i) {
+      var q = game.q;
+      b.querySelector('.sc').textContent = game.players[i].score;
+      b.classList.toggle('locked', !!(q && q.locked[i]));
+      b.classList.toggle('active', !!(q && q.buzzed === i));
+    });
+  }
+  function nextStep() {
+    var nextI = game.i + 1;
+    if (nextI >= game.plan.length) return finale();
+    var nextRound = game.plan[nextI].round;
+    if (nextRound !== game.round && !game.showedRound) { game.showedRound = true; if (game.round >= 0) return scoreboard(nextRound); return roundIntro(nextRound); }
+    game.showedRound = false; game.i = nextI; game.round = nextRound; ask();
+  }
+  function scoreboard(nextRound) {
+    stopTimer(); game.q = null; updateBuzzers();
+    var max = Math.max.apply(null, game.players.map(function (p) { return Math.max(1, p.score); }));
+    var order = game.players.map(function (p, i) { return i; }).sort(function (a, b) { return game.players[b].score - game.players[a].score; });
+    main.innerHTML = '<div class="center pop"><h1>Scores after ' + esc(ROUNDS[game.round].name) + '</h1><div class="board">' +
+      order.map(function (i) { var p = game.players[i]; return '<div class="row"><span style="color:' + p.color + '">●</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span><span class="bar"><i style="width:0;background:' + p.color + '" data-w="' + Math.max(0, p.score / max * 100) + '"></i></span><span class="pts">' + p.score + '</span></div>'; }).join('') +
+      '</div><button type="button" class="primary" data-act="continue">On to ' + esc(ROUNDS[nextRound].name) + ' →</button></div>';
+    requestAnimationFrame(function () { [].forEach.call(main.querySelectorAll('.bar i'), function (b) { b.style.width = b.dataset.w + '%'; }); });
+    sfx.whoosh();
+  }
+  function roundIntro(r) {
+    stopTimer(); game.q = null; updateBuzzers();
+    roundTag.hidden = false; roundTag.textContent = 'Round ' + (r + 1) + ' · ' + ROUNDS[r].name;
+    main.innerHTML = '<div class="center roundcard pop"><p class="sub">Round ' + (r + 1) + ' of ' + ROUNDS.length + '</p><div class="big">' + esc(ROUNDS[r].name) + '</div><p class="sub" style="font-size:18px">' + esc(ROUNDS[r].blurb) + '</p><button type="button" class="primary" data-act="continue">Let’s play!</button></div>';
+    sfx.whoosh();
+  }
+  function ask() {
+    var item = game.plan[game.i], r = ROUNDS[item.round], opts = shuffle(item.q[2].map(function (t, k) { return { t: t, ok: k === 0 }; }));
+    roundTag.hidden = false; roundTag.textContent = 'Round ' + (item.round + 1) + ' · ' + r.name;
+    var inRound = game.plan.filter(function (p, k) { return p.round === item.round && k <= game.i; }).length;
+    game.q = { opts: opts, locked: {}, buzzed: null, done: false, pts: r.pts, penalty: r.penalty };
+    main.innerHTML = '<div class="center qcard pop"><div class="qmeta"><span class="tag">' + esc(item.q[0]) + '</span><span class="tag">Question ' + inRound + ' of ' + r.n + '</span><span class="tag">' + r.pts + ' pts</span></div>' +
+      '<p class="question">' + esc(item.q[1]) + '</p><div class="timer"><i></i></div><div class="host" id="host">Buzz in when you know it!</div>' +
+      '<div class="answers waiting" id="answers">' + opts.map(function (o, k) { return '<button type="button" data-ans="' + k + '" disabled><b>' + 'ABCD'[k] + '</b><span>' + esc(o.t) + '</span></button>'; }).join('') + '</div></div>';
+    updateBuzzers();
+    runTimer(ASK_TIME, function () { if (!game.q.done && game.q.buzzed == null) reveal(null, 'Time’s up! Nobody buzzed.'); });
+  }
+  function buzz(i) {
+    var q = game && game.q; audio();
+    if (!q || q.done || q.buzzed != null || q.locked[i]) return;
+    q.buzzed = i; sfx.buzz(); vib(40); updateBuzzers();
+    document.getElementById('host').innerHTML = '<span style="color:' + game.players[i].color + '">' + esc(game.players[i].name) + '</span> buzzed first! Pick an answer…';
+    var box = document.getElementById('answers'); box.classList.remove('waiting');
+    [].forEach.call(box.children, function (b) { if (!b.classList.contains('wrong')) b.disabled = false; });
+    runTimer(ANSWER_TIME, function () { wrongAnswer(i, null, 'Too slow, ' + game.players[i].name + '!'); });
+  }
+  function choose(k) {
+    var q = game && game.q; if (!q || q.done || q.buzzed == null) return;
+    var i = q.buzzed, btn = document.querySelector('[data-ans="' + k + '"]');
+    if (q.opts[k].ok) {
+      q.done = true; stopTimer(); game.players[i].score += q.pts; sfx.right(); vib([20, 40, 20]);
+      reveal(k, '✓ Correct! +' + q.pts + ' for ' + game.players[i].name);
+    } else { btn.classList.add('wrong'); btn.disabled = true; wrongAnswer(i, k); }
+  }
+  function wrongAnswer(i, k, msg) {
+    var q = game.q; stopTimer();
+    q.locked[i] = true; q.buzzed = null; game.players[i].score -= q.penalty; sfx.wrong(); vib(120);
+    var box = document.getElementById('answers'); box.classList.add('waiting');
+    [].forEach.call(box.children, function (b) { b.disabled = true; });
+    updateBuzzers();
+    var left = game.players.filter(function (p, j) { return !q.locked[j]; }).length;
+    var text = (msg || '✗ Wrong, ' + game.players[i].name + '!') + (q.penalty ? ' −' + q.penalty : '');
+    if (!left) return reveal(null, text + ' Everyone is out.');
+    document.getElementById('host').textContent = text + ' Anyone else?';
+    runTimer(8, function () { if (!q.done && q.buzzed == null) reveal(null, 'Nobody else dared!'); });
+  }
+  function reveal(k, msg) {
+    var q = game.q; q.done = true; q.buzzed = null; stopTimer();
+    if (k == null) sfx.timeout();
+    document.getElementById('host').textContent = msg;
+    [].forEach.call(document.getElementById('answers').children, function (b, j) { b.disabled = true; if (q.opts[j].ok) b.classList.add('right'); else if (!b.classList.contains('wrong')) b.classList.add('dim'); });
+    updateBuzzers();
+    var wrap = document.createElement('div'); wrap.style.marginTop = '12px';
+    wrap.innerHTML = '<button type="button" class="primary" data-act="continue" style="width:100%">' + (game.i + 1 >= game.plan.length ? 'Final results 🏆' : 'Next question →') + '</button>';
+    main.querySelector('.center').appendChild(wrap);
+  }
+  function finale() {
+    stopTimer(); game.q = null; updateBuzzers(); roundTag.hidden = true;
+    var order = game.players.map(function (p, i) { return i; }).sort(function (a, b) { return game.players[b].score - game.players[a].score; });
+    var top = game.players[order[0]], tie = order.length > 1 && game.players[order[1]].score === top.score;
+    var spots = [order[1], order[0], order[2]].filter(function (x) { return x != null; });
+    var heights = { 0: 150, 1: 110, 2: 80 };
+    main.innerHTML = '<div class="center pop"><h1>' + (tie ? 'It’s a tie!' : esc(top.name) + ' wins!') + '</h1><p class="sub">' + (tie ? 'Share the trophy – or play a rematch.' : 'With ' + top.score + ' points. What a show!') + '</p>' +
+      '<div class="podium">' + spots.map(function (i) { var place = order.indexOf(i), p = game.players[i]; return '<div style="height:' + heights[place] + 'px;background:' + p.color + '"><span>' + ['🥇', '🥈', '🥉'][place] + '</span>' + esc(p.name) + '<span>' + p.score + '</span></div>'; }).join('') + '</div>' +
+      (order.length > 3 ? '<p class="sub">4th: ' + esc(game.players[order[3]].name) + ' · ' + game.players[order[3]].score + '</p>' : '') +
+      '<button type="button" class="primary" data-act="again">Rematch</button><button type="button" data-act="setup">Change players</button></div>';
+    buzzersEl.hidden = true;
+    sfx.fanfare(); vib([30, 50, 30, 50, 80]);
+    if (!tie) {
+      var fame = read(FAME_KEY, []) || [];
+      fame.unshift({ name: top.name, score: top.score, others: order.slice(1).map(function (i) { return game.players[i].name; }).join(', '), date: new Date().toLocaleDateString([], { day: 'numeric', month: 'short' }) });
+      write(FAME_KEY, fame.slice(0, 20));
+    }
+    confetti();
+  }
+
+  // ---------- Buzzers & keys ----------
+  buzzersEl.addEventListener('pointerdown', function (e) { var b = e.target.closest('[data-buzz]'); if (b) { e.preventDefault(); buzz(+b.dataset.buzz); } });
+  buzzersEl.addEventListener('keydown', function (e) { var b = e.target.closest('[data-buzz]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); buzz(+b.dataset.buzz); } });
+  addEventListener('keydown', function (e) {
+    if (!game || e.metaKey || e.ctrlKey || e.altKey || (e.target && e.target.tagName === 'INPUT')) return;
+    var k = KEYS.indexOf(e.key.toLowerCase());
+    if (k >= 0 && k < game.players.length) { buzz(k); return; }
+    var n = '1234'.indexOf(e.key);
+    if (n >= 0 && game.q && game.q.buzzed != null) choose(n);
+  });
+
+  // ---------- Confetti ----------
+  function confetti() {
+    if (reduced) return;
+    var c = document.getElementById('confetti'), ctx = c.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+    c.hidden = false; c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+    var bits = []; for (var i = 0; i < 160; i++) bits.push({ x: Math.random() * c.width, y: -Math.random() * c.height * 0.6, vx: (Math.random() - 0.5) * 3 * dpr, vy: (2 + Math.random() * 3) * dpr, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: COLORS.concat(['#ffd34d', '#9d7bff'])[i % 6], w: (6 + Math.random() * 6) * dpr });
+    var t0 = performance.now();
+    (function loop(now) {
+      ctx.clearRect(0, 0, c.width, c.height);
+      bits.forEach(function (b) { b.x += b.vx; b.y += b.vy; b.vy += 0.03 * dpr; b.r += b.vr; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.w / 4, b.w, b.w / 2); ctx.restore(); });
+      if (now - t0 < 4500) requestAnimationFrame(loop); else { c.hidden = true; }
+    })(t0);
+  }
+
+  addEventListener('storage', function (e) { if ((e.key === FAME_KEY || e.key === PREFS_KEY) && !game) { prefs = read(PREFS_KEY, {}) || {}; if ([2, 3, 4].indexOf(prefs.count) >= 0) count = prefs.count; if (Array.isArray(prefs.names)) prefs.names.slice(0, 4).forEach(function (n, i) { if (n) names[i] = n; }); setup(); } });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && ac) ac.suspend(); });
+  setup();
+})();
+</script>
+</body>
+</html>

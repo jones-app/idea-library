@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Pinch deep into the Mandelbrot set, rendered live on the GPU.">
+<meta name="jones:icon" content="🌀">
+<title>Mandelbrot Explorer</title>
+<style>
+  :root { color-scheme: light dark; --panel: rgba(255,255,255,.86); --fg: #1a1410; --muted: #6d6257; --line: rgba(26,20,16,.14); --accent: #d4541c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --panel: rgba(12,9,7,.8); --fg: #f5ece3; --muted: #aa9d90; --line: rgba(245,236,227,.14); --accent: #ff8a4c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --panel: rgba(12,9,7,.8); --fg: #f5ece3; --muted: #aa9d90; --line: rgba(245,236,227,.14); --accent: #ff8a4c; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  @media (prefers-color-scheme: light) { :root:not([data-relic-color-scheme="dark"]) body { background: #f7f2e8; } }
+  :root[data-relic-color-scheme="light"] body { background: #f7f2e8; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  .ui { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button, select { font: inherit; color: var(--fg); min-height: 40px; border-radius: 9px; border: 1px solid var(--line); background: transparent; padding: 0 10px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  label { display: flex; align-items: center; gap: 8px; color: var(--muted); flex: 1; min-width: 160px; }
+  input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .zoom { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; font-size: 13px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Room below for the scroll bar, and around the chips for their focus rings. */
+  .marks { display: flex; gap: 6px; overflow-x: auto; padding: 3px 3px 12px; margin: -3px -3px 0; }
+  .marks button { white-space: nowrap; font-size: 13px; min-height: 34px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="The Mandelbrot set. Pinch or double-tap to zoom, drag to pan."></canvas>
+<div class="ui">
+  <div class="row">
+    <select id="palette" aria-label="Palette"><option value="0">Fire</option><option value="1">Ocean</option><option value="2">Psychedelic</option><option value="3">Greyscale</option></select>
+    <button type="button" id="home">Reset</button>
+    <button type="button" class="primary" id="mark">★ Bookmark</button>
+    <span class="zoom" id="zoom"></span>
+  </div>
+  <label>Detail <input type="range" id="iter" min="50" max="1000" step="10" value="250" aria-label="Iterations"></label>
+  <div class="marks" id="marks" aria-label="Bookmarks"></div>
+</div>
+<script>
+(function () {
+  var KEY = 'mandelbrot:state', MARKS = 'mandelbrot:bookmarks';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('gl'), gl = canvas.getContext('webgl');
+  if (!gl) { document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff;font:16px sans-serif;padding:24px">WebGL is not available on this device.</p>'); return; }
+  var HOME = { x: -0.6, y: 0, scale: 1.4 };
+  var view = Object.assign({}, HOME), iter = 250, pal = 0;
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var saved = read(KEY, null);
+  if (saved && isFinite(saved.x) && saved.scale > 0) { view = { x: saved.x, y: saved.y, scale: saved.scale }; iter = saved.iter || 250; pal = saved.pal || 0; }
+  var marks = read(MARKS, [
+    { name: 'Seahorse valley', x: -0.7463, y: 0.1102, scale: 0.005 },
+    { name: 'Elephant valley', x: 0.2855, y: 0.0115, scale: 0.012 },
+    { name: 'Mini Mandelbrot', x: -1.7687, y: 0.0017, scale: 0.0035 },
+  ]);
+  $('iter').value = iter; $('palette').value = pal;
+
+  var vs = 'attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
+  var fs = [
+    'precision highp float;',
+    'uniform vec2 res; uniform vec2 center; uniform float scale; uniform int maxIter; uniform int pal; uniform float light;',
+    'vec3 palette(float t){',
+    '  if (pal == 0) return vec3(pow(t,.4), pow(t,1.3), pow(t,4.));',
+    '  if (pal == 1) return vec3(pow(t,3.), pow(t,1.2), pow(t,.45));',
+    '  if (pal == 2) return .5 + .5*cos(6.2831*(t*3. + vec3(0.,.33,.67)));',
+    '  return vec3(t);',
+    '}',
+    'void main(){',
+    '  vec2 uv = (gl_FragCoord.xy - .5*res) / min(res.x,res.y) * 2.;',
+    '  vec2 c = center + uv*scale; vec2 z = vec2(0.); float n = 0.;',
+    '  for (int i = 0; i < 1000; i++) {',
+    '    if (i >= maxIter) break;',
+    '    z = vec2(z.x*z.x - z.y*z.y, 2.*z.x*z.y) + c;',
+    '    if (dot(z,z) > 256.) break;',
+    '    n += 1.;',
+    '  }',
+    '  vec3 paper = vec3(.97,.95,.91);',
+    '  if (n >= float(maxIter)) { gl_FragColor = vec4(mix(vec3(0.), vec3(.16,.13,.11), light),1.); return; }',
+    '  float sm = n - log2(log2(dot(z,z))) + 4.;',
+    '  float t = sqrt(sm / float(maxIter));',
+    '  vec3 hue = palette(clamp(t*1.4,0.,1.));',
+    // Light mode: the same colours laid over paper instead of black.
+    '  vec3 lit = mix(paper, hue * .85, smoothstep(0.,.9,length(hue)*.6));',
+    '  gl_FragColor = vec4(mix(hue, lit, light), 1.);',
+    '}'].join('\n');
+  function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  var U = {}; ['res', 'center', 'scale', 'maxIter', 'pal', 'light'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+
+  var dpr = Math.min(2, window.devicePixelRatio || 1), pending = false;
+  function resize() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; gl.viewport(0, 0, canvas.width, canvas.height); render(); }
+  function render() {
+    if (pending) return; pending = true;
+    requestAnimationFrame(function () {
+      pending = false;
+      gl.uniform2f(U.res, canvas.width, canvas.height); gl.uniform2f(U.center, view.x, view.y); gl.uniform1f(U.scale, view.scale);
+      gl.uniform1i(U.maxIter, iter); gl.uniform1i(U.pal, pal); gl.uniform1f(U.light, isDark() ? 0 : 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      var z = HOME.scale / view.scale; $('zoom').textContent = (z < 1000 ? z.toFixed(1) : z.toExponential(1)) + '×' + (view.scale < 2e-5 ? ' · precision limit' : '');
+    });
+  }
+  var saveTimer; function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { write(KEY, { x: view.x, y: view.y, scale: view.scale, iter: iter, pal: pal }); }, 300); }
+
+  // Screen point → complex plane.
+  function toPlane(px, py) { var m = Math.min(innerWidth, innerHeight) / 2; return [view.x + (px - innerWidth / 2) / m * view.scale, view.y - (py - innerHeight / 2) / m * view.scale]; }
+  function zoomAt(px, py, factor) {
+    var before = toPlane(px, py); view.scale = Math.max(1e-6, Math.min(4, view.scale * factor));
+    var after = toPlane(px, py); view.x += before[0] - after[0]; view.y += before[1] - after[1]; render(); persist();
+  }
+
+  var pointers = new Map(), lastDist = 0, lastTap = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    var now = Date.now(); if (pointers.size === 1 && now - lastTap < 300) zoomAt(e.clientX, e.clientY, 0.4); lastTap = now;
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = pointers.get(e.pointerId); if (!p) return;
+    if (pointers.size === 1) {
+      var m = Math.min(innerWidth, innerHeight) / 2;
+      view.x -= (e.clientX - p.x) / m * view.scale; view.y += (e.clientY - p.y) / m * view.scale; render(); persist();
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 2) {
+      var ps = Array.from(pointers.values()), d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+      if (lastDist) zoomAt((ps[0].x + ps[1].x) / 2, (ps[0].y + ps[1].y) / 2, lastDist / d);
+      lastDist = d;
+    }
+  });
+  function up(e) { pointers.delete(e.pointerId); if (pointers.size < 2) lastDist = 0; }
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+
+  function renderMarks() {
+    var box = $('marks'); box.textContent = '';
+    marks.forEach(function (m, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = m.name;
+      b.addEventListener('click', function () { view = { x: m.x, y: m.y, scale: m.scale }; render(); persist(); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (confirm('Delete bookmark “' + m.name + '”?')) { marks.splice(i, 1); write(MARKS, marks); renderMarks(); } });
+      box.append(b);
+    });
+  }
+  $('mark').addEventListener('click', function () {
+    var name = prompt('Name this place', 'Spot ' + (marks.length + 1)); if (!name) return;
+    marks.push({ name: name.slice(0, 30), x: view.x, y: view.y, scale: view.scale }); write(MARKS, marks); renderMarks();
+  });
+  $('home').addEventListener('click', function () { view = Object.assign({}, HOME); render(); persist(); });
+  $('iter').addEventListener('input', function () { iter = Number(this.value); render(); persist(); });
+  $('palette').addEventListener('change', function () { pal = Number(this.value); render(); persist(); });
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  window.addEventListener('reliccolorschemechange', render);
+  window.addEventListener('resize', resize);
+  renderMarks(); resize();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Count anything with big buttons, several counters, and a history.">
+<meta name="jones:icon" content="🧮">
+<title>Tally Counter</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef3f8; --surface: #ffffff; --fg: #111c26; --muted: #5d6b78; --line: #d5dee7; --accent: #1d6fd6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --line: #243140; --accent: #5aa2ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --line: #243140; --accent: #5aa2ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 4px 0; font-size: 22px; }
+  button, input, select { font: inherit; color: var(--fg); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #counters { display: flex; flex-direction: column; gap: 12px; }
+  .counter { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+  .counter .name { font-weight: 600; overflow-wrap: anywhere; align-self: center; }
+  .counter .today { color: var(--muted); font-size: 13px; text-align: right; align-self: center; }
+  .counter .pad { grid-column: 1 / -1; display: grid; grid-template-columns: 72px 1fr 72px; gap: 10px; align-items: stretch; }
+  .counter .value { font-size: 52px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; line-height: 1; padding: 10px 0; border-radius: 14px; transition: background .15s; }
+  .counter .value.bump { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .pad button { border: 0; border-radius: 14px; font-size: 30px; min-height: 76px; }
+  .pad button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .pad .minus { background: var(--bg); }
+  .pad .plus { background: var(--accent); color: #fff; }
+  .counter .tools { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tools button, .tools select { min-height: 38px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 0 10px; font-size: 14px; }
+  .tools label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  form { display: flex; gap: 8px; }
+  form input { flex: 1; min-height: 46px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 0 12px; }
+  form button { min-height: 46px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; padding: 0 16px; font-weight: 600; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+  .log { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .log li { display: flex; justify-content: space-between; gap: 10px; }
+  .log time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .clear { margin-top: 12px; width: 100%; min-height: 42px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; font-size: 14px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .counter .value { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
+     below it; the gap to the content only appears when it is open. */
+  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details[open] > summary { margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tally</h1>
+  <div id="counters"></div>
+  <form id="addForm">
+    <input id="newName" placeholder="New counter, e.g. Robins" maxlength="30" autocomplete="off" aria-label="New counter name">
+    <button type="submit">Add</button>
+  </form>
+  <details>
+    <summary>History</summary>
+    <ul class="log" id="log"></ul>
+    <button type="button" class="clear" id="clearLog">Clear history</button>
+  </details>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Each counter is its own key and carries its own recent log, so two people
+  // counting different things on paired phones never clash.
+  var INDEX = 'tally:index', COUNTER = 'tally:counter:';
+  var MAX_LOG = 150, MAX_COUNTERS = 60;
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function saveCounter(c) { var copy = Object.assign({}, c); delete copy.id; write(COUNTER + c.id, copy); }
+  function saveIndex() { write(INDEX, counters.map(function (c) { return c.id; })); }
+  var ids = read(INDEX, null), counters;
+  if (Array.isArray(ids)) {
+    counters = ids.map(function (id) { var c = read(COUNTER + id, null); if (!c || typeof c.name !== 'string') return null; c.id = id; if (!Array.isArray(c.log)) c.log = []; return c; }).filter(Boolean);
+  } else {
+    counters = [{ id: 'a', name: 'Robins', value: 0, step: 1, log: [] }, { id: 'b', name: 'Blackbirds', value: 0, step: 1, log: [] }];
+    counters.forEach(saveCounter); saveIndex();
+  }
+  function allLog() {
+    return counters.reduce(function (all, c) { return all.concat(c.log.map(function (e) { return { name: c.name, delta: e.d, value: e.v, at: e.at }; })); }, [])
+      .sort(function (a, b) { return b.at - a.at; });
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, props, kids) { var e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach(function (k) { e.append(k); }); return e; }
+  function dayKey(t) { var d = new Date(t); return d.toDateString(); }
+
+  // `run` groups the steps of one press-and-hold into a single history entry.
+  function change(c, delta, run) {
+    var before = c.value; c.value = Math.max(0, c.value + delta); delta = c.value - before;
+    if (!delta) return;
+    if (run && c.log[0] && c.log[0].run === run) { c.log[0].d += delta; c.log[0].v = c.value; c.log[0].at = Date.now(); }
+    else c.log.unshift(run ? { d: delta, v: c.value, at: Date.now(), run: run } : { d: delta, v: c.value, at: Date.now() });
+    if (c.log.length > MAX_LOG) c.log.length = MAX_LOG;
+    saveCounter(c);
+    if (navigator.vibrate) navigator.vibrate(10);
+    render(c.id);
+  }
+
+  function todayTotal(c) {
+    var today = dayKey(Date.now());
+    return c.log.filter(function (e) { return dayKey(e.at) === today; }).reduce(function (n, e) { return n + e.d; }, 0);
+  }
+
+  function render(bumped) {
+    var box = $('counters'); box.textContent = '';
+    counters.forEach(function (c) {
+      var value = el('div', { className: 'value', textContent: String(c.value) });
+      value.setAttribute('aria-live', 'polite');
+      if (c.id === bumped) { value.classList.add('bump'); setTimeout(function () { value.classList.remove('bump'); }, 180); }
+      var minus = el('button', { type: 'button', className: 'minus', textContent: '−' }); minus.setAttribute('aria-label', 'Decrease ' + c.name);
+      var plus = el('button', { type: 'button', className: 'plus', textContent: '+' }); plus.setAttribute('aria-label', 'Increase ' + c.name + ' by ' + c.step);
+      minus.addEventListener('click', function () { if (!justHeld()) change(c, -c.step); });
+      plus.addEventListener('click', function () { if (!justHeld()) change(c, c.step); });
+      minus.addEventListener('pointerdown', function (e) { hold(e, c, -1); });
+      plus.addEventListener('pointerdown', function (e) { hold(e, c, 1); });
+
+      var step = el('select', {}); step.setAttribute('aria-label', 'Step for ' + c.name);
+      [1, 2, 5, 10].forEach(function (s) { step.append(el('option', { value: s, textContent: '±' + s })); });
+      step.value = String(c.step);
+      step.addEventListener('change', function () { c.step = Number(step.value); saveCounter(c); render(); });
+      var reset = el('button', { type: 'button', textContent: 'Reset' });
+      reset.addEventListener('click', function () { if (!c.value) return; ask({ text: 'Reset ' + c.name + ' to 0? History is kept.', ok: 'Reset' }).then(function (yes) { if (yes) change(c, -c.value); }); });
+      var rename = el('button', { type: 'button', textContent: 'Rename' });
+      rename.addEventListener('click', function () { ask({ text: 'Rename counter', value: c.name, ok: 'Rename' }).then(function (n) { if (n && n.trim()) { c.name = n.trim().slice(0, 30); saveCounter(c); render(); } }); });
+      var remove = el('button', { type: 'button', textContent: 'Delete' });
+      remove.addEventListener('click', function () { ask({ text: 'Delete ' + c.name + '?', ok: 'Delete' }).then(function (yes) { if (!yes) return; counters = counters.filter(function (x) { return x !== c; }); saveIndex(); try { localStorage.removeItem(COUNTER + c.id); } catch (e) {} render(); }); });
+
+      var t = todayTotal(c);
+      box.append(el('section', { className: 'counter' }, [
+        el('div', { className: 'name', textContent: c.name }),
+        el('div', { className: 'today', textContent: 'Today ' + (t >= 0 ? '+' : '') + t }),
+        el('div', { className: 'pad' }, [minus, value, plus]),
+        el('div', { className: 'tools' }, [el('label', {}, ['Step', step]), rename, reset, remove]),
+      ]));
+    });
+    if (!counters.length) box.append(el('p', { className: 'muted', textContent: 'Add a counter to start tallying.' }));
+
+    var list = $('log'), log = allLog(); list.textContent = '';
+    log.slice(0, 60).forEach(function (e) {
+      list.append(el('li', {}, [
+        el('span', { textContent: e.name + ' ' + (e.delta > 0 ? '+' : '') + e.delta + ' → ' + e.value }),
+        el('time', { textContent: new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }),
+      ]));
+    });
+    if (!log.length) list.append(el('li', { className: 'muted', textContent: 'Nothing counted yet.' }));
+    $('clearLog').hidden = !log.length;
+  }
+
+  $('clearLog').addEventListener('click', function () {
+    ask({ text: 'Clear the history of every counter? Their counts stay, but today’s totals start again from zero.', ok: 'Clear' }).then(function (yes) {
+      if (!yes) return; counters.forEach(function (c) { if (c.log.length) { c.log = []; saveCounter(c); } }); render();
+    });
+  });
+
+  // Press and hold + or − to keep counting, faster the longer it is held. Each step re-renders the
+  // buttons, so the hold ends on any pointer release, and the click that follows a hold is skipped.
+  var held = null, heldUntil = 0;
+  function hold(e, c, sign) {
+    if (e.button > 0) return; stopHold();
+    var run = 'h' + Date.now().toString(36), n = 0;
+    held = { timer: setTimeout(function tick() { if (!held) return; n++; held.used = true; change(c, sign * c.step, run); held.timer = setTimeout(tick, Math.max(45, 170 - n * 10)); }, 450) };
+  }
+  function stopHold() { if (!held) return; clearTimeout(held.timer); if (held.used) heldUntil = Date.now() + 400; held = null; }
+  function justHeld() { return Date.now() < heldUntil; }
+  ['pointerup', 'pointercancel', 'blur'].forEach(function (t) { addEventListener(t, stopHold); });
+  document.addEventListener('visibilitychange', stopHold);
+
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('newName').value.trim(); if (!name) return;
+    if (counters.length >= MAX_COUNTERS) return;
+    var c = { id: Date.now().toString(36), name: name.slice(0, 30), value: 0, step: 1, log: [] };
+    counters.push(c); saveCounter(c); saveIndex(); $('newName').value = ''; render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

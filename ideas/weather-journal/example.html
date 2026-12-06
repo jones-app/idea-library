@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Log rainfall, temperatures, and harvests from the garden, and see the seasons.">
+<meta name="jones:icon" content="🌦️">
+<title>Garden Weather Journal</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f4ee; --card: #ffffff; --ink: #1f2a1d; --muted: #6f7d6b; --line: #dfe6da; --rain: #3b82f6; --hot: #ea580c; --cold: #0891b2; --leaf: #4d7c0f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e120d; --card: #171d15; --ink: #e5ecdf; --muted: #91a08c; --line: #283224; --rain: #60a5fa; --hot: #fb923c; --cold: #22d3ee; --leaf: #a3e635; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e120d; --card: #171d15; --ink: #e5ecdf; --muted: #91a08c; --line: #283224; --rain: #60a5fa; --hot: #fb923c; --cold: #22d3ee; --leaf: #a3e635; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  input, select { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 8px; width: 100%; min-width: 0; }
+  .full { grid-column: 1 / -1; } .two { grid-column: span 2; }
+  .sky { display: flex; gap: 6px; } .sky button { flex: 1; font-size: 22px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); opacity: .45; } .sky button[aria-pressed="true"] { opacity: 1; border-color: var(--leaf); box-shadow: 0 0 0 1px var(--leaf); }
+  .btn { font: 600 15px -apple-system, sans-serif; color: var(--card); background: var(--leaf); border: 0; border-radius: 10px; min-height: 46px; }
+  .chart { position: relative; height: 200px; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  /* Chart colours come from CSS, not SVG attributes (var() there doesn't resolve everywhere); dark mode gets
+     stronger gridlines and rain bars, which were too faint on the dark card. */
+  .chart .grid { stroke: var(--line); } .chart .lbl { fill: var(--muted); } .chart .rain { fill: var(--rain); opacity: .55; }
+  .chart .hi { stroke: var(--hot); } .chart .lo { stroke: var(--cold); }
+  @media (prefers-color-scheme: dark) { :root:not([data-relic-color-scheme="light"]) .chart .grid { stroke: color-mix(in srgb, var(--ink) 16%, transparent); } :root:not([data-relic-color-scheme="light"]) .chart .rain { opacity: .85; } }
+  :root[data-relic-color-scheme="dark"] .chart .grid { stroke: color-mix(in srgb, var(--ink) 16%, transparent); } :root[data-relic-color-scheme="dark"] .chart .rain { opacity: .85; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .totals div { background: var(--bg); border-radius: 12px; padding: 8px 4px; text-align: center; } .totals b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; } .totals small { font-size: 11px; color: var(--muted); }
+  .seg { display: flex; gap: 4px; } .seg button { font: 600 12px -apple-system, sans-serif; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 30px; padding: 0 10px; text-transform: none; letter-spacing: 0; } .seg button[aria-pressed="true"] { color: var(--card); background: var(--ink); border-color: var(--ink); }
+  .harvest { list-style: none; margin: 0; padding: 0; font-size: 14px; } .harvest li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); } .harvest li:first-child { border-top: 0; } .harvest span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌦️ Garden weather journal</h1>
+  <section class="card"><h2><span>Log a day</span></h2>
+    <form id="form">
+      <label class="full">Date<input type="date" id="date" required></label>
+      <label>Low °C<input type="number" id="lo" step="0.5" inputmode="decimal" required></label>
+      <label>High °C<input type="number" id="hi" step="0.5" inputmode="decimal" required></label>
+      <label>Rain mm<input type="number" id="rain" step="0.5" min="0" inputmode="decimal" value="0"></label>
+      <div class="full sky" id="sky" role="group" aria-label="Sky"></div>
+      <label class="two">Harvest (optional)<input id="crop" placeholder="e.g. tomatoes" maxlength="40"></label>
+      <label>Grams<input type="number" id="grams" min="0" step="10" inputmode="numeric"></label>
+      <button class="btn full" type="submit" id="saveBtn">Save day</button>
+    </form>
+  </section>
+  <section class="card"><h2><span id="range"></span><span class="seg"><button type="button" data-n="30" aria-pressed="true">30 days</button><button type="button" data-n="90" aria-pressed="false">90 days</button></span></h2><div class="chart" id="chart"></div><div class="legend"><span><i style="background:var(--hot)"></i>High</span><span><i style="background:var(--cold)"></i>Low</span><span><i style="background:var(--rain)"></i>Rain</span></div></section>
+  <section class="card"><div class="totals" id="totals"></div></section>
+  <section class="card"><h2>Harvest this year</h2><ul class="harvest" id="harvest"></ul></section>
+</main>
+<script>
+(function () {
+  // One key per day ("wx:2027-06-14"), so logs from different days and
+  // devices merge without conflicts.
+  var PREFIX = 'wx:', SKIES = [['sun', '☀️'], ['part', '⛅️'], ['cloud', '☁️'], ['rain', '🌧'], ['storm', '⛈'], ['snow', '🌨']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function days() { try { return Object.keys(localStorage).filter(function (k) { return /^wx:\d{4}-\d{2}-\d{2}$/.test(k); }); } catch (e) { return []; } }
+  var span = 30, sky = 'sun';
+  if (!days().length) {
+    // Seed six weeks of plausible late-summer weather so the chart has shape.
+    for (var i = 42; i >= 1; i--) { var d = addDays(new Date(), -i), t = 16 + 5 * Math.sin(i / 7) + Math.random() * 3, r = Math.random() < .35 ? Math.round(Math.random() * 14 * 2) / 2 : 0; var e = { lo: Math.round((t - 6 - Math.random() * 3) * 2) / 2, hi: Math.round((t + 5 + Math.random() * 3) * 2) / 2, rain: r, sky: r > 8 ? 'rain' : r ? 'cloud' : Math.random() < .5 ? 'sun' : 'part' }; if (i % 6 === 0) { e.crop = ['Tomatoes', 'Courgettes', 'Beans', 'Tomatoes', 'Strawberries', 'Beans', 'Tomatoes'][i / 6 % 7]; e.grams = 200 + Math.round(Math.random() * 8) * 100; } write(PREFIX + iso(d), e); }
+  }
+  SKIES.forEach(function (s) { var b = document.createElement('button'); b.type = 'button'; b.textContent = s[1]; b.dataset.s = s[0]; b.setAttribute('aria-label', s[0]); b.addEventListener('click', function () { sky = s[0]; paintSky(); }); $('sky').append(b); });
+  function paintSky() { $('sky').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.s === sky); }); }
+  function fill(dIso) { $('date').value = dIso; var e = read(PREFIX + dIso, null); $('lo').value = e ? e.lo : ''; $('hi').value = e ? e.hi : ''; $('rain').value = e ? e.rain : 0; $('crop').value = e && e.crop || ''; $('grams').value = e && e.grams || ''; sky = e && e.sky || 'sun'; paintSky(); $('saveBtn').textContent = e ? 'Update day' : 'Save day'; }
+  $('date').max = iso(new Date());
+  $('date').addEventListener('change', function () { if ($('date').value) fill($('date').value); });
+  $('form').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var lo = +$('lo').value, hi = +$('hi').value; if (lo > hi) { var t = lo; lo = hi; hi = t; }
+    var e = { lo: lo, hi: hi, rain: Math.max(0, +$('rain').value || 0), sky: sky }; if ($('crop').value.trim() && +$('grams').value > 0) { e.crop = $('crop').value.trim().slice(0, 40); e.grams = Math.round(+$('grams').value); }
+    write(PREFIX + $('date').value, e); $('saveBtn').textContent = 'Saved ✓'; setTimeout(function () { fill($('date').value); }, 900); render();
+  });
+  document.querySelector('.seg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; span = +b.dataset.n; document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); render(); });
+  function render() {
+    var today = new Date(), pts = []; for (var i = span - 1; i >= 0; i--) { var d = addDays(today, -i); pts.push([d, read(PREFIX + iso(d), null)]); }
+    $('range').textContent = 'Last ' + span + ' days';
+    var logged = pts.filter(function (p) { return p[1]; }), W = $('chart').clientWidth || 600, H = 200, padL = 28, padB = 18, iw = W - padL, ih = H - padB;
+    var tMin = Math.min(0, Math.floor(Math.min.apply(null, logged.map(function (p) { return p[1].lo; }).concat([5])) / 5) * 5), tMax = Math.ceil(Math.max.apply(null, logged.map(function (p) { return p[1].hi; }).concat([20])) / 5) * 5;
+    var rMax = Math.max(10, Math.max.apply(null, logged.map(function (p) { return p[1].rain; }).concat([0])));
+    function x(i) { return padL + (i + .5) / span * iw; } function y(t) { return ih - (t - tMin) / (tMax - tMin) * ih; }
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature and rain chart">';
+    for (var t = tMin; t <= tMax; t += 5) s += '<line x1="' + padL + '" x2="' + W + '" y1="' + y(t) + '" y2="' + y(t) + '" class="grid"/><text x="' + (padL - 4) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="10" class="lbl">' + t + '°</text>';
+    var bw = Math.max(2, iw / span * .6);
+    pts.forEach(function (p, i) { if (p[1] && p[1].rain) { var h = p[1].rain / rMax * ih * .5; s += '<rect x="' + (x(i) - bw / 2) + '" y="' + (ih - h) + '" width="' + bw + '" height="' + h + '" rx="2" class="rain"><title>' + p[1].rain + ' mm</title></rect>'; } });
+    ['hi', 'lo'].forEach(function (k) { var path = '', pen = false; pts.forEach(function (p, i) { if (p[1]) { path += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[1][k]).toFixed(1); pen = true; } else pen = false; }); s += '<path d="' + path + '" fill="none" class="' + k + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'; });
+    [0, Math.floor(span / 2), span - 1].forEach(function (i) { s += '<text x="' + x(i) + '" y="' + (H - 3) + '" text-anchor="middle" font-size="10" class="lbl">' + pts[i][0].toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</text>'; });
+    $('chart').innerHTML = s + '</svg>';
+    var rain = logged.reduce(function (a, p) { return a + p[1].rain; }, 0), wet = logged.filter(function (p) { return p[1].rain > 0; }).length, avgHi = logged.length ? logged.reduce(function (a, p) { return a + p[1].hi; }, 0) / logged.length : 0, frost = logged.filter(function (p) { return p[1].lo <= 0; }).length;
+    var tb = $('totals'); tb.textContent = ''; [[rain.toFixed(0) + ' mm', 'rain'], [wet, 'wet days'], [avgHi.toFixed(1) + '°', 'avg high'], [frost, 'frosts']].forEach(function (v) { var d = document.createElement('div'); d.innerHTML = '<b></b><small></small>'; d.firstChild.textContent = v[0]; d.lastChild.textContent = v[1]; tb.append(d); });
+    var crops = {}, yr = String(today.getFullYear()); days().forEach(function (k) { if (k.slice(3, 7) !== yr) return; var e = read(k, null); if (e && e.crop && e.grams) crops[e.crop] = (crops[e.crop] || 0) + e.grams; });
+    var ul = $('harvest'); ul.textContent = ''; var names = Object.keys(crops).sort(function (a, b) { return crops[b] - crops[a]; });
+    names.forEach(function (c) { var li = document.createElement('li'); li.innerHTML = '<span></span><span></span>'; li.firstChild.textContent = '🧺 ' + c; li.lastChild.textContent = (crops[c] / 1000).toFixed(1) + ' kg'; ul.append(li); });
+    if (!names.length) ul.innerHTML = '<li style="color:var(--muted)">Log a harvest with any day’s weather.</li>';
+  }
+  addEventListener('resize', render);
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PREFIX) === 0) render(); });
+  fill(iso(new Date())); render();
+})();
+</script>
+</body>
+</html>

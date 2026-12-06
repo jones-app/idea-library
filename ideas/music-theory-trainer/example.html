@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Hear intervals and name them to train your ear.">
+<meta name="jones:icon" content="👂">
+<title>Ear Training</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f1fa; --card: #ffffff; --ink: #221d38; --muted: #7a7494; --line: #e3dff0; --accent: #5f3dc4; --good: #2b8a3e; --bad: #e03131; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #100d1c; --card: #1a1629; --ink: #ece8fb; --muted: #9e97bb; --line: #2c2644; --accent: #9775fa; --good: #69db7c; --bad: #ff8787; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #100d1c; --card: #1a1629; --ink: #ece8fb; --muted: #9e97bb; --line: #2c2644; --accent: #9775fa; --good: #69db7c; --bad: #ff8787; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  main { max-width: 520px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 40px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+  .listen { width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 34px; box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 40%, transparent); cursor: pointer; }
+  .listen.pulse { animation: pulse .5s; }
+  .q { color: var(--muted); } .q b { color: var(--ink); }
+  .verdict { font: 700 18px -apple-system, sans-serif; min-height: 26px; }
+  .verdict.ok { color: var(--good); } .verdict.no { color: var(--bad); }
+  .answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .answers button { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-height: 52px; padding: 6px 8px; }
+  .answers button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+  .answers button.right { background: var(--good); border-color: var(--good); color: #fff; } .answers button.right small { color: #fff; }
+  .answers button.wrong { background: var(--bad); border-color: var(--bad); color: #fff; } .answers button.wrong small { color: #fff; }
+  .answers button:disabled:not(.right):not(.wrong) { opacity: .5; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 40px; padding: 0 14px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .acc div { display: grid; grid-template-columns: 120px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .acc .b { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .acc .b i { display: block; height: 100%; }
+  .acc span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .streak { font-variant-numeric: tabular-nums; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>👂 Ear training</h1>
+  <div class="seg" id="modes"></div>
+  <section class="stage"><button type="button" class="listen" id="listen" aria-label="Play the sound again">▶</button><div class="q" id="q"></div><div class="verdict" id="verdict" aria-live="assertive"></div><div class="row"><button type="button" class="btn" id="slow">Play slowly</button><button type="button" class="btn primary" id="next" hidden>Next ›</button></div></section>
+  <div class="answers" id="answers"></div>
+  <section class="card"><h2><span>Your accuracy</span><span class="streak" id="streak"></span></h2><div class="acc" id="acc"></div></section>
+</main>
+<script>
+(function () {
+  // Per-answer accuracy (right/asked per item) and the current mode are
+  // saved, so you can see which intervals still trip you up.
+  var KEY = 'ear:stats', MODE = 'ear:mode';
+  var SETS = {
+    intervals: { label: 'Intervals', q: 'Which <b>interval</b> is this?', items: [['m2', 'Minor 2nd', 'Jaws', [0, 1]], ['M2', 'Major 2nd', 'Happy Birthday', [0, 2]], ['m3', 'Minor 3rd', 'Greensleeves', [0, 3]], ['M3', 'Major 3rd', 'Oh When the Saints', [0, 4]], ['P4', 'Perfect 4th', 'Here Comes the Bride', [0, 5]], ['TT', 'Tritone', 'The Simpsons', [0, 6]], ['P5', 'Perfect 5th', 'Twinkle Twinkle', [0, 7]], ['M6', 'Major 6th', 'My Bonnie', [0, 9]], ['m7', 'Minor 7th', 'Star Trek theme', [0, 10]], ['P8', 'Octave', 'Somewhere over the…', [0, 12]]] },
+    chords: { label: 'Chords', q: 'What <b>kind of chord</b> is this?', items: [['maj', 'Major', 'bright, settled', [0, 4, 7]], ['min', 'Minor', 'sad, soft', [0, 3, 7]], ['dim', 'Diminished', 'tense, spooky', [0, 3, 6]], ['aug', 'Augmented', 'dreamy, unresolved', [0, 4, 8]], ['dom7', 'Dominant 7th', 'bluesy, wants to move', [0, 4, 7, 10]], ['maj7', 'Major 7th', 'jazzy, lush', [0, 4, 7, 11]], ['min7', 'Minor 7th', 'mellow, smooth', [0, 3, 7, 10]]] },
+    scales: { label: 'Scales', q: 'Which <b>scale</b> did you hear?', items: [['major', 'Major', 'do-re-mi', [0, 2, 4, 5, 7, 9, 11, 12]], ['minor', 'Natural minor', 'darker', [0, 2, 3, 5, 7, 8, 10, 12]], ['harm', 'Harmonic minor', 'exotic leap at the top', [0, 2, 3, 5, 7, 8, 11, 12]], ['pent', 'Major pentatonic', 'five notes, folk', [0, 2, 4, 7, 9, 12]], ['blues', 'Blues', 'the blue note', [0, 3, 5, 6, 7, 10, 12]], ['dorian', 'Dorian', 'minor with a bright 6th', [0, 2, 3, 5, 7, 9, 10, 12]]] }
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var stats = read(KEY, {}) || {}, mode = read(MODE, 'intervals'); if (!SETS[mode]) mode = 'intervals';
+  var cur = null, root = 60, answered = false, streak = 0, ac = null;
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function ctx() { var s = sfx(); ac = s && s.ctx; return ac; }
+  function note(m, t, dur) { var a = ac, f = 440 * Math.pow(2, (m - 69) / 12), o1 = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), lp = a.createBiquadFilter(); o1.type = 'triangle'; o2.type = 'sine'; o1.frequency.value = f; o2.frequency.value = f * 2; lp.type = 'lowpass'; lp.frequency.value = 2600; var g2 = a.createGain(); g2.gain.value = .25; o2.connect(g2); g2.connect(lp); o1.connect(lp); lp.connect(g); g.connect(sfxAudio.out); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .015); g.gain.exponentialRampToValueAtTime(.08, t + .3); g.gain.exponentialRampToValueAtTime(.001, t + dur); o1.start(t); o2.start(t); o1.stop(t + dur + .05); o2.stop(t + dur + .05); }
+  function play(slow) {
+    if (!cur || !ctx()) return; var t = ac.currentTime + .05, st = cur[3], gap = slow ? .6 : .38;
+    if (mode === 'intervals') { note(root + st[0], t, 1.1); note(root + st[1], t + (slow ? .9 : .6), 1.4); }
+    else if (mode === 'chords') { if (slow) st.forEach(function (s, i) { note(root + s, t + i * .35, 1.6); }); st.forEach(function (s) { note(root + s, t + (slow ? st.length * .35 + .2 : 0), 1.8); }); }
+    else st.forEach(function (s, i) { note(root + s, t + i * gap, gap * 1.4); });
+    $('listen').classList.remove('pulse'); void $('listen').offsetWidth; $('listen').classList.add('pulse');
+  }
+  function weight(id) { var s = stats[mode + ':' + id]; if (!s) return 3; return 1 + 3 * (1 - s[0] / Math.max(1, s[1])); }
+  function ask() {
+    var items = SETS[mode].items, tot = items.reduce(function (a, it) { return a + weight(it[0]); }, 0), r = Math.random() * tot;
+    // Items you miss more often come up more often.
+    for (var i = 0; i < items.length; i++) { r -= weight(items[i][0]); if (r <= 0) break; }
+    var pick = items[Math.min(i, items.length - 1)]; if (cur && pick === cur && items.length > 1) pick = items[(items.indexOf(pick) + 1) % items.length];
+    cur = pick; root = 55 + Math.floor(Math.random() * 10); answered = false;
+    $('q').innerHTML = SETS[mode].q; $('verdict').textContent = ''; $('verdict').className = 'verdict'; $('next').hidden = true;
+    var box = $('answers'); box.textContent = '';
+    items.forEach(function (it) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = it[1]; b.lastChild.textContent = it[2]; b.addEventListener('click', function () { answer(it, b); }); box.append(b); });
+    play(false);
+  }
+  function answer(it, b) {
+    if (answered) return; answered = true; var ok = it === cur, k = mode + ':' + cur[0], s = stats[k] || [0, 0]; s[1]++; if (ok) s[0]++; stats[k] = s; write(KEY, stats);
+    streak = ok ? streak + 1 : 0;
+    $('answers').querySelectorAll('button').forEach(function (x, i) { x.disabled = true; if (SETS[mode].items[i] === cur) x.className = 'right'; }); if (!ok) b.className = 'wrong';
+    $('verdict').textContent = ok ? ['Yes!', 'Nailed it', 'Correct', 'Lovely ear'][Math.floor(Math.random() * 4)] + (streak > 2 ? ' · ' + streak + ' in a row 🔥' : '') : 'It was ' + cur[1] + ' — listen again';
+    $('verdict').className = 'verdict ' + (ok ? 'ok' : 'no'); $('next').hidden = false; if (navigator.vibrate) navigator.vibrate(ok ? 15 : [30, 30, 30]);
+    if (ok) setTimeout(function () { if (answered && $('verdict').className.indexOf('ok') > 0) ask(); }, 1100);
+    renderStats();
+  }
+  function renderStats() {
+    var box = $('acc'); box.textContent = ''; var totR = 0, totA = 0;
+    SETS[mode].items.forEach(function (it) { var s = stats[mode + ':' + it[0]] || [0, 0]; totR += s[0]; totA += s[1]; var pct = s[1] ? s[0] / s[1] : 0, d = document.createElement('div'); d.innerHTML = '<span></span><span class="b"><i></i></span><span></span>'; d.children[0].textContent = it[1]; d.querySelector('i').style.width = (pct * 100) + '%'; d.querySelector('i').style.background = pct >= .8 ? 'var(--good)' : pct >= .5 ? 'var(--accent)' : 'var(--bad)'; d.children[2].textContent = s[1] ? Math.round(pct * 100) + '%' : '–'; box.append(d); });
+    $('streak').textContent = totA ? totR + ' / ' + totA + ' right' : '';
+  }
+  function renderModes() { var m = $('modes'); m.textContent = ''; Object.keys(SETS).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = SETS[k].label; b.setAttribute('aria-pressed', mode === k); b.addEventListener('click', function () { mode = k; write(MODE, mode); streak = 0; renderModes(); renderStats(); ask(); }); m.append(b); }); }
+  $('listen').addEventListener('click', function () { if (!cur) ask(); else play(false); });
+  $('slow').addEventListener('click', function () { play(true); });
+  $('next').addEventListener('click', ask);
+  addEventListener('storage', function (e) { if (e.key === KEY) { stats = read(KEY, stats) || stats; renderStats(); } });
+  renderModes(); renderStats();
+  // Browsers only allow sound after a tap, so the first question waits for one.
+  $('q').textContent = 'Tap ▶ to hear your first question';
+})();
+</script>
+</body>
+</html>

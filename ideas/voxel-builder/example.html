@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A 3D block builder: stack toy-brick cubes on a 16×16 board, spin the model, and export it as PNG or OBJ.">
+<meta name="jones:icon" content="🧱">
+<title>Block Builder</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef1f5; --panel: #ffffff; --ink: #1d2230; --muted: #6b7385; --line: #d9dee8; --accent: #2d6cdf; --scene: #e4e9f1; --board: #cfd8c4; --grid: #9aa58f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #12141a; --panel: #1c1f28; --ink: #e9ecf3; --muted: #9098aa; --line: #2c313d; --accent: #6b9bff; --scene: #171a22; --board: #2d3a2c; --grid: #4f6150; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #12141a; --panel: #1c1f28; --ink: #e9ecf3; --muted: #9098aa; --line: #2c313d; --accent: #6b9bff; --scene: #171a22; --board: #2d3a2c; --grid: #4f6150; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  header { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header h1 small { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 6px; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 42px; min-height: 42px; padding: 0 12px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font-size: 13px; color: var(--muted); pointer-events: none; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; transition: opacity .4s; }
+  .tools { padding: 8px 12px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 8px; background: var(--bg); border-top: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .modes { display: flex; flex: 1; gap: 6px; }
+  .modes button { flex: 1; }
+  .palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .swatch { min-width: 0; height: 36px; border-radius: 10px; padding: 0; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .swatch[aria-checked="true"] { border-color: var(--ink); transform: scale(1.06); }
+  .menu { position: absolute; right: 12px; top: 6px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; display: grid; gap: 4px; min-width: 210px; box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+  .menu button { border: 0; text-align: left; background: none; }
+  .menu button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 2px 6px; width: auto; }
+  .menu .label { font-size: 12px; color: var(--muted); padding: 4px 12px 0; }
+  @media (min-width: 720px) { .palette { grid-template-columns: repeat(16, 1fr); } .tools { padding-left: 20px; padding-right: 20px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Block Builder<small id="count">0 blocks</small></h1>
+  <button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" style="font-size:20px">↶</button>
+  <button type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" style="font-size:20px">↷</button>
+  <button type="button" id="menuBtn" aria-label="More" aria-expanded="false" aria-controls="menu">⋯</button>
+</header>
+<div class="stage" id="stage">
+  <div class="hint" id="hint">Tap to place a block · hold to remove · drag to turn · two fingers to move and zoom</div>
+  <div class="menu" id="menu" hidden role="menu">
+    <div class="label">Start again from</div>
+    <button type="button" role="menuitem" data-starter="house">🏡 House with a tree</button>
+    <button type="button" role="menuitem" data-starter="duck">🦆 Rubber duck</button>
+    <button type="button" role="menuitem" data-starter="rocket">🚀 Rocket</button>
+    <button type="button" role="menuitem" data-starter="empty">▫️ Empty board</button>
+    <hr>
+    <button type="button" role="menuitem" id="png">Save snapshot (PNG)</button>
+    <button type="button" role="menuitem" id="obj">Export model (.obj)</button>
+    <button type="button" role="menuitem" id="recentre">Reset view</button>
+  </div>
+</div>
+<div class="tools">
+  <div class="row">
+    <div class="modes" role="radiogroup" aria-label="Tool">
+      <button type="button" data-mode="add" aria-pressed="true">＋ Add</button>
+      <button type="button" data-mode="paint" aria-pressed="false">🖌 Paint</button>
+      <button type="button" data-mode="erase" aria-pressed="false">⌫ Erase</button>
+    </div>
+    <button type="button" id="mirror" aria-pressed="false" title="Mirror left and right (M)">⇋ Mirror</button>
+  </div>
+  <div class="palette" id="palette" role="radiogroup" aria-label="Colour"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var G = 16, H = 16;
+  var MODEL_KEY = 'voxel-builder:model', PREFS_KEY = 'voxel-builder:prefs', SEEDED_KEY = 'voxel-builder:seeded';
+  var PALETTE = [
+    ['Red', '#d6372e'], ['Orange', '#f08a24'], ['Yellow', '#f5c518'], ['Lime', '#8cc63f'],
+    ['Green', '#2e9e4f'], ['Teal', '#1fa5a0'], ['Sky', '#5aaee8'], ['Blue', '#2d4fb8'],
+    ['Purple', '#7b4bb7'], ['Pink', '#e868a2'], ['Cream', '#f4efe2'], ['Light grey', '#b9b6ae'],
+    ['Dark grey', '#5b5a57'], ['Black', '#26262a'], ['Brown', '#8a5a35'], ['Tan', '#d9b48a']
+  ];
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); if (raw == null) return fallback; return JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+
+  // ---------- Starter models ----------
+  function starter(name) {
+    var out = [], seen = {};
+    function put(x, y, z, c) { if (x < 0 || x >= G || y < 0 || y >= H || z < 0 || z >= G) return; var k = x + ',' + y + ',' + z; if (seen[k] != null) out[seen[k]][3] = c; else { seen[k] = out.length; out.push([x, y, z, c]); } }
+    if (name === 'house') {
+      var x, y, z, k;
+      for (y = 0; y < 4; y++) for (x = 3; x <= 9; x++) for (z = 5; z <= 10; z++) {
+        if (x === 3 || x === 9 || z === 5 || z === 10) put(x, y, z, 10);
+      }
+      put(6, 0, 10, 14); put(6, 1, 10, 14);
+      put(4, 2, 10, 6); put(8, 2, 10, 6); put(9, 2, 7, 6); put(9, 2, 8, 6); put(3, 2, 7, 6); put(3, 2, 8, 6);
+      for (k = 0; k < 4; k++) {
+        y = 4 + k;
+        for (x = 2; x <= 10; x++) { put(x, y, 4 + k, 0); put(x, y, 11 - k, 0); }
+        for (z = 5 + k; z <= 10 - k; z++) { put(3, y, z, 10); put(9, y, z, 10); }
+      }
+      put(8, 7, 6, 12); put(8, 8, 6, 12);
+      for (z = 11; z <= 14; z++) put(6, 0, z, 15);
+      for (y = 0; y < 3; y++) put(13, y, 11, 14);
+      for (x = -2; x <= 2; x++) for (y = -2; y <= 2; y++) for (z = -2; z <= 2; z++) {
+        if (x * x + y * y + z * z <= 4.2) put(13 + x, 4 + y, 11 + z, ((x + y * 3 + z * 5) & 3) === 0 ? 3 : 4);
+      }
+      put(2, 0, 12, 9); put(4, 0, 13, 2); put(1, 0, 13, 9); put(10, 0, 13, 2);
+    } else if (name === 'duck') {
+      for (var dx = 2; dx < 14; dx++) for (var dy = 0; dy < 8; dy++) for (var dz = 3; dz < 13; dz++) {
+        var b = Math.pow((dx - 7) / 4.6, 2) + Math.pow((dy - 1.6) / 2.2, 2) + Math.pow((dz - 7.5) / 3.4, 2);
+        var h = Math.pow(dx - 10, 2) + Math.pow(dy - 5, 2) + Math.pow(dz - 7.5, 2);
+        if (b <= 1 || h <= 4.4) put(dx, dy, dz, 2);
+      }
+      put(2, 2, 7, 2); put(2, 2, 8, 2); put(2, 3, 7, 2); put(2, 3, 8, 2);
+      put(12, 4, 7, 1); put(12, 4, 8, 1); put(13, 4, 7, 1); put(13, 4, 8, 1);
+      put(11, 6, 6, 13); put(11, 6, 9, 13);
+    } else if (name === 'rocket') {
+      for (var ry = 0; ry < H; ry++) for (var rx = 0; rx < G; rx++) for (var rz = 0; rz < G; rz++) {
+        var r2 = Math.pow(rx - 7.5, 2) + Math.pow(rz - 7.5, 2);
+        if (ry >= 2 && ry <= 10 && r2 <= 4.5) put(rx, ry, rz, ry === 4 || ry === 5 ? 0 : 10);
+        if (ry === 11 && r2 <= 2.5) put(rx, ry, rz, 0);
+        if (ry === 12 && r2 <= 0.5) put(rx, ry, rz, 0);
+        if (ry === 1 && r2 <= 0.5) put(rx, ry, rz, 12);
+      }
+      [[7, 5], [8, 5], [7, 10], [8, 10], [5, 7], [5, 8], [10, 7], [10, 8]].forEach(function (p) { for (var fy = 0; fy <= 3; fy++) put(p[0], fy, p[1], 0); });
+      [[7, 4], [8, 4], [7, 11], [8, 11], [4, 7], [4, 8], [11, 7], [11, 8]].forEach(function (p) { put(p[0], 0, p[1], 0); put(p[0], 1, p[1], 0); });
+      put(7, 8, 9, 6); put(8, 8, 9, 6); put(7, 7, 9, 6); put(8, 7, 9, 6);
+    }
+    return out;
+  }
+
+  // ---------- Three.js scene ----------
+  var stage = document.getElementById('stage');
+  var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute('aria-label', '3D building board');
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+  var hemi = new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.75); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 0.75);
+  sun.position.set(10, 22, 14); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  var sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
+  scene.add(sun);
+
+  var boardMat = new THREE.MeshLambertMaterial({ color: 0xcccccc });
+  var board = new THREE.Mesh(new THREE.BoxGeometry(G, 0.4, G), boardMat);
+  board.position.y = -0.2; board.receiveShadow = true; scene.add(board);
+  var grid = new THREE.GridHelper(G, G, 0x888888, 0x888888);
+  grid.position.y = 0.003; grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+
+  var mirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(G, H), new THREE.MeshBasicMaterial({ color: 0x2d6cdf, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+  mirrorPlane.rotation.y = Math.PI / 2; mirrorPlane.position.set(0, H / 2, 0); mirrorPlane.visible = false; scene.add(mirrorPlane);
+
+  var cube = new THREE.BoxGeometry(1, 1, 1);
+  var mats = PALETTE.map(function (p) { return new THREE.MeshLambertMaterial({ color: p[1] }); });
+  var ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.04, 1.04, 1.04)), new THREE.LineBasicMaterial({ color: 0x2d6cdf }));
+  ghost.visible = false; scene.add(ghost);
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function applyTheme() {
+    scene.background = new THREE.Color(cssVar('--scene') || '#e4e9f1');
+    boardMat.color.set(cssVar('--board') || '#cfd8c4');
+    grid.material.color.set(cssVar('--grid') || '#9aa58f');
+    ghost.material.color.set(cssVar('--accent') || '#2d6cdf');
+    mirrorPlane.material.color.set(cssVar('--accent') || '#2d6cdf');
+    var m = document.documentElement.dataset.relicColorScheme;
+    var dark = m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    hemi.intensity = dark ? 0.6 : 0.75; sun.intensity = dark ? 0.65 : 0.75;
+    dirty = true;
+  }
+
+  // ---------- Model ----------
+  var blocks = new Map();
+  function key(x, y, z) { return x + ',' + y + ',' + z; }
+  function inBounds(x, y, z) { return x >= 0 && x < G && y >= 0 && y < H && z >= 0 && z < G; }
+  var pops = [];
+  function setBlock(x, y, z, c, animate) {
+    var k = key(x, y, z), b = blocks.get(k);
+    if (c == null) { if (b) { scene.remove(b.mesh); blocks.delete(k); } return; }
+    if (b) { b.c = c; b.mesh.material = mats[c]; return; }
+    var mesh = new THREE.Mesh(cube, mats[c]);
+    mesh.position.set(x - G / 2 + 0.5, y + 0.5, z - G / 2 + 0.5);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData = { x: x, y: y, z: z };
+    if (animate && !reduced) { mesh.scale.setScalar(0.55); pops.push({ mesh: mesh, t: performance.now() }); }
+    scene.add(mesh);
+    blocks.set(k, { x: x, y: y, z: z, c: c, mesh: mesh });
+  }
+  function clearAll() { blocks.forEach(function (b) { scene.remove(b.mesh); }); blocks.clear(); }
+  function load(list) {
+    clearAll();
+    (Array.isArray(list) ? list : []).forEach(function (b) {
+      if (Array.isArray(b) && inBounds(b[0], b[1], b[2]) && PALETTE[b[3]]) setBlock(b[0], b[1], b[2], b[3]);
+    });
+    updateCount(); dirty = true;
+  }
+  function serialise() { var out = []; blocks.forEach(function (b) { out.push([b.x, b.y, b.z, b.c]); }); return out; }
+  function save() { write(MODEL_KEY, { v: 1, blocks: serialise() }); }
+  function updateCount() { var n = blocks.size; document.getElementById('count').textContent = n + (n === 1 ? ' block' : ' blocks'); }
+
+  // ---------- History ----------
+  var undoStack = [], redoStack = [];
+  function runChanges(changes, forward, animate) {
+    changes.forEach(function (ch) { var p = ch.k.split(',').map(Number); setBlock(p[0], p[1], p[2], forward ? ch.after : ch.before, animate); });
+  }
+  function commit(changes, animate) {
+    changes = changes.filter(function (c) { return c.before !== c.after; });
+    if (!changes.length) return false;
+    runChanges(changes, true, animate);
+    undoStack.push(changes); if (undoStack.length > 300) undoStack.shift();
+    redoStack = [];
+    afterChange(); return true;
+  }
+  function afterChange() { save(); updateCount(); updateHistoryButtons(); dirty = true; }
+  function undo() { var c = undoStack.pop(); if (!c) return; runChanges(c, false); redoStack.push(c); afterChange(); }
+  function redo() { var c = redoStack.pop(); if (!c) return; runChanges(c, true); undoStack.push(c); afterChange(); }
+  var undoBtn = document.getElementById('undo'), redoBtn = document.getElementById('redo');
+  function updateHistoryButtons() { undoBtn.disabled = !undoStack.length; redoBtn.disabled = !redoStack.length; }
+  undoBtn.addEventListener('click', undo); redoBtn.addEventListener('click', redo);
+
+  function replaceWith(list) {
+    var changes = [], next = {};
+    list.forEach(function (b) { next[key(b[0], b[1], b[2])] = b[3]; });
+    blocks.forEach(function (b, k) { if (next[k] == null) changes.push({ k: k, before: b.c, after: null }); });
+    Object.keys(next).forEach(function (k) { var cur = blocks.get(k); changes.push({ k: k, before: cur ? cur.c : null, after: next[k] }); });
+    commit(changes, false);
+  }
+
+  // ---------- Tools ----------
+  var prefs = read(PREFS_KEY, {}) || {};
+  var mode = ['add', 'paint', 'erase'].indexOf(prefs.mode) >= 0 ? prefs.mode : 'add';
+  var colour = PALETTE[prefs.colour] ? prefs.colour : 0;
+  var mirror = !!prefs.mirror;
+  function savePrefs() { write(PREFS_KEY, { mode: mode, colour: colour, mirror: mirror }); }
+
+  var modeButtons = [].slice.call(document.querySelectorAll('[data-mode]'));
+  function setMode(m) { mode = m; modeButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === m)); }); savePrefs(); ghost.visible = false; dirty = true; }
+  modeButtons.forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+  var mirrorBtn = document.getElementById('mirror');
+  function setMirror(on) { mirror = on; mirrorBtn.setAttribute('aria-pressed', String(on)); mirrorPlane.visible = on; savePrefs(); dirty = true; }
+  mirrorBtn.addEventListener('click', function () { setMirror(!mirror); });
+
+  var paletteEl = document.getElementById('palette');
+  PALETTE.forEach(function (p, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'swatch'; b.style.background = p[1];
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-label', p[0]); b.title = p[0];
+    b.addEventListener('click', function () { setColour(i); if (mode === 'erase') setMode('add'); });
+    paletteEl.appendChild(b);
+  });
+  function setColour(i) { colour = i; [].forEach.call(paletteEl.children, function (b, j) { b.setAttribute('aria-checked', String(i === j)); }); savePrefs(); }
+
+  // ---------- Camera ----------
+  var view = { theta: 0.75, phi: 1.02, radius: 30, target: new THREE.Vector3(0, 3, 0) };
+  function resetView() { view.theta = 0.75; view.phi = 1.02; view.radius = 30; view.target.set(0, 3, 0); placeCamera(); }
+  function placeCamera() {
+    view.phi = Math.max(0.12, Math.min(1.52, view.phi));
+    view.radius = Math.max(7, Math.min(60, view.radius));
+    var s = Math.sin(view.phi);
+    camera.position.set(view.target.x + view.radius * s * Math.sin(view.theta), view.target.y + view.radius * Math.cos(view.phi), view.target.z + view.radius * s * Math.cos(view.theta));
+    camera.lookAt(view.target); dirty = true;
+  }
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = w < h ? 52 : 40; camera.updateProjectionMatrix(); dirty = true;
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
+
+  // ---------- Picking ----------
+  var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pick(clientX, clientY) {
+    var r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    var meshes = []; blocks.forEach(function (b) { meshes.push(b.mesh); });
+    var hits = ray.intersectObjects(meshes.concat([board]), false);
+    for (var i = 0; i < hits.length; i++) {
+      var h = hits[i];
+      if (h.object === board) {
+        if (h.face.normal.y < 0.5) continue;
+        var gx = Math.floor(h.point.x + G / 2), gz = Math.floor(h.point.z + G / 2);
+        if (!inBounds(gx, 0, gz)) return null;
+        return { block: null, place: [gx, 0, gz] };
+      }
+      var d = h.object.userData, n = h.face.normal;
+      return { block: [d.x, d.y, d.z], place: [d.x + Math.round(n.x), d.y + Math.round(n.y), d.z + Math.round(n.z)] };
+    }
+    return null;
+  }
+  function targets(cell) { var out = [cell]; if (mirror && G - 1 - cell[0] !== cell[0]) out.push([G - 1 - cell[0], cell[1], cell[2]]); return out; }
+  function actAt(clientX, clientY, as) {
+    var p = pick(clientX, clientY); if (!p) return;
+    var changes = [], m = as || mode;
+    if (m === 'add') {
+      targets(p.place).forEach(function (c) { if (inBounds(c[0], c[1], c[2]) && !blocks.has(key(c[0], c[1], c[2]))) changes.push({ k: key(c[0], c[1], c[2]), before: null, after: colour }); });
+    } else if (p.block) {
+      targets(p.block).forEach(function (c) { var b = blocks.get(key(c[0], c[1], c[2])); if (b) changes.push({ k: key(c[0], c[1], c[2]), before: b.c, after: m === 'erase' ? null : colour }); });
+    }
+    if (commit(changes, m === 'add')) {
+      if (navigator.vibrate) navigator.vibrate(m === 'erase' ? 12 : 8);
+      hideHint();
+    }
+  }
+  function hover(clientX, clientY) {
+    var p = pick(clientX, clientY), cell = p && (mode === 'add' ? p.place : p.block);
+    if (cell && inBounds(cell[0], cell[1], cell[2])) { ghost.position.set(cell[0] - G / 2 + 0.5, cell[1] + 0.5, cell[2] - G / 2 + 0.5); ghost.visible = true; }
+    else ghost.visible = false;
+    dirty = true;
+  }
+  var hintEl = document.getElementById('hint'), hintShown = true;
+  function hideHint() { if (hintShown) { hintShown = false; hintEl.style.opacity = '0'; } }
+
+  // ---------- Gestures ----------
+  var pointers = new Map(), gesture = null;
+  var canvas = renderer.domElement;
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      gesture = { sx: e.clientX, sy: e.clientY, moved: false, multi: false, button: e.button };
+      // Touch and hold a block to remove it, whatever mode is on.
+      if (e.pointerType !== 'mouse') { var g = gesture; g.timer = setTimeout(function () { if (gesture === g && !g.moved && !g.multi && pointers.size === 1) { g.long = true; ghost.visible = false; actAt(g.sx, g.sy, 'erase'); } }, 450); }
+    }
+    else if (gesture && pointers.size >= 2) { gesture.multi = true; gesture.pinch = pinchDistance(); gesture.mid = midpoint(); ghost.visible = false; dirty = true; }
+  });
+  // The first two fingers down. (Map iterators aren't array-like, so copy them with Array.from.)
+  function fingers() { return Array.from(pointers.values()).slice(0, 2); }
+  function pinchDistance() { var p = fingers(); return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
+  function midpoint() { var p = fingers(); return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }; }
+  // Move the view so the model follows the fingers (or the mouse), staying near the board.
+  var panRight = new THREE.Vector3(), panUp = new THREE.Vector3();
+  function pan(dx, dy) {
+    camera.updateMatrix();
+    var k = 2 * view.radius * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, canvas.clientHeight), lim = G / 2 + 4;
+    panRight.setFromMatrixColumn(camera.matrix, 0); panUp.setFromMatrixColumn(camera.matrix, 1);
+    view.target.addScaledVector(panRight, -dx * k).addScaledVector(panUp, dy * k);
+    view.target.set(Math.max(-lim, Math.min(lim, view.target.x)), Math.max(0, Math.min(H, view.target.y)), Math.max(-lim, Math.min(lim, view.target.z)));
+  }
+  canvas.addEventListener('pointermove', function (e) {
+    var prev = pointers.get(e.pointerId);
+    if (!prev) { if (e.pointerType === 'mouse') hover(e.clientX, e.clientY); return; }
+    var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    prev.x = e.clientX; prev.y = e.clientY;
+    if (!gesture) return;
+    if (pointers.size >= 2) {
+      // Two fingers: spread or pinch to zoom, move together to pan.
+      var d = pinchDistance(), mid = midpoint();
+      if (gesture.mid) pan(mid.x - gesture.mid.x, mid.y - gesture.mid.y);
+      if (gesture.pinch && d) view.radius *= gesture.pinch / d;
+      gesture.pinch = d; gesture.mid = mid; placeCamera(); hideHint(); return;
+    }
+    if (!gesture.moved && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) > 7) { gesture.moved = true; ghost.visible = false; clearTimeout(gesture.timer); }
+    if (gesture.moved) {
+      if (gesture.button === 2 || e.shiftKey) pan(dx, dy);
+      else { view.theta -= dx * 0.008; view.phi -= dy * 0.008; }
+      placeCamera(); hideHint();
+    }
+  });
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    // Lifting one of two fingers: the other must move again before it turns the view, so lifting unevenly doesn't spin it.
+    if (pointers.size === 1 && gesture) { var rest = pointers.values().next().value; gesture.sx = rest.x; gesture.sy = rest.y; gesture.moved = false; gesture.pinch = gesture.mid = null; }
+    if (pointers.size === 0 && gesture) {
+      clearTimeout(gesture.timer);
+      if (!gesture.moved && !gesture.multi && !gesture.long && e.type === 'pointerup' && gesture.button !== 2) actAt(e.clientX, e.clientY);
+      gesture = null;
+      if (e.pointerType === 'mouse') hover(e.clientX, e.clientY);
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !pointers.size) { ghost.visible = false; dirty = true; } });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); view.radius *= Math.exp(e.deltaY * 0.0015); placeCamera(); }, { passive: false });
+
+  addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    var mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (mod) return;
+    if (e.key === '1') setMode('add'); else if (e.key === '2') setMode('paint'); else if (e.key === '3') setMode('erase');
+    else if (e.key.toLowerCase() === 'm') setMirror(!mirror);
+    else if (e.key === 'Escape') closeMenu();
+    else if (e.key === 'ArrowLeft') { view.theta -= 0.15; placeCamera(); }
+    else if (e.key === 'ArrowRight') { view.theta += 0.15; placeCamera(); }
+    else if (e.key === 'ArrowUp') { view.phi -= 0.1; placeCamera(); }
+    else if (e.key === 'ArrowDown') { view.phi += 0.1; placeCamera(); }
+  });
+
+  // ---------- Menu & export ----------
+  var menu = document.getElementById('menu'), menuBtn = document.getElementById('menuBtn');
+  function closeMenu() { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+  menuBtn.addEventListener('click', function () { menu.hidden = !menu.hidden; menuBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('pointerdown', function (e) { if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) closeMenu(); });
+  [].forEach.call(menu.querySelectorAll('[data-starter]'), function (b) {
+    b.addEventListener('click', function () { replaceWith(starter(b.dataset.starter)); closeMenu(); resetView(); });
+  });
+  document.getElementById('recentre').addEventListener('click', function () { resetView(); closeMenu(); });
+
+  function download(name, href) { var a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  document.getElementById('png').addEventListener('click', function () {
+    ghost.visible = false; renderer.render(scene, camera);
+    download('block-model.png', renderer.domElement.toDataURL('image/png')); closeMenu();
+  });
+  var FACES = [
+    [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+    [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
+    [[0, 1, 0], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]],
+    [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
+    [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+    [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]]
+  ];
+  document.getElementById('obj').addEventListener('click', function () {
+    var lines = ['# Block Builder model, ' + blocks.size + ' blocks', '# Vertex colours follow each vertex (x y z r g b)', 'o model'], vi = 1;
+    blocks.forEach(function (b) {
+      var col = new THREE.Color(PALETTE[b.c][1]), rgb = ' ' + col.r.toFixed(3) + ' ' + col.g.toFixed(3) + ' ' + col.b.toFixed(3);
+      FACES.forEach(function (f) {
+        if (blocks.has(key(b.x + f[0][0], b.y + f[0][1], b.z + f[0][2]))) return;
+        f[1].forEach(function (c) { lines.push('v ' + (b.x - G / 2 + c[0]) + ' ' + (b.y + c[1]) + ' ' + (b.z - G / 2 + c[2]) + rgb); });
+        lines.push('f ' + vi + ' ' + (vi + 1) + ' ' + (vi + 2) + ' ' + (vi + 3)); vi += 4;
+      });
+    });
+    var url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }));
+    download('block-model.obj', url); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); closeMenu();
+  });
+
+  // ---------- Sync & theme ----------
+  addEventListener('storage', function (e) {
+    if (e.key === MODEL_KEY) { var m = read(MODEL_KEY, null); load(m && m.blocks); undoStack = []; redoStack = []; updateHistoryButtons(); }
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  addEventListener('reliccolorschemechange', applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+
+  // ---------- Loop ----------
+  var dirty = true;
+  function frame(t) {
+    if (pops.length) {
+      pops = pops.filter(function (p) { var k = Math.min(1, (t - p.t) / 140); p.mesh.scale.setScalar(0.55 + 0.45 * (1 - Math.pow(1 - k, 3))); return k < 1; });
+      dirty = true;
+    }
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Start ----------
+  var stored = read(MODEL_KEY, null);
+  if (stored && Array.isArray(stored.blocks)) load(stored.blocks);
+  else if (!read(SEEDED_KEY, false)) { load(starter('house')); save(); write(SEEDED_KEY, true); }
+  setMode(mode); setColour(colour); setMirror(mirror); updateHistoryButtons();
+  applyTheme(); resize(); resetView();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

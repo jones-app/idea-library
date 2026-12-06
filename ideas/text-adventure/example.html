@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A retro text adventure: type commands like GO NORTH and TAKE LAMP to explore.">
+<meta name="jones:icon" content="🏰">
+<title>The Lighthouse Keeper</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3efe2; --ink: #2b3a1f; --dim: #7b8466; --hi: #8a4b00; --line: #d9d2bb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #07100a; --ink: #7cf29a; --dim: #3f8a55; --hi: #f5d76e; --line: #16301f; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #07100a; --ink: #7cf29a; --dim: #3f8a55; --hi: #f5d76e; --line: #16301f; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; display: flex; flex-direction: column; }
+  #out { flex: 1; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px 8px; max-width: 760px; width: 100%; margin: 0 auto; }
+  #out p { margin: 0 0 10px; white-space: pre-wrap; }
+  #out .cmd { color: var(--dim); } #out .cmd::before { content: '> '; }
+  #out .title { color: var(--hi); font-weight: 700; margin-bottom: 2px; }
+  #out .win { color: var(--hi); }
+  form { display: flex; gap: 8px; align-items: center; max-width: 760px; width: 100%; margin: 0 auto; padding: 8px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  form span { color: var(--hi); }
+  input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: inherit; min-height: 44px; outline: none; caret-color: var(--hi); text-transform: lowercase; }
+  .tabhint { max-width: 760px; width: 100%; margin: 0 auto; padding: 0 16px 4px; min-height: 18px; font: 12px ui-monospace, monospace; color: var(--hi); opacity: .8; }
+  .quick { display: flex; gap: 6px; overflow-x: auto; max-width: 760px; width: 100%; margin: 0 auto; padding: 0 16px 6px; }
+  .quick button { flex: none; font: 13px ui-monospace, monospace; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 6px; min-height: 36px; padding: 0 10px; }
+  button:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-relic-color-scheme="light"]) body { text-shadow: 0 0 6px rgba(124,242,154,.35); } }
+  :root[data-relic-color-scheme="dark"] body { text-shadow: 0 0 6px rgba(124,242,154,.35); }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #quick { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<div id="out" aria-live="polite"></div>
+<div class="tabhint" id="tabhint" aria-live="polite"></div>
+<div class="quick" id="quick"></div>
+<form id="form" autocomplete="off"><span aria-hidden="true">&gt;</span><input id="in" aria-label="Command" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="look, go north, take lamp, help… (Tab completes)"></form>
+<script>
+(function () {
+  // The whole game state (room, inventory, flags, transcript tail) is one
+  // key, saved after every move — so you can pick up on another device.
+  var KEY = 'lighthouse:save';
+  var ROOMS = {
+    beach: { t: 'Pebble beach', d: 'Waves hiss over grey pebbles. A path climbs NORTH towards a dark lighthouse. A rowing boat lies upturned to the EAST.', x: { n: 'path', e: 'boat' } },
+    boat: { t: 'By the boat', d: 'The boat is rotten through. Something glints underneath it.', x: { w: 'beach' } },
+    path: { t: 'Cliff path', d: 'Wind tugs at your coat. The lighthouse door is NORTH. A keeper’s cottage sits WEST. The beach is SOUTH.', x: { s: 'beach', n: 'door', w: 'cottage' } },
+    cottage: { t: 'Keeper’s cottage', d: 'Cold ashes in the grate, a table, a logbook left open. The door is EAST.', x: { e: 'path' } },
+    door: { t: 'Lighthouse door', d: 'A heavy iron door with a big brass lock.', x: { s: 'path' } },
+    stairs: { t: 'Spiral stairs', d: 'Stone steps wind UP into darkness. The door is DOWN.', x: { d: 'door', u: 'lamp' } },
+    lamp: { t: 'Lamp room', d: 'The great lens sits cold and dusty. A tank beside it is empty. Far out at sea, you see a ship’s lights heading for the rocks.', x: { d: 'stairs' } }
+  };
+  var ITEMS = { key: { n: 'brass key', where: 'boat', hidden: true, d: 'Heavy, green with age. It smells of the sea.' }, oil: { n: 'can of oil', where: 'cottage', d: 'Lamp oil. Nearly full.' }, matches: { n: 'box of matches', where: 'cottage', d: 'Dry, thank goodness.' }, logbook: { n: 'logbook', where: 'cottage', fixed: true, d: 'The last entry: “Key fell under the old boat again. Must fetch tomorrow.”' } };
+  var DIRS = { n: 'n', north: 'n', s: 's', south: 's', e: 'e', east: 'e', w: 'w', west: 'w', u: 'u', up: 'u', d: 'd', down: 'd' };
+  var $ = function (id) { return document.getElementById(id); };
+  var out = $('out'), st;
+  function fresh() { var loc = {}; Object.keys(ITEMS).forEach(function (k) { loc[k] = ITEMS[k].where; }); return { room: 'beach', loc: loc, flags: {}, moves: 0, log: [] }; }
+  function load() { var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} } return s && ROOMS[s.room] && s.loc ? s : null; }
+  function save() { st.log = st.log.slice(-80); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function print(text, cls, noLog) { var p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; out.append(p); out.scrollTop = out.scrollHeight; if (!noLog) st.log.push([text, cls || '']); }
+  function here(k) { return st.loc[k] === st.room; } function held(k) { return st.loc[k] === 'inv'; }
+  function look() {
+    var r = ROOMS[st.room]; print(r.t, 'title'); var d = r.d;
+    if (st.room === 'door' && st.flags.unlocked) d = 'The iron door stands open. Stairs lead UP inside. The path is SOUTH.';
+    if (st.room === 'lamp' && st.flags.lit) d = 'The great lamp blazes, sweeping its beam across the sea.';
+    print(d);
+    var things = Object.keys(ITEMS).filter(function (k) { return here(k) && !(ITEMS[k].hidden && !st.flags.found); }); if (things.length) print('You see: ' + things.map(function (k) { return ITEMS[k].n; }).join(', ') + '.');
+  }
+  function find(words) { var w = words.join(' '); return Object.keys(ITEMS).filter(function (k) { return w && (ITEMS[k].n.indexOf(w) >= 0 || k === w || ITEMS[k].n.split(' ').indexOf(w) >= 0); })[0]; }
+  function boat() { if (!st.flags.found) { st.flags.found = true; print('You heave the boat over. Beneath it: a brass key!'); } else print('Just a rotten old boat.'); }
+  function go(dir) {
+    var r = ROOMS[st.room], to = r.x[dir];
+    if (st.room === 'door' && dir === 'n') { if (st.flags.unlocked) to = 'stairs'; else return print('The door is locked tight.'); }
+    if (st.room === 'door' && dir === 'u' && st.flags.unlocked) to = 'stairs';
+    if (!to) return print('You can’t go that way.');
+    st.room = to; look();
+  }
+  function run(line) {
+    var raw = line.trim().toLowerCase(); if (!raw) return; print(raw, 'cmd'); st.moves++;
+    var w = raw.replace(/\b(the|a|an|at|to|with|on|in)\b/g, ' ').split(/\s+/).filter(Boolean), v = w[0], rest = w.slice(1);
+    if (DIRS[v]) go(DIRS[v]); else if (v === 'go' || v === 'walk') DIRS[rest[0]] ? go(DIRS[rest[0]]) : print('Go where?');
+    else if (v === 'look' || v === 'l') look();
+    else if (v === 'examine' || v === 'x' || v === 'read' || (v === 'look' && rest.length)) { var k = find(rest); if (k && (here(k) || held(k)) && !(ITEMS[k].hidden && !st.flags.found)) print(ITEMS[k].d); else if (rest.indexOf('boat') >= 0 && st.room === 'boat') boat(); else if (rest.indexOf('lens') >= 0 && st.room === 'lamp') print('A huge glass lens. The oil tank beside it is ' + (st.flags.oiled ? 'full.' : 'bone dry.')); else print('You see nothing special.'); }
+    else if ((v === 'lift' || v === 'move' || v === 'search' || v === 'turn') && rest.indexOf('boat') >= 0) { if (st.room === 'boat') boat(); else print('There’s no boat here.'); }
+    else if (v === 'take' || v === 'get' || v === 'grab') { var t = find(rest); if (!t || !here(t) || (ITEMS[t].hidden && !st.flags.found)) print('You can’t see that here.'); else if (ITEMS[t].fixed) print('Better leave it where it is.'); else { st.loc[t] = 'inv'; print('Taken: ' + ITEMS[t].n + '.'); } }
+    else if (v === 'drop') { var dd = find(rest); if (dd && held(dd)) { st.loc[dd] = st.room; print('Dropped.'); } else print('You aren’t carrying that.'); }
+    else if (v === 'inventory' || v === 'i' || v === 'inv') { var inv = Object.keys(ITEMS).filter(held); print(inv.length ? 'You carry: ' + inv.map(function (k) { return ITEMS[k].n; }).join(', ') + '.' : 'Your pockets are empty.'); }
+    else if (v === 'unlock' || v === 'open') { if (st.room !== 'door') print('There’s nothing to open here.'); else if (st.flags.unlocked) print('It’s already open.'); else if (held('key')) { st.flags.unlocked = true; print('The key turns with a grinding clunk. The door swings open onto a spiral stair.'); } else print('It’s locked. You need a key.'); }
+    else if (v === 'fill' || v === 'pour' || (v === 'use' && rest.indexOf('oil') >= 0)) { if (st.room !== 'lamp') print('Nothing here needs oil.'); else if (!held('oil')) print('You have no oil.'); else { st.flags.oiled = true; st.loc.oil = 'gone'; print('You pour the oil into the tank. It glugs, then settles.'); } }
+    else if (v === 'light' || v === 'strike' || (v === 'use' && rest.indexOf('matches') >= 0)) { if (st.room !== 'lamp') print(held('matches') ? 'You strike a match. It flares, then dies in the wind.' : 'You have nothing to light it with.'); else if (!held('matches')) print('You have nothing to light it with.'); else if (!st.flags.oiled) print('The wick catches, sputters, and goes out. The tank is empty.'); else if (st.flags.lit) print('It’s already burning bright.'); else { st.flags.lit = true; print('The wick catches. Light swells through the great lens and sweeps out across the water…'); print('Far below, the ship turns — slowly, safely — away from the rocks. You did it. ✦ THE END ✦ (' + st.moves + ' moves)', 'win'); print('Type RESTART to play again.'); } }
+    else if (v === 'help' || v === 'h' || v === '?') print('Try: LOOK, GO NORTH (or just N/S/E/W/UP/DOWN), TAKE <thing>, EXAMINE <thing>, INVENTORY, UNLOCK DOOR, FILL LAMP, LIGHT LAMP, RESTART.');
+    else if (v === 'restart') { if (confirm('Start the story over?')) { st = fresh(); out.textContent = ''; intro(); } }
+    else print(['I don’t understand that.', 'The wind swallows your words.', 'Nothing happens.'][st.moves % 3] + ' (Type HELP.)');
+    save(); quick();
+  }
+  function quick() { var q = $('quick'); q.textContent = ''; var r = ROOMS[st.room], opts = ['look', 'inventory']; Object.keys(r.x).forEach(function (d) { opts.push({ n: 'north', s: 'south', e: 'east', w: 'west', u: 'up', d: 'down' }[d]); }); if (st.room === 'door' && st.flags.unlocked) opts.push('up'); opts.push('help'); opts.filter(function (o, i) { return opts.indexOf(o) === i; }).forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.textContent = o; b.addEventListener('click', function () { run(o); }); q.append(b); }); }
+  function intro() { print('THE LIGHTHOUSE KEEPER', 'title'); print('The keeper hasn’t been seen for days, and a storm is rolling in. Somewhere out there, a ship is sailing blind.'); look(); save(); quick(); }
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var v = $('in').value; $('in').value = ''; run(v); });
+  var hist = [], hi = 0; $('in').addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); $('in').value = hist[hi]; e.preventDefault(); } else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); complete(); } });
+  // Tab completion: verbs first, then directions after GO, then things you can see or carry.
+  var VERBS = ['look', 'go', 'take', 'examine', 'read', 'drop', 'inventory', 'unlock', 'open', 'fill', 'light', 'use', 'lift', 'search', 'help', 'restart', 'north', 'south', 'east', 'west', 'up', 'down'];
+  var FIXTURES = { boat: ['boat'], door: ['door', 'lock'], lamp: ['lamp', 'lens', 'tank'], cottage: ['table'] };
+  function nouns() { var n = Object.keys(ITEMS).filter(function (k) { return (here(k) || held(k)) && !(ITEMS[k].hidden && !st.flags.found); }); return n.concat(FIXTURES[st.room] || []); }
+  var cycle = null;
+  function complete() {
+    var el = $('in'), val = el.value, m = /^(.*?)(\S*)$/.exec(val), head = m[1], word = m[2].toLowerCase();
+    if (cycle && val === cycle.shown) { cycle.i = (cycle.i + 1) % cycle.opts.length; el.value = cycle.shown = cycle.head + cycle.opts[cycle.i] + ' '; return; }
+    var first = head.trim().split(/\s+/).filter(Boolean)[0];
+    var pool = !first ? VERBS : (first === 'go' || first === 'walk') ? ['north', 'south', 'east', 'west', 'up', 'down'] : nouns();
+    var opts = pool.filter(function (o, i) { return o.indexOf(word) === 0 && pool.indexOf(o) === i; });
+    if (!opts.length) { $('tabhint').textContent = 'No match — type HELP for ideas'; cycle = null; return; }
+    if (opts.length === 1) { el.value = head + opts[0] + ' '; $('tabhint').textContent = ''; cycle = null; return; }
+    var lcp = opts.reduce(function (a, b) { var i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
+    $('tabhint').textContent = 'Tab again to cycle: ' + opts.join(' · ');
+    if (lcp.length > word.length) { el.value = head + lcp; cycle = null; } else { cycle = { head: head, opts: opts, i: 0 }; el.value = cycle.shown = head + opts[0] + ' '; }
+  }
+  $('in').addEventListener('input', function () { cycle = null; $('tabhint').textContent = ''; });
+  $('form').addEventListener('submit', function () { var cmds = st.log.filter(function (l) { return l[1] === 'cmd'; }).map(function (l) { return l[0]; }); hist = cmds; hi = hist.length; });
+  st = load();
+  if (st) { st.log.forEach(function (l) { print(l[0], l[1], true); }); print('— welcome back —', 'cmd', true); quick(); } else { st = fresh(); intro(); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A forest fire simulation where three simple rules make boom-and-bust cycles.">
+<meta name="jones:icon" content="🦊">
+<title>Forest Fire</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f1ea; --card: #ffffff; --ink: #1f241c; --muted: #737a6a; --line: #e2dfd4; --ground: #e9dfc7; --tree: #2f9e44; --fire: #f76707; --ash: #868e96; --accent: #e8590c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e100d; --card: #171a15; --ink: #e5e9df; --muted: #979e8d; --line: #292e25; --ground: #1c1a14; --tree: #37b24d; --fire: #ff922b; --ash: #495057; --accent: #ff922b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e100d; --card: #171a15; --ink: #e5e9df; --muted: #979e8d; --line: #292e25; --ground: #1c1a14; --tree: #37b24d; --fire: #ff922b; --ash: #495057; --accent: #ff922b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 0; color: var(--muted); }
+  .world { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); aspect-ratio: 1; background: var(--ground); touch-action: none; cursor: crosshair; }
+  .world canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .stats { position: absolute; left: 10px; top: 10px; background: color-mix(in srgb, var(--card) 85%, transparent); border-radius: 10px; padding: 4px 10px; font: 600 12px -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: grid; gap: 8px; }
+  label.sl { display: grid; grid-template-columns: 1fr 64px; gap: 2px 10px; align-items: center; font-size: 14px; }
+  label.sl input { grid-column: 1 / -1; accent-color: var(--accent); }
+  label.sl output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row button { flex: 1; font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; }
+  .row button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  svg.hist { width: 100%; height: 70px; display: block; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔥 Forest fire</h1>
+  <p>Three rules: empty ground grows a tree now and then, lightning occasionally strikes, and fire spreads to neighbouring trees. Watch the forest settle into boom-and-bust cycles. Tap to drop a spark.</p>
+  <div class="world" id="world"><canvas id="c" aria-label="Forest simulation — tap to start a fire"></canvas><div class="stats" id="stats"></div></div>
+  <section class="card"><svg class="hist" id="hist" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Tree cover over time"></svg></section>
+  <section class="card">
+    <label class="sl">Growth <output id="gV"></output><input type="range" id="g" min="1" max="60" aria-label="Tree growth rate"></label>
+    <label class="sl">Lightning <output id="lV"></output><input type="range" id="l" min="0" max="60" aria-label="Lightning rate"></label>
+    <label class="sl">Speed <output id="sV"></output><input type="range" id="s" min="1" max="8" aria-label="Simulation speed"></label>
+    <div class="row"><button type="button" class="primary" id="play">Pause</button><button type="button" id="reset">New forest</button></div>
+  </section>
+</main>
+<script>
+(function () {
+  // Remembers your sliders.
+  var KEY = 'forestfire:settings', N = 120, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!s || typeof s.g !== 'number') s = { g: 12, l: 6, s: 3 };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); };
+  var c = $('c'), ctx = c.getContext('2d'); c.width = c.height = N;
+  var grid = new Uint8Array(N * N), next = new Uint8Array(N * N), img = ctx.createImageData(N, N), history = [], playing = !reduced, ticks = 0; // 0 empty, 1 tree, 2 fire, 3 ash
+  function seed() { for (var i = 0; i < grid.length; i++) grid[i] = Math.random() < .55 ? 1 : 0; history = []; ticks = 0; }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function rgb(hex) { var h = hex.replace('#', ''); if (h.length === 3) h = h.split('').map(function (x) { return x + x; }).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+  var PAL; function palette() { PAL = [rgb(css('--ground')), rgb(css('--tree')), rgb(css('--fire')), rgb(css('--ash'))]; }
+  function step() {
+    var pg = s.g / 2000, pl = s.l / 200000;
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var i = y * N + x, v = grid[i];
+      if (v === 2) next[i] = 3;
+      else if (v === 3) next[i] = Math.random() < .3 ? 0 : 3;
+      else if (v === 1) { var burn = (x > 0 && grid[i - 1] === 2) || (x < N - 1 && grid[i + 1] === 2) || (y > 0 && grid[i - N] === 2) || (y < N - 1 && grid[i + N] === 2); next[i] = burn || Math.random() < pl ? 2 : 1; }
+      else next[i] = Math.random() < pg ? 1 : 0;
+    }
+    var t = grid; grid = next; next = t; ticks++;
+  }
+  function draw() {
+    var d = img.data, trees = 0, fire = 0;
+    for (var i = 0; i < grid.length; i++) { var v = grid[i], c2 = PAL[v], j = i * 4; if (v === 1) { trees++; var k = ((i * 2654435761) >>> 28) - 8; d[j] = c2[0] + k; d[j + 1] = c2[1] + k * 2; d[j + 2] = c2[2] + k; } else { if (v === 2) fire++; d[j] = c2[0]; d[j + 1] = c2[1]; d[j + 2] = c2[2]; } d[j + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+    var cover = trees / grid.length; $('stats').textContent = '🌲 ' + Math.round(cover * 100) + '% · 🔥 ' + fire + ' · t ' + ticks;
+    if (ticks % 2 === 0) { history.push(cover); if (history.length > 300) history.shift(); }
+    var pts = history.map(function (v, i) { return (i ? 'L' : 'M') + (i / 299 * 300).toFixed(1) + ' ' + (68 - v * 66).toFixed(1); }).join('');
+    $('hist').innerHTML = '<path d="' + pts + '" fill="none" stroke="var(--tree)" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+  }
+  function loop() { if (playing) for (var k = 0; k < s.s; k++) step(); draw(); requestAnimationFrame(loop); }
+  function ui() { ['g', 'l', 's'].forEach(function (k) { $(k).value = s[k]; }); $('gV').textContent = s.g; $('lV').textContent = s.l; $('sV').textContent = s.s + '×'; $('play').textContent = playing ? 'Pause' : 'Play'; }
+  ['g', 'l', 's'].forEach(function (k) { $(k).addEventListener('input', function () { s[k] = +$(k).value; save(); ui(); }); });
+  $('play').addEventListener('click', function () { playing = !playing; ui(); });
+  $('reset').addEventListener('click', function () { seed(); });
+  $('world').addEventListener('pointerdown', function (e) { var r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * N), y = Math.floor((e.clientY - r.top) / r.height * N); for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < N && yy < N && grid[yy * N + xx] === 1) grid[yy * N + xx] = 2; } if (navigator.vibrate) navigator.vibrate(10); if (!playing) { step(); } });
+  function retheme() { palette(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  addEventListener('reliccolorschemechange', retheme);
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  palette(); seed(); ui(); loop();
+})();
+</script>
+</body>
+</html>

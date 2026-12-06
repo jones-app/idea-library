@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A queue of 3D models to print, grouped by filament so you can batch them.">
+<meta name="jones:icon" content="🖨️">
+<title>3D Print Queue</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef1f4; --card: #ffffff; --ink: #1b2129; --muted: #667080; --line: #d9dee5; --accent: #f26b1d; --accent-ink: #ffffff; --soft: #fff1e8; --ok: #1f9d63; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #101318; --card: #1a1f27; --ink: #eef1f5; --muted: #98a2b3; --line: #2c333e; --accent: #ff8a3d; --accent-ink: #1a0d03; --soft: #2d1f16; --ok: #43c98b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #101318; --card: #1a1f27; --ink: #eef1f5; --muted: #98a2b3; --line: #2c333e; --accent: #ff8a3d; --accent-ink: #1a0d03; --soft: #2d1f16; --ok: #43c98b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  h1 { margin: 0; font-size: 24px; }
+  .printer { color: var(--muted); font-size: 13px; }
+  button.printer { background: none; border: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; text-align: left; } button.printer::after { content: ' ✎'; opacity: .6; }
+  .urlrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; } .urlrow .ghost { min-height: 44px; }
+  .stats { color: var(--muted); font-size: 13px; text-align: right; }
+  .stats b { color: var(--ink); font-size: 18px; display: block; }
+  .btn { min-height: 44px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink); font: 700 15px/1 sans-serif; font-family: inherit; padding: 0 16px; cursor: pointer; }
+  .ghost { min-height: 40px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: 600 14px/1 sans-serif; font-family: inherit; padding: 0 12px; cursor: pointer; }
+  .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .filters::-webkit-scrollbar { display: none; }
+  .chip { flex: none; min-height: 36px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: 600 13px/1 sans-serif; font-family: inherit; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(127,127,127,.55); flex: none; }
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 4px; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px; }
+  .item.dragging { box-shadow: 0 10px 30px rgba(0,0,0,.22); border-color: var(--accent); position: relative; z-index: 2; }
+  .handle { width: 34px; min-height: 44px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: grab; touch-action: none; align-self: start; }
+  .top { display: flex; align-items: flex-start; gap: 8px; }
+  .name { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
+  .sample { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .meta a { color: var(--accent); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; min-height: 32px; }
+  .notes { color: var(--muted); font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; }
+  .qty { display: flex; align-items: center; gap: 2px; flex: none; }
+  .qty button { width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid var(--line); background: none; color: var(--ink); font: 700 18px/1 sans-serif; font-family: inherit; cursor: pointer; }
+  .qty output { min-width: 26px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .copies { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .copy { width: 40px; height: 40px; border-radius: 10px; border: 2px dashed var(--line); background: none; color: var(--ok); font: 700 16px/1 sans-serif; font-family: inherit; cursor: pointer; }
+  .copy[aria-pressed="true"] { border-style: solid; border-color: var(--ok); }
+  .copies small { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 4px; margin-left: auto; }
+  .icon { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+  details.add { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  details.add > summary { list-style: none; cursor: pointer; padding: 12px 14px; font-weight: 700; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+  details.add > summary::-webkit-details-marker { display: none; }
+  form { display: grid; gap: 10px; padding: 0 14px 14px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  input, select, textarea { min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 8px 10px; font: 16px/1.3 sans-serif; font-family: inherit; min-width: 0; width: 100%; }
+  textarea { min-height: 64px; resize: vertical; }
+  .done h2 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 10px 0 8px; }
+  .done li { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 6px 6px 12px; }
+  .done li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .done li small { color: var(--muted); display: block; font-size: 12px; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 12px; }
+  .bar { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; opacity: 0; pointer-events: none; max-width: calc(100% - 32px); }
+  .toast.on { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .25s; } }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #filters { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>🖨️ Print queue</h1><button type="button" class="printer" id="printerName" aria-label="Printer name — tap to change">Bambu Lab A1 mini</button></div>
+    <div class="stats"><b id="left">0</b>prints to go</div>
+  </header>
+
+  <details class="add" id="addBox">
+    <summary>＋ Add a model</summary>
+    <form id="form" autocomplete="off">
+      <label>Name<input id="fName" required placeholder="Cable clip"></label>
+      <div class="grid2">
+        <label>Material<select id="fMat"></select></label>
+        <label>Colour<select id="fCol"></select></label>
+      </div>
+      <div class="grid2">
+        <label>Quantity<input id="fQty" type="number" min="1" max="99" value="1" inputmode="numeric"></label>
+        <label>Model page (optional)<span class="urlrow"><input id="fUrl" type="text" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://www.printables.com/…"><button type="button" class="ghost" id="pasteUrl">📋 Paste</button></span></label>
+      </div>
+      <label>Notes<textarea id="fNotes" placeholder="0.2 mm layers, 15% infill, supports on build plate"></textarea></label>
+      <div class="bar"><button class="btn" type="submit" id="fSave">Add to queue</button><button class="ghost" type="button" id="fCancel" hidden>Cancel editing</button></div>
+    </form>
+  </details>
+
+  <div class="filters" id="filters" role="group" aria-label="Filter by filament"></div>
+  <ul class="list" id="list" aria-label="Queue"></ul>
+  <div class="empty" id="empty" hidden>Nothing waiting for this filament. 🎉</div>
+  <div class="bar" id="sampleBar" hidden><span class="printer">Sample entries show how it works.</span><button class="ghost" type="button" id="clearSamples">Remove samples</button></div>
+
+  <section class="done" id="doneBox" hidden>
+    <h2>Printed</h2>
+    <ul class="list" id="done"></ul>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  // One key per model ("prints:item:<id>") so two phones editing different
+  // models never overwrite each other; order is each model's `pos`.
+  var ITEM = 'prints:item:', SEEDED = 'prints:seeded', FILTER = 'prints:filter', PRINTER = 'prints:printer';
+  var MATERIALS = ['PLA', 'PETG', 'TPU', 'ABS', 'ASA', 'PLA Silk', 'Resin'];
+  var COLOURS = [['Black', '#1d1d1f'], ['White', '#f4f4f2'], ['Grey', '#8e9196'], ['Red', '#d8342c'], ['Orange', '#f47b20'], ['Yellow', '#f6cf1d'], ['Green', '#2f9a4d'], ['Blue', '#2c6fd1'], ['Purple', '#7d4cc4'], ['Pink', '#f07aa8'], ['Brown', '#7a4d2a'], ['Gold', '#caa53d'], ['Clear', '#d8ecf2']];
+  var SITES = [[/(^|\.)printables\.com$/, 'Printables'], [/(^|\.)makerworld\.com$/, 'MakerWorld'], [/(^|\.)thingiverse\.com$/, 'Thingiverse'], [/(^|\.)thangs\.com$/, 'Thangs'], [/(^|\.)cults3d\.com$/, 'Cults3D'], [/(^|\.)myminifactory\.com$/, 'MyMiniFactory']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function colourHex(n) { for (var i = 0; i < COLOURS.length; i++) if (COLOURS[i][0] === n) return COLOURS[i][1]; return '#999'; }
+  function site(url) { try { var u = new URL(url); if (!/^https?:$/.test(u.protocol)) return null; for (var i = 0; i < SITES.length; i++) if (SITES[i][0].test(u.hostname)) return SITES[i][1]; return u.hostname.replace(/^www\./, ''); } catch (e) { return null; } }
+  function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').classList.remove('on'); }, 1800); }
+
+  var items = {}, filter = read(FILTER, 'all'), editing = null;
+  function load() {
+    items = {};
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(ITEM) !== 0 || /:unreadable$/.test(k)) return; var it = read(k, null); if (it && it.id && typeof it.name === 'string') items[it.id] = it; }); } catch (e) {}
+  }
+  function save(it) { items[it.id] = it; write(ITEM + it.id, it); }
+  function remove(id) { delete items[id]; drop(ITEM + id); }
+  function all() { return Object.keys(items).map(function (k) { return items[k]; }); }
+  function queue() { return all().filter(function (i) { return !i.doneAt; }).sort(function (a, b) { return a.pos - b.pos; }); }
+  function key(i) { return i.material + ' · ' + i.colour; }
+
+  function seed() {
+    if (read(SEEDED, false)) return; write(SEEDED, true);
+    if (all().length) return;
+    [
+      { name: 'Cable clips', material: 'PLA', colour: 'Black', qty: 6, printed: 2, url: 'https://www.printables.com/search/models?q=cable%20clip', notes: 'Batch of 6 fits one plate.' },
+      { name: 'Headphone stand', material: 'PETG', colour: 'Grey', qty: 1, printed: 0, url: 'https://makerworld.com/en/search/models?keyword=headphone%20stand', notes: '4 walls for strength.' },
+      { name: 'Plant pot with saucer', material: 'PLA', colour: 'Green', qty: 2, printed: 0, url: '', notes: 'For Mum — the big window.' },
+      { name: 'Phone stand', material: 'PLA', colour: 'Black', qty: 1, printed: 0, url: 'https://www.thingiverse.com/search?q=phone+stand', notes: '' },
+      { name: 'Keychain tags', material: 'PLA Silk', colour: 'Gold', qty: 4, printed: 4, url: '', notes: '', doneAt: Date.now() - 864e5 * 2 }
+    ].forEach(function (s, i) { s.id = uid() + i; s.pos = i; s.sample = true; save(s); });
+  }
+
+  function renderFilters() {
+    var box = $('filters'), groups = {}; box.textContent = '';
+    queue().forEach(function (i) { groups[key(i)] = (groups[key(i)] || 0) + Math.max(0, i.qty - i.printed); });
+    if (filter !== 'all' && !groups[filter]) filter = 'all';
+    function chip(label, value, hex, count) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', String(filter === value));
+      if (hex) { var d = document.createElement('span'); d.className = 'dot'; d.style.background = hex; b.append(d); }
+      b.append(document.createTextNode(label + (count != null ? ' (' + count + ')' : '')));
+      b.addEventListener('click', function () { filter = value; write(FILTER, filter); render(); });
+      box.append(b);
+    }
+    chip('All', 'all');
+    Object.keys(groups).sort().forEach(function (g) { chip(g, g, colourHex(g.split(' · ')[1]), groups[g]); });
+  }
+
+  function renderItem(it) {
+    var li = document.createElement('li'); li.className = 'item'; li.dataset.id = it.id;
+    var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'handle'; handle.textContent = '⋮⋮';
+    handle.setAttribute('aria-label', 'Reorder ' + it.name + ' — drag, or use the arrow keys');
+    handle.addEventListener('pointerdown', function (e) { startDrag(e, li); });
+    handle.addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudge(it.id, e.key === 'ArrowUp' ? -1 : 1); } });
+    var body = document.createElement('div'); body.style.minWidth = '0';
+    var top = document.createElement('div'); top.className = 'top';
+    var name = document.createElement('div'); name.className = 'name'; name.textContent = it.name;
+    if (it.sample) { var s = document.createElement('span'); s.className = 'sample'; s.textContent = 'Sample'; name.append(s); }
+    var qty = document.createElement('div'); qty.className = 'qty';
+    var minus = document.createElement('button'), out = document.createElement('output'), plus = document.createElement('button');
+    minus.type = plus.type = 'button'; minus.textContent = '−'; plus.textContent = '+'; out.textContent = it.qty;
+    minus.setAttribute('aria-label', 'One fewer ' + it.name); plus.setAttribute('aria-label', 'One more ' + it.name);
+    minus.disabled = it.qty <= 1;
+    minus.addEventListener('click', function () { it.qty = Math.max(1, it.qty - 1); it.printed = Math.min(it.printed, it.qty); save(it); render(); });
+    plus.addEventListener('click', function () { it.qty = Math.min(99, it.qty + 1); save(it); render(); });
+    qty.append(minus, out, plus); top.append(name, qty);
+    var meta = document.createElement('div'); meta.className = 'meta';
+    var mat = document.createElement('span'); mat.style.display = 'inline-flex'; mat.style.alignItems = 'center'; mat.style.gap = '6px';
+    var dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = colourHex(it.colour); mat.append(dot, document.createTextNode(key(it)));
+    meta.append(mat);
+    var where = it.url ? site(it.url) : null;
+    if (where) { var a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = where + ' ↗'; a.setAttribute('aria-label', 'Open the model page on ' + where); meta.append(a); }
+    body.append(top, meta);
+    if (it.notes) { var n = document.createElement('div'); n.className = 'notes'; n.textContent = it.notes; body.append(n); }
+    var copies = document.createElement('div'); copies.className = 'copies';
+    for (var c = 0; c < it.qty; c++) (function (c) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'copy'; var on = c < it.printed;
+      b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓' : ''; b.setAttribute('aria-label', 'Copy ' + (c + 1) + ' of ' + it.qty + (on ? ', printed' : ''));
+      b.addEventListener('click', function () {
+        it.printed = on ? c : c + 1; if (navigator.vibrate) navigator.vibrate(10);
+        if (it.printed >= it.qty) { it.doneAt = Date.now(); toast('✓ ' + it.name + ' printed'); }
+        save(it); render();
+      });
+      copies.append(b);
+    })(c);
+    var info = document.createElement('small'); info.textContent = it.printed + ' of ' + it.qty + ' printed'; copies.append(info);
+    var actions = document.createElement('div'); actions.className = 'actions';
+    var edit = document.createElement('button'); edit.type = 'button'; edit.className = 'icon'; edit.textContent = '✎'; edit.setAttribute('aria-label', 'Edit ' + it.name);
+    edit.addEventListener('click', function () { startEdit(it); });
+    var del = document.createElement('button'); del.type = 'button'; del.className = 'icon'; del.textContent = '🗑'; del.setAttribute('aria-label', 'Delete ' + it.name);
+    del.addEventListener('click', function () { if (confirm('Delete “' + it.name + '” from the queue?')) { remove(it.id); render(); } });
+    actions.append(edit, del); copies.append(actions);
+    body.append(copies); li.append(handle, body);
+    return li;
+  }
+
+  function render() {
+    var q = queue();
+    renderFilters();
+    var shown = q.filter(function (i) { return filter === 'all' || key(i) === filter; });
+    var list = $('list'); list.textContent = ''; shown.forEach(function (i) { list.append(renderItem(i)); });
+    $('empty').hidden = shown.length > 0;
+    $('empty').textContent = q.length ? 'Nothing waiting in this filament. 🎉' : 'The queue is empty — add a model above.';
+    $('left').textContent = q.reduce(function (s, i) { return s + Math.max(0, i.qty - i.printed); }, 0);
+    var done = all().filter(function (i) { return i.doneAt; }).sort(function (a, b) { return b.doneAt - a.doneAt; });
+    var dl = $('done'); dl.textContent = ''; $('doneBox').hidden = !done.length;
+    done.forEach(function (it) {
+      var li = document.createElement('li'), label = document.createElement('span'), when = document.createElement('small');
+      label.textContent = (it.qty > 1 ? it.qty + ' × ' : '') + it.name;
+      when.textContent = key(it) + ' · ' + new Date(it.doneAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }); label.append(when);
+      var again = document.createElement('button'); again.type = 'button'; again.className = 'ghost'; again.textContent = 'Print again';
+      again.addEventListener('click', function () { delete it.doneAt; it.printed = 0; it.pos = -Date.now(); save(it); render(); toast('Back at the top of the queue'); });
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon'; del.textContent = '✕'; del.setAttribute('aria-label', 'Remove ' + it.name + ' from printed');
+      del.addEventListener('click', function () { remove(it.id); render(); });
+      li.append(label, again, del); dl.append(li);
+    });
+    $('sampleBar').hidden = !all().some(function (i) { return i.sample; });
+  }
+
+  // Drag by the handle: cards swap places as the pointer passes their middle.
+  function startDrag(e, li) {
+    if (e.button > 0) return; e.preventDefault();
+    var list = $('list'), startY = e.clientY; li.classList.add('dragging');
+    try { e.target.setPointerCapture(e.pointerId); } catch (x) {}
+    function move(ev) {
+      li.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)';
+      var sibs = Array.prototype.filter.call(list.children, function (c) { return c !== li; });
+      for (var i = 0; i < sibs.length; i++) {
+        var r = sibs[i].getBoundingClientRect(), mid = r.top + r.height / 2, before = li.compareDocumentPosition(sibs[i]) & Node.DOCUMENT_POSITION_PRECEDING;
+        if (before && ev.clientY < mid) { var h = li.getBoundingClientRect().top; list.insertBefore(li, sibs[i]); startY += li.getBoundingClientRect().top - h; li.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)'; break; }
+        if (!before && ev.clientY > mid) { var h2 = li.getBoundingClientRect().top; list.insertBefore(li, sibs[i].nextSibling); startY += li.getBoundingClientRect().top - h2; li.style.transform = 'translateY(' + (ev.clientY - startY) + 'px)'; break; }
+      }
+    }
+    function end() {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      li.classList.remove('dragging'); li.style.transform = '';
+      reorder(Array.prototype.map.call(list.children, function (c) { return c.dataset.id; }));
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
+  // Only the shown items moved; keep hidden ones in their slots.
+  function reorder(ids) {
+    var q = queue(), slots = q.filter(function (i) { return ids.indexOf(i.id) >= 0; }).map(function (i) { return i.pos; });
+    ids.forEach(function (id, n) { var it = items[id]; if (it && it.pos !== slots[n]) { it.pos = slots[n]; save(it); } });
+    render();
+  }
+  function nudge(id, dir) {
+    var ids = Array.prototype.map.call($('list').children, function (c) { return c.dataset.id; }), i = ids.indexOf(id), j = i + dir;
+    if (j < 0 || j >= ids.length) return; ids.splice(j, 0, ids.splice(i, 1)[0]); reorder(ids);
+    var h = document.querySelector('[data-id="' + id + '"] .handle'); if (h) h.focus();
+  }
+
+  function fillSelect(sel, values) { values.forEach(function (v) { var o = document.createElement('option'); o.value = o.textContent = v; sel.append(o); }); }
+  fillSelect($('fMat'), MATERIALS); fillSelect($('fCol'), COLOURS.map(function (c) { return c[0]; }));
+  function startEdit(it) {
+    editing = it.id; $('addBox').open = true;
+    $('fName').value = it.name; $('fMat').value = it.material; $('fCol').value = it.colour; $('fQty').value = it.qty; $('fUrl').value = it.url || ''; $('fNotes').value = it.notes || '';
+    $('fSave').textContent = 'Save changes'; $('fCancel').hidden = false; $('fName').focus();
+    $('addBox').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function resetForm() { editing = null; $('form').reset(); $('fQty').value = 1; $('fSave').textContent = 'Add to queue'; $('fCancel').hidden = true; }
+  $('fCancel').addEventListener('click', function () { resetForm(); $('addBox').open = false; });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var url = $('fUrl').value.trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (url && !site(url)) { toast('That link doesn’t look like a web address'); return; }
+    var qty = Math.min(99, Math.max(1, parseInt($('fQty').value, 10) || 1));
+    var it = editing && items[editing] ? items[editing] : { id: uid(), printed: 0, pos: queue().reduce(function (m, i) { return Math.max(m, i.pos); }, 0) + 1 };
+    it.name = $('fName').value.trim() || 'Untitled model'; it.material = $('fMat').value; it.colour = $('fCol').value; it.qty = qty; it.printed = Math.min(it.printed || 0, qty); it.url = url; it.notes = $('fNotes').value.trim();
+    delete it.sample; save(it); toast(editing ? 'Saved' : 'Added to the queue'); resetForm(); render();
+  });
+  $('clearSamples').addEventListener('click', function () {
+    if (!confirm('Remove the sample entries? Your own models stay.')) return;
+    all().forEach(function (i) { if (i.sample) remove(i.id); }); render();
+  });
+  // The printer's name, changed by tapping it.
+  function showPrinter() { var n = read(PRINTER, ''); $('printerName').textContent = typeof n === 'string' && n.trim() ? n : 'Bambu Lab A1 mini'; }
+  $('printerName').addEventListener('click', function () { var n = prompt('Printer name', $('printerName').textContent); if (n === null) return; n = n.trim().slice(0, 40); write(PRINTER, n); showPrinter(); });
+  showPrinter();
+  // Paste a model link straight from the clipboard (the browser may ask first).
+  $('pasteUrl').addEventListener('click', function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { toast('Long-press the field to paste'); return; }
+    navigator.clipboard.readText().then(function (t) { t = (t || '').trim(); if (!t) { toast('The clipboard is empty'); return; } $('fUrl').value = t.slice(0, 500); $('fUrl').focus(); }, function () { toast('Couldn’t read the clipboard — long-press the field to paste'); });
+  });
+  addEventListener('storage', function (e) { if (e.key === PRINTER) { showPrinter(); return; } if (e.key && e.key.indexOf('prints:') !== 0) return; if (document.querySelector('.dragging')) return; load(); render(); });
+
+  load(); seed(); load(); render();
+})();
+</script>
+</body>
+</html>

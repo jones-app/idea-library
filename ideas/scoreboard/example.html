@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Keep score for board and card games, round by round.">
+<meta name="jones:icon" content="🏅">
+<title>Game Night Scores</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f1ec; --surface: #ffffff; --fg: #1d1a16; --muted: #6d665c; --line: #e2ddd3; --gold: #e8a317; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #100f0d; --surface: #1b1916; --fg: #f1ece4; --muted: #a39b8f; --line: #2c2925; --gold: #ffc53d; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #100f0d; --surface: #1b1916; --fg: #f1ece4; --muted: #a39b8f; --line: #2c2925; --gold: #ffc53d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; gap: 8px; align-items: center; }
+  /* The game name sizes to its text, so the pencil sits right after it. */
+  header .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: text; }
+  header .grow { display: inline-grid; min-width: 0; max-width: calc(100% - 26px); }
+  header .grow::after, header input { grid-area: 1 / 1; font: 700 20px -apple-system, sans-serif; padding: 4px 0; }
+  header .grow::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre; overflow: hidden; }
+  header input { width: 100%; min-width: 3ch; border: 0; background: none; color: var(--fg); text-overflow: ellipsis; }
+  header .pen { flex: none; width: 20px; height: 20px; color: var(--muted); }
+  button, input, select { font: inherit; color: var(--fg); }
+  .btn { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .players { display: flex; flex-direction: column; gap: 8px; }
+  .player { display: grid; grid-template-columns: 8px 1fr auto; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 10px 0; overflow: hidden; }
+  .player .bar { align-self: stretch; }
+  .player .name { font-weight: 700; font-size: 18px; overflow-wrap: anywhere; }
+  .player .name small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .player .name .rm { margin-left: 6px; min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--muted); font-size: 14px; vertical-align: 1px; cursor: pointer; }
+  .player .total { font: 800 30px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+  .player .leader { color: var(--gold); }
+  /* −5 −1 # +1 +5: typing a score sits in the middle, the buttons share the row evenly. */
+  .pad { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .pad button { min-height: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-weight: 700; font-size: 19px; }
+  .player .pending { font-weight: 700; color: var(--fg); }
+  .rounds { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; color: var(--muted); }
+  .bottom { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  form { display: flex; gap: 8px; }
+  form input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 12px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 0; }
+  .history { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .history div { display: flex; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .rounds { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><label class="title"><span class="grow" id="gameGrow"><input id="game" size="1" aria-label="Game name (tap to rename)" maxlength="40"></span><svg class="pen" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></label><button type="button" class="btn" id="undo">Undo</button></header>
+  <div class="players" id="players"></div>
+  <div class="bottom"><button type="button" class="btn primary" id="round">End round</button><button type="button" class="btn" id="finish">Finish game</button></div>
+  <form id="add"><input id="newName" placeholder="Add a player" maxlength="20" aria-label="New player name"><button type="submit" class="btn">Add</button></form>
+  <div class="rounds"><table id="table" aria-label="Scores by round"></table></div>
+  <h2>Past games</h2>
+  <div class="history" id="history"></div>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // The current game lives in one key; each finished game gets its own key so
+  // two phones finishing different games never overwrite each other.
+  var GAME = 'scores:current', PAST = 'scores:game:';
+  var COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#d6336c', '#5c940d'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function fresh(names) { return { name: 'Board game night', players: (names || ['Ana', 'Ben', 'Cleo']).map(function (n, i) { return { name: n, color: COLORS[i % COLORS.length] }; }), rounds: [], pending: {}, undo: null }; }
+  var g = read(GAME, null);
+  if (!g || !Array.isArray(g.players) || !Array.isArray(g.rounds)) g = fresh();
+  g.pending = g.pending || {};
+  function save() { write(GAME, g); }
+  function totals() { return g.players.map(function (p, i) { return g.rounds.reduce(function (s, r) { return s + (r[i] || 0); }, 0) + (g.pending[i] || 0); }); }
+  // Removing a player takes their column out of every round and shifts the pending points to match.
+  function removePlayer(i) {
+    var p = g.players[i]; if (!p || g.players.length <= 1) return;
+    ask({ text: 'Remove ' + p.name + (g.rounds.length ? ' and their scores from ' + g.rounds.length + ' round' + (g.rounds.length === 1 ? '' : 's') : '') + '?', ok: 'Remove' }).then(function (yes) {
+    i = g.players.indexOf(p); if (!yes || i < 0 || g.players.length <= 1) return;
+    g.players.splice(i, 1); g.rounds.forEach(function (r) { r.splice(i, 1); });
+    var pend = {}; Object.keys(g.pending).forEach(function (k) { var n = +k; if (n < i) pend[n] = g.pending[k]; else if (n > i) pend[n - 1] = g.pending[k]; }); g.pending = pend;
+    g.undo = null; save(); render();
+    });
+  }
+  function snapshot() { g.undo = JSON.stringify({ rounds: g.rounds, pending: g.pending }); }
+
+  function render() {
+    $('game').value = g.name; $('gameGrow').dataset.value = g.name;
+    var t = totals(), top = Math.max.apply(null, t.length ? t : [0]);
+    var box = $('players'); box.textContent = '';
+    g.players.forEach(function (p, i) {
+      var row = document.createElement('section'); row.className = 'player';
+      var bar = document.createElement('div'); bar.className = 'bar'; bar.style.background = p.color;
+      var name = document.createElement('div'); name.className = 'name'; name.textContent = p.name;
+      var rm = document.createElement('button'); rm.type = 'button'; rm.className = 'rm'; rm.textContent = '✕'; rm.setAttribute('aria-label', 'Remove ' + p.name);
+      rm.addEventListener('click', function () { removePlayer(i); }); if (g.players.length > 1) name.append(rm);
+      var small = document.createElement('small'); small.textContent = g.rounds.length ? 'Round ' + (g.rounds.length + 1) : 'Round 1'; name.append(small);
+      var total = document.createElement('div'); total.className = 'total' + (top > 0 && t[i] === top ? ' leader' : ''); total.textContent = (top > 0 && t[i] === top ? '👑 ' : '') + t[i];
+      total.setAttribute('aria-label', p.name + ' total ' + t[i]);
+      var pad = document.createElement('div'); pad.className = 'pad';
+      [-5, -1, 1, 5].forEach(function (d) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = (d > 0 ? '+' : '−') + Math.abs(d); b.setAttribute('aria-label', (d > 0 ? 'Add ' : 'Subtract ') + Math.abs(d) + ' for ' + p.name);
+        b.addEventListener('click', function () { snapshot(); g.pending[i] = (g.pending[i] || 0) + d; save(); render(); }); pad.append(b);
+      });
+      // This round's points show beside the round number, so the buttons keep their places.
+      if (g.pending[i]) { var pend = document.createElement('span'); pend.className = 'pending'; pend.textContent = ' · ' + (g.pending[i] > 0 ? '+' : '') + g.pending[i] + ' this round'; small.append(pend); }
+      var custom = document.createElement('button'); custom.type = 'button'; custom.textContent = '#'; custom.setAttribute('aria-label', 'Type a score for ' + p.name);
+      custom.addEventListener('click', function () { ask({ text: 'Points this round for ' + p.name, value: String(g.pending[i] || ''), ok: 'Set' }).then(function (v) { if (v === null) return; var n = Number(v); if (isFinite(n)) { snapshot(); g.pending[i] = n; save(); render(); } }); });
+      // Typing a score sits in the middle, between taking points away and adding them.
+      pad.insertBefore(custom, pad.children[2]);
+      row.append(bar, name, total, pad); box.append(row);
+    });
+    var table = $('table'); table.textContent = '';
+    var head = document.createElement('tr'); head.append(Object.assign(document.createElement('th'), { textContent: 'Round' }));
+    g.players.forEach(function (p) { head.append(Object.assign(document.createElement('th'), { textContent: p.name })); }); table.append(head);
+    g.rounds.forEach(function (r, ri) { var tr = document.createElement('tr'); tr.append(Object.assign(document.createElement('td'), { textContent: ri + 1 })); g.players.forEach(function (p, i) { tr.append(Object.assign(document.createElement('td'), { textContent: r[i] || 0 })); }); table.append(tr); });
+    $('undo').disabled = !g.undo;
+    renderHistory();
+  }
+  function renderHistory() {
+    var keys = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PAST) === 0) keys.push(k); } } catch (e) {}
+    var games = keys.map(function (k) { return read(k, null); }).filter(Boolean).sort(function (a, b) { return b.at - a.at; });
+    var box = $('history'); box.textContent = '';
+    games.slice(0, 20).forEach(function (h) { var d = document.createElement('div'); var a = document.createElement('span'); a.textContent = h.name + ' · ' + new Date(h.at).toLocaleDateString(); var b = document.createElement('b'); b.textContent = '👑 ' + h.winner + ' (' + h.score + ')'; d.append(a, b); box.append(d); });
+    if (!games.length) box.append(Object.assign(document.createElement('p'), { textContent: 'Finished games appear here.', style: 'margin:0;color:var(--muted)' }));
+  }
+  $('round').addEventListener('click', function () { snapshot(); g.rounds.push(g.players.map(function (p, i) { return g.pending[i] || 0; })); g.pending = {}; save(); render(); });
+  $('undo').addEventListener('click', function () { if (!g.undo) return; var u = JSON.parse(g.undo); g.rounds = u.rounds; g.pending = u.pending; g.undo = null; save(); render(); });
+  $('finish').addEventListener('click', function () {
+    var t = totals(); if (!t.some(function (x) { return x; })) return;
+    var best = Math.max.apply(null, t), winners = g.players.filter(function (p, i) { return t[i] === best; }).map(function (p) { return p.name; }).join(' & ');
+    ask({ text: 'Finish the game? ' + winners + ' wins with ' + best + '.', ok: 'Finish' }).then(function (yes) { if (!yes) return;
+    // Past games are bounded: only the newest 40 are kept.
+    var id = Date.now().toString(36); write(PAST + id, { name: g.name, at: Date.now(), winner: winners, score: best, players: g.players.map(function (p, i) { return [p.name, t[i]]; }) });
+    var keys = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PAST) === 0) keys.push(k); } } catch (e) {}
+    keys.sort().slice(0, Math.max(0, keys.length - 40)).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    g = fresh(g.players.map(function (p) { return p.name; })); save(); render();
+    });
+  });
+  $('game').addEventListener('input', function () { g.name = this.value; $('gameGrow').dataset.value = this.value; save(); });
+  $('add').addEventListener('submit', function (e) { e.preventDefault(); var n = $('newName').value.trim(); if (!n) return; g.players.push({ name: n.slice(0, 20), color: COLORS[g.players.length % COLORS.length] }); g.rounds.forEach(function (r) { r.push(0); }); $('newName').value = ''; save(); render(); });
+  render();
+})();
+</script>
+</body>
+</html>

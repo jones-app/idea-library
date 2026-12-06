@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Classic Minesweeper with long-press flags and a first tap that’s always safe.">
+<meta name="jones:icon" content="💣">
+<title>Minesweeper</title>
+<style>
+  :root { color-scheme: light dark; --bg: #008080; --face: #c0c0c0; --hi: #ffffff; --lo: #808080; --dark: #000; --fg: #000; --open: #bdbdbd; --page-fg: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b2b2b; --face: #7d7d7d; --hi: #a8a8a8; --lo: #4a4a4a; --open: #8a8a8a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b2b2b; --face: #7d7d7d; --hi: #a8a8a8; --lo: #4a4a4a; --open: #8a8a8a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--page-fg); font: 14px/1.4 Tahoma, Verdana, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; padding: max(12px, env(safe-area-inset-top)) 8px max(20px, env(safe-area-inset-bottom)); gap: 12px; }
+  .window { background: var(--face); border: 2px solid; border-color: var(--hi) var(--dark) var(--dark) var(--hi); box-shadow: inset -1px -1px var(--lo), inset 1px 1px #dfdfdf; max-width: 100%; }
+  .title { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: 700; padding: 3px 6px; display: flex; justify-content: space-between; align-items: center; }
+  .menu { display: flex; gap: 4px; padding: 4px; color: var(--fg); flex-wrap: wrap; }
+  .menu button { font: inherit; color: var(--fg); background: var(--face); border: 2px solid; border-color: var(--hi) var(--dark) var(--dark) var(--hi); min-height: 36px; padding: 0 10px; }
+  .menu button[aria-pressed="true"] { border-color: var(--dark) var(--hi) var(--hi) var(--dark); }
+  .menu .flagmode[aria-pressed="true"] { background: #ffd2d2; }
+  .inner { margin: 6px; border: 3px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+  .status { display: flex; justify-content: space-between; align-items: center; padding: 6px; border-bottom: 3px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+  .lcd { background: #000; color: #f00; font: 700 24px/1 "Courier New", monospace; padding: 2px 4px; min-width: 3.2ch; text-align: right; letter-spacing: 1px; }
+  .smiley { width: 40px; height: 40px; font-size: 22px; background: var(--face); border: 2px solid; border-color: var(--hi) var(--dark) var(--dark) var(--hi); padding: 0; }
+  .scroller { overflow: auto; max-width: calc(100vw - 32px); max-height: 70vh; -webkit-overflow-scrolling: touch; }
+  .board { display: grid; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .cell { width: var(--cell); height: var(--cell); border: 3px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); background: var(--face); font: 700 calc(var(--cell) * .55)/1 Tahoma, sans-serif; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--fg); -webkit-tap-highlight-color: transparent; }
+  .cell.open { border: 1px solid var(--lo); background: var(--open); }
+  .cell.boom { background: #f00; }
+  .cell:focus-visible { outline: 2px dotted #000; outline-offset: -4px; }
+  .n1 { color: #0000ff; } .n2 { color: #007b00; } .n3 { color: #ff0000; } .n4 { color: #00007b; } .n5 { color: #7b0000; } .n6 { color: #007b7b; } .n7 { color: #000; } .n8 { color: #7b7b7b; }
+  .best { color: var(--fg); padding: 0 8px 8px; font-size: 12px; }
+  p.help { max-width: 420px; text-align: center; margin: 0; opacity: .9; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .scroller { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="title"><span>💣 Minesweeper</span></div>
+  <div class="menu" role="group" aria-label="Difficulty">
+    <button type="button" data-level="beginner">Beginner</button>
+    <button type="button" data-level="intermediate">Intermediate</button>
+    <button type="button" data-level="expert">Expert</button>
+    <button type="button" class="flagmode" id="flagMode" aria-pressed="false">🚩 Flag mode</button>
+  </div>
+  <div class="inner">
+    <div class="status">
+      <div class="lcd" id="mines" aria-label="Mines left">010</div>
+      <button type="button" class="smiley" id="smiley" aria-label="New game">🙂</button>
+      <div class="lcd" id="timer" aria-label="Seconds">000</div>
+    </div>
+    <div class="scroller"><div class="board" id="board" role="grid" aria-label="Minefield"></div></div>
+  </div>
+  <div class="best" id="best"></div>
+</div>
+<p class="help">Tap to dig. Long-press or use Flag mode to plant a flag. Tap a number whose flags are all placed to clear around it. Your first tap is always safe.</p>
+<script>
+(function () {
+  var LEVELS = { beginner: [9, 9, 10], intermediate: [16, 16, 40], expert: [16, 30, 99] };
+  var KEY_LEVEL = 'minesweeper:level', KEY_BEST = 'minesweeper:best';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var level = read(KEY_LEVEL, 'beginner'); if (!LEVELS[level]) level = 'beginner';
+  var best = read(KEY_BEST, {}); if (typeof best !== 'object' || !best) best = {};
+  var rows, cols, count, cells, started, over, flags, opened, startTime, timerId, flagMode = false;
+
+  function idx(r, c) { return r * cols + c; }
+  function neighbours(i) {
+    var r = Math.floor(i / cols), c = i % cols, out = [];
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      var rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) out.push(idx(rr, cc));
+    }
+    return out;
+  }
+  function pad(n) { n = Math.max(-99, Math.min(999, n)); return (n < 0 ? '-' + String(-n).padStart(2, '0') : String(n).padStart(3, '0')); }
+
+  function newGame() {
+    var cfg = LEVELS[level]; rows = cfg[0]; cols = cfg[1]; count = cfg[2];
+    cells = []; for (var i = 0; i < rows * cols; i++) cells.push({ mine: false, open: false, flag: false, n: 0 });
+    started = false; over = false; flags = 0; opened = 0; clearInterval(timerId);
+    $('timer').textContent = '000'; $('smiley').textContent = '🙂';
+    document.querySelectorAll('.menu [data-level]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.level === level)); });
+    var size = Math.max(30, Math.min(40, Math.floor((Math.min(window.innerWidth, 560) - 44) / cols)));
+    var board = $('board'); board.style.setProperty('--cell', size + 'px'); board.style.gridTemplateColumns = 'repeat(' + cols + ', ' + size + 'px)';
+    board.textContent = '';
+    cells.forEach(function (cell, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'cell'; b.dataset.i = i; b.setAttribute('role', 'gridcell');
+      b.setAttribute('aria-label', 'Hidden'); cell.el = b; board.append(b);
+    });
+    var b = best[level]; $('best').textContent = b ? 'Best time: ' + b + 's' : 'No best time yet.';
+    update();
+  }
+
+  // Mines are laid after the first tap, never on or next to it.
+  function lay(safe) {
+    var banned = neighbours(safe).concat(safe), placed = 0;
+    while (placed < count) {
+      var i = Math.floor(Math.random() * cells.length);
+      if (cells[i].mine || banned.indexOf(i) >= 0) continue;
+      cells[i].mine = true; placed++;
+    }
+    cells.forEach(function (c, i) { c.n = neighbours(i).filter(function (j) { return cells[j].mine; }).length; });
+    started = true; startTime = Date.now();
+    timerId = setInterval(function () { $('timer').textContent = pad(Math.floor((Date.now() - startTime) / 1000)); }, 250);
+  }
+
+  function open(i) {
+    var stack = [i];
+    while (stack.length) {
+      var j = stack.pop(), c = cells[j];
+      if (c.open || c.flag) continue;
+      c.open = true; opened++;
+      if (c.mine) return lose(j);
+      if (c.n === 0) neighbours(j).forEach(function (k) { if (!cells[k].open) stack.push(k); });
+    }
+  }
+
+  function chord(i) {
+    var ns = neighbours(i), f = ns.filter(function (k) { return cells[k].flag; }).length;
+    if (f === cells[i].n) ns.forEach(function (k) { if (!cells[k].flag && !cells[k].open) open(k); });
+  }
+
+  function lose(i) {
+    over = true; clearInterval(timerId); $('smiley').textContent = '😵';
+    cells.forEach(function (c) { if (c.mine) c.open = true; });
+    cells[i].boom = true;
+  }
+
+  function checkWin() {
+    if (over || opened !== cells.length - count) return;
+    over = true; clearInterval(timerId); $('smiley').textContent = '😎';
+    cells.forEach(function (c) { if (c.mine && !c.flag) { c.flag = true; flags++; } });
+    var t = Math.max(1, Math.round((Date.now() - startTime) / 1000));
+    if (!best[level] || t < best[level]) { best[level] = t; write(KEY_BEST, best); }
+    $('best').textContent = 'Cleared in ' + t + 's · best ' + best[level] + 's';
+  }
+
+  function tap(i) {
+    if (over) return;
+    var c = cells[i];
+    if (flagMode && !c.open) return toggleFlag(i);
+    if (c.flag) return;
+    if (!started) lay(i);
+    if (c.open) chord(i); else open(i);
+    checkWin(); update();
+  }
+
+  function toggleFlag(i) {
+    if (over || cells[i].open) return;
+    cells[i].flag = !cells[i].flag; flags += cells[i].flag ? 1 : -1;
+    if (navigator.vibrate) navigator.vibrate(15);
+    update();
+  }
+
+  function update() {
+    $('mines').textContent = pad(count - flags);
+    cells.forEach(function (c) {
+      var b = c.el;
+      b.className = 'cell' + (c.open ? ' open' : '') + (c.boom ? ' boom' : '') + (c.open && !c.mine && c.n ? ' n' + c.n : '');
+      b.textContent = c.open ? (c.mine ? '💣' : (c.n || '')) : (c.flag ? '🚩' : '');
+      if (over && c.flag && !c.mine) b.textContent = '❌';
+      b.setAttribute('aria-label', c.open ? (c.mine ? 'Mine' : (c.n ? c.n + ' mines nearby' : 'Empty')) : (c.flag ? 'Flagged' : 'Hidden'));
+    });
+  }
+
+  var pressTimer, longPressed = false;
+  $('board').addEventListener('pointerdown', function (e) {
+    var b = e.target.closest('.cell'); if (!b) return;
+    longPressed = false;
+    if (!over) $('smiley').textContent = '😮';
+    pressTimer = setTimeout(function () { longPressed = true; toggleFlag(Number(b.dataset.i)); }, 380);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) {
+    $('board').addEventListener(t, function () { clearTimeout(pressTimer); if (!over) $('smiley').textContent = '🙂'; });
+  });
+  $('board').addEventListener('click', function (e) {
+    var b = e.target.closest('.cell'); if (!b) return;
+    if (longPressed) { longPressed = false; return; }
+    tap(Number(b.dataset.i));
+  });
+  $('board').addEventListener('contextmenu', function (e) {
+    var b = e.target.closest('.cell'); if (!b) return;
+    e.preventDefault(); if (!longPressed) toggleFlag(Number(b.dataset.i)); longPressed = false;
+  });
+  $('smiley').addEventListener('click', newGame);
+  $('flagMode').addEventListener('click', function () { flagMode = !flagMode; this.setAttribute('aria-pressed', String(flagMode)); });
+  document.querySelectorAll('.menu [data-level]').forEach(function (b) {
+    b.addEventListener('click', function () { level = b.dataset.level; write(KEY_LEVEL, level); newGame(); });
+  });
+  newGame();
+})();
+</script>
+</body>
+</html>

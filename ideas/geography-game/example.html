@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Find the US states and their capitals on a tile map, and see which ones you keep missing.">
+<meta name="jones:icon" content="🌍">
+<title>States Map Quiz</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f4f8; --panel: #ffffff; --ink: #1a2230; --muted: #687385; --line: #dbe1ea; --tile: #d0d9e6; --good: #2f9e44; --bad: #e03131; --ask: #f59f00; --accent: #1c7ed6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0f15; --panel: #151b24; --ink: #e5eaf2; --muted: #8e98aa; --line: #262e3b; --tile: #2a3444; --good: #51cf66; --bad: #ff6b6b; --ask: #fcc419; --accent: #4dabf7; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0f15; --panel: #151b24; --ink: #e5eaf2; --muted: #8e98aa; --line: #262e3b; --tile: #2a3444; --good: #51cf66; --bad: #ff6b6b; --ask: #fcc419; --accent: #4dabf7; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; } h1 { margin: 0; font-size: 20px; flex: 1; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; } .tabs button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; } .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .q { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; min-height: 74px; display: grid; place-content: center; gap: 2px; }
+  .q .big { font-size: 22px; font-weight: 800; } .q .sub { color: var(--muted); font-size: 13px; }
+  .q.good { border-color: var(--good); } .q.bad { border-color: var(--bad); }
+  .map { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .t { aspect-ratio: 1; border: 0; border-radius: 6px; background: var(--tile); color: var(--ink); font: 700 clamp(8px, 2.6vw, 13px) -apple-system, sans-serif; padding: 0; cursor: pointer; transition: background .2s; }
+  .t.hide { color: transparent; } .t.ask { background: var(--ask); color: #1a1a1a; box-shadow: 0 0 0 3px var(--ask); } .t.ok { background: var(--good); color: #fff; } .t.no { background: var(--bad); color: #fff; }
+  .t:disabled { cursor: default; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .choices button { font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 50px; padding: 4px 8px; }
+  .choices button.ok { background: var(--good); color: #fff; border-color: var(--good); } .choices button.no { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 14px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); } .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🗺️ States quiz</h1><span class="muted" id="streak"></span></header>
+  <div class="tabs" id="modes"><button type="button" data-m="find">Find the state</button><button type="button" data-m="cap">Capitals</button><button type="button" data-m="learn">Progress</button></div>
+  <section class="q" id="q" aria-live="polite"></section>
+  <div class="map" id="map" role="group" aria-label="Tile map of US states"></div>
+  <div class="choices" id="choices" hidden></div>
+  <div class="bar"><button type="button" class="btn primary" id="next" hidden>Next ▶</button><span id="tally"></span></div>
+  <div class="legend" id="legend" hidden><span><i style="background:var(--good)"></i>mostly right</span><span><i style="background:var(--ask)"></i>mixed</span><span><i style="background:var(--bad)"></i>mostly wrong</span><span><i style="background:var(--tile)"></i>not asked yet</span></div>
+  <p class="muted">This is a tile map: every state gets one equal square, placed roughly where it sits, so small states like Rhode Island are easy to tap. It shows neighbours, not true shapes or sizes. The quiz asks the states you get wrong more often.</p>
+</main>
+<script>
+(function () {
+  // Mode is one key; each state's right/wrong tally is its own key so practice on two devices adds up.
+  var MODE = 'statesquiz:mode', STAT = 'statesquiz:stat:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { var raw = null; try { raw = localStorage.getItem(k); } catch (e) { return fb; } if (raw == null) return fb; try { return JSON.parse(raw); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  // code, name, capital, column, row
+  var S = [['AK', 'Alaska', 'Juneau', 0, 0], ['ME', 'Maine', 'Augusta', 11, 0], ['WI', 'Wisconsin', 'Madison', 6, 1], ['VT', 'Vermont', 'Montpelier', 10, 1], ['NH', 'New Hampshire', 'Concord', 11, 1],
+    ['WA', 'Washington', 'Olympia', 1, 2], ['ID', 'Idaho', 'Boise', 2, 2], ['MT', 'Montana', 'Helena', 3, 2], ['ND', 'North Dakota', 'Bismarck', 4, 2], ['MN', 'Minnesota', 'Saint Paul', 5, 2], ['IL', 'Illinois', 'Springfield', 6, 2], ['MI', 'Michigan', 'Lansing', 7, 2], ['NY', 'New York', 'Albany', 9, 2], ['MA', 'Massachusetts', 'Boston', 10, 2],
+    ['OR', 'Oregon', 'Salem', 1, 3], ['NV', 'Nevada', 'Carson City', 2, 3], ['WY', 'Wyoming', 'Cheyenne', 3, 3], ['SD', 'South Dakota', 'Pierre', 4, 3], ['IA', 'Iowa', 'Des Moines', 5, 3], ['IN', 'Indiana', 'Indianapolis', 6, 3], ['OH', 'Ohio', 'Columbus', 7, 3], ['PA', 'Pennsylvania', 'Harrisburg', 8, 3], ['NJ', 'New Jersey', 'Trenton', 9, 3], ['CT', 'Connecticut', 'Hartford', 10, 3], ['RI', 'Rhode Island', 'Providence', 11, 3],
+    ['CA', 'California', 'Sacramento', 1, 4], ['UT', 'Utah', 'Salt Lake City', 2, 4], ['CO', 'Colorado', 'Denver', 3, 4], ['NE', 'Nebraska', 'Lincoln', 4, 4], ['MO', 'Missouri', 'Jefferson City', 5, 4], ['KY', 'Kentucky', 'Frankfort', 6, 4], ['WV', 'West Virginia', 'Charleston', 7, 4], ['VA', 'Virginia', 'Richmond', 8, 4], ['MD', 'Maryland', 'Annapolis', 9, 4], ['DE', 'Delaware', 'Dover', 10, 4],
+    ['AZ', 'Arizona', 'Phoenix', 2, 5], ['NM', 'New Mexico', 'Santa Fe', 3, 5], ['KS', 'Kansas', 'Topeka', 4, 5], ['AR', 'Arkansas', 'Little Rock', 5, 5], ['TN', 'Tennessee', 'Nashville', 6, 5], ['NC', 'North Carolina', 'Raleigh', 7, 5], ['SC', 'South Carolina', 'Columbia', 8, 5],
+    ['OK', 'Oklahoma', 'Oklahoma City', 4, 6], ['LA', 'Louisiana', 'Baton Rouge', 5, 6], ['MS', 'Mississippi', 'Jackson', 6, 6], ['AL', 'Alabama', 'Montgomery', 7, 6], ['GA', 'Georgia', 'Atlanta', 8, 6],
+    ['HI', 'Hawaii', 'Honolulu', 1, 7], ['TX', 'Texas', 'Austin', 4, 7], ['FL', 'Florida', 'Tallahassee', 9, 7]];
+  var BY = {}; S.forEach(function (s) { BY[s[0]] = s; });
+  var mode = read(MODE, 'find'); if (['find', 'cap', 'learn'].indexOf(mode) < 0) mode = 'find';
+  var cur = null, answered = false, streak = 0, session = { right: 0, total: 0 }, choices = [], picked = null;
+  function stat(c) { var v = read(STAT + c, null); return v && typeof v.r === 'number' ? v : { r: 0, w: 0 }; }
+  function record(c, ok) { var v = stat(c); if (ok) v.r++; else v.w++; v.at = Date.now(); write(STAT + c, v); }
+  // Weighted pick: unseen and often-wrong states come up more.
+  function next() { var last = cur, pool = S.filter(function (s) { return s[0] !== last; }), ws = pool.map(function (s) { var v = stat(s[0]), n = v.r + v.w; return n === 0 ? 3 : 1 + 6 * (v.w + 1) / (n + 2) - Math.min(.8, v.r * .1); }), tot = ws.reduce(function (a, b) { return a + b; }, 0), x = Math.random() * tot;
+    for (var i = 0; i < pool.length; i++) { x -= ws[i]; if (x <= 0) break; } cur = pool[Math.min(i, pool.length - 1)][0]; answered = false; picked = null;
+    if (mode === 'cap') { var others = S.filter(function (s) { return s[0] !== cur; }).sort(function () { return Math.random() - .5; }).slice(0, 3).map(function (s) { return s[2]; }); choices = others.concat([BY[cur][2]]).sort(function () { return Math.random() - .5; }); }
+    render(); }
+  function answer(ok, tapped) { answered = true; picked = tapped; record(cur, ok); session.total++; if (ok) { session.right++; streak++; } else streak = 0; if (navigator.vibrate) navigator.vibrate(ok ? 12 : [20, 40, 20]); render(); if (ok && mode === 'find') setTimeout(function () { if (answered && picked === cur) next(); }, 900); }
+  function heat(c) { var v = stat(c), n = v.r + v.w; if (!n) return ''; var p = v.r / n; return p >= .75 ? 'ok' : p >= .4 ? 'ask' : 'no'; }
+  function render() {
+    [].forEach.call($('modes').children, function (b) { b.setAttribute('aria-pressed', b.dataset.m === mode); });
+    var map = $('map'); map.textContent = ''; var grid = {}; S.forEach(function (s) { grid[s[3] + ',' + s[4]] = s; });
+    for (var r = 0; r < 8; r++) for (var c = 0; c < 12; c++) { var s = grid[c + ',' + r]; if (!s) { map.append(document.createElement('span')); continue; }
+      (function (s) { var b = document.createElement('button'); b.type = 'button'; b.className = 't'; b.textContent = s[0];
+        if (mode === 'find') { b.setAttribute('aria-label', answered ? s[1] : 'Unlabelled state'); if (!answered) b.classList.add('hide'); else { if (s[0] === cur) b.classList.add('ok'); if (s[0] === picked && picked !== cur) b.classList.add('no'); if (s[0] !== cur && s[0] !== picked) b.classList.add('hide'); } b.addEventListener('click', function () { if (answered) return; answer(s[0] === cur, s[0]); }); }
+        else if (mode === 'cap') { b.setAttribute('aria-label', s[1]); if (s[0] === cur) b.classList.add(answered ? (picked === BY[cur][2] ? 'ok' : 'no') : 'ask'); b.disabled = true; }
+        else { var h = heat(s[0]); if (h) b.classList.add(h); var v = stat(s[0]); b.setAttribute('aria-label', s[1] + ': ' + v.r + ' right, ' + v.w + ' wrong'); b.title = s[1] + ' — ' + v.r + '✓ ' + v.w + '✗'; b.addEventListener('click', function () { var v2 = stat(s[0]); $('q').innerHTML = ''; qset(s[1], 'Capital: ' + s[2] + ' · ' + v2.r + ' right, ' + v2.w + ' wrong'); }); }
+        map.append(b); })(s); }
+    var q = $('q'); q.className = 'q';
+    if (mode === 'find') { if (!answered) qset('Tap ' + BY[cur][1], 'Labels are hidden — use the neighbours'); else if (picked === cur) { q.className = 'q good'; qset('✓ ' + BY[cur][1], streak > 2 ? streak + ' in a row!' : 'Nice.'); } else { q.className = 'q bad'; qset('That was ' + BY[picked][1], BY[cur][1] + ' is the green tile'); } }
+    else if (mode === 'cap') { if (!answered) qset('What’s the capital of ' + BY[cur][1] + '?', 'It’s the highlighted tile'); else if (picked === BY[cur][2]) { q.className = 'q good'; qset('✓ ' + BY[cur][2], BY[cur][1]); } else { q.className = 'q bad'; qset(BY[cur][2] + ', not ' + picked, 'Capital of ' + BY[cur][1]); } }
+    else { var seen = S.filter(function (s) { var v = stat(s[0]); return v.r + v.w > 0; }).length, strong = S.filter(function (s) { return heat(s[0]) === 'ok'; }).length; qset(strong + ' of ' + S.length + ' states mastered', seen + ' practised · tap a tile for details'); }
+    var ch = $('choices'); ch.hidden = mode !== 'cap'; ch.textContent = '';
+    if (mode === 'cap') choices.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; if (answered) { if (c === BY[cur][2]) b.className = 'ok'; else if (c === picked) b.className = 'no'; b.disabled = true; } b.addEventListener('click', function () { if (!answered) answer(c === BY[cur][2], c); }); ch.append(b); });
+    $('next').hidden = mode === 'learn' || !answered || (mode === 'find' && picked === cur);
+    $('legend').hidden = mode !== 'learn';
+    $('tally').textContent = mode === 'learn' || !session.total ? '' : 'This session: ' + session.right + ' / ' + session.total;
+    $('streak').textContent = streak > 1 ? '🔥 ' + streak : '';
+  }
+  function qset(big, sub) { var q = $('q'); q.textContent = ''; var a = document.createElement('div'); a.className = 'big'; a.textContent = big; var b = document.createElement('div'); b.className = 'sub'; b.textContent = sub; q.append(a, b); }
+  [].forEach.call($('modes').children, function (b) { b.addEventListener('click', function () { mode = b.dataset.m; write(MODE, mode); if (mode === 'learn') render(); else next(); }); });
+  $('next').addEventListener('click', next);
+  addEventListener('keydown', function (e) { if (e.key === 'Enter' && !$('next').hidden) next(); });
+  addEventListener('storage', function (e) { if (mode === 'learn' && (e.key == null || e.key.indexOf(STAT) === 0)) render(); });
+  if (mode === 'learn') { cur = 'TX'; render(); } else next();
+})();
+</script>
+</body>
+</html>

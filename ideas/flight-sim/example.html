@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Fly a propeller plane off an island runway, through a ring course, and land – or find the harbour town's road strip.">
+<meta name="jones:icon" content="✈️">
+<title>Island Flyer</title>
+<style>
+  :root { color-scheme: light dark; --ink: #ffffff; --panel: rgba(10,20,35,.42); --line: rgba(255,255,255,.22); --accent: #ffb020; --warn: #ff5a4f; --card: #ffffff; --cardInk: #17202c; --muted: #5b6878; --bg: #8ec9f0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --card: #1b2230; --cardInk: #eef2f8; --muted: #9aa6b8; --bg: #2a2b52; }
+  }
+  :root[data-relic-color-scheme="dark"] { --card: #1b2230; --cardInk: #eef2f8; --muted: #9aa6b8; --bg: #2a2b52; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  body { font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 6px; align-items: flex-start; pointer-events: none; }
+  .gauge { white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 5px 9px; min-width: 60px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .gauge small { display: block; font-size: 10px; font-variant-numeric: tabular-nums; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  .gauge b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .gauge.warn b { color: var(--warn); }
+  .spacer { flex: 1; }
+  .hud button, .top-btn { pointer-events: auto; }
+  .btn { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 44px; min-height: 44px; padding: 0 10px; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ai { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 60px); width: 86px; height: 86px; margin-left: -43px; border-radius: 50%; overflow: hidden; border: 2px solid var(--line); pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .ai .horizon { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; background: linear-gradient(#4aa3e8 50%, #8a5a2b 50%); }
+  .ai .horizon::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #fff; }
+  .ai .wings { position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; margin-top: -1px; background: var(--accent); border-radius: 2px; }
+  .ai .wings::after { content: ""; position: absolute; left: 50%; top: -3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); }
+  .nav { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 154px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; white-space: nowrap; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .nav .arrow { display: inline-block; font-size: 18px; color: var(--accent); }
+  .msg { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 22px; font-weight: 800; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .3s; max-width: 90vw; }
+  .msg.show { opacity: 1; }
+  .stick { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+  .stick span { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 11px; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .throttle { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 64px; height: 170px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .throttle .fill { position: absolute; left: 6px; right: 6px; bottom: 6px; border-radius: 12px; background: linear-gradient(var(--accent), #ff7a20); }
+  .throttle span { position: absolute; left: 0; right: 0; top: 6px; text-align: center; font-weight: 700; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,.5); z-index: 1; }
+  .keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.6); text-align: center; pointer-events: none; }
+  .card { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(5,10,20,.35); z-index: 5; }
+  .card > div { background: var(--card); color: var(--cardInk); border-radius: 22px; padding: 22px; width: min(100%, 380px); display: grid; gap: 10px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); max-height: 100%; overflow: auto; }
+  .card h1, .card h2 { margin: 0; }
+  .card p { margin: 0; color: var(--muted); }
+  .card button { font: inherit; font-weight: 700; min-height: 48px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); background: transparent; color: var(--cardInk); cursor: pointer; }
+  .card button.primary { background: #e8463a; border-color: #e8463a; color: #fff; }
+  .card label { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 40px; color: var(--cardInk); }
+  .card .units { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .card .units button { min-height: 44px; font-weight: 600; }
+  .card .units button[aria-pressed="true"] { background: color-mix(in srgb, #e8463a 14%, transparent); border-color: #e8463a; }
+  .card input[type=checkbox] { width: 20px; height: 20px; accent-color: #e8463a; }
+  @media (max-width: 600px) { .keys { display: none; } .gauge { min-width: 0; padding: 5px 8px; } }
+  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
+  @media (hover: hover) and (pointer: fine) { .stick, .throttle { opacity: .75; } }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="3D view from the plane"></canvas>
+<div class="hud">
+  <div class="gauge" id="gSpd"><small id="spdUnit">km/h</small><b id="spd">0</b></div>
+  <div class="gauge"><small id="altUnit">Alt m</small><b id="alt">0</b></div>
+  <div class="gauge"><small>Hdg</small><b id="hdg">000</b>°</div>
+  <div class="spacer"></div>
+  <div class="gauge" id="gTime" hidden><small>Rings · <span id="time">0.0</span>s</small><b id="rings">0/8</b></div>
+  <button type="button" class="btn" id="view" aria-label="Switch camera">🎥</button>
+  <button type="button" class="btn" id="pause" aria-label="Pause">❚❚</button>
+</div>
+<div class="ai" aria-hidden="true"><div class="horizon" id="horizon"></div><div class="wings"></div></div>
+<div class="nav" id="nav" hidden><span class="arrow" id="navArrow">↑</span><span id="navText"></span></div>
+<div class="msg" id="msg"></div>
+<div class="stick" id="stick" aria-label="Control stick: drag to bank and climb"><i id="knob"></i><span>stick</span></div>
+<div class="throttle" id="throttle" aria-label="Throttle"><span id="thrTxt">0%</span><div class="fill" id="thrFill"></div></div>
+<div class="keys" id="keys">↑↓ pitch · ←→ bank · Shift/Ctrl throttle · C camera</div>
+<div class="card" id="menu"><div>
+  <h1>✈️ Island Flyer</h1>
+  <p>Full throttle down the runway, pull back gently at about <span id="vr">120 km/h</span>, then fly through the rings and land back on the runway.</p>
+  <p>In free flight, look for the harbour town – the coast road leading to it has a straight you can land on.</p>
+  <p id="best"></p>
+  <button type="button" class="primary" data-mode="rings">Fly the ring course</button>
+  <button type="button" data-mode="free">Free flight</button>
+  <div class="units" role="group" aria-label="Units"><button type="button" data-units="metric">km/h · metres</button><button type="button" data-units="aviation">knots · feet</button></div>
+  <label><input type="checkbox" id="tilt"> Steer by tilting the phone</label>
+  <label><input type="checkbox" id="invert"> Invert pitch (stick up = climb)</label>
+</div></div>
+<div class="card" id="over" hidden><div>
+  <h2 id="overTitle"></h2>
+  <p id="overText"></p>
+  <button type="button" class="primary" id="retry">Try again</button>
+  <button type="button" id="toMenu">Menu</button>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var PREFS = 'flight-sim:prefs', BEST = 'flight-sim:best';
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  var prefs = read(PREFS, null) || {};
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+
+  // ---------- Terrain ----------
+  function hash(x, y) { var h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function noise(x, y) {
+    var ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    var a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  var RUNWAY = { x0: -12, x1: 12, z0: -330, z1: 330, h: 6 }, SIZE = 3200;
+  function rawHeight(x, z) {
+    var n = 0, amp = 1, f = 0.0018;
+    for (var o = 0; o < 5; o++) { n += noise(x * f + 17, z * f + 9) * amp; amp *= 0.5; f *= 2.05; }
+    var d = Math.hypot(x * 0.9, z * 0.7) / 1250, mask = Math.max(0, 1 - d * d);
+    return (n * 230 - 60) * mask + mask * 40 - 25;
+  }
+  // ---------- Harbour town and coast road ----------
+  // A small harbour town on the south-east shore. A road runs to it from the lighthouse on the south cape; its last
+  // straight along the shore is flat and wide enough to land on.
+  var TOWN = { x: 860, z: 1005, r: 105, h: 9 };
+  var ROAD_PTS = [[-40, 1585], [120, 1540], [290, 1455], [420, 1365], [790, 1055], [860, 1005]];
+  var STRIP = { seg: 3, half: 7, h: 9 }, ROAD_HALF = 4.5, FLAT = 34, EDGE = 50;
+  (function () {
+    var a = ROAD_PTS[STRIP.seg], b = ROAD_PTS[STRIP.seg + 1];
+    STRIP.ax = a[0]; STRIP.az = a[1]; STRIP.len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    STRIP.ux = (b[0] - a[0]) / STRIP.len; STRIP.uz = (b[1] - a[1]) / STRIP.len; STRIP.nx = -STRIP.uz; STRIP.nz = STRIP.ux;
+  })();
+  function smooth01(v) { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }
+  function inTown(x, z) { return Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r; }
+  // Road centreline sampled every ~8 m, with a smoothed height profile: never below 3 m, at most a 12% grade,
+  // and exactly level along the landing straight and through the town.
+  var road = (function () {
+    var xs = [], zs = [], strip = [];
+    for (var i = 0; i < ROAD_PTS.length - 1; i++) {
+      var a = ROAD_PTS[i], b = ROAD_PTS[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8));
+      for (var j = 0; j < n; j++) { xs.push(a[0] + (b[0] - a[0]) * j / n); zs.push(a[1] + (b[1] - a[1]) * j / n); strip.push(i === STRIP.seg); }
+    }
+    var end = ROAD_PTS[ROAD_PTS.length - 1]; xs.push(end[0]); zs.push(end[1]); strip.push(false);
+    var raw = xs.map(function (x, k) { return rawHeight(x, zs[k]); }), hs = [], fixed = [];
+    for (var k = 0; k < xs.length; k++) {
+      var sum = 0, cnt = 0;
+      for (var m = Math.max(0, k - 10); m <= Math.min(xs.length - 1, k + 10); m++) { sum += raw[m]; cnt++; }
+      fixed[k] = strip[k] || strip[k - 1] || inTown(xs[k], zs[k]);
+      hs[k] = fixed[k] ? STRIP.h : Math.max(3, sum / cnt);
+    }
+    function limit(k, j) { var step = 0.12 * Math.hypot(xs[k] - xs[j], zs[k] - zs[j]); hs[k] = Math.max(hs[j] - step, Math.min(hs[j] + step, hs[k])); }
+    for (k = 1; k < xs.length; k++) if (!fixed[k]) limit(k, k - 1);
+    for (k = xs.length - 2; k >= 0; k--) if (!fixed[k]) limit(k, k + 1);
+    var box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }, pad = FLAT + EDGE;
+    xs.forEach(function (x, q) { box.x0 = Math.min(box.x0, x - pad); box.x1 = Math.max(box.x1, x + pad); box.z0 = Math.min(box.z0, zs[q] - pad); box.z1 = Math.max(box.z1, zs[q] + pad); });
+    return { x: xs, z: zs, h: hs, strip: strip, box: box };
+  })();
+  /** Distance from (x, z) to the road's centreline, and the road's height at the nearest point (null when far away). */
+  function nearRoad(x, z) {
+    var b = road.box; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return null;
+    var best = Infinity, bh = 0;
+    for (var i = 0; i < road.x.length - 1; i++) {
+      var ax = road.x[i], az = road.z[i], dx = road.x[i + 1] - ax, dz = road.z[i + 1] - az, l2 = dx * dx + dz * dz;
+      var t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+      var ex = ax + dx * t - x, ez = az + dz * t - z, d2 = ex * ex + ez * ez;
+      if (d2 < best) { best = d2; bh = road.h[i] + (road.h[i + 1] - road.h[i]) * t; }
+    }
+    return { d: Math.sqrt(best), h: bh };
+  }
+  function onStrip(x, z) {
+    var rx = x - STRIP.ax, rz = z - STRIP.az, t = rx * STRIP.ux + rz * STRIP.uz;
+    return t > 0 && t < STRIP.len && Math.abs(rx * STRIP.nx + rz * STRIP.nz) < STRIP.half + 4;
+  }
+  function height(x, z) {
+    var h = rawHeight(x, z);
+    var dt = Math.hypot(x - TOWN.x, z - TOWN.z);
+    if (dt < TOWN.r + EDGE) h += (TOWN.h - h) * smooth01(1 - (dt - TOWN.r) / EDGE);
+    var r = nearRoad(x, z);
+    if (r && r.d < FLAT + EDGE) h += (r.h - h) * smooth01(1 - (r.d - FLAT) / EDGE);
+    // Keep a clear 4° approach to the road straight from the south-west, over the hills it runs between.
+    var sx = x - STRIP.ax, sz = z - STRIP.az, along = sx * STRIP.ux + sz * STRIP.uz;
+    if (along < 0 && along > -520) {
+      var cap = STRIP.h - along * 0.07;
+      if (h > cap) h -= (h - cap) * smooth01(1 - (Math.abs(sx * STRIP.nx + sz * STRIP.nz) - 30) / 50) * smooth01((along + 520) / 80);
+    }
+    var dx = Math.max(RUNWAY.x0 - x, 0, x - RUNWAY.x1), dz = Math.max(RUNWAY.z0 - z, 0, z - RUNWAY.z1), dd = Math.hypot(dx, dz);
+    var k = Math.max(0, Math.min(1, 1 - (dd - 30) / 150));
+    k = k * k * (3 - 2 * k);
+    return h * (1 - k) + RUNWAY.h * k;
+  }
+  function onMainRunway(x, z) { return x > RUNWAY.x0 - 4 && x < RUNWAY.x1 + 4 && z > RUNWAY.z0 && z < RUNWAY.z1; }
+  /** Anywhere you may land: the airfield's runway or the coast road's straight. */
+  function onRunway(x, z) { return onMainRunway(x, z) || onStrip(x, z); }
+
+  // ---------- Scene ----------
+  var canvas = document.getElementById('gl');
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, 0.5, 6000);
+  scene.fog = new THREE.Fog(0x8ec9f0, 600, 2600);
+  var hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 0.8); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(-400, 600, 300); scene.add(sun);
+
+  var SEG = 180, geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
+  var posA = geo.attributes.position, cols = new Float32Array(posA.count * 3), col = new THREE.Color();
+  for (var i = 0; i < posA.count; i++) {
+    var x = posA.getX(i), z = posA.getZ(i), y = height(x, z); posA.setY(i, y);
+    if (y < 1.5) col.set('#e6d39a'); else if (y < 60) col.set('#5fa34a').lerp(new THREE.Color('#3f7d36'), y / 60); else if (y < 120) col.set('#6f7d55').lerp(new THREE.Color('#8a8270'), (y - 60) / 60); else col.set('#f4f4f2');
+    if (onMainRunway(x, z)) col.set('#5f6467');
+    else if (inTown(x, z) && y > 1.5) col.set('#b3ab96');
+    cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
+  var land = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })); scene.add(land);
+  var water = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshLambertMaterial({ color: 0x2a7fc0, transparent: true, opacity: 0.92 }));
+  water.rotation.x = -Math.PI / 2; water.position.y = 0; scene.add(water);
+  var runway = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY.x1 - RUNWAY.x0, RUNWAY.z1 - RUNWAY.z0), new THREE.MeshLambertMaterial({ color: 0x4a4e52 }));
+  runway.rotation.x = -Math.PI / 2; runway.position.set(0, RUNWAY.h + 0.08, 0); scene.add(runway);
+  for (var s = RUNWAY.z0 + 20; s < RUNWAY.z1 - 20; s += 30) { var stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 12), new THREE.MeshBasicMaterial({ color: 0xffffff })); stripe.rotation.x = -Math.PI / 2; stripe.position.set(0, RUNWAY.h + 0.12, s); scene.add(stripe); }
+  // A few trees and a windsock-red hangar give a sense of speed near the ground.
+  var treeGeo = new THREE.ConeGeometry(4, 12, 6), treeMat = new THREE.MeshLambertMaterial({ color: 0x2f6b34 });
+  for (var t = 0; t < 260; t++) {
+    var tx = (hash(t, 1) - 0.5) * 2200, tz = (hash(t, 2) - 0.5) * 2200, th = height(tx, tz);
+    if (th < 4 || th > 70 || (Math.abs(tx) < 60 && Math.abs(tz) < 380)) continue;
+    var tr = nearRoad(tx, tz), sx = tx - STRIP.ax, sz = tz - STRIP.az, along = sx * STRIP.ux + sz * STRIP.uz;
+    if ((tr && tr.d < FLAT + 6) || Math.hypot(tx - TOWN.x, tz - TOWN.z) < TOWN.r + 40 || (along > -450 && along < STRIP.len && Math.abs(sx * STRIP.nx + sz * STRIP.nz) < 60)) continue;
+    var tree = new THREE.Mesh(treeGeo, treeMat); tree.position.set(tx, th + 6, tz); tree.scale.setScalar(0.7 + hash(t, 3)); scene.add(tree);
+  }
+  var hangar = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 24), new THREE.MeshLambertMaterial({ color: 0xc0392b })); hangar.position.set(50, RUNWAY.h + 6, 260); scene.add(hangar);
+
+  // The terrain mesh's own height (it interpolates between grid points), so scenery sits on what you see.
+  var CELL = SIZE / SEG;
+  function meshHeight(x, z) {
+    var gx = (x + SIZE / 2) / CELL, gz = (z + SIZE / 2) / CELL, ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz;
+    function H(i, j) { return height(i * CELL - SIZE / 2, j * CELL - SIZE / 2); }
+    var ha = H(ix, iz), hb = H(ix, iz + 1), hc = H(ix + 1, iz + 1), hd = H(ix + 1, iz);
+    return u + v <= 1 ? ha + (hd - ha) * u + (hb - ha) * v : hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - v);
+  }
+  // Coast road: a ribbon along the centreline, wider and marked like a runway on the straight.
+  (function () {
+    var pos = [], idx = [], n = road.x.length;
+    for (var i = 0; i < n; i++) {
+      var j0 = Math.max(0, i - 1), j1 = Math.min(n - 1, i + 1), dx = road.x[j1] - road.x[j0], dz = road.z[j1] - road.z[j0], l = Math.hypot(dx, dz) || 1;
+      var w = road.strip[i] || road.strip[i - 1] ? STRIP.half : ROAD_HALF, px = -dz / l * w, pz = dx / l * w;
+      [[road.x[i] + px, road.z[i] + pz], [road.x[i] - px, road.z[i] - pz]].forEach(function (q) { pos.push(q[0], meshHeight(q[0], q[1]) + 0.3, q[1]); });
+      if (i) { var a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x55595c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    scene.add(m);
+    var paint = new THREE.MeshBasicMaterial({ color: 0xffffff }), ang = Math.atan2(STRIP.ux, STRIP.uz);
+    function mark(t, off, w, l) { var q = new THREE.Mesh(new THREE.PlaneGeometry(w, l), paint); q.rotation.order = 'YXZ'; q.rotation.set(-Math.PI / 2, ang, 0); q.position.set(STRIP.ax + STRIP.ux * t + STRIP.nx * off, STRIP.h + 0.42, STRIP.az + STRIP.uz * t + STRIP.nz * off); scene.add(q); }
+    for (var t = 40; t < STRIP.len - 40; t += 26) mark(t, 0, 0.5, 9);
+    [8, STRIP.len - 8].forEach(function (t) { for (var k = -2; k <= 2; k++) if (k) mark(t, k * 2.4, 1, 10); });
+  })();
+  // Town: houses along streets parallel to the shore, a church, and a harbour with a pier, boats and a light.
+  var buildings = [], boats = [];
+  (function () {
+    var unit = new THREE.BoxGeometry(1, 1, 1), roofGeo = new THREE.ConeGeometry(0.72, 1, 4); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
+    var walls = [0xf3ede0, 0xe9d8b4, 0xd9e4ea, 0xf0d2c0, 0xe7e2d4].map(function (c) { return new THREE.MeshLambertMaterial({ color: c }); });
+    var roofs = [0xb4553a, 0x9c4632, 0x6e7680, 0xc06a3c].map(function (c) { return new THREE.MeshLambertMaterial({ color: c }); });
+    var ang = Math.atan2(STRIP.ux, STRIP.uz);
+    function building(x, z, w, d, h, wall, roof, roofH) {
+      var g = new THREE.Group(), y = meshHeight(x, z);
+      var b = new THREE.Mesh(unit, wall); b.scale.set(w, h, d); b.position.y = h / 2; g.add(b);
+      if (roof) { var r = new THREE.Mesh(roofGeo, roof); r.scale.set(w * 1.08, roofH, d * 1.08); r.position.y = h; g.add(r); }
+      g.position.set(x, y - 0.5, z); g.rotation.y = ang; scene.add(g);
+      buildings.push({ x: x, z: z, hw: w / 2 + 1.5, hd: d / 2 + 1.5, top: y + h + (roof ? roofH : 0) });
+    }
+    for (var i = -5; i <= 5; i++) for (var j = -5; j <= 5; j++) {
+      var lx = i * 19 + (j % 2) * 6, lz = j * 24, x = TOWN.x + STRIP.nx * lx + STRIP.ux * lz, z = TOWN.z + STRIP.nz * lx + STRIP.uz * lz;
+      var r = nearRoad(x, z), seed = hash(i * 7 + 3, j * 11 + 5);
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN.r - 14 || (r && r.d < 13) || Math.hypot(lx - 22, lz + 26) < 20 || seed < 0.18) continue;
+      building(x, z, 8 + seed * 5, 9 + hash(i, j) * 5, 5 + hash(j, i) * 5, walls[(i * 3 + j * 7 + 40) % walls.length], roofs[(i + j * 3 + 40) % roofs.length], 3 + seed * 2);
+    }
+    // The church stands on the little square.
+    var cx = TOWN.x + STRIP.nx * 22 - STRIP.ux * 26, cz = TOWN.z + STRIP.nz * 22 - STRIP.uz * 26;
+    building(cx, cz, 10, 20, 9, walls[0], roofs[1], 5);
+    building(cx + STRIP.ux * 12, cz + STRIP.uz * 12, 5, 5, 22, walls[0], roofs[2], 7);
+    // Harbour: a pier out into the sea, a light at its end, and boats that bob at their moorings.
+    var px = TOWN.x, pz = TOWN.z, k;
+    for (k = 0; k < 260 && meshHeight(px, pz) > 1.2; k += 2) { px = TOWN.x + STRIP.nx * k; pz = TOWN.z + STRIP.nz * k; }
+    var pierLen = 80, pier = new THREE.Mesh(unit, new THREE.MeshLambertMaterial({ color: 0x9a948a }));
+    pier.scale.set(7, 5, pierLen + 30); pier.rotation.y = ang + Math.PI / 2;
+    var mx = px + STRIP.nx * (pierLen / 2 - 15), mz = pz + STRIP.nz * (pierLen / 2 - 15);
+    pier.position.set(mx, -0.3, mz); scene.add(pier);
+    var ex = px + STRIP.nx * (pierLen - 4), ez = pz + STRIP.nz * (pierLen - 4);
+    var light = new THREE.Group(), lw = new THREE.MeshLambertMaterial({ color: 0xffffff }), lr = new THREE.MeshLambertMaterial({ color: 0xd8392b });
+    [[0, lw], [3, lr], [6, lw], [9, lr]].forEach(function (b) { var c = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 3, 10), b[1]); c.position.y = b[0] + 1.5; light.add(c); });
+    var lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.6, 10), new THREE.MeshBasicMaterial({ color: 0xffe08a })); lamp.position.y = 12.8; light.add(lamp);
+    light.position.set(ex, 2.2, ez); scene.add(light);
+    buildings.push({ x: ex, z: ez, hw: 2.5, hd: 2.5, top: 16 });
+    var hullMat = [0xffffff, 0x2f6fb0, 0xe0b23a].map(function (c) { return new THREE.MeshLambertMaterial({ color: c }); });
+    [[-9, 22], [9, 38], [-9, 52], [9, 64]].forEach(function (b, q) {
+      var g = new THREE.Group(), hull = new THREE.Mesh(unit, hullMat[q % 3]); hull.scale.set(3.4, 1.6, 10); g.add(hull);
+      var cab = new THREE.Mesh(unit, lw); cab.scale.set(2.4, 1.6, 3); cab.position.set(0, 1.4, 1); g.add(cab);
+      var mast = new THREE.Mesh(unit, lw); mast.scale.set(0.25, 7, 0.25); mast.position.set(0, 4, -1.5); g.add(mast);
+      var bx = px + STRIP.nx * b[1] + STRIP.ux * b[0], bz = pz + STRIP.nz * b[1] + STRIP.uz * b[0];
+      g.position.set(bx, 0.6, bz); g.rotation.y = ang + Math.PI / 2; g.userData.phase = q * 1.7; scene.add(g); boats.push(g);
+    });
+    // The lighthouse on the south cape, where the coast road begins.
+    var cape = ROAD_PTS[0], tower = new THREE.Group(), ty = meshHeight(cape[0] - 14, cape[1] + 10);
+    for (k = 0; k < 6; k++) { var c = new THREE.Mesh(new THREE.CylinderGeometry(3 - k * 0.2, 3.2 - k * 0.2, 4, 12), k % 2 ? lr : lw); c.position.y = k * 4 + 2; tower.add(c); }
+    var top = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.4, 12), lamp.material); top.position.y = 25.2; tower.add(top);
+    tower.position.set(cape[0] - 14, ty - 0.5, cape[1] + 10); scene.add(tower);
+    buildings.push({ x: cape[0] - 14, z: cape[1] + 10, hw: 3.5, hd: 3.5, top: ty + 27 });
+  })();
+  /** True when (x, y, z) is inside a building, the church, or a lighthouse. */
+  function hitsBuilding(x, y, z) {
+    for (var i = 0; i < buildings.length; i++) {
+      var b = buildings[i]; if (y > b.top) continue;
+      var rx = x - b.x, rz = z - b.z, along = rx * STRIP.ux + rz * STRIP.uz, across = rx * STRIP.nx + rz * STRIP.nz;
+      if (Math.abs(across) < b.hw && Math.abs(along) < b.hd) return true;
+    }
+    return false;
+  }
+
+  // ---------- Plane ----------
+  var plane = new THREE.Group(), body = new THREE.Group(); plane.add(body); plane.rotation.order = 'YXZ';
+  function box(w, h, d, c, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); body.add(m); return m; }
+  box(1.3, 1.3, 7, 0xe8463a, 0, 0, 0);
+  box(10.5, 0.22, 1.9, 0xf4f1ea, 0, 0.35, -0.6);
+  box(3.8, 0.16, 1.1, 0xf4f1ea, 0, 0.2, 3.1);
+  box(0.16, 1.7, 1.3, 0xe8463a, 0, 0.95, 3.1);
+  box(0.9, 0.6, 1.4, 0x9fd3f5, 0, 0.85, -0.9);
+  var nose = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.2, 8), new THREE.MeshLambertMaterial({ color: 0xdddddd })); nose.rotation.x = -Math.PI / 2; nose.position.z = -4.1; body.add(nose);
+  var prop = box(0.18, 2.8, 0.1, 0x222222, 0, 0, -4.7);
+  box(0.25, 0.9, 0.25, 0x333333, -1.2, -0.9, -1); box(0.25, 0.9, 0.25, 0x333333, 1.2, -0.9, -1);
+  scene.add(plane);
+
+  // ---------- Rings ----------
+  var ringCourse = [];
+  (function () {
+    var pts = [];
+    for (var i = 0; i < 8; i++) {
+      var a = i / 8 * Math.PI * 1.7 + 0.2, r = 700;
+      var x = Math.sin(a) * r * 0.9 - 80, z = -Math.cos(a) * r - 150 + 400;
+      if (i === 0) { x = 0; z = -650; }
+      var y = Math.max(height(x, z) + 45, 70 + (i % 3) * 25);
+      pts.push(new THREE.Vector3(x, y, z));
+    }
+    pts.forEach(function (p, i) {
+      var m = new THREE.Mesh(new THREE.TorusGeometry(18, 1.4, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
+      m.position.copy(p);
+      var next = pts[i + 1] || p.clone().add(p.clone().sub(pts[i - 1]));
+      var prev = pts[i - 1] || new THREE.Vector3(0, RUNWAY.h, 0);
+      var dir = next.clone().sub(prev).normalize();
+      m.lookAt(p.clone().add(dir));
+      m.userData.normal = dir;
+      scene.add(m); ringCourse.push(m);
+    });
+  })();
+
+  // ---------- Theme ----------
+  function applyTheme() {
+    var dark = isDark(), sky = new THREE.Color(dark ? 0x3b3566 : 0x8ec9f0);
+    scene.background = sky; scene.fog.color.copy(dark ? new THREE.Color(0x5b4a6e) : sky);
+    hemi.intensity = dark ? 0.5 : 0.85; hemi.color.set(dark ? 0xffc9a0 : 0xffffff);
+    sun.intensity = dark ? 0.6 : 0.8; sun.color.set(dark ? 0xff9a5a : 0xffffff);
+    sun.position.set(dark ? -900 : -400, dark ? 140 : 600, dark ? -400 : 300);
+    water.material.color.set(dark ? 0x1d3f66 : 0x2a7fc0);
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  addEventListener('reliccolorschemechange', applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  applyTheme();
+
+  // ---------- Flight state ----------
+  var S, mode = 'rings', running = false, camMode = prefs.cam === 'cockpit' ? 'cockpit' : 'chase';
+  function reset() {
+    S = { x: 0, y: RUNWAY.h + 1.25, z: RUNWAY.z1 - 40, yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0, vy: 0, ground: true, airborne: false, ring: 0, time: 0, timing: false, over: false, wasAir: false };
+    ringCourse.forEach(function (r) { r.visible = mode === 'rings'; r.material.color.set(0xffffff); r.material.opacity = 0.55; });
+    document.getElementById('gTime').hidden = mode !== 'rings';
+    document.getElementById('nav').hidden = mode !== 'rings';
+    setThrottle(0);
+    say(mode === 'rings' ? 'Throttle up and take off!' : 'Free flight – explore the island', 2600);
+    camPos = null;
+  }
+
+  // ---------- Input ----------
+  var stick = { x: 0, y: 0 }, keys = {}, tiltOn = false, tiltBase = null, tiltIn = { x: 0, y: 0 };
+  var stickEl = document.getElementById('stick'), knob = document.getElementById('knob'), stickId = null;
+  function stickMove(e) {
+    var r = stickEl.getBoundingClientRect(), rad = r.width / 2;
+    var dx = (e.clientX - r.left - rad) / (rad - 20), dy = (e.clientY - r.top - rad) / (rad - 20), m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    stick.x = dx; stick.y = dy; knob.style.transform = 'translate(' + dx * (rad - 20) + 'px,' + dy * (rad - 20) + 'px)';
+  }
+  stickEl.addEventListener('pointerdown', function (e) { stickId = e.pointerId; stickEl.setPointerCapture(e.pointerId); stickMove(e); });
+  stickEl.addEventListener('pointermove', function (e) { if (e.pointerId === stickId) stickMove(e); });
+  function stickUp(e) { if (e.pointerId !== stickId) return; stickId = null; stick.x = stick.y = 0; knob.style.transform = ''; }
+  stickEl.addEventListener('pointerup', stickUp); stickEl.addEventListener('pointercancel', stickUp);
+  var thrEl = document.getElementById('throttle'), thrId = null;
+  function setThrottle(v) { if (S) S.throttle = Math.max(0, Math.min(1, v)); var t = S ? S.throttle : 0; document.getElementById('thrFill').style.height = 'calc(' + (t * 100) + '% - 12px * ' + t + ')'; document.getElementById('thrTxt').textContent = Math.round(t * 100) + '%'; }
+  function thrMove(e) { var r = thrEl.getBoundingClientRect(); setThrottle(1 - (e.clientY - r.top - 10) / (r.height - 20)); }
+  thrEl.addEventListener('pointerdown', function (e) { thrId = e.pointerId; thrEl.setPointerCapture(e.pointerId); thrMove(e); });
+  thrEl.addEventListener('pointermove', function (e) { if (e.pointerId === thrId) thrMove(e); });
+  thrEl.addEventListener('pointerup', function () { thrId = null; }); thrEl.addEventListener('pointercancel', function () { thrId = null; });
+  addEventListener('keydown', function (e) {
+    keys[e.key] = true;
+    if (e.key === 'c' || e.key === 'C') toggleCam();
+    if (e.key === 'Escape' || e.key === 'p') togglePause();
+    if (/^Arrow/.test(e.key) || e.key === ' ') e.preventDefault();
+  });
+  addEventListener('keyup', function (e) { keys[e.key] = false; });
+  function onOrient(e) {
+    if (e.beta == null) return;
+    var ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0, b = e.beta, g = e.gamma;
+    if (!tiltBase) tiltBase = { b: b, g: g };
+    var x = (g - tiltBase.g) / 30, y = (b - tiltBase.b) / 25;
+    if (ang === 90) { var t1 = x; x = y; y = -t1; } else if (ang === -90 || ang === 270) { var t2 = x; x = -y; y = t2; }
+    tiltIn.x = Math.max(-1, Math.min(1, x)); tiltIn.y = Math.max(-1, Math.min(1, y));
+  }
+  function enableTilt(on) {
+    tiltOn = false; tiltBase = null; removeEventListener('deviceorientation', onOrient);
+    if (!on || !window.DeviceOrientationEvent) return Promise.resolve(false);
+    var req = DeviceOrientationEvent.requestPermission;
+    return (typeof req === 'function' ? req.call(DeviceOrientationEvent).then(function (s) { return s === 'granted'; }, function () { return false; }) : Promise.resolve(true))
+      .then(function (ok) { if (ok) { addEventListener('deviceorientation', onOrient); tiltOn = true; } return ok; });
+  }
+  function controls() {
+    var x = stick.x, y = stick.y;
+    if (tiltOn) { x += tiltIn.x; y += tiltIn.y; }
+    if (keys.ArrowLeft || keys.a) x -= 1; if (keys.ArrowRight || keys.d) x += 1;
+    if (keys.ArrowUp || keys.w) y -= 1; if (keys.ArrowDown || keys.s) y += 1;
+    if (keys.Shift || keys['+'] || keys['=']) setThrottle(S.throttle + 0.012);
+    if (keys.Control || keys['-']) setThrottle(S.throttle - 0.012);
+    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+    if (prefs.invert) y = -y;
+    return { roll: x, pitch: y };
+  }
+
+  // ---------- Physics ----------
+  var STALL = 30, ROTATE = 33, G = 9.8;
+  var fwd = new THREE.Vector3();
+  function step(dt) {
+    var c = controls();
+    // Pitch follows the stick (pull back = nose up); banking turns the plane.
+    var pitchRate = c.pitch * 0.55 * Math.min(1, S.speed / 25);
+    S.pitch += pitchRate * Math.cos(S.roll) * dt;
+    S.yaw += pitchRate * Math.sin(S.roll) * dt * 0.5;
+    if (!S.ground) {
+      S.roll += -c.roll * 1.6 * dt;
+      if (Math.abs(c.roll) < 0.05) S.roll *= Math.exp(-0.7 * dt);
+      S.roll = Math.max(-1.35, Math.min(1.35, S.roll));
+      S.yaw += Math.tan(Math.max(-1.2, Math.min(1.2, S.roll))) * G / Math.max(S.speed, 25) * dt;
+    } else {
+      S.roll *= Math.exp(-6 * dt);
+      S.yaw += -c.roll * 0.35 * Math.min(1, S.speed / 10) * dt;
+    }
+    S.pitch = Math.max(-1.3, Math.min(1.3, S.pitch));
+    // Speed: thrust, drag, and gravity along the flight path.
+    var acc = S.throttle * 15 - 0.0017 * S.speed * S.speed - G * Math.sin(S.pitch) * (S.ground ? 0 : 1) - (S.ground ? 0.6 + (S.throttle < 0.05 ? 2.5 : 0) : 0);
+    S.speed = Math.max(0, S.speed + acc * dt);
+    // Below stall speed the wings stop holding the plane up.
+    var lift = Math.min(1, Math.max(0, (S.speed - STALL * 0.6) / (STALL * 0.4)));
+    var sinkTarget = (1 - lift) * 22;
+    S.vy += (-sinkTarget - S.vy) * Math.min(1, dt * 1.6);
+    if (lift < 0.9 && !S.ground) S.pitch -= (1 - lift) * 0.6 * dt;
+    fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
+    S.x += fwd.x * S.speed * dt; S.z += fwd.z * S.speed * dt;
+    var climb = fwd.y * S.speed + S.vy;
+    if (S.ground && S.speed < ROTATE) climb = Math.max(0, climb) * 0;
+    var prevY = S.y; S.y += climb * dt;
+    if (S.speed > 3 && hitsBuilding(S.x, S.y, S.z)) return crash('You flew into a building.');
+    var gy = Math.max(0, height(S.x, S.z)) + 1.25;
+    if (S.y <= gy) {
+      var vs = (S.y - prevY) / dt;
+      var gentle = onRunway(S.x, S.z) && vs > -5 && Math.abs(S.roll) < 0.3 && S.pitch > -0.15;
+      if (!S.ground && !gentle && S.wasAir) return crash(height(S.x, S.z) < 0.5 ? 'You ditched in the sea.' : onRunway(S.x, S.z) ? 'Too hard a landing!' : 'You flew into the island.');
+      if (!onRunway(S.x, S.z) && S.speed > 12 && !S.ground) return crash('That’s not a runway!');
+      if (!onRunway(S.x, S.z) && S.ground && S.speed > 8) return crash('You ran off the runway.');
+      S.y = gy; S.vy = 0; S.ground = true; S.pitch = Math.max(0, S.pitch);
+      if (S.wasAir && !S.landSaid) { S.landSaid = true; say('Touchdown! Throttle to zero to stop.', 2200); }
+      if (S.wasAir && S.speed < 1.5 && !S.over) return landed();
+    } else if (S.y > gy + 0.6) {
+      if (S.ground) { S.ground = false; if (!S.wasAir) { S.wasAir = true; if (mode === 'rings') S.timing = true; say('Airborne!', 1200); } }
+      S.landSaid = false;
+    }
+    if (S.timing) S.time += dt;
+    if (S.x * S.x + S.z * S.z > 3000 * 3000) { S.yaw += Math.PI; say('Turning back to the island', 1600); }
+    if (S.y > 1500) S.pitch = Math.min(S.pitch, 0);
+  }
+  var lastPos = new THREE.Vector3(), curPos = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function checkRing() {
+    if (mode !== 'rings' || S.ring >= ringCourse.length) return;
+    var r = ringCourse[S.ring], n = r.userData.normal;
+    var d0 = tmp.copy(lastPos).sub(r.position).dot(n), d1 = tmp.copy(curPos).sub(r.position).dot(n);
+    if (d0 < 0 && d1 >= 0) {
+      var p = lastPos.clone().lerp(curPos, d0 / (d0 - d1));
+      if (p.distanceTo(r.position) < 19) {
+        r.material.color.set(0x3ddc84); r.material.opacity = 0.25; S.ring++;
+        if (navigator.vibrate) navigator.vibrate(25);
+        if (S.ring >= ringCourse.length) { say('All rings! Now land on the runway.', 2600); }
+        else say('Ring ' + S.ring + ' of ' + ringCourse.length, 900);
+      }
+    }
+  }
+  function crash(why) {
+    S.over = true; running = false; if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
+    shake = reduced ? 0 : 1;
+    showOver('💥 Crashed', why + (mode === 'rings' ? ' Rings flown: ' + S.ring + ' of ' + ringCourse.length + '.' : ''));
+  }
+  function landed() {
+    S.over = true; running = false;
+    var text = onStrip(S.x, S.z) ? 'Smooth landing on the coast road!' : 'Smooth landing!';
+    if (mode === 'rings') {
+      if (S.ring >= ringCourse.length) {
+        var best = read(BEST, null), t = S.time, isBest = best == null || t < best;
+        if (isBest) write(BEST, Math.round(t * 10) / 10);
+        text = 'Course complete in ' + t.toFixed(1) + ' s' + (isBest ? ' – a new best!' : ' (best ' + best.toFixed(1) + ' s)');
+      } else text = (onStrip(S.x, S.z) ? 'You landed on the coast road with ' : 'You landed with ') + S.ring + ' of ' + ringCourse.length + ' rings. Fly them all, then land, to set a time.';
+    }
+    showOver('🛬 Landed', text); updateBest();
+  }
+  function showOver(title, text) { document.getElementById('overTitle').textContent = title; document.getElementById('overText').textContent = text; setTimeout(function () { document.getElementById('over').hidden = false; }, 700); }
+
+  // ---------- HUD ----------
+  var msgEl = document.getElementById('msg'), msgT;
+  function say(t, ms) { msgEl.textContent = t; msgEl.classList.add('show'); clearTimeout(msgT); msgT = setTimeout(function () { msgEl.classList.remove('show'); }, ms || 1500); }
+  // Units: metric by default; aviation units (knots, feet, nautical miles) as an option.
+  var UNITS = {
+    metric: { spd: 'km/h', spdK: 3.6, alt: 'Alt m', altK: 1, vr: '120 km/h', dist: function (m) { return m > 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; } },
+    aviation: { spd: 'Kt', spdK: 1.944, alt: 'Alt ft', altK: 3.28, vr: '65 knots', dist: function (m) { return m > 926 ? (m / 1852).toFixed(1) + ' nm' : Math.round(m * 3.28) + ' ft'; } }
+  };
+  function units() { return UNITS[prefs.units] || UNITS.metric; }
+  function applyUnits() {
+    var u = units();
+    document.getElementById('spdUnit').textContent = u.spd; document.getElementById('altUnit').textContent = u.alt; document.getElementById('vr').textContent = u.vr;
+    [].forEach.call(document.querySelectorAll('[data-units]'), function (b) { b.setAttribute('aria-pressed', String(UNITS[b.dataset.units] === u)); });
+  }
+  [].forEach.call(document.querySelectorAll('[data-units]'), function (b) { b.addEventListener('click', function () { prefs.units = b.dataset.units; write(PREFS, prefs); applyUnits(); }); });
+  applyUnits();
+  function hud() {
+    var u = units();
+    document.getElementById('spd').textContent = Math.round(S.speed * u.spdK);
+    document.getElementById('gSpd').classList.toggle('warn', !S.ground && S.speed < STALL * 1.05);
+    document.getElementById('alt').textContent = Math.round(Math.max(0, S.y - 1.25) * u.altK);
+    var h = ((-S.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    document.getElementById('hdg').textContent = String(Math.round(h) % 360).padStart(3, '0');
+    document.getElementById('horizon').style.transform = 'rotate(' + (-S.roll * 180 / Math.PI) + 'deg) translateY(' + (S.pitch * 60) + 'px)';
+    if (mode === 'rings') {
+      document.getElementById('rings').textContent = S.ring + '/' + ringCourse.length;
+      document.getElementById('time').textContent = S.time.toFixed(1);
+      var target = S.ring < ringCourse.length ? ringCourse[S.ring].position : new THREE.Vector3(0, RUNWAY.h, RUNWAY.z1 - 60);
+      var dx = target.x - S.x, dz = target.z - S.z, bearing = Math.atan2(-dx, -dz), rel = bearing - S.yaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      document.getElementById('navArrow').style.transform = 'rotate(' + (-rel * 180 / Math.PI) + 'deg)';
+      var dist = Math.hypot(dx, dz), dy = target.y - S.y;
+      document.getElementById('navText').textContent = (S.ring < ringCourse.length ? 'Ring ' + (S.ring + 1) : 'Runway') + ' · ' + u.dist(dist) + (Math.abs(dy) > 15 && S.ring < ringCourse.length ? (dy > 0 ? ' ▲' : ' ▼') : '');
+    }
+  }
+
+  // ---------- Camera ----------
+  var camPos = null, shake = 0;
+  function toggleCam() { camMode = camMode === 'chase' ? 'cockpit' : 'chase'; prefs.cam = camMode; write(PREFS, prefs); camPos = null; }
+  document.getElementById('view').addEventListener('click', toggleCam);
+  function placeCamera(dt) {
+    plane.position.set(S.x, S.y, S.z); plane.rotation.set(S.pitch, S.yaw, S.roll);
+    body.visible = camMode === 'chase';
+    if (camMode === 'cockpit') {
+      camera.position.set(S.x, S.y + 1.1, S.z); camera.rotation.order = 'YXZ'; camera.rotation.set(S.pitch, S.yaw, S.roll);
+    } else {
+      var back = new THREE.Vector3(Math.sin(S.yaw) * 24, 7 - Math.sin(S.pitch) * 10, Math.cos(S.yaw) * 24);
+      var want = new THREE.Vector3(S.x, S.y, S.z).add(back);
+      want.y = Math.max(want.y, Math.max(0, height(want.x, want.z)) + 3);
+      if (!camPos) camPos = want.clone(); else camPos.lerp(want, 1 - Math.exp(-dt * 5));
+      camera.position.copy(camPos); camera.lookAt(S.x + fwd.x * 12, S.y + 2 + fwd.y * 12, S.z + fwd.z * 12);
+    }
+    if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 2; camera.position.y += (Math.random() - 0.5) * shake * 2; shake *= 0.9; }
+  }
+
+  // ---------- Menu ----------
+  var menu = document.getElementById('menu'), over = document.getElementById('over');
+  var tiltBox = document.getElementById('tilt'), invBox = document.getElementById('invert');
+  invBox.checked = !!prefs.invert; tiltBox.checked = !!prefs.tilt;
+  if (!window.DeviceOrientationEvent || !('ontouchstart' in window)) tiltBox.parentElement.hidden = true;
+  invBox.addEventListener('change', function () { prefs.invert = invBox.checked; write(PREFS, prefs); });
+  tiltBox.addEventListener('change', function () { prefs.tilt = tiltBox.checked; write(PREFS, prefs); });
+  function updateBest() { var b = read(BEST, null); document.getElementById('best').textContent = b != null ? '🏆 Best ring course: ' + Number(b).toFixed(1) + ' s' : ''; }
+  updateBest();
+  [].forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
+    b.addEventListener('click', function () {
+      mode = b.dataset.mode;
+      enableTilt(tiltBox.checked && !tiltBox.parentElement.hidden).then(function () { menu.hidden = true; reset(); running = true; last = performance.now(); });
+    });
+  });
+  document.getElementById('retry').addEventListener('click', function () { over.hidden = true; reset(); running = true; last = performance.now(); });
+  document.getElementById('toMenu').addEventListener('click', function () { over.hidden = true; menu.hidden = false; reset(); running = false; });
+  function togglePause() {
+    if (!menu.hidden || !over.hidden) return;
+    running = !running; say(running ? 'Resumed' : 'Paused – tap ❚❚ to continue', running ? 800 : 60000); last = performance.now();
+  }
+  document.getElementById('pause').addEventListener('click', togglePause);
+  document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); });
+  if (matchMedia('(hover: none)').matches) document.getElementById('keys').hidden = true;
+  addEventListener('storage', function (e) { if (e.key === BEST) updateBest(); if (e.key === PREFS) { prefs = read(PREFS, {}) || {}; invBox.checked = !!prefs.invert; applyUnits(); } });
+
+  function resize() { var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 75 : 62; camera.updateProjectionMatrix(); }
+  addEventListener('resize', resize); resize();
+
+  // ---------- Loop ----------
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (running && S && !S.over) {
+      lastPos.set(S.x, S.y, S.z);
+      var n = 3; for (var i = 0; i < n && !S.over; i++) step(dt / n);
+      curPos.set(S.x, S.y, S.z); checkRing();
+      if (mode === 'rings' && S.ring < ringCourse.length) { var r = ringCourse[S.ring]; r.material.color.set(0xffc53d); r.material.opacity = 0.95; }
+    }
+    if (S) { prop.rotation.z += (S.throttle * 40 + 2) * dt; placeCamera(dt); hud(); }
+    if (!reduced) boats.forEach(function (b) { var t = now / 1000 + b.userData.phase; b.position.y = 0.6 + Math.sin(t * 1.3) * 0.25; b.rotation.z = Math.sin(t * 0.9) * 0.04; });
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  reset(); running = false;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

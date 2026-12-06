@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Full-screen WebGL aurora ribbons with sliders to tune them live.">
+<meta name="jones:icon" content="🌈">
+<title>Aurora Shader</title>
+<style>
+  :root { color-scheme: light dark; --panel: rgba(255,255,255,.82); --fg: #10202c; --muted: #4f6272; --line: rgba(16,32,44,.15); --accent: #0f7ea3; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --panel: rgba(6,14,22,.78); --fg: #e4f3fa; --muted: #93aebd; --line: rgba(228,243,250,.16); --accent: #5fd0f0; }
+  }
+  :root[data-relic-color-scheme="dark"] { --panel: rgba(6,14,22,.78); --fg: #e4f3fa; --muted: #93aebd; --line: rgba(228,243,250,.16); --accent: #5fd0f0; }
+  html, body { margin: 0; height: 100%; background: #02070d; overflow: hidden; }
+  @media (prefers-color-scheme: light) { :root:not([data-relic-color-scheme="dark"]) body { background: #f3e6dc; } }
+  :root[data-relic-color-scheme="light"] body { background: #f3e6dc; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  .panel { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .panel summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-weight: 600; }
+  .panel summary::-webkit-details-marker { display: none; }
+  .panel summary::after { content: '▴'; color: var(--muted); }
+  .panel[open] summary::after { content: '▾'; }
+  .controls { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+  label { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 10px; color: var(--muted); }
+  input[type="range"] { accent-color: var(--accent); width: 100%; }
+  output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .palettes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .palettes button { flex: 1; min-height: 38px; border-radius: 10px; border: 1px solid var(--line); color: #fff; font: inherit; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .palettes button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fallback { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; color: #cde; font: 16px -apple-system, sans-serif; text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Animated aurora made with a WebGL shader. Drag to push the light around."></canvas>
+<div class="fallback" id="fallback">This device could not start WebGL, so the aurora can’t be drawn here.</div>
+<details class="panel" id="panel">
+  <summary>Aurora controls</summary>
+  <div class="controls">
+    <label>Speed<input type="range" id="speed" min="0" max="2" step="0.05" value="0.6"><output id="speedOut"></output></label>
+    <label>Scale<input type="range" id="scale" min="0.5" max="3" step="0.05" value="1.4"><output id="scaleOut"></output></label>
+    <label>Glow<input type="range" id="glow" min="0.2" max="2" step="0.05" value="1"><output id="glowOut"></output></label>
+    <div class="palettes" role="group" aria-label="Palette" id="palettes"></div>
+    <div class="row"><button type="button" id="pause">Pause</button><button type="button" id="reset">Reset</button></div>
+  </div>
+</details>
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 p;
+void main() { gl_Position = vec4(p, 0.0, 1.0); }
+</script>
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 res;
+uniform float t;
+uniform vec2 touch;
+uniform float scale;
+uniform float glow;
+uniform vec3 c1;
+uniform vec3 c2;
+uniform vec3 c3;
+uniform float light;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  return v;
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy / res;
+  vec2 p = (gl_FragCoord.xy - 0.5 * res) / res.y * scale;
+  vec2 m = (touch - 0.5 * res) / res.y * scale;
+  float d = length(p - m);
+  p += (p - m) * 0.25 * exp(-d * 3.0);
+
+  vec3 col = mix(vec3(0.005, 0.02, 0.05), vec3(0.02, 0.06, 0.12), uv.y);
+  vec3 acc = vec3(0.0);
+  // Stars.
+  vec2 sp = gl_FragCoord.xy / 2.0;
+  float star = step(0.9975, hash(floor(sp))) * (0.5 + 0.5 * sin(t * 3.0 + hash(floor(sp)) * 40.0));
+  col += vec3(star) * smoothstep(0.2, 0.8, uv.y) * (1.0 - light);
+
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float wave = fbm(vec2(p.x * 0.55 + t * 0.09 * (1.0 + fi * 0.4), fi * 3.1 + t * 0.03));
+    float y = -0.05 + 0.2 * fi + 0.45 * (wave - 0.5);
+    float dy = p.y - y;
+    // A bright lower hem with curtains of light rising above it.
+    float hem = exp(-dy * dy * 140.0);
+    float rays = smoothstep(-0.01, 0.03, dy) * exp(-max(dy, 0.0) * (3.2 - fi * 0.6));
+    float curtains = pow(fbm(vec2(p.x * 7.0 + fi * 11.0 + wave * 3.0, t * 0.25)), 2.2) * 2.2;
+    vec3 tint = i == 0 ? c1 : (i == 1 ? c2 : c3);
+    acc += tint * (hem * 0.9 + rays * curtains) * glow * (0.7 - 0.12 * fi);
+  }
+  float ground = smoothstep(-0.55 * scale, -0.62 * scale, p.y + 0.05 * sin(p.x * 3.0));
+  // Night: light is added to a dark sky. Day (light mode): a pale dusk sky
+  // with the same ribbons painted in deeper tones of their colour.
+  vec3 night = 1.0 - exp(-(col + acc) * 1.4);
+  night = mix(night, vec3(0.0, 0.01, 0.02), ground);
+  vec3 sky = mix(vec3(0.99, 0.90, 0.84), vec3(0.80, 0.88, 0.98), uv.y);
+  float amount = clamp(max(acc.r, max(acc.g, acc.b)) * 0.8, 0.0, 0.85);
+  vec3 hue = acc / max(0.001, max(acc.r, max(acc.g, acc.b)));
+  vec3 day = mix(sky, hue * 0.55, amount);
+  day = mix(day, vec3(0.62, 0.66, 0.74), ground);
+  gl_FragColor = vec4(pow(mix(night, day, light), vec3(0.9)), 1.0);
+}
+</script>
+<script>
+(function () {
+  var PALETTES = {
+    'Deep ocean': [[0.1, 0.9, 0.7], [0.1, 0.5, 1.0], [0.5, 0.3, 1.0]],
+    'Sunset': [[1.0, 0.4, 0.2], [1.0, 0.2, 0.5], [0.6, 0.2, 0.9]],
+    'Synthwave': [[1.0, 0.1, 0.8], [0.2, 0.9, 1.0], [0.5, 0.1, 1.0]],
+    'Forest': [[0.3, 1.0, 0.4], [0.7, 1.0, 0.3], [0.1, 0.6, 0.5]],
+  };
+  var KEY = 'aurora-shader:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('gl'), gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+  if (!gl) { $('fallback').style.display = 'flex'; $('panel').hidden = true; return; }
+  var defaults = { speed: 0.6, scale: 1.4, glow: 1, palette: 'Deep ocean' };
+  var s = defaults;
+  try { s = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY))); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!PALETTES[s.palette]) s.palette = defaults.palette;
+  function save() { try { var json = JSON.stringify(s); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+
+  function compile(type, src) { var sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; }
+  var prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, $('vs').textContent));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, $('fs').textContent));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  var u = {}; ['res', 't', 'touch', 'scale', 'glow', 'c1', 'c2', 'c3', 'light'].forEach(function (n) { u[n] = gl.getUniformLocation(prog, n); });
+
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  var lightMix = isDark() ? 0 : 1;
+  var dpr = Math.min(window.devicePixelRatio || 1, 1.5), touch = [0, 0], target = [0, 0];
+  function resize() {
+    canvas.width = Math.floor(innerWidth * dpr); canvas.height = Math.floor(innerHeight * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    target = [canvas.width * 0.5, canvas.height * 0.62]; touch = target.slice();
+  }
+  resize(); window.addEventListener('resize', resize);
+  canvas.addEventListener('pointermove', function (e) { target = [e.clientX * dpr, canvas.height - e.clientY * dpr]; });
+  canvas.addEventListener('pointerdown', function (e) { target = [e.clientX * dpr, canvas.height - e.clientY * dpr]; });
+
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var paused = reduced, time = 0, last = performance.now();
+  function setPaused(v) { paused = v; $('pause').textContent = paused ? 'Play' : 'Pause'; }
+  setPaused(paused);
+
+  function sync() {
+    ['speed', 'scale', 'glow'].forEach(function (k) { $(k).value = s[k]; $(k + 'Out').textContent = Number(s[k]).toFixed(2); });
+    document.querySelectorAll('#palettes button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.name === s.palette)); });
+  }
+  Object.keys(PALETTES).forEach(function (name) {
+    var b = document.createElement('button'), c = PALETTES[name];
+    b.type = 'button'; b.dataset.name = name; b.textContent = name;
+    b.style.background = 'linear-gradient(90deg,' + c.map(function (v) { return 'rgb(' + v.map(function (x) { return Math.round(x * 255); }).join(',') + ')'; }).join(',') + ')';
+    b.addEventListener('click', function () { s.palette = name; save(); sync(); });
+    $('palettes').append(b);
+  });
+  ['speed', 'scale', 'glow'].forEach(function (k) { $(k).addEventListener('input', function () { s[k] = Number($(k).value); save(); sync(); }); });
+  $('pause').addEventListener('click', function () { setPaused(!paused); });
+  $('reset').addEventListener('click', function () { s = Object.assign({}, defaults); save(); sync(); });
+  sync();
+
+  function frame(now) {
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!paused) time += dt * s.speed;
+    touch[0] += (target[0] - touch[0]) * 0.08; touch[1] += (target[1] - touch[1]) * 0.08;
+    var c = PALETTES[s.palette];
+    gl.uniform2f(u.res, canvas.width, canvas.height); gl.uniform1f(u.t, time);
+    gl.uniform2f(u.touch, touch[0], touch[1]); gl.uniform1f(u.scale, s.scale); gl.uniform1f(u.glow, s.glow);
+    gl.uniform3fv(u.c1, c[0]); gl.uniform3fv(u.c2, c[1]); gl.uniform3fv(u.c3, c[2]);
+    lightMix += ((isDark() ? 0 : 1) - lightMix) * 0.08; gl.uniform1f(u.light, lightMix);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

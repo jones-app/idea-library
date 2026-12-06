@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A handmade-feeling voucher for a day out, unwrapped with a tap and redeemed when used.">
+<meta name="jones:icon" content="🎁">
+<title>A Gift for Mum</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #fde8e4; --bg2: #e8e4fd; --ticket: #fff6e6; --ink: #3a2413; --muted: #8b6a50; --red: #c92a2a; --ribbon: #d6336c; --bow: #f06595; --knot: #a61e4d; --line: rgba(58,36,19,.2); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #1d1012; --bg2: #13111f; --ticket: #2b2116; --ink: #f6e6cf; --muted: #c2a384; --red: #ff6b6b; --ribbon: #f06595; --bow: #ffa8c5; --knot: #c2255c; --line: rgba(246,230,207,.2); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #1d1012; --bg2: #13111f; --ticket: #2b2116; --ink: #f6e6cf; --muted: #c2a384; --red: #ff6b6b; --ribbon: #f06595; --bow: #ffa8c5; --knot: #c2255c; --line: rgba(246,230,207,.2); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  /* The untied ribbon slides off to the side; clip it so the opened and redeemed voucher doesn't scroll sideways. */
+  html, body { overflow-x: hidden; overflow-x: clip; }
+  body { background: linear-gradient(135deg, var(--bg1), var(--bg2)); color: var(--ink); font: 16px/1.45 "Courier New", ui-monospace, monospace; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px 14px; overflow-x: hidden; }
+  .wrap { position: relative; width: min(94vw, 380px); }
+  .ticket { position: relative; background: var(--ticket); border-radius: 14px; padding: 22px 20px; box-shadow: 0 16px 40px rgba(0,0,0,.2); overflow: hidden; }
+  .ticket::before, .ticket::after { content: ''; position: absolute; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: var(--bg1); }
+  .ticket::before { left: -14px; } .ticket::after { right: -14px; }
+  .perf { border-top: 2px dashed var(--line); margin: 16px -20px; }
+  .kicker { font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 6px 0 2px; font: 700 28px Georgia, serif; }
+  .gift { font: italic 22px Georgia, serif; color: var(--red); }
+  .meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .code { font-weight: 700; letter-spacing: .2em; color: var(--ink); }
+  .stamp { position: absolute; right: 18px; top: 34px; transform: rotate(-14deg) scale(2.4); opacity: 0; border: 4px double var(--red); color: var(--red); font: 700 22px Georgia, serif; letter-spacing: .1em; padding: 4px 12px; border-radius: 8px; transition: transform .35s cubic-bezier(.3,1.6,.5,1), opacity .2s; pointer-events: none; }
+  .redeemed .stamp { transform: rotate(-14deg) scale(1); opacity: .9; }
+  .wrap .ribbon-v, .wrap .ribbon-h { position: absolute; background: var(--ribbon); z-index: 2; transition: transform .7s cubic-bezier(.6,-.2,.7,1), opacity .4s .5s; }
+  .ribbon-v { top: -10px; bottom: -10px; left: 50%; width: 26px; margin-left: -13px; }
+  .ribbon-h { left: -10px; right: -10px; top: 50%; height: 26px; margin-top: -13px; }
+  .bow { position: absolute; z-index: 3; top: 50%; left: 50%; width: 70px; height: 50px; margin: -32px 0 0 -35px; transition: transform .6s, opacity .4s .3s; cursor: pointer; border: 0; background: none; padding: 0; }
+  /* The bow is a lighter tint than the band, with a darker knot and a shadow, so it reads on top of the ribbon. */
+  .bow { filter: drop-shadow(0 3px 4px rgba(0,0,0,.28)); }
+  .bow::before, .bow::after { content: ''; position: absolute; top: 6px; width: 34px; height: 30px; border: 7px solid var(--bow); background: color-mix(in srgb, var(--bow) 22%, transparent); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; }
+  .bow i { position: absolute; z-index: 1; left: 50%; top: 19px; width: 18px; height: 18px; margin-left: -9px; border-radius: 6px; background: var(--knot); box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); }
+  .bow::before { left: 0; transform: rotate(-20deg); } .bow::after { right: 0; transform: rotate(20deg); }
+  .opened .ribbon-v { transform: translateY(-120%); opacity: 0; } .opened .ribbon-h { transform: translateX(120%); opacity: 0; } .opened .bow { transform: translateY(-200px) rotate(40deg); opacity: 0; pointer-events: none; }
+  .wrapped .ticket > * { filter: blur(6px); }
+  .hint { font-size: 14px; color: var(--muted); text-align: center; min-height: 20px; }
+  .btn { font: 700 14px -apple-system, sans-serif; letter-spacing: .06em; color: #fff; background: var(--red); border: 0; border-radius: 99px; min-height: 48px; padding: 0 22px; }
+  .btn:disabled { opacity: .45; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .wrap *, .stamp { transition: none !important; } }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--ticket); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--ribbon); border-color: var(--ribbon); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<div class="wrap wrapped" id="wrap">
+  <div class="ribbon-v" aria-hidden="true"></div><div class="ribbon-h" aria-hidden="true"></div>
+  <button type="button" class="bow" id="bow" aria-label="Pull the ribbon to open"><i></i></button>
+  <section class="ticket" id="ticket" aria-live="polite">
+    <div class="kicker">Admit one · gift voucher</div>
+    <h1>For Mum</h1>
+    <div class="gift">A day out of her choosing</div>
+    <div class="perf"></div>
+    <div class="meta"><span>No. <span class="code" id="code"></span></span><span>No expiry</span></div>
+    <div class="meta" style="margin-top:6px"><span>With love, from me</span><span id="when"></span></div>
+    <div class="stamp">REDEEMED</div>
+  </section>
+</div>
+<div class="hint" id="hint">Tap the bow to unwrap</div>
+<button type="button" class="btn" id="redeem" hidden>Redeem voucher</button>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // The voucher's state (opened, redeemed, code) is saved, so it can only be
+  // redeemed once — and a paired phone sees the stamp too.
+  var KEY = 'gift-voucher:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null;
+  try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || typeof st.code !== 'string') { var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = ''; var buf = new Uint32Array(6); crypto.getRandomValues(buf); buf.forEach(function (n) { c += chars[n % chars.length]; }); st = { code: c.slice(0, 3) + '-' + c.slice(3), opened: false, redeemedAt: null }; }
+  function save() { try { var j = JSON.stringify(st); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  save();
+  function render() {
+    $('code').textContent = st.code;
+    $('wrap').classList.toggle('wrapped', !st.opened); $('wrap').classList.toggle('opened', st.opened);
+    $('ticket').classList.toggle('redeemed', !!st.redeemedAt);
+    $('redeem').hidden = !st.opened; $('redeem').disabled = !!st.redeemedAt; $('redeem').textContent = st.redeemedAt ? 'Redeemed' : 'Redeem voucher';
+    $('when').textContent = st.redeemedAt ? 'Used ' + new Date(st.redeemedAt).toLocaleDateString() : '';
+    $('hint').textContent = !st.opened ? 'Tap the bow to unwrap' : st.redeemedAt ? 'Hope it was a lovely day 💐' : 'Show this when you’re ready to use it.';
+  }
+  $('bow').addEventListener('click', function () { st.opened = true; save(); render(); if (navigator.vibrate) navigator.vibrate(30); });
+  $('redeem').addEventListener('click', function () { if (st.redeemedAt) return; ask({ text: 'Mark this voucher as used? It can only be redeemed once.', ok: 'Redeem' }).then(function (yes) { if (!yes || st.redeemedAt) return; st.redeemedAt = Date.now(); save(); render(); if (navigator.vibrate) navigator.vibrate([40, 30, 80]); }); });
+  render();
+})();
+</script>
+</body>
+</html>

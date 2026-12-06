@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Spin up a story spark, then write against a gentle timer.">
+<meta name="jones:icon" content="🖋️">
+<title>Story Sparks</title>
+<style>
+  :root { color-scheme: light dark; --bg: #faf7f1; --surface: #ffffff; --fg: #231f1a; --muted: #776d60; --line: #e9e2d6; --accent: #b3541e; --paper: #fffdf8; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #13110e; --surface: #1d1a16; --fg: #efe8dc; --muted: #a79d8e; --line: #2f2a24; --accent: #f08c4a; --paper: #191612; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #13110e; --surface: #1d1a16; --fg: #efe8dc; --muted: #a79d8e; --line: #2f2a24; --accent: #f08c4a; --paper: #191612; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 { margin: 0; font: 700 24px Georgia, serif; }
+  select, button { font: inherit; color: var(--fg); min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .part { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-height: 84px; display: flex; flex-direction: column; gap: 2px; }
+  .part small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; display: flex; justify-content: space-between; }
+  .part span { font: 17px/1.3 Georgia, serif; }
+  .part[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; flex: 1; }
+  .sentence { font: italic 18px/1.5 Georgia, serif; margin: 0; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; }
+  .writer { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .writer .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px; }
+  .writer .top b { color: var(--fg); font: 700 22px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  textarea { width: 100%; min-height: 200px; border: 0; background: transparent; color: var(--fg); font: 18px/1.6 Georgia, serif; resize: vertical; padding: 4px; }
+  body.focus .hide-in-focus { display: none; }
+  h2 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .pieces { display: flex; flex-direction: column; gap: 8px; }
+  .piece { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .piece summary { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+  .piece summary span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .piece p { white-space: pre-wrap; font-family: Georgia, serif; margin: 8px 0; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  .piece-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <header class="hide-in-focus"><h1>Story sparks</h1><select id="genre" aria-label="Genre"><option value="fiction">Short fiction</option><option value="fantasy">Fantasy</option><option value="horror">Horror</option><option value="scifi">Sci-fi</option></select></header>
+  <div class="parts hide-in-focus" id="parts"></div>
+  <div class="row hide-in-focus"><button type="button" class="primary" id="reroll">✨ New spark</button><select id="minutes" aria-label="Writing time"><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option></select></div>
+  <p class="sentence" id="sentence"></p>
+  <section class="writer">
+    <div class="top"><button type="button" id="go">Start writing</button><b id="clock">10:00</b><span id="words">0 words</span></div>
+    <textarea id="text" placeholder="Start anywhere. Don't stop to fix things." aria-label="Your piece"></textarea>
+    <div class="row"><button type="button" id="save">Save piece</button><button type="button" id="focusBtn">Focus mode</button></div>
+  </section>
+  <h2 class="hide-in-focus">Your pieces</h2>
+  <div class="pieces hide-in-focus" id="pieces"></div>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  var LISTS = {
+    fiction: { character: ['a retired lighthouse keeper', 'a nervous wedding photographer', 'twins who stopped speaking', 'a night-shift baker', 'a girl who collects keys', 'an old man learning to swim'], setting: ['a laundrette at 3am', 'the last train of the night', 'a flooded village', 'a hospital rooftop', 'a seaside hotel out of season', 'a school on its final day'], object: ['a letter never sent', 'a borrowed coat', 'a broken watch', 'a jar of buttons', 'a wrong-number voicemail', 'a photo with a stranger in it'], twist: ['someone has been lying for years', 'it all happens in one hour', 'the narrator is not who we think', 'nobody says what they mean', 'it ends where it began', 'the weather refuses to change'] },
+    fantasy: { character: ['a dragon who fears heights', 'an apprentice cartographer', 'a retired hero', 'a thief with a conscience', 'a witch who runs a bakery', 'a talking crow'], setting: ['a city built on a turtle', 'a library that rearranges itself', 'a forest where it is always autumn', 'a floating market', 'ruins beneath the sea', 'a tower with no door'], object: ['a map that draws itself', 'a sword that sings', 'a crown made of glass', 'a seed that won’t grow', 'a bottled storm', 'a key with no lock'], twist: ['magic is running out', 'the prophecy was mistranslated', 'the villain is right', 'every wish costs a memory', 'the gods are listening', 'the hero must lose'] },
+    horror: { character: ['a new night nurse', 'a family moving house', 'a podcaster', 'a lonely radio operator', 'a child who hums', 'an estate agent'], setting: ['a house with one extra room', 'an empty motorway services', 'a ferry in fog', 'a snowed-in cabin', 'a village that has no children', 'a basement archive'], object: ['a doll’s shoe', 'a tape recorder', 'a portrait that changes', 'a phone that rings at 4am', 'a locked diary', 'wet footprints'], twist: ['it only happens when you look away', 'the rules must be followed', 'they have been here before', 'the call is coming from inside', 'no one else remembers', 'it wants to be let in'] },
+    scifi: { character: ['a lonely AI', 'the last engineer on a colony ship', 'a smuggler', 'a clone who wants a name', 'a linguist', 'a delivery drone with ideas'], setting: ['a generation ship', 'a city under a dome', 'a moon mining camp', 'a space station orbiting a dead star', 'a Mars greenhouse', 'a time-loop laboratory'], object: ['a signal from Earth', 'a malfunctioning memory chip', 'a seed vault', 'an alien instrument', 'a black box recorder', 'a jar of real soil'], twist: ['Earth has gone quiet', 'the crew is dreaming', 'time runs backwards here', 'the aliens are us', 'the mission was a test', 'someone is already awake'] },
+  };
+  var PARTS = ['character', 'setting', 'object', 'twist'];
+  // A button that copies text and says so for a moment.
+  function copyButton(label, text) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.addEventListener('click', function () {
+      var t = text(), done = function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = label; }, 1400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { fallback(t); done(); }); else { fallback(t); done(); }
+    });
+    return b;
+  }
+  function fallback(t) { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); }
+  var STATE = 'story-sparks:state', PIECE = 'story-sparks:piece:', MAX = 40;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var st = read(STATE, null);
+  if (!st || !st.spark) st = { genre: 'fiction', minutes: 10, spark: null, locked: {}, draft: '' };
+  $('genre').value = LISTS[st.genre] ? st.genre : 'fiction'; $('minutes').value = String(st.minutes);
+  function pick(list, not) { var o; do { o = list[Math.floor(Math.random() * list.length)]; } while (o === not && list.length > 1); return o; }
+  function reroll() {
+    var L = LISTS[$('genre').value], spark = {};
+    PARTS.forEach(function (p) { spark[p] = st.locked[p] && st.spark && st.spark[p] ? st.spark[p] : pick(L[p], st.spark && st.spark[p]); });
+    st.spark = spark; st.genre = $('genre').value; write(STATE, st); render();
+  }
+  function render() {
+    var box = $('parts'); box.textContent = '';
+    PARTS.forEach(function (p) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'part'; b.setAttribute('aria-pressed', String(!!st.locked[p]));
+      b.innerHTML = '<small></small><span></span>'; b.firstChild.textContent = p; b.firstChild.append(Object.assign(document.createElement('i'), { textContent: st.locked[p] ? '🔒' : '' }));
+      b.lastChild.textContent = st.spark[p]; b.setAttribute('aria-label', p + ': ' + st.spark[p] + (st.locked[p] ? ', locked' : ', tap to lock'));
+      b.addEventListener('click', function () { st.locked[p] = !st.locked[p]; write(STATE, st); render(); });
+      box.append(b);
+    });
+    $('sentence').textContent = 'Write about ' + st.spark.character + ' in ' + st.spark.setting + ', with ' + st.spark.object + ' — and ' + st.spark.twist + '.';
+    if (!running) $('clock').textContent = st.minutes + ':00';
+    $('text').value = st.draft || ''; count();
+    pieces();
+  }
+  function count() { var n = ($('text').value.trim().match(/\S+/g) || []).length; $('words').textContent = n + ' word' + (n === 1 ? '' : 's'); return n; }
+  var running = false, endAt = 0, t;
+  $('go').addEventListener('click', function () {
+    if (running) { running = false; clearInterval(t); this.textContent = 'Start writing'; $('clock').textContent = st.minutes + ':00'; return; }
+    running = true; endAt = Date.now() + st.minutes * 60000; this.textContent = 'Stop'; $('text').focus();
+    t = setInterval(function () {
+      var left = Math.max(0, endAt - Date.now()), s = Math.ceil(left / 1000);
+      $('clock').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      if (!left) { clearInterval(t); running = false; $('go').textContent = 'Start writing'; $('clock').textContent = 'Done!'; document.body.classList.remove('focus'); if (navigator.vibrate) navigator.vibrate(200); }
+    }, 250);
+  });
+  var dt; $('text').addEventListener('input', function () { count(); st.draft = this.value; clearTimeout(dt); dt = setTimeout(function () { write(STATE, st); }, 400); });
+  function keys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PIECE) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out.sort(); }
+  function pieces() {
+    var box = $('pieces'); box.textContent = '';
+    keys().reverse().forEach(function (k) {
+      var p = read(k, null); if (!p || typeof p.text !== 'string') return;
+      var d = document.createElement('details'); d.className = 'piece';
+      var sm = document.createElement('summary'); sm.textContent = p.text.slice(0, 60).replace(/\s+/g, ' ') + (p.text.length > 60 ? '…' : '');
+      sm.append(Object.assign(document.createElement('span'), { textContent: p.words + ' words · ' + new Date(p.at).toLocaleDateString() }));
+      var pr = document.createElement('p'); pr.textContent = p.text;
+      var spark = document.createElement('div'); spark.className = 'muted'; spark.textContent = 'Spark: ' + p.sentence;
+      var actions = document.createElement('div'); actions.className = 'piece-actions';
+      actions.append(copyButton('Copy text', function () { return p.text; }), copyButton('Copy spark', function () { return p.sentence; }));
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = 'Delete';
+      del.addEventListener('click', function () { ask({ text: 'Delete this piece?', ok: 'Delete' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(k); } catch (e) {} pieces(); }); });
+      actions.append(del); d.append(sm, pr, spark, actions); box.append(d);
+    });
+    if (!box.children.length) box.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Saved pieces appear here with their word counts.' }));
+  }
+  $('save').addEventListener('click', function () {
+    var text = $('text').value.trim(); if (!text) return;
+    write(PIECE + Date.now().toString(36), { text: text, words: count(), sentence: $('sentence').textContent, at: Date.now() });
+    var all = keys(); all.slice(0, Math.max(0, all.length - MAX)).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    st.draft = ''; write(STATE, st); $('text').value = ''; count(); pieces();
+  });
+  $('focusBtn').addEventListener('click', function () { document.body.classList.toggle('focus'); this.textContent = document.body.classList.contains('focus') ? 'Exit focus' : 'Focus mode'; });
+  $('reroll').addEventListener('click', reroll);
+  $('genre').addEventListener('change', function () { st.locked = {}; reroll(); });
+  $('minutes').addEventListener('change', function () { st.minutes = Number(this.value); write(STATE, st); if (!running) $('clock').textContent = st.minutes + ':00'; });
+  if (!st.spark) reroll(); else render();
+})();
+</script>
+</body>
+</html>

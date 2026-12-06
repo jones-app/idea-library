@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Scratch off the gold foil to reveal a surprise announcement.">
+<meta name="jones:icon" content="🎟️">
+<title>Scratch to Find Out</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #e8f1ff; --bg2: #fdf2e3; --card: #ffffff; --ink: #1f2a44; --muted: #6a7390; --accent: #d9480f; --line: rgba(31,42,68,.12); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #0f1628; --bg2: #1d1510; --card: #1b2236; --ink: #eef2ff; --muted: #a3acc7; --accent: #ff8a4c; --line: rgba(238,242,255,.12); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #0f1628; --bg2: #1d1510; --card: #1b2236; --ink: #eef2ff; --muted: #a3acc7; --accent: #ff8a4c; --line: rgba(238,242,255,.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: linear-gradient(150deg, var(--bg1), var(--bg2)); color: var(--ink); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 16px; }
+  .teaser { font: italic 24px Georgia, serif; text-align: center; margin: 0; }
+  .ticket { position: relative; width: min(88vw, 360px); aspect-ratio: 16 / 10; border-radius: 18px; background: var(--card); box-shadow: 0 18px 50px rgba(0,0,0,.2); overflow: hidden; border: 1px solid var(--line); }
+  .prize { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; gap: 4px; }
+  .prize .emoji { font-size: 50px; line-height: 1; }
+  .prize b { font: 700 clamp(22px, 7vw, 30px)/1.2 Georgia, serif; color: var(--accent); }
+  canvas.foil { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; transition: opacity .6s; }
+  canvas.foil.gone { opacity: 0; pointer-events: none; }
+  .meter { width: min(88vw, 360px); height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--accent); width: 0; }
+  .row { display: flex; gap: 8px; }
+  button { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; min-height: 42px; padding: 0 16px; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  canvas.fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  p.hint { margin: 0; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<p class="teaser">Scratch to find out…</p>
+<div class="ticket">
+  <div class="prize" id="prize" aria-hidden="true"><div class="emoji">🗼✈️</div><b>We’re going to Paris!</b><span style="color:var(--muted);font-size:14px">Pack your bags — we leave in spring.</span></div>
+  <canvas class="foil" id="foil" aria-label="Gold foil. Scratch it with your finger to reveal the surprise."></canvas>
+</div>
+<div class="meter" aria-hidden="true"><span id="meter"></span></div>
+<p class="hint" id="hint">Use your finger (or mouse) to scratch off the gold.</p>
+<div class="row"><button type="button" id="reveal">Reveal all</button><button type="button" id="reset">Scratch again</button></div>
+<canvas class="fx" id="fx" aria-hidden="true"></canvas>
+<script>
+(function () {
+  // Saves how much has been scratched (as a coarse grid), so a half-scratched
+  // card comes back half-scratched.
+  var KEY = 'scratch-card:progress', GRID = 24;
+  var $ = function (id) { return document.getElementById(id); };
+  var foil = $('foil'), ctx = foil.getContext('2d'), W, H, cells = new Array(GRID * GRID).fill(0), done = false, lastPt = null;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function load() { try { var v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v.cells === 'string' && v.cells.length === GRID * GRID) return v; } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} } return null; }
+  function save() { try { var j = JSON.stringify({ cells: cells.join(''), done: done }); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function paintFoil() {
+    var r = foil.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height;
+    foil.width = W * d; foil.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    var g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#b8860b'); g.addColorStop(.25, '#f7d774'); g.addColorStop(.5, '#c9a227'); g.addColorStop(.75, '#f3e29a'); g.addColorStop(1, '#a67c00');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = .18; for (var i = 0; i < 1200; i++) { ctx.fillStyle = Math.random() < .5 ? '#fff' : '#6b4f00'; ctx.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); } ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(80,55,0,.55)'; ctx.font = '700 18px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✦ SCRATCH HERE ✦', W / 2, H / 2 + 6);
+    // Re-apply saved scratches.
+    ctx.globalCompositeOperation = 'destination-out';
+    cells.forEach(function (v, i) { if (v) { var cw = W / GRID, ch = H / GRID; ctx.fillRect((i % GRID) * cw - 1, Math.floor(i / GRID) * ch - 1, cw + 2, ch + 2); } });
+  }
+  function scratch(x, y) {
+    ctx.globalCompositeOperation = 'destination-out'; ctx.lineCap = 'round'; ctx.lineWidth = 38;
+    ctx.beginPath(); if (lastPt) ctx.moveTo(lastPt[0], lastPt[1]); else ctx.moveTo(x - .1, y); ctx.lineTo(x, y); ctx.stroke();
+    var from = lastPt || [x, y], steps = Math.max(1, Math.ceil(Math.hypot(x - from[0], y - from[1]) / 6));
+    for (var s = 0; s <= steps; s++) {
+      var px = from[0] + (x - from[0]) * s / steps, py = from[1] + (y - from[1]) * s / steps;
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) { var gx = Math.floor(px / W * GRID) + dx, gy = Math.floor(py / H * GRID) + dy; if (gx >= 0 && gy >= 0 && gx < GRID && gy < GRID) cells[gy * GRID + gx] = 1; }
+    }
+    lastPt = [x, y]; progress();
+  }
+  function progress() {
+    var p = cells.reduce(function (a, b) { return a + b; }, 0) / cells.length;
+    $('meter').style.width = Math.min(100, p / .6 * 100) + '%';
+    if (p > .6 && !done) finish();
+  }
+  function finish(quiet) {
+    done = true; foil.classList.add('gone'); $('prize').setAttribute('aria-hidden', 'false'); $('hint').textContent = '🎉 Surprise!'; save();
+    if (!quiet) celebrate();
+  }
+  function celebrate() {
+    if (reduced) return;
+    var c = $('fx'), x = c.getContext('2d'), d = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0);
+    var ps = []; for (var i = 0; i < 180; i++) ps.push({ x: innerWidth / 2, y: innerHeight / 2, vx: (Math.random() - .5) * 18, vy: -Math.random() * 18, c: ['#f7d774', '#ff6b6b', '#4dabf7', '#69db7c', '#e599f7'][i % 5], s: 5 + Math.random() * 6, r: 0 });
+    var f = 0; (function loop() { x.clearRect(0, 0, innerWidth, innerHeight); ps.forEach(function (p) { p.vy += .5; p.x += p.vx; p.y += p.vy; p.r += .2; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++f < 150) requestAnimationFrame(loop); else x.clearRect(0, 0, innerWidth, innerHeight); })();
+  }
+  var saveTimer;
+  function pos(e) { var r = foil.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  foil.addEventListener('pointerdown', function (e) { foil.setPointerCapture(e.pointerId); lastPt = null; var p = pos(e); scratch(p[0], p[1]); });
+  foil.addEventListener('pointermove', function (e) { if (!foil.hasPointerCapture(e.pointerId)) return; var p = pos(e); scratch(p[0], p[1]); clearTimeout(saveTimer); saveTimer = setTimeout(save, 300); });
+  foil.addEventListener('pointerup', function () { lastPt = null; save(); });
+  $('reveal').addEventListener('click', function () { cells.fill(1); progress(); finish(); });
+  $('reset').addEventListener('click', function () { cells.fill(0); done = false; foil.classList.remove('gone'); $('prize').setAttribute('aria-hidden', 'true'); $('hint').textContent = 'Use your finger (or mouse) to scratch off the gold.'; paintFoil(); progress(); save(); });
+  var saved = load(); if (saved) { cells = saved.cells.split('').map(Number); done = !!saved.done; }
+  paintFoil(); progress(); if (done) finish(true);
+  window.addEventListener('resize', paintFoil);
+})();
+</script>
+</body>
+</html>

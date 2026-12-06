@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A music box that plays an endless, gentle melody from rules you can nudge.">
+<meta name="jones:icon" content="🎼">
+<title>Music Box</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eaf2f6; --water: #d4e7f0; --ripple: 30, 90, 130; --panel: rgba(255,255,255,.82); --fg: #13303f; --muted: #587383; --line: rgba(19,48,63,.14); --accent: #1c7ed6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #050d14; --water: #07131d; --ripple: 140, 200, 255; --panel: rgba(8,18,28,.82); --fg: #e2f1fb; --muted: #8aa7b8; --line: rgba(226,241,251,.14); --accent: #74c0fc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #050d14; --water: #07131d; --ripple: 140, 200, 255; --panel: rgba(8,18,28,.82); --fg: #e2f1fb; --muted: #8aa7b8; --line: rgba(226,241,251,.14); --accent: #74c0fc; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .panel { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .play { min-height: 54px; border-radius: 14px; border: 0; background: var(--accent); color: #fff; font: 700 18px -apple-system, sans-serif; }
+  .row { display: flex; gap: 6px; }
+  .row select { flex: 1; min-width: 0; font: inherit; color: var(--fg); min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; padding: 0 8px; }
+  label { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; color: var(--muted); }
+  input[type="range"] { accent-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .title { position: fixed; top: max(18px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: italic 22px Georgia, serif; color: var(--muted); pointer-events: none; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="title" id="title">a music box that never repeats</div>
+<div class="panel">
+  <button type="button" class="play" id="play">▶ Play</button>
+  <div class="row">
+    <select id="mood" aria-label="Mood"><option value="calm">Calm</option><option value="playful">Playful</option><option value="melancholy">Melancholy</option><option value="mysterious">Mysterious</option></select>
+    <select id="scale" aria-label="Scale"><option value="pent">Pentatonic</option><option value="dorian">D Dorian</option><option value="whole">Whole-tone</option><option value="major">C major</option></select>
+  </div>
+  <label>Density<input type="range" id="density" min="0.1" max="1" step="0.05"></label>
+  <label>Tempo<input type="range" id="tempo" min="50" max="140" step="1"></label>
+  <label>Randomness<input type="range" id="random" min="0" max="1" step="0.05"></label>
+</div>
+<script>
+(function () {
+  var SCALES = { pent: [0, 2, 4, 7, 9], dorian: [2, 4, 5, 7, 9, 11, 12], whole: [0, 2, 4, 6, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] };
+  var MOODS = { calm: { root: 60, wave: 'sine', decay: 2.4, octaves: 2 }, playful: { root: 67, wave: 'triangle', decay: .8, octaves: 2 }, melancholy: { root: 57, wave: 'sine', decay: 3, octaves: 2 }, mysterious: { root: 55, wave: 'triangle', decay: 2, octaves: 3 } };
+  var KEY = 'music-box:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { mood: 'calm', scale: 'pent', density: .55, tempo: 84, random: .35 };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!MOODS[s.mood]) s.mood = 'calm'; if (!SCALES[s.scale]) s.scale = 'pent';
+  function save() { try { var j = JSON.stringify(s); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  var audio, out, bus, playing = false, timer, step = 0, degree = 2, nextTime = 0, ripples = [];
+  var canvas = $('c'), ctx = canvas.getContext('2d'), W, H;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function resize() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  function setup() {
+    audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+    out = audio.createGain(); out.gain.value = .5;
+    // Dry and echo meet in one bus with a limiter, so the echo piling onto new notes cannot clip, and the bus
+    // can fade out before the context is paused. A silent tone keeps the output open between phrases.
+    bus = audio.createGain(); var lim = audio.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25; bus.connect(lim); lim.connect(audio.destination);
+    var hold = audio.createOscillator(), silent = audio.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(audio.destination); hold.start();
+    var delay = audio.createDelay(2), fb = audio.createGain(), lp = audio.createBiquadFilter(), wet = audio.createGain();
+    delay.delayTime.value = .42; fb.gain.value = .35; lp.frequency.value = 2200; wet.gain.value = .35;
+    out.connect(bus); out.connect(delay); delay.connect(lp).connect(fb).connect(delay); lp.connect(wet).connect(bus);
+  }
+  function freq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function note(t, midi, vel) {
+    var M = MOODS[s.mood], o = audio.createOscillator(), o2 = audio.createOscillator(), g = audio.createGain();
+    o.type = M.wave; o.frequency.value = freq(midi); o2.type = 'sine'; o2.frequency.value = freq(midi) * 4.01;
+    var g2 = audio.createGain(); g2.gain.value = .06;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.28 * vel, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + M.decay);
+    o.connect(g); o2.connect(g2).connect(g); g.connect(out); o.start(t); o2.start(t); o.stop(t + M.decay + .1); o2.stop(t + M.decay + .1);
+  }
+  // Rules, not a loop: a random walk over scale degrees that prefers small
+  // steps, rests by density, and resolves toward the root every few bars.
+  function schedule() {
+    var beat = 60 / s.tempo / 2, sc = SCALES[s.scale], M = MOODS[s.mood], span = sc.length * M.octaves;
+    while (nextTime < audio.currentTime + .2) {
+      var bar = step % 16;
+      if (Math.random() < s.density * (bar % 4 === 0 ? 1.2 : .85)) {
+        var jump = Math.random() < s.random ? Math.round((Math.random() - .5) * 6) : (Math.random() < .5 ? -1 : 1);
+        if (bar === 15 && Math.random() < .7) jump = -degree + (Math.random() < .5 ? 0 : sc.length);
+        degree = Math.max(0, Math.min(span - 1, degree + jump));
+        var midi = M.root + Math.floor(degree / sc.length) * 12 + sc[degree % sc.length], vel = bar % 4 === 0 ? 1 : .7;
+        note(nextTime, midi, vel);
+        (function (d, when, v) { setTimeout(function () { ripples.push({ x: W * (.12 + .76 * d / (span - 1)), y: H * (.2 + .45 * Math.random()), r: 0, a: v }); }, Math.max(0, (when - audio.currentTime) * 1000)); })(degree, nextTime, vel);
+        if (bar % 8 === 0 && Math.random() < .6) note(nextTime, M.root - 12 + sc[0], .5);
+      }
+      nextTime += beat; step++;
+    }
+  }
+  function toggle() {
+    if (!audio) setup(); if (audio.state !== 'running') audio.resume(); bus.gain.cancelScheduledValues(audio.currentTime); bus.gain.setTargetAtTime(1, audio.currentTime, .01);
+    playing = !playing;
+    if (playing) { nextTime = audio.currentTime + .05; timer = setInterval(schedule, 40); $('play').textContent = '❚❚ Pause'; }
+    else { clearInterval(timer); $('play').textContent = '▶ Play'; }
+  }
+  function draw() {
+    var css = getComputedStyle(document.documentElement), rgb = css.getPropertyValue('--ripple').trim();
+    ctx.fillStyle = css.getPropertyValue('--water'); ctx.fillRect(0, 0, W, H);
+    ripples.forEach(function (p) { p.r += reduced ? 0.6 : 1.4; p.a *= .985; for (var k = 0; k < 3; k++) { var rr = p.r - k * 14; if (rr <= 0) continue; ctx.strokeStyle = 'rgba(' + rgb + ',' + (p.a * (1 - k * .3) * .6) + ')'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(p.x, p.y, rr, rr * .45, 0, 0, 7); ctx.stroke(); } });
+    ripples = ripples.filter(function (p) { return p.a > .03 && p.r < W; });
+    requestAnimationFrame(draw);
+  }
+  function sync() { $('mood').value = s.mood; $('scale').value = s.scale; ['density', 'tempo', 'random'].forEach(function (k) { $(k).value = s[k]; }); }
+  $('play').addEventListener('click', toggle);
+  ['mood', 'scale'].forEach(function (k) { $(k).addEventListener('change', function () { s[k] = this.value; degree = 2; save(); }); });
+  ['density', 'tempo', 'random'].forEach(function (k) { $(k).addEventListener('input', function () { s[k] = Number(this.value); save(); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden || !audio) return; if (playing) toggle(); bus.gain.cancelScheduledValues(audio.currentTime); bus.gain.setTargetAtTime(0, audio.currentTime, .01); setTimeout(function () { if (document.hidden) try { audio.suspend(); } catch (e) {} }, 80); });
+  window.addEventListener('resize', resize);
+  resize(); sync(); draw();
+})();
+</script>
+</body>
+</html>

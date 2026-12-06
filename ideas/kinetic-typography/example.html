@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A short quote brought to life with bold, animated words.">
+<meta name="jones:icon" content="🅰️">
+<title>Small Steps</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f0e6; --ink: #1b1a17; --muted: #8c8472; --hot: #e03e1a; --cool: #1c5dd6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0c; --ink: #f4efe4; --muted: #8f8877; --hot: #ff6b45; --cool: #6ea2ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0c; --ink: #f4efe4; --muted: #8f8877; --hot: #ff6b45; --cool: #6ea2ff; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; display: grid; place-items: center; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  #stage { position: relative; width: min(94vw, 720px); height: min(80vh, 560px); display: grid; place-items: center; }
+  .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .1em; }
+  .w { display: inline-block; font-weight: 900; line-height: .95; letter-spacing: -.03em; will-change: transform, opacity; }
+  .hot { color: var(--hot); } .cool { color: var(--cool); } .thin { font-weight: 200; letter-spacing: .02em; } .muted { color: var(--muted); }
+  .ch { display: inline-block; }
+  .ui { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; align-items: center; font: 600 12px -apple-system, sans-serif; color: var(--muted); }
+  .ui button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--muted); border-radius: 99px; min-height: 36px; padding: 0 14px; }
+  .bar { position: fixed; left: 0; top: 0; height: 3px; background: var(--hot); width: 0; }
+  button:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div id="stage" aria-live="polite"></div>
+<div class="ui"><button type="button" id="replay">↺ Replay</button><span id="plays"></span></div>
+<script>
+(function () {
+  // Counts how many times the piece has been watched — the only saved state.
+  var KEY = 'kinetic:plays';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Each scene: words with a size (in vmin), class, and an entrance style.
+  var SCENES = [
+    { hold: 1600, words: [['you', 9, 'thin', 'drop'], ['don’t', 9, 'thin', 'drop'], ['have', 9, 'thin', 'drop'], ['to', 9, 'thin', 'drop']] },
+    { hold: 1400, words: [['SEE', 22, '', 'zoom'], ['the whole', 8, 'muted', 'fade'], ['STAIRCASE', 13, 'cool', 'type']] },
+    { hold: 1700, words: [['just', 8, 'thin', 'fade'], ['the', 8, 'thin', 'fade'], ['FIRST', 20, 'hot', 'slam'], ['step.', 14, '', 'rise']] },
+    { hold: 1100, words: [['then', 7, 'muted', 'fade'], ['the', 7, 'muted', 'fade'], ['next', 11, '', 'slide'], ['one', 14, '', 'slide']] },
+    { hold: 1200, words: [['and', 7, 'muted', 'fade'], ['the', 9, 'thin', 'stair'], ['next', 11, '', 'stair'], ['one', 13, 'cool', 'stair'], ['↑', 16, 'hot', 'stair']] },
+    { hold: 2600, words: [['small', 9, 'thin', 'rise'], ['steps', 18, 'hot', 'zoom'], ['still', 9, 'thin', 'rise'], ['CLIMB.', 20, '', 'slam']] }
+  ];
+  var stage = document.getElementById('stage'), timers = [], total = 0;
+  SCENES.forEach(function (s) { total += s.words.length * 180 + s.hold + 500; });
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function anim(el, kind, delay) {
+    var frames = {
+      drop: [{ transform: 'translateY(-60px)', opacity: 0 }, { transform: 'translateY(6px)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }],
+      zoom: [{ transform: 'scale(3)', opacity: 0, filter: 'blur(8px)' }, { transform: 'scale(1)', opacity: 1, filter: 'blur(0)' }],
+      fade: [{ opacity: 0 }, { opacity: 1 }],
+      slam: [{ transform: 'scale(1.8) rotate(-4deg)', opacity: 0 }, { transform: 'scale(.94) rotate(1deg)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }],
+      rise: [{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      slide: [{ transform: 'translateX(-80px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      stair: [{ transform: 'translate(-30px, 30px)', opacity: 0 }, { transform: 'none', opacity: 1 }]
+    }[kind];
+    if (reduced) frames = [{ opacity: 0 }, { opacity: 1 }];
+    el.style.opacity = 0; return el.animate(frames, { duration: kind === 'slam' ? 420 : 560, delay: delay, easing: 'cubic-bezier(.2,.9,.3,1.1)', fill: 'forwards' });
+  }
+  function play() {
+    timers.forEach(clearTimeout); timers = []; stage.textContent = ''; var t = 300, bar = document.getElementById('bar'); bar.style.transition = 'none'; bar.style.width = 0; void bar.offsetWidth; bar.style.transition = 'width ' + total + 'ms linear'; bar.style.width = '100%';
+    SCENES.forEach(function (s, si) {
+      at(t, function () {
+        var old = stage.querySelector('.scene'); if (old) { var o = old.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 300, fill: 'forwards' }); o.onfinish = function () { old.remove(); }; }
+        var sc = document.createElement('div'); sc.className = 'scene';
+        if (s.words.some(function (w) { return w[3] === 'stair'; })) { sc.style.alignItems = 'flex-start'; sc.style.paddingLeft = '8%'; }
+        s.words.forEach(function (w, wi) {
+          var el = document.createElement('span'); el.className = 'w ' + w[2]; el.style.fontSize = 'min(' + w[1] + 'vmin, ' + w[1] * 7 + 'px)';
+          if (w[3] === 'stair') el.style.marginLeft = (wi * 9) + '%';
+          if (w[3] === 'type') { w[0].split('').forEach(function (ch, ci) { var c = document.createElement('span'); c.className = 'ch'; c.textContent = ch; el.append(c); anim(c, 'fade', 200 + wi * 180 + ci * 55); }); }
+          else { el.textContent = w[0]; anim(el, w[3], wi * 180); }
+          sc.append(el);
+        });
+        stage.append(sc);
+        if (si === SCENES.length - 1) at(s.words.length * 180 + s.hold, function () { var last = stage.querySelector('.scene'); if (last && !reduced) last.animate([{ transform: 'none' }, { transform: 'translateY(-6px)' }, { transform: 'none' }], { duration: 1600, iterations: Infinity, easing: 'ease-in-out' }); });
+      });
+      t += s.words.length * 180 + s.hold + 500;
+    });
+  }
+  var plays = 0; try { plays = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  function count() { plays++; try { localStorage.setItem(KEY, String(plays)); } catch (e) {} document.getElementById('plays').textContent = 'watched ' + plays + '×'; }
+  function replay(e) { if (e) e.stopPropagation(); count(); play(); }
+  document.getElementById('replay').addEventListener('click', replay);
+  document.body.addEventListener('click', function () { replay(); });
+  addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); replay(); } });
+  count(); play();
+})();
+</script>
+</body>
+</html>

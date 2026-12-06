@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Drag cards between columns to keep a side project moving.">
+<meta name="jones:icon" content="📌">
+<title>Kanban</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f4f6; --col: #e8eaee; --card: #ffffff; --fg: #16181c; --muted: #646a74; --line: #d9dde3; --accent: #3b5bdb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0e10; --col: #16181b; --card: #1f2226; --fg: #eceef1; --muted: #939aa3; --line: #2b2f35; --accent: #748ffc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0e10; --col: #16181b; --card: #1f2226; --fg: #eceef1; --muted: #939aa3; --line: #2b2f35; --accent: #748ffc; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; min-width: 0; }
+  .title { font: inherit; color: inherit; width: 100%; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 2px 6px; margin-left: -7px; text-overflow: ellipsis; }
+  .title:hover { border-color: var(--line); } .title:focus { outline: none; border-color: var(--accent); background: var(--card); }
+  .board { flex: 1; display: flex; gap: 10px; overflow-x: auto; padding: 0 12px 12px; scroll-snap-type: x mandatory; scroll-padding-inline: 12px; }
+  /* Keeps the same 12px margin after the last column, which overflow padding alone drops in some browsers. */
+  .board::after { content: ""; flex: 0 0 2px; }
+  .column { flex: 0 0 min(82vw, 290px); background: var(--col); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: start; max-height: 100%; }
+  .column.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .column h2 { margin: 2px 4px 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; }
+  .cards { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+  .card { background: var(--card); border-radius: 10px; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line)); touch-action: pan-y; cursor: grab; }
+  /* Dragging a card never selects text: cards aren't selectable, and nothing is while a drag is on. */
+  .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } html.drag-on, html.drag-on * { -webkit-user-select: none !important; user-select: none !important; }
+  .card.dragging { opacity: .35; }
+  .card .t { font-weight: 600; overflow-wrap: anywhere; }
+  .card .n { color: var(--muted); font-size: 13px; margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .d { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .card .d.late { color: #e03131; font-weight: 600; }
+  .ghost { position: fixed; z-index: 20; pointer-events: none; transform: rotate(3deg); box-shadow: 0 12px 30px rgba(0,0,0,.25); }
+  .add { min-height: 40px; border-radius: 10px; border: 1px dashed var(--line); background: transparent; color: var(--muted); font: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--fg); width: min(92vw, 400px); padding: 14px; }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog form { display: flex; flex-direction: column; gap: 8px; }
+  dialog input, dialog textarea, dialog select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 42px; width: 100%; }
+  dialog textarea { min-height: 70px; }
+  .labels { display: flex; gap: 0; margin: 0 -4px; }
+  .labels label { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .labels input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .labels input:checked + span { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .labels span { width: 26px; height: 26px; border-radius: 50%; display: block; }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  .row .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .row .danger { color: #e03131; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not(#title) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<header><h1><input id="title" class="title" maxlength="40" aria-label="Board name" autocomplete="off" spellcheck="false"></h1></header>
+<div class="board" id="board"></div>
+<dialog id="dlg"><form method="dialog" id="form">
+  <input id="fTitle" placeholder="Title" required maxlength="80" aria-label="Title">
+  <textarea id="fNotes" placeholder="Notes (optional)" maxlength="500" aria-label="Notes"></textarea>
+  <input id="fDue" type="date" aria-label="Due date">
+  <select id="fCol" aria-label="Column"></select>
+  <div class="labels" id="fLabels" role="radiogroup" aria-label="Colour label"></div>
+  <div class="row"><button type="button" class="danger" id="fDelete">Delete</button><button type="button" id="fCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+</form></dialog>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Columns and order live in the board key; each card is its own key, so
+  // editing different cards on paired phones merges.
+  var BOARD = 'kanban:board', CARD = 'kanban:card:', MAX = 150;
+  var COLORS = ['#e03131', '#f08c00', '#2f9e44', '#1971c2', '#9c36b5', ''];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function nid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  var board = read(BOARD, null);
+  if (!board || !Array.isArray(board.columns)) {
+    var seed = { Ideas: [['Dark mode', 'Follow the system setting', 4], ['Export to CSV', '', 3]], 'To do': [['Write the landing page', 'Hero, three features, FAQ', 1, 3], ['Set up analytics', '', 5]], Doing: [['Onboarding flow', 'Three screens max', 2, 1]], Done: [['Pick a name', '', 2]] };
+    board = { title: 'My side project', columns: Object.keys(seed).map(function (name) { return { name: name, cards: seed[name].map(function (c) { var id = nid(); write(CARD + id, { title: c[0], notes: c[1], color: COLORS[c[2]] || '', due: c[3] ? new Date(Date.now() + c[3] * 86400000).toISOString().slice(0, 10) : '' }); return id; }) }; }) };
+    write(BOARD, board);
+  }
+  function card(id) { var c = read(CARD + id, null); return c && typeof c.title === 'string' ? c : null; }
+  var editing = null;
+  function render() {
+    if (document.activeElement !== $('title')) $('title').value = board.title;
+    var box = $('board'); box.textContent = '';
+    board.columns.forEach(function (col, ci) {
+      var el = document.createElement('section'); el.className = 'column'; el.dataset.ci = ci;
+      var h = document.createElement('h2'); h.append(col.name, Object.assign(document.createElement('span'), { textContent: col.cards.length }));
+      var list = document.createElement('div'); list.className = 'cards';
+      col.cards.forEach(function (id) {
+        var c = card(id); if (!c) return;
+        var cardEl = document.createElement('div'); cardEl.className = 'card'; cardEl.dataset.id = id; cardEl.tabIndex = 0; cardEl.setAttribute('role', 'button'); cardEl.setAttribute('aria-label', c.title + ', in ' + col.name + '. Press to edit.');
+        if (c.color) cardEl.style.setProperty('--c', c.color);
+        cardEl.append(Object.assign(document.createElement('div'), { className: 't', textContent: c.title }));
+        if (c.notes) cardEl.append(Object.assign(document.createElement('div'), { className: 'n', textContent: c.notes }));
+        if (c.due) { var late = c.due < new Date().toISOString().slice(0, 10) && ci !== board.columns.length - 1; cardEl.append(Object.assign(document.createElement('div'), { className: 'd' + (late ? ' late' : ''), textContent: (late ? 'Overdue · ' : 'Due ') + new Date(c.due + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) })); }
+        dragify(cardEl); cardEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') edit(id); }); list.append(cardEl);
+      });
+      var add = document.createElement('button'); add.type = 'button'; add.className = 'add'; add.textContent = '＋ Add card'; add.addEventListener('click', function () { edit(null, ci); });
+      el.append(h, list, add); box.append(el);
+    });
+  }
+  function locate(id) { for (var i = 0; i < board.columns.length; i++) { var k = board.columns[i].cards.indexOf(id); if (k >= 0) return [i, k]; } return null; }
+  function move(id, ci, index) { var at = locate(id); if (!at) return; board.columns[at[0]].cards.splice(at[1], 1); var list = board.columns[ci].cards; list.splice(Math.min(index, list.length), 0, id); write(BOARD, board); render(); }
+  // Long-press (touch) or press-and-move (mouse) picks a card up; a tap edits it.
+  function dragify(el) {
+    var timer, dragging = false, ghost, sx, sy;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') e.preventDefault(); // a mouse press would start selecting text before the drag begins
+      sx = e.clientX; sy = e.clientY; dragging = false;
+      timer = setTimeout(function () { start(e); }, e.pointerType === 'mouse' ? 150 : 350);
+    });
+    function start(e) { dragging = true; el.setPointerCapture(e.pointerId); document.documentElement.classList.add('drag-on'); var sel = getSelection(); if (sel) sel.removeAllRanges(); el.classList.add('dragging'); ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.style.width = el.offsetWidth + 'px'; document.body.append(ghost); pos(e); if (navigator.vibrate) navigator.vibrate(15); }
+    function pos(e) { ghost.style.left = e.clientX - 30 + 'px'; ghost.style.top = e.clientY - 20 + 'px'; document.querySelectorAll('.column').forEach(function (c) { var r = c.getBoundingClientRect(); c.classList.toggle('over', e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom); }); var b = $('board').getBoundingClientRect(); if (e.clientX > b.right - 40) $('board').scrollLeft += 12; if (e.clientX < b.left + 40) $('board').scrollLeft -= 12; }
+    // A mouse picks the card up as soon as it moves; a moving finger scrolls instead, so touch waits for the long press.
+    el.addEventListener('pointermove', function (e) {
+      if (!dragging) {
+        if (sx == null || Math.hypot(e.clientX - sx, e.clientY - sy) <= 8) return;
+        clearTimeout(timer);
+        if (e.pointerType !== 'mouse' || !(e.buttons & 1)) { sx = null; return; }
+        start(e);
+      }
+      e.preventDefault(); pos(e);
+    });
+    el.addEventListener('pointerup', function (e) {
+      clearTimeout(timer);
+      if (!dragging) { if (Math.hypot(e.clientX - sx, e.clientY - sy) < 8) edit(el.dataset.id); return; }
+      dragging = false; ghost.remove(); el.classList.remove('dragging'); document.documentElement.classList.remove('drag-on');
+      var target = document.querySelector('.column.over'); document.querySelectorAll('.column').forEach(function (c) { c.classList.remove('over'); });
+      if (!target) return;
+      var cards = Array.from(target.querySelectorAll('.card:not(.dragging)')), idx = cards.findIndex(function (c) { var r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      move(el.dataset.id, Number(target.dataset.ci), idx < 0 ? cards.length : idx);
+    });
+    el.addEventListener('pointercancel', function () { clearTimeout(timer); if (ghost) ghost.remove(); el.classList.remove('dragging'); document.documentElement.classList.remove('drag-on'); document.querySelectorAll('.column.over').forEach(function (c) { c.classList.remove('over'); }); dragging = false; });
+    // Once a card is picked up, the finger moves the card: without this, iOS starts scrolling the board under it
+    // and cancels the drag. (Before the long press ends, moving still scrolls as usual.)
+    el.addEventListener('touchmove', function (e) { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
+  }
+  function edit(id, ci) {
+    editing = id; var c = id ? card(id) : { title: '', notes: '', due: '', color: '' }, at = id ? locate(id) : [ci];
+    $('fTitle').value = c.title; $('fNotes').value = c.notes || ''; $('fDue').value = c.due || '';
+    $('fCol').textContent = ''; board.columns.forEach(function (col, i) { $('fCol').append(Object.assign(document.createElement('option'), { value: i, textContent: col.name })); }); $('fCol').value = String(at[0]);
+    $('fLabels').textContent = ''; COLORS.forEach(function (col, i) { var l = document.createElement('label'); l.innerHTML = '<input type="radio" name="lbl"><span></span>'; l.querySelector('input').value = col; l.querySelector('input').checked = (c.color || '') === col; l.querySelector('input').setAttribute('aria-label', col ? 'Colour ' + (i + 1) : 'No colour'); l.querySelector('span').style.background = col || 'transparent'; if (!col) l.querySelector('span').style.border = '2px dashed var(--muted)'; $('fLabels').append(l); });
+    $('fDelete').hidden = !id; $('dlg').showModal(); $('fTitle').focus();
+  }
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault(); var title = $('fTitle').value.trim(); if (!title) return;
+    var checked = document.querySelector('#fLabels input:checked'), data = { title: title, notes: $('fNotes').value.trim(), due: $('fDue').value, color: checked ? checked.value : '' }, ci = Number($('fCol').value);
+    if (editing) { write(CARD + editing, data); var at = locate(editing); if (at[0] !== ci) move(editing, ci, board.columns[ci].cards.length); }
+    else { var total = board.columns.reduce(function (s, c) { return s + c.cards.length; }, 0); if (total >= MAX) { ask({ cancel: false, text: 'The board is full — delete some finished cards.' }); return; } var id = nid(); write(CARD + id, data); board.columns[ci].cards.push(id); write(BOARD, board); }
+    $('dlg').close(); render();
+  });
+  $('fCancel').addEventListener('click', function () { $('dlg').close(); });
+  $('fDelete').addEventListener('click', function () { if (!editing) return; ask({ text: 'Delete this card?', ok: 'Delete' }).then(function (yes) { if (!yes || !editing) return; var at = locate(editing); if (!at) return; board.columns[at[0]].cards.splice(at[1], 1); write(BOARD, board); try { localStorage.removeItem(CARD + editing); } catch (e) {} $('dlg').close(); render(); }); });
+  // The name is edited in place and saved as it is typed.
+  $('title').addEventListener('input', function () { board.title = this.value.slice(0, 40); write(BOARD, board); });
+  $('title').addEventListener('change', function () { if (!this.value.trim()) { board.title = 'My board'; write(BOARD, board); this.value = board.title; } });
+  $('title').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+  render();
+})();
+</script>
+</body>
+</html>

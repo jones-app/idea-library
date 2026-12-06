@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Drop good moments into a jar and shake one out on grey days.">
+<meta name="jones:icon" content="🫙">
+<title>Gratitude Jar</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbf3e8; --surface: #fffaf3; --fg: #3b2f25; --muted: #8a7563; --line: #eddcc6; --glass: rgba(170,210,220,.25); --edge: rgba(120,160,175,.7); --accent: #d9480f; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16110d; --surface: #211a14; --fg: #f3e7d8; --muted: #b19d88; --line: #352a20; --glass: rgba(160,200,215,.08); --edge: rgba(170,210,225,.4); --accent: #ff8a4c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16110d; --surface: #211a14; --fg: #f3e7d8; --muted: #b19d88; --line: #352a20; --glass: rgba(160,200,215,.08); --edge: rgba(170,210,225,.4); --accent: #ff8a4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 "Bradley Hand", "Segoe Print", "Comic Sans MS", Georgia, serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+  h1 { margin: 0; text-align: center; font-size: 28px; }
+  .count { text-align: center; color: var(--muted); margin: -8px 0 0; }
+  canvas { width: 100%; height: 320px; display: block; touch-action: manipulation; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; color: var(--fg); min-height: 50px; border: 2px dashed var(--line); border-radius: 14px; background: var(--surface); padding: 0 12px; }
+  button { font: inherit; color: var(--fg); min-height: 50px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); padding: 0 16px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .more { display: flex; gap: 8px; } .more button { flex: 1; min-height: 44px; font-size: 14px; color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .note { background: #fff6bf; color: #3b2f25; padding: 16px 16px 20px; border-radius: 3px; box-shadow: 0 8px 20px rgba(0,0,0,.18); transform: rotate(-1.5deg); font-size: 20px; min-height: 90px; position: relative; }
+  .note small { position: absolute; right: 12px; bottom: 6px; font-size: 13px; opacity: .6; }
+  .note[hidden] { display: none; }
+  .note.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(.3) rotate(-10deg); opacity: 0; } }
+  .streak { text-align: center; color: var(--muted); font-size: 15px; }
+  @media (prefers-reduced-motion: reduce) { .note.pop { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gratitude jar</h1>
+  <p class="count" id="count"></p>
+  <canvas id="jar" aria-label="A glass jar filling with folded notes"></canvas>
+  <form id="form"><input id="text" placeholder="Something good today…" maxlength="140" aria-label="Something you're grateful for"><button type="submit" class="primary">Drop in</button></form>
+  <button type="button" id="shake">🫙 Shake out a memory</button>
+  <div class="more"><button type="button" id="copy">📋 Copy the list</button><button type="button" id="empty">Empty the jar</button></div>
+  <div class="note" id="note" hidden aria-live="polite"></div>
+  <p class="streak" id="streak"></p>
+</main>
+<script>
+(function () {
+  // Notes are stored one key per month, so the jar can hold years of them
+  // within Jones's key budget and paired phones merge by month.
+  var MONTH = 'gratitude:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function mkey(t) { var d = new Date(t); return MONTH + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function all() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^gratitude:\d{4}-\d{2}$/.test(k)) { var v = read(k, []); if (Array.isArray(v)) out = out.concat(v); } } } catch (e) {} return out.filter(function (n) { return n && typeof n.text === 'string'; }).sort(function (a, b) { return a.at - b.at; }); }
+  // Sample notes go in once; the flag keeps an emptied jar empty.
+  var SEEDED = 'gratitude:seeded';
+  if (!all().length && !read(SEEDED, false)) { write(SEEDED, true); var d = 86400000, now = Date.now(); [['The first coffee on the balcony', 9], ['Mum called just to chat', 6], ['Finished the book I’d been putting off', 3], ['A stranger held the door in the rain', 1]].forEach(function (s) { var t = now - s[1] * d, k = mkey(t), m = read(k, []); m.push({ text: s[0], at: t }); write(k, m); }); }
+  var COLORS = ['#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#bdb2ff', '#ffc6ff', '#ffadad'];
+  var canvas = $('jar'), ctx = canvas.getContext('2d'), W, H, bodies = [], shaking = 0;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function jarBox() { var w = Math.min(W * .62, 220), h = H * .82; return { x: (W - w) / 2, y: H - h - 6, w: w, h: h }; }
+  function resize() { var dd = Math.min(2, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * dd; canvas.height = H * dd; ctx.setTransform(dd, 0, 0, dd, 0, 0); settle(); }
+  function makeBody(i, fromTop) { var j = jarBox(); return { x: j.x + 20 + Math.random() * (j.w - 40), y: fromTop ? j.y - 30 : j.y + j.h - 20 - Math.random() * 20, vx: 0, vy: 0, px: 0, py: 0, r: 13, rot: Math.random() * 6, c: COLORS[i % COLORS.length] }; }
+  function settle() { var n = Math.min(all().length, 120); bodies = []; for (var i = 0; i < n; i++) bodies.push(makeBody(i, false)); for (var k = 0; k < 240; k++) physics(1 / 60); }
+  // A tiny ball-pit simulation: gravity, the jar's walls, and nudges between notes. Position-based: move, then push
+  // notes out of each other and the walls a few times, and take each note's speed from how far it really moved.
+  // Resting notes stop dead instead of fighting gravity every frame, so a full jar settles instead of jittering.
+  function walls(b, j) {
+    if (b.x < j.x + b.r + 6) b.x = j.x + b.r + 6; if (b.x > j.x + j.w - b.r - 6) b.x = j.x + j.w - b.r - 6;
+    if (b.y > j.y + j.h - b.r - 6) b.y = j.y + j.h - b.r - 6;
+  }
+  function physics(dt) {
+    var j = jarBox();
+    bodies.forEach(function (b) { b.px = b.x; b.py = b.y; b.vy += 900 * dt; if (shaking > 0) { b.vx += (Math.random() - .5) * 900 * dt; b.vy -= Math.random() * 1600 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; walls(b, j); });
+    for (var pass = 0; pass < 4; pass++) {
+      for (var a = 0; a < bodies.length; a++) for (var c = a + 1; c < bodies.length; c++) { var p = bodies[a], q = bodies[c], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), m = p.r + q.r; if (d > 0 && d < m) { var o = (m - d) / 2, nx = dx / d, ny = dy / d; p.x -= nx * o; p.y -= ny * o; q.x += nx * o; q.y += ny * o; } }
+      bodies.forEach(function (b) { walls(b, j); });
+    }
+    bodies.forEach(function (b) {
+      b.vx = (b.x - b.px) / dt * .98; b.vy = (b.y - b.py) / dt;
+      if (b.y < j.y - 60 && shaking <= 0) b.vy = Math.max(b.vy, 0);
+      if (shaking <= 0 && Math.abs(b.x - b.px) < .05 && Math.abs(b.y - b.py) < .05) { b.x = b.px; b.y = b.py; b.vx = 0; b.vy = 0; }
+    });
+  }
+  function draw() {
+    var j = jarBox(); ctx.clearRect(0, 0, W, H);
+    bodies.forEach(function (b) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.fillStyle = b.c; ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.moveTo(-14, -8); ctx.lineTo(14, -10); ctx.lineTo(12, 9); ctx.lineTo(-13, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(13, -1); ctx.stroke(); ctx.restore(); });
+    ctx.fillStyle = css('--glass'); ctx.strokeStyle = css('--edge'); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(j.x + 14, j.y); ctx.lineTo(j.x + 4, j.y + 30); ctx.quadraticCurveTo(j.x - 4, j.y + j.h, j.x + 30, j.y + j.h); ctx.lineTo(j.x + j.w - 30, j.y + j.h); ctx.quadraticCurveTo(j.x + j.w + 4, j.y + j.h, j.x + j.w - 4, j.y + 30); ctx.lineTo(j.x + j.w - 14, j.y); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(j.x + 16, j.y + 40, 8, j.h * .6);
+    ctx.fillStyle = css('--muted'); ctx.fillRect(j.x + 6, j.y - 14, j.w - 12, 16);
+  }
+  var last = performance.now();
+  function loop(now) { var dt = Math.min(.033, (now - last) / 1000); last = now; if (shaking > 0) shaking -= dt; physics(dt); draw(); requestAnimationFrame(loop); }
+  function stats() {
+    var notes = all(); $('count').textContent = notes.length + ' good thing' + (notes.length === 1 ? '' : 's') + ' saved';
+    var days = {}; notes.forEach(function (n) { days[new Date(n.at).toDateString()] = 1; });
+    var streak = 0, d = new Date(); if (!days[d.toDateString()]) d = new Date(d.getTime() - 86400000);
+    while (days[d.toDateString()]) { streak++; d = new Date(d.getTime() - 86400000); }
+    $('streak').textContent = streak > 1 ? '🌱 ' + streak + ' days in a row' : 'One small note a day is plenty.';
+  }
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault(); var t = $('text').value.trim(); if (!t) return;
+    var now = Date.now(), k = mkey(now), m = read(k, []); if (!Array.isArray(m)) m = []; m.push({ text: t, at: now }); write(k, m);
+    $('text').value = ''; if (bodies.length < 120) { var b = makeBody(bodies.length, true); b.vy = 200; bodies.push(b); } stats();
+  });
+  $('shake').addEventListener('click', function () {
+    var notes = all(); if (!notes.length) return; if (!reduced) shaking = .6; if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+    setTimeout(function () { var n = notes[Math.floor(Math.random() * notes.length)], el = $('note'); el.hidden = false; el.textContent = n.text; el.append(Object.assign(document.createElement('small'), { textContent: new Date(n.at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) })); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }, reduced ? 0 : 650);
+  });
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (ok, fail) { var t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.append(t); t.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) {} t.remove(); done ? ok() : fail(); });
+  }
+  $('copy').addEventListener('click', function () {
+    var notes = all(); if (!notes.length) return;
+    if (!confirm('Copy all ' + notes.length + ' good thing' + (notes.length === 1 ? '' : 's') + ' to the clipboard?')) return;
+    var text = notes.map(function (n) { return new Date(n.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' — ' + n.text; }).join('\n');
+    copyText(text).then(function () { $('copy').textContent = '✓ Copied'; setTimeout(function () { $('copy').textContent = '📋 Copy the list'; }, 1600); }, function () { alert('Couldn’t copy on this device.'); });
+  });
+  $('empty').addEventListener('click', function () {
+    var notes = all(); if (!notes.length) return;
+    if (!confirm('Empty the jar? All ' + notes.length + ' note' + (notes.length === 1 ? '' : 's') + ' will be deleted. This can’t be undone.')) return;
+    try { Object.keys(localStorage).forEach(function (k) { if (/^gratitude:\d{4}-\d{2}$/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    $('note').hidden = true; bodies = []; stats();
+  });
+  window.addEventListener('resize', resize);
+  resize(); stats(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

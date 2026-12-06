@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Split a bill fairly, item by item or evenly, with tax and tip.">
+<meta name="jones:icon" content="🍽️">
+<title>Bill Splitter</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f6f3; --surface: #ffffff; --fg: #14201a; --muted: #5f6f66; --line: #d9e3dc; --accent: #1f8a5b; --chip: #e6f2ea; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --line: #26322b; --accent: #4cc38a; --chip: #1f2d25; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --line: #26322b; --accent: #4cc38a; --chip: #1f2d25; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 22px; margin: 4px 0 0; }
+  .tabs { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+  .tabs button { flex: 1; border: 0; background: none; font: inherit; color: var(--muted); min-height: 40px; border-radius: 9px; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  section.card h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  input, select, button { font: inherit; color: var(--fg); }
+  input[type="text"], input[type="number"], input[inputmode] { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 8px 12px; width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { min-width: 0; }
+  button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .people .chip .x { margin-left: 6px; color: var(--muted); }
+  #items { display: flex; flex-direction: column; gap: 12px; }
+  .item { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .item:first-child { border-top: 0; padding-top: 0; }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .item .top b { overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .totals { display: flex; flex-direction: column; gap: 6px; }
+  .totals .line { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .owes { display: flex; flex-direction: column; gap: 8px; }
+  .owe { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--chip); font-size: 17px; }
+  .owe b { font-variant-numeric: tabular-nums; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Split the bill</h1>
+  <div class="tabs" role="group" aria-label="Split mode">
+    <button type="button" data-mode="items" aria-pressed="true">By item</button>
+    <button type="button" data-mode="even" aria-pressed="false">Evenly</button>
+  </div>
+
+  <section class="card" id="evenCard">
+    <h2>Bill total</h2>
+    <input inputmode="decimal" id="evenTotal" placeholder="0.00" aria-label="Bill total">
+    <h2>How many people</h2>
+    <div class="row">
+      <button type="button" id="fewer" aria-label="Fewer people">−</button>
+      <input type="number" id="evenCount" min="1" max="50" value="2" aria-label="Number of people" style="text-align:center">
+      <button type="button" id="more" aria-label="More people">+</button>
+    </div>
+  </section>
+
+  <section class="card" id="peopleCard">
+    <h2>People</h2>
+    <div class="chips people" id="people"></div>
+    <form class="row" id="personForm">
+      <input type="text" id="personName" placeholder="Add a name" maxlength="20" autocomplete="off" aria-label="Person's name">
+      <button type="submit">Add</button>
+    </form>
+  </section>
+
+  <section class="card" id="itemsCard">
+    <h2>Items</h2>
+    <div id="items"></div>
+    <form class="row" id="itemForm">
+      <input type="text" id="itemName" placeholder="Item" maxlength="40" autocomplete="off" aria-label="Item name" style="flex:2">
+      <input inputmode="decimal" id="itemPrice" placeholder="Price" aria-label="Item price" style="flex:1">
+      <button type="submit">Add</button>
+    </form>
+    <p class="muted" id="itemHint">Tap names under an item to choose who shared it. Nobody chosen means everyone.</p>
+  </section>
+
+  <section class="card">
+    <h2>Tax &amp; tip</h2>
+    <div class="row">
+      <label class="muted" for="tax" style="flex:1">Tax %</label>
+      <input inputmode="decimal" id="tax" value="0" style="flex:1" aria-label="Tax percent">
+    </div>
+    <div class="chips" id="tips" role="group" aria-label="Tip">
+      <button type="button" class="chip" data-tip="0">No tip</button>
+      <button type="button" class="chip" data-tip="10">10%</button>
+      <button type="button" class="chip" data-tip="15">15%</button>
+      <button type="button" class="chip" data-tip="20">20%</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Who owes what</h2>
+    <div class="totals" id="totals"></div>
+    <div class="owes" id="owes"></div>
+    <button type="button" class="primary" id="copy">Copy summary</button>
+    <span class="muted" id="copyStatus" role="status"></span>
+    <button type="button" id="clear">Start a new bill</button>
+  </section>
+</main>
+<script>
+(function () {
+  var KEY = 'bill-splitter:bill';
+  var fresh = function () { return { mode: 'items', people: ['Alex', 'Sam', 'Jo'], items: [{ id: 1, name: 'Pizza', price: 24, who: [] }, { id: 2, name: 'Wine', price: 18, who: ['Alex', 'Sam'] }], tax: 0, tip: 10, evenTotal: '', evenCount: 2, nextId: 3 }; };
+  var bill;
+  try { bill = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!bill || !Array.isArray(bill.people) || !Array.isArray(bill.items)) bill = fresh();
+  function save() { try { var json = JSON.stringify(bill); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  var money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' });
+  var $ = function (id) { return document.getElementById(id); };
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n >= 0 ? n : 0; }
+  function el(tag, props, children) { var e = document.createElement(tag); Object.assign(e, props || {}); (children || []).forEach(function (c) { e.append(c); }); return e; }
+
+  // Shares are worked out in cents and the leftover cents handed out one by
+  // one, so the parts always add up to the total exactly.
+  function splitCents(cents, weights) {
+    var sum = weights.reduce(function (a, b) { return a + b; }, 0);
+    if (!sum) return weights.map(function () { return 0; });
+    var raw = weights.map(function (w) { return cents * w / sum; });
+    var out = raw.map(Math.floor), left = cents - out.reduce(function (a, b) { return a + b; }, 0);
+    raw.map(function (r, i) { return [r - Math.floor(r), i]; }).sort(function (a, b) { return b[0] - a[0]; })
+      .slice(0, left).forEach(function (p) { out[p[1]] += 1; });
+    return out;
+  }
+
+  function compute() {
+    var rate = 1 + num(bill.tax) / 100 + num(bill.tip) / 100;
+    if (bill.mode === 'even') {
+      var count = Math.max(1, Math.min(50, Math.round(num(bill.evenCount)) || 1));
+      var subtotal = Math.round(num(bill.evenTotal) * 100);
+      var total = Math.round(subtotal * rate);
+      var shares = splitCents(total, Array(count).fill(1));
+      return { subtotal: subtotal, total: total, rows: shares.map(function (c, i) { return ['Person ' + (i + 1), c]; }) };
+    }
+    var people = bill.people, base = people.map(function () { return 0; });
+    bill.items.forEach(function (item) {
+      var who = item.who.filter(function (p) { return people.indexOf(p) >= 0; });
+      if (!who.length) who = people.slice();
+      var parts = splitCents(Math.round(num(item.price) * 100), who.map(function () { return 1; }));
+      who.forEach(function (p, i) { base[people.indexOf(p)] += parts[i]; });
+    });
+    var sub = base.reduce(function (a, b) { return a + b; }, 0), tot = Math.round(sub * rate);
+    var final = splitCents(tot, base);
+    return { subtotal: sub, total: tot, rows: people.map(function (p, i) { return [p, final[i]]; }) };
+  }
+
+  function render() {
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === bill.mode)); });
+    var even = bill.mode === 'even';
+    $('evenCard').classList.toggle('hidden', !even);
+    $('peopleCard').classList.toggle('hidden', even);
+    $('itemsCard').classList.toggle('hidden', even);
+    $('evenTotal').value = bill.evenTotal; $('evenCount').value = bill.evenCount; $('tax').value = bill.tax;
+    document.querySelectorAll('#tips .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(Number(c.dataset.tip) === Number(bill.tip))); });
+
+    var people = $('people'); people.textContent = '';
+    bill.people.forEach(function (p) {
+      var b = el('button', { type: 'button', className: 'chip', title: 'Remove ' + p }, [p, el('span', { className: 'x', textContent: '✕' })]);
+      b.setAttribute('aria-label', 'Remove ' + p);
+      b.addEventListener('click', function () { bill.people = bill.people.filter(function (x) { return x !== p; }); save(); render(); });
+      people.append(b);
+    });
+
+    var items = $('items'); items.textContent = '';
+    bill.items.forEach(function (item) {
+      var remove = el('button', { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Remove ' + item.name);
+      remove.addEventListener('click', function () { bill.items = bill.items.filter(function (x) { return x.id !== item.id; }); save(); render(); });
+      var chips = el('div', { className: 'chips' });
+      bill.people.forEach(function (p) {
+        var on = item.who.indexOf(p) >= 0;
+        var c = el('button', { type: 'button', className: 'chip', textContent: p });
+        c.setAttribute('aria-pressed', String(on));
+        c.addEventListener('click', function () { item.who = on ? item.who.filter(function (x) { return x !== p; }) : item.who.concat(p); save(); render(); });
+        chips.append(c);
+      });
+      items.append(el('div', { className: 'item' }, [
+        el('div', { className: 'top' }, [el('b', { textContent: item.name }), el('div', { className: 'row' }, [el('span', { textContent: money.format(num(item.price)) }), remove])]),
+        chips,
+      ]));
+    });
+    if (!bill.items.length) items.append(el('p', { className: 'muted', textContent: 'No items yet.' }));
+
+    var r = compute();
+    $('totals').textContent = '';
+    [['Subtotal', r.subtotal], ['Tax & tip', r.total - r.subtotal], ['Total', r.total]].forEach(function (l) {
+      $('totals').append(el('div', { className: 'line' }, [el('span', { textContent: l[0] }), el(l[0] === 'Total' ? 'b' : 'span', { textContent: money.format(l[1] / 100) })]));
+    });
+    $('owes').textContent = '';
+    r.rows.forEach(function (row) { $('owes').append(el('div', { className: 'owe' }, [el('span', { textContent: row[0] }), el('b', { textContent: money.format(row[1] / 100) })])); });
+  }
+
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { bill.mode = b.dataset.mode; save(); render(); }); });
+  $('evenTotal').addEventListener('input', function (e) { bill.evenTotal = e.target.value; save(); render(); $('evenTotal').focus(); });
+  $('evenCount').addEventListener('change', function (e) { bill.evenCount = Math.max(1, Math.min(50, Math.round(num(e.target.value)) || 1)); save(); render(); });
+  $('fewer').addEventListener('click', function () { bill.evenCount = Math.max(1, bill.evenCount - 1); save(); render(); });
+  $('more').addEventListener('click', function () { bill.evenCount = Math.min(50, bill.evenCount + 1); save(); render(); });
+  $('tax').addEventListener('change', function (e) { bill.tax = num(e.target.value); save(); render(); });
+  document.querySelectorAll('#tips .chip').forEach(function (c) { c.addEventListener('click', function () { bill.tip = Number(c.dataset.tip); save(); render(); }); });
+  $('personForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var n = $('personName').value.trim();
+    if (n && bill.people.indexOf(n) < 0) { bill.people.push(n); save(); render(); }
+    $('personName').value = '';
+  });
+  $('itemForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var n = $('itemName').value.trim(), p = num($('itemPrice').value);
+    if (!n || !p) return;
+    bill.items.push({ id: bill.nextId++, name: n, price: p, who: [] }); save(); render();
+    $('itemName').value = ''; $('itemPrice').value = ''; $('itemName').focus();
+  });
+  $('copy').addEventListener('click', function () {
+    var r = compute();
+    var text = r.rows.map(function (row) { return row[0] + ': ' + money.format(row[1] / 100); }).join('\n') + '\nTotal: ' + money.format(r.total / 100);
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+      function () { $('copyStatus').textContent = 'Copied — paste it into your group chat.'; },
+      function () { $('copyStatus').textContent = text; }
+    );
+  });
+  $('clear').addEventListener('click', function () {
+    if (!confirm('Clear this bill?')) return;
+    var keep = bill.people; bill = fresh(); bill.people = keep; bill.items = []; save(); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

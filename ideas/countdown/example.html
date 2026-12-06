@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Days, hours, and minutes until the holiday you’re looking forward to.">
+<meta name="jones:icon" content="⏳">
+<title>Countdown</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #cfeefe; --bg2: #fff2c7; --panel: rgba(255,255,255,.75); --flip: #ffffff; --flip2: #eef3f7; --ink: #10324a; --muted: #52707f; --line: rgba(16,50,74,.14); --accent: #0b7285; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #071a26; --bg2: #1f1a0a; --panel: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --ink: #e6f5ff; --muted: #92b2c2; --line: rgba(230,245,255,.14); --accent: #3bc9db; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #071a26; --bg2: #1f1a0a; --panel: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --ink: #e6f5ff; --muted: #92b2c2; --line: rgba(230,245,255,.14); --accent: #3bc9db; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: linear-gradient(170deg, var(--bg1), var(--bg2)); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; padding: max(16px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; }
+  .tabs button { flex: none; min-height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; padding: 0 14px; }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg1); }
+  .hero { text-align: center; padding: 18px 8px 8px; }
+  .hero .emoji { font-size: 64px; line-height: 1; }
+  .hero h1 { margin: 8px 0 2px; font: 700 28px Georgia, serif; }
+  .hero p { margin: 0; color: var(--muted); }
+  .clock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .unit { text-align: center; }
+  .flip { --h: 76px; position: relative; height: var(--h); perspective: 300px; font: 700 calc(var(--h) * .55)/var(--h) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .flip .card { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(var(--flip) 50%, var(--flip2) 50%); box-shadow: 0 6px 16px rgba(0,0,0,.12); overflow: hidden; }
+  .flip .card::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+  .flip .leaf { position: absolute; left: 0; right: 0; top: 0; height: 50%; overflow: hidden; background: var(--flip); border-radius: 10px 10px 0 0; transform-origin: bottom; backface-visibility: hidden; }
+  .flip .leaf span { display: block; line-height: var(--h); }
+  /* Days can run to three digits, so they get a slightly smaller face to stay inside the card. */
+  .flip[data-u="days"] { font-size: calc(var(--h) * .46); }
+  .flip .leaf { display: none; }
+  .flip.go .leaf { display: block; animation: fold .45s ease-in forwards; }
+  @keyframes fold { to { transform: rotateX(-90deg); } }
+  .unit small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+  .done { text-align: center; font: 700 30px Georgia, serif; padding: 20px 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .panel h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { font: inherit; color: var(--ink); min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--flip); padding: 0 10px; min-width: 0; flex: 1; }
+  .btn { font: inherit; color: var(--ink); min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--flip); padding: 0 14px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .fsbtn { align-self: center; }
+  /* Full screen: just the event and a big clock; tap anywhere to leave. */
+  body.full .tabs, body.full .panel, body.full .fsbtn { display: none !important; }
+  body.full main { max-width: none; min-height: calc(100vh - 40px); justify-content: center; cursor: pointer; }
+  body.full .flip { --h: min(22vw, 26vh); }
+  body.full .clock { gap: 2vw; max-width: 1100px; width: 100%; margin: 0 auto; }
+  body.full .hero .emoji { font-size: min(18vw, 14vh); } body.full .hero h1 { font-size: min(8vw, 7vh); }
+  .exit-hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; font-size: 13px; color: var(--muted); transition: opacity .6s; pointer-events: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .flip.go .leaf { animation: none; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #tabs { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="tabs" role="group" aria-label="Countdowns" id="tabs"></div>
+  <section class="hero"><div class="emoji" id="emoji"></div><h1 id="title"></h1><p id="date"></p></section>
+  <div class="clock" id="clock" role="timer" aria-live="off"></div>
+  <div class="done" id="done" hidden>🎉 It’s here!</div>
+  <div class="exit-hint" id="exitHint" hidden>Tap anywhere to exit</div>
+  <section class="panel">
+    <h2>Edit this countdown</h2>
+    <div class="row"><input id="name" aria-label="Event name" maxlength="40"><input id="emo" aria-label="Emoji" maxlength="4" style="max-width:64px;text-align:center"></div>
+    <div class="row"><input id="when" type="datetime-local" aria-label="Date and time"><button type="button" class="btn" id="delete">Delete</button></div>
+    <button type="button" class="btn primary" id="add">＋ New countdown</button>
+  </section>
+  <button type="button" class="btn fsbtn" id="fs">⛶ Full screen</button>
+</main>
+<script>
+(function () {
+  // Full-screen display mode. Uses the real Fullscreen API when the browser allows it, and the layout either way.
+  var body = document.body, hint = document.getElementById('exitHint'), t = 0;
+  function enter() { body.classList.add('full'); hint.hidden = false; hint.style.opacity = 1; clearTimeout(t); t = setTimeout(function () { hint.style.opacity = 0; }, 2200);
+    var el = document.documentElement; try { var r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
+  function exit() { if (!body.classList.contains('full')) return; body.classList.remove('full'); hint.hidden = true;
+    try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+  document.getElementById('fs').addEventListener('click', function (e) { e.stopPropagation(); enter(); });
+  document.addEventListener('click', function () { if (body.classList.contains('full')) exit(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') exit(); });
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, function () { if (!(document.fullscreenElement || document.webkitFullscreenElement)) exit(); }); });
+})();
+</script>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script>
+(function () {
+  // Each countdown is its own key, so adding one on a paired phone merges.
+  var INDEX = 'countdown:index', ITEM = 'countdown:item:', ACTIVE = 'countdown:active';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function nextAugust1() { var n = new Date(), d = new Date(n.getFullYear(), 7, 1, 9, 0); if (d <= n) d = new Date(n.getFullYear() + 1, 7, 1, 9, 0); return d.getTime(); }
+  var index = read(INDEX, null);
+  if (!Array.isArray(index)) { index = ['holiday']; write(ITEM + 'holiday', { name: 'Our holiday', emoji: '🏖️', at: nextAugust1(), celebrated: false }); write(INDEX, index); }
+  var active = read(ACTIVE, index[0]); if (index.indexOf(active) < 0) active = index[0];
+  function item() { var v = read(ITEM + active, null); return v && isFinite(v.at) ? v : { name: 'Countdown', emoji: '⏳', at: Date.now() + 86400000 }; }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, shown = {};
+  function units(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return [['days', Math.floor(s / 86400)], ['hours', Math.floor(s / 3600) % 24], ['minutes', Math.floor(s / 60) % 60], ['seconds', s % 60]]; }
+  function buildClock() {
+    var c = $('clock'); c.textContent = ''; shown = {};
+    ['days', 'hours', 'minutes', 'seconds'].forEach(function (u) {
+      var d = document.createElement('div'); d.className = 'unit';
+      d.innerHTML = '<div class="flip" data-u="' + u + '"><div class="card"></div><div class="leaf"><span></span></div></div><small>' + u + '</small>';
+      c.append(d);
+    });
+  }
+  function setUnit(u, val) {
+    var f = document.querySelector('.flip[data-u="' + u + '"]'), text = u === 'days' ? String(val) : String(val).padStart(2, '0');
+    if (shown[u] === text) return;
+    var prev = shown[u]; shown[u] = text;
+    f.querySelector('.card').textContent = text;
+    if (prev != null && !reduced) { var leaf = f.querySelector('.leaf span'); leaf.textContent = prev; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+  }
+  function tick() {
+    var it = item(), left = it.at - Date.now();
+    units(left).forEach(function (p) { setUnit(p[0], p[1]); });
+    var arrived = left <= 0; $('done').hidden = !arrived; $('clock').hidden = arrived;
+    if (arrived && !it.celebrated) { it.celebrated = true; write(ITEM + active, it); celebrate(); }
+    $('clock').setAttribute('aria-label', arrived ? 'Arrived' : units(left).map(function (p) { return p[1] + ' ' + p[0]; }).join(', '));
+  }
+  function render() {
+    var tabs = $('tabs'); tabs.textContent = '';
+    index.forEach(function (id) { var v = read(ITEM + id, null); if (!v) return; var b = document.createElement('button'); b.type = 'button'; b.textContent = (v.emoji || '') + ' ' + v.name; b.setAttribute('aria-pressed', String(id === active)); b.addEventListener('click', function () { active = id; write(ACTIVE, active); render(); }); tabs.append(b); });
+    var it = item();
+    $('emoji').textContent = it.emoji; $('title').textContent = it.name;
+    $('date').textContent = new Date(it.at).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('name').value = it.name; $('emo').value = it.emoji;
+    var d = new Date(it.at), pad = function (n) { return String(n).padStart(2, '0'); };
+    $('when').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    $('delete').disabled = index.length < 2;
+    buildClock(); tick();
+  }
+  function edit() {
+    var it = item(), when = new Date($('when').value).getTime();
+    it.name = $('name').value.trim() || 'Countdown'; it.emoji = $('emo').value.trim() || '⏳';
+    if (isFinite(when) && when !== it.at) { it.at = when; it.celebrated = false; }
+    write(ITEM + active, it); render();
+  }
+  function celebrate() {
+    if (reduced) return;
+    var c = $('fx'), x = c.getContext('2d'), d = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0);
+    var ps = []; for (var i = 0; i < 200; i++) ps.push({ x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * .4, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, c: ['#ff6b6b', '#ffd43b', '#4dabf7', '#69db7c', '#e599f7'][i % 5], s: 5 + Math.random() * 6, r: Math.random() * 6 });
+    var f = 0; (function loop() { x.clearRect(0, 0, innerWidth, innerHeight); ps.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.r += .1; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++f < 260) requestAnimationFrame(loop); else x.clearRect(0, 0, innerWidth, innerHeight); })();
+  }
+  $('name').addEventListener('change', edit); $('emo').addEventListener('change', edit); $('when').addEventListener('change', edit);
+  $('add').addEventListener('click', function () { var id = Date.now().toString(36); write(ITEM + id, { name: 'New event', emoji: '🎉', at: Date.now() + 7 * 86400000, celebrated: false }); index.push(id); write(INDEX, index); active = id; write(ACTIVE, active); render(); $('name').focus(); $('name').select(); });
+  $('delete').addEventListener('click', function () { if (index.length < 2 || !confirm('Delete “' + item().name + '”?')) return; try { localStorage.removeItem(ITEM + active); } catch (e) {} index = index.filter(function (x) { return x !== active; }); write(INDEX, index); active = index[0]; write(ACTIVE, active); render(); });
+  render(); setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>

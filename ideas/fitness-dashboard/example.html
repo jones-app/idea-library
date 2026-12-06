@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Log sleep, steps, weight, and water each day and watch the trends appear.">
+<meta name="jones:icon" content="📈">
+<title>My Numbers</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f9; --card: #ffffff; --ink: #1b1e2b; --muted: #6d7288; --line: #e2e4ee; --up: #2b8a3e; --down: #c92a2a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0e14; --card: #171922; --ink: #e7e9f1; --muted: #8d92a8; --line: #272a38; --up: #69db7c; --down: #ff8787; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0e14; --card: #171922; --ink: #e7e9f1; --muted: #8d92a8; --line: #272a38; --up: #69db7c; --down: #ff8787; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; flex: 1; }
+  .seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; } .seg button { font: 600 12px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 7px; min-height: 32px; padding: 0 10px; } .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .today { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .today h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .today h2 input { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; text-transform: none; }
+  .inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .inp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+  .inp input::-webkit-inner-spin-button, .inp input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .inp input { -moz-appearance: textfield; text-align: center; } .inp span { font-size: 13px; color: var(--muted); }
+  .inp .row { display: flex; align-items: center; gap: 6px; }
+  .inp input { flex: 1; min-width: 0; font: 600 18px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+  .inp button { flex: none; width: 40px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 18px; }
+  .inp.saved input { border-color: var(--c); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; }
+  .tile header { display: flex; justify-content: space-between; align-items: baseline; }
+  .tile .name { font-size: 13px; color: var(--muted); } .tile .delta { font-size: 12px; font-weight: 700; }
+  .tile .val { font: 700 30px -apple-system, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .tile .val small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .tile svg { width: 100%; height: 56px; display: block; margin-top: 4px; }
+  .tile .foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not([type=number]) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>📈 My numbers</h1><div class="seg" id="range"><button type="button" data-d="14">2 wk</button><button type="button" data-d="30">30 d</button><button type="button" data-d="90">90 d</button></div></header>
+  <section class="today"><h2><span>Log</span><input type="date" id="day" aria-label="Day to log"></h2><div class="inputs" id="inputs"></div></section>
+  <div class="tiles" id="tiles"></div>
+</main>
+<script>
+(function () {
+  // One key per day ("stats:day:2027-03-08") holding that day's numbers.
+  var DAY = 'stats:day:', RANGE = 'stats:range';
+  var M = [
+    { k: 'sleep', name: 'Sleep', unit: 'h', step: .25, col: '#7048e8', good: 'up', goal: 7.5, dec: 1 },
+    { k: 'steps', name: 'Steps', unit: '', step: 500, col: '#2b8a3e', good: 'up', goal: 8000, dec: 0 },
+    { k: 'water', name: 'Water', unit: 'glasses', step: 1, col: '#1c7ed6', good: 'up', goal: 8, dec: 0 },
+    { k: 'mood', name: 'Mood', unit: '/10', step: 1, col: '#f08c00', good: 'up', goal: 7, dec: 1 },
+    { k: 'weight', name: 'Weight', unit: 'kg', step: .1, col: '#d6336c', good: 'down', goal: null, dec: 1 },
+    { k: 'screen', name: 'Screen time', unit: 'h', step: .5, col: '#495057', good: 'down', goal: 3, dec: 1 }
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  var range = read(RANGE, 30) || 30, day = iso(new Date());
+  try { if (!Object.keys(localStorage).some(function (k) { return k.indexOf(DAY) === 0; })) { var w = 74.8; for (var i = 60; i >= 1; i--) { if (Math.random() < .15) continue; w += (Math.random() - .56) * .3; var weekend = [0, 6].indexOf(addDays(new Date(), -i).getDay()) >= 0; write(DAY + iso(addDays(new Date(), -i)), { sleep: Math.round((6.4 + Math.random() * 2 + (weekend ? .6 : 0)) * 4) / 4, steps: Math.round((4000 + Math.random() * 8000 + (weekend ? 2500 : 0)) / 100) * 100, water: 4 + Math.floor(Math.random() * 6), mood: 5 + Math.floor(Math.random() * 5), weight: +w.toFixed(1), screen: Math.round((2 + Math.random() * 3.5) * 2) / 2 }); } } } catch (e) {}
+  $('day').value = day; $('day').max = day;
+  function vals(d) { var v = read(DAY + d, {}); return v && typeof v === 'object' ? v : {}; }
+  function renderInputs() {
+    var box = $('inputs'), v = vals(day); box.textContent = '';
+    M.forEach(function (m) {
+      var d = document.createElement('div'); d.className = 'inp' + (v[m.k] != null ? ' saved' : ''); d.style.setProperty('--c', m.col); d.innerHTML = '<span></span><div class="row"><button type="button" aria-label="Less">−</button><input type="number" inputmode="decimal"><button type="button" aria-label="More">+</button></div>';
+      d.querySelector('span').textContent = m.name + (m.unit ? ' (' + m.unit + ')' : ''); var inp = d.querySelector('input'); inp.step = m.step; inp.min = 0; inp.value = v[m.k] != null ? v[m.k] : ''; inp.placeholder = '–'; inp.setAttribute('aria-label', m.name);
+      function set(x) { var cur = vals(day); if (x === '' || x == null || isNaN(x)) delete cur[m.k]; else cur[m.k] = +(+x).toFixed(2); if (Object.keys(cur).length) write(DAY + day, cur); else try { localStorage.removeItem(DAY + day); } catch (e) {} d.classList.toggle('saved', cur[m.k] != null); renderTiles(); }
+      inp.addEventListener('change', function () { set(inp.value === '' ? '' : Math.max(0, +inp.value)); });
+      var bs = d.querySelectorAll('button'); bs[0].addEventListener('click', function () { var x = Math.max(0, (+inp.value || (last(m.k) || 0)) - m.step); inp.value = +x.toFixed(2); set(inp.value); }); bs[1].addEventListener('click', function () { var x = (+inp.value || (inp.value === '' ? (last(m.k) || 0) - m.step : 0)) + m.step; inp.value = +Math.max(0, x).toFixed(2); set(inp.value); });
+      box.append(d);
+    });
+  }
+  function last(k) { for (var i = 1; i < 30; i++) { var v = vals(iso(addDays(new Date(day + 'T12:00'), -i))); if (v[k] != null) return v[k]; } return null; }
+  function renderTiles() {
+    var box = $('tiles'); box.textContent = ''; var end = new Date(), days = []; for (var i = range - 1; i >= 0; i--) days.push(iso(addDays(end, -i)));
+    M.forEach(function (m) {
+      var pts = days.map(function (d, i) { var v = vals(d)[m.k]; return v == null ? null : [i, v]; }).filter(Boolean), t = document.createElement('section'); t.className = 'tile';
+      var avg = pts.length ? pts.reduce(function (a, p) { return a + p[1]; }, 0) / pts.length : null, half = Math.floor(range / 2);
+      var a1 = pts.filter(function (p) { return p[0] < half; }), a2 = pts.filter(function (p) { return p[0] >= half; }), m1 = a1.length ? a1.reduce(function (a, p) { return a + p[1]; }, 0) / a1.length : null, m2 = a2.length ? a2.reduce(function (a, p) { return a + p[1]; }, 0) / a2.length : null;
+      var delta = m1 != null && m2 != null ? m2 - m1 : null, better = delta == null ? null : (m.good === 'up') === (delta > 0);
+      t.innerHTML = '<header><span class="name"></span><span class="delta"></span></header><div class="val"></div><svg preserveAspectRatio="none" viewBox="0 0 200 56"></svg><div class="foot"><span></span><span></span></div>';
+      t.querySelector('.name').textContent = m.name; var dl = t.querySelector('.delta'); if (delta != null && +Math.abs(delta).toFixed(m.dec) > 0) { dl.textContent = (delta > 0 ? '▲ ' : '▼ ') + Math.abs(delta).toFixed(m.dec); dl.style.color = better ? 'var(--up)' : 'var(--down)'; dl.title = 'Second half of the range vs the first'; }
+      var lastV = pts.length ? pts[pts.length - 1][1] : null; t.querySelector('.val').innerHTML = ''; t.querySelector('.val').append(lastV == null ? '–' : (m.k === 'steps' ? Math.round(lastV).toLocaleString() : lastV.toFixed(m.dec).replace(/\.0$/, ''))); var u = document.createElement('small'); u.textContent = m.unit; t.querySelector('.val').append(u);
+      var svg = t.querySelector('svg'), s = '';
+      if (pts.length > 1) { var vs = pts.map(function (p) { return p[1]; }).concat(m.goal ? [m.goal] : []), mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs), pad = (mx - mn) * .15 || 1; mn -= pad; mx += pad; var X = function (i) { return i / (range - 1) * 200; }, Y = function (v) { return 52 - (v - mn) / (mx - mn) * 48; };
+        if (m.goal) s += '<line x1="0" x2="200" y1="' + Y(m.goal) + '" y2="' + Y(m.goal) + '" stroke="var(--line)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>';
+        var path = pts.map(function (p, j) { return (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join(''); s += '<path d="' + path + ' L' + X(pts[pts.length - 1][0]) + ' 56 L' + X(pts[0][0]) + ' 56Z" fill="' + m.col + '" opacity=".12"/><path d="' + path + '" fill="none" stroke="' + m.col + '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'; }
+      svg.innerHTML = s; svg.setAttribute('aria-label', m.name + ' over ' + range + ' days');
+      var ft = t.querySelectorAll('.foot span'); ft[0].textContent = avg == null ? 'no data' : 'avg ' + (m.k === 'steps' ? Math.round(avg).toLocaleString() : avg.toFixed(m.dec)); ft[1].textContent = m.goal ? 'goal ' + (m.good === 'up' ? '≥ ' : '≤ ') + m.goal.toLocaleString() + ' · ' + pts.filter(function (p) { return m.good === 'up' ? p[1] >= m.goal : p[1] <= m.goal; }).length + '/' + pts.length : pts.length + ' days';
+      box.append(t);
+    });
+    $('range').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.d === range); });
+  }
+  $('range').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; range = +b.dataset.d; write(RANGE, range); renderTiles(); });
+  $('day').addEventListener('change', function () { if ($('day').value) { day = $('day').value; renderInputs(); } });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('stats:') === 0) { if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) renderInputs(); renderTiles(); } });
+  renderInputs(); renderTiles();
+})();
+</script>
+</body>
+</html>

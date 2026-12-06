@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Look up the original 151 Pokémon, with stats, types, and evolutions from a free API.">
+<meta name="jones:icon" content="📕">
+<title>Pokédex</title>
+<style>
+  :root { color-scheme: light dark; --shell: #d7263d; --shell-dark: #a51b2e; --bg: #f5efe4; --screen: #fbfaf5; --ink: #22201c; --muted: #6d665b; --line: #e3dccd; --led: #3fa7ff; --caught: #d7263d; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --shell: #9e1b2c; --shell-dark: #6d1220; --bg: #141212; --screen: #1f1d1c; --ink: #f1ece4; --muted: #a79f93; --line: #34302d; --led: #62b8ff; --caught: #ff5d6f; }
+  }
+  :root[data-relic-color-scheme="dark"] { --shell: #9e1b2c; --shell-dark: #6d1220; --bg: #141212; --screen: #1f1d1c; --ink: #f1ece4; --muted: #a79f93; --line: #34302d; --led: #62b8ff; --caught: #ff5d6f; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  .shell { max-width: 720px; margin: 0 auto; min-height: 100vh; background: var(--shell); padding: max(12px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+  .top { display: flex; align-items: center; gap: 10px; color: #fff; }
+  .lens { width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #bfe4ff, var(--led) 45%, #1c5f9a); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--shell-dark); flex: none; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0,0,0,.3); }
+  h1 { margin: 0 0 0 auto; font-size: 20px; letter-spacing: .06em; font-weight: 800; }
+  .screen { flex: 1; background: var(--screen); border-radius: 14px 14px 14px 40px; border: 6px solid var(--shell-dark); padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .tools { display: flex; gap: 6px; }
+  .tools input { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 12px; font: 16px/1 sans-serif; font-family: inherit; }
+  .tools button, .btn { min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font: 600 13px/1 sans-serif; font-family: inherit; padding: 0 12px; cursor: pointer; }
+  .tools button[aria-pressed="true"] { border-color: var(--caught); color: var(--caught); }
+  .count { font-size: 12px; color: var(--muted); }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .grid button { position: relative; width: 100%; min-height: 108px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font: 600 12px/1.2 sans-serif; font-family: inherit; padding: 4px 2px 6px; cursor: pointer; display: grid; justify-items: center; align-content: start; }
+  .grid img { width: 72px; height: 72px; image-rendering: pixelated; }
+  .grid .num { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .grid .ball { position: absolute; top: 5px; right: 6px; font-size: 12px; color: var(--caught); }
+  .msg { color: var(--muted); padding: 18px 6px; text-align: center; }
+  .msg.err { color: var(--caught); }
+  .detail { display: grid; gap: 12px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .art { display: grid; place-items: center; background: radial-gradient(circle, var(--line) 0 55%, transparent 56%); border-radius: 18px; }
+  .art img { width: min(240px, 70vw); height: auto; aspect-ratio: 1; }
+  .name { text-align: center; }
+  .name h2 { margin: 0; font-size: 26px; text-transform: capitalize; }
+  .name .genus { color: var(--muted); font-size: 13px; }
+  .types { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+  .type { color: #fff; border-radius: 99px; padding: 4px 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: center; }
+  .facts div { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px; }
+  .facts small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  .flavor { font-style: italic; color: var(--muted); text-align: center; margin: 0; }
+  .stats { display: grid; grid-template-columns: 4.6em 2.4em minmax(0, 1fr); gap: 6px 8px; align-items: center; font-size: 13px; }
+  .stats span { color: var(--muted); }
+  .stats b { font-variant-numeric: tabular-nums; text-align: right; }
+  .stats .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .stats .bar i { display: block; height: 100%; border-radius: 4px; }
+  h3 { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .evo { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
+  .evo .stage { display: flex; flex-direction: column; gap: 4px; }
+  .evo button { border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: 600 11px/1.2 sans-serif; font-family: inherit; text-transform: capitalize; padding: 2px 6px 6px; cursor: pointer; display: grid; justify-items: center; min-width: 76px; }
+  .evo button[aria-current="true"] { border-color: var(--caught); }
+  .evo img { width: 56px; height: 56px; image-rendering: pixelated; }
+  .evo .arrow { color: var(--muted); font-size: 18px; }
+  .catch[aria-pressed="true"] { background: var(--caught); color: #fff; border-color: var(--caught); }
+  .foot { color: rgba(255,255,255,.85); font-size: 11px; text-align: center; }
+  .foot a { color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--led); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top"><div class="lens" aria-hidden="true"></div><div class="dots" aria-hidden="true"><i style="background:#ff4d4d"></i><i style="background:#ffd23f"></i><i style="background:#3ccf6e"></i></div><h1>POKÉDEX</h1></div>
+  <main class="screen">
+    <div id="browse">
+      <div class="tools"><input id="q" type="search" placeholder="Name or number" autocomplete="off" aria-label="Search by name or number"><button type="button" id="onlyCaught" aria-pressed="false">Caught</button></div>
+      <p class="count" id="count"></p>
+      <ul class="grid" id="grid"></ul>
+      <div class="msg" id="gridMsg"></div>
+    </div>
+    <div id="detail" hidden></div>
+  </main>
+  <p class="foot">Data from <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>. Pokémon you open are kept on this device for offline use; pictures need a connection the first time.</p>
+</div>
+<script>
+(function () {
+  var API = 'https://pokeapi.co/api/v2/', LIMIT = 151;
+  var SPRITE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+  var TYPES = { normal: '#9a9a6e', fire: '#e8702f', water: '#5286e8', electric: '#e6b920', grass: '#5ea93a', ice: '#6fc4c0', fighting: '#b3302a', poison: '#96399a', ground: '#c7a24f', flying: '#8f7de0', psychic: '#e8487b', bug: '#96a51c', rock: '#a8902f', ghost: '#6a5390', dragon: '#6534f0', dark: '#6b5445', steel: '#9d9db8', fairy: '#e38fa3' };
+  var STAT = { hp: 'HP', attack: 'Attack', defense: 'Defense', 'special-attack': 'Sp. Atk', 'special-defense': 'Sp. Def', speed: 'Speed' };
+  // Responses are trimmed before saving: a full Pokémon record is hundreds of kilobytes.
+  var K = { list: 'dex:list', mon: 'dex:mon:', caught: 'dex:caught', last: 'dex:open' };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function idOf(url) { var m = /\/(\d+)\/?$/.exec(url); return m ? Number(m[1]) : null; }
+  function pad(n) { return '#' + String(n).padStart(3, '0'); }
+  function nice(name) { return name.replace(/-/g, ' '); }
+  function img(src, alt, size) { var i = el('img'); i.src = src; i.alt = alt; i.loading = 'lazy'; i.decoding = 'async'; i.width = i.height = size; i.addEventListener('error', function () { i.style.visibility = 'hidden'; }); return i; }
+
+  function getJSON(url) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null, timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) { if (!r.ok) throw new Error(r.status === 404 ? 'Not found' : 'PokéAPI answered ' + r.status); return r.json(); })
+      .then(function (d) { clearTimeout(timer); return d; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function reason(e) { return navigator.onLine === false || e instanceof TypeError || e.name === 'AbortError' ? 'You seem to be offline.' : e.message; }
+
+  var list = read(K.list, null), caught = read(K.caught, {}) || {}, onlyCaught = false;
+  function loadList() {
+    if (Array.isArray(list) && list.length) { renderGrid(); return; }
+    $('gridMsg').className = 'msg'; $('gridMsg').textContent = 'Loading the Pokédex…';
+    getJSON(API + 'pokemon?limit=' + LIMIT).then(function (d) {
+      list = d.results.map(function (r) { return { id: idOf(r.url), name: r.name }; }); write(K.list, list); renderGrid();
+    }, function (e) {
+      var m = $('gridMsg'); m.className = 'msg err'; m.textContent = 'Couldn’t load the list. ' + reason(e) + ' ';
+      var b = el('button', 'btn', 'Try again'); b.type = 'button'; b.addEventListener('click', loadList); m.append(el('br'), b);
+    });
+  }
+  function renderGrid() {
+    var q = $('q').value.trim().toLowerCase().replace(/^#/, ''), grid = $('grid'); grid.textContent = '';
+    var shown = (list || []).filter(function (p) { return (!onlyCaught || caught[p.id]) && (!q || p.name.indexOf(q) >= 0 || String(p.id) === q.replace(/^0+/, '')); });
+    shown.forEach(function (p) {
+      var li = el('li'), b = el('button'); b.type = 'button';
+      b.append(img(SPRITE + p.id + '.png', '', 72), el('span', 'num', pad(p.id)), el('span', null, nice(p.name)));
+      if (caught[p.id]) b.append(el('span', 'ball', '●'));
+      b.setAttribute('aria-label', pad(p.id) + ' ' + nice(p.name) + (caught[p.id] ? ', caught' : ''));
+      b.addEventListener('click', function () { open(p.id); });
+      li.append(b); grid.append(li);
+    });
+    var n = Object.keys(caught).filter(function (k) { return caught[k]; }).length;
+    $('count').textContent = shown.length + ' shown · ' + n + ' of ' + (list || []).length + ' caught';
+    $('gridMsg').textContent = shown.length ? '' : onlyCaught ? 'Nothing caught yet — open a Pokémon and tap Caught.' : 'No Pokémon matches that.';
+    $('gridMsg').className = 'msg';
+  }
+
+  function flatten(chain) {
+    var stages = [], level = [chain];
+    while (level.length) {
+      stages.push(level.map(function (n) { return { id: idOf(n.species.url), name: n.species.name }; }));
+      level = level.reduce(function (all, n) { return all.concat(n.evolves_to || []); }, []);
+    }
+    return stages;
+  }
+  function fetchMon(id) {
+    var saved = read(K.mon + id, null); if (saved) return Promise.resolve(saved);
+    return Promise.all([getJSON(API + 'pokemon/' + id), getJSON(API + 'pokemon-species/' + id)]).then(function (res) {
+      var p = res[0], s = res[1];
+      var flav = (s.flavor_text_entries || []).filter(function (f) { return f.language.name === 'en'; });
+      var genus = (s.genera || []).filter(function (g) { return g.language.name === 'en'; })[0];
+      var mon = { id: p.id, name: p.name, height: p.height, weight: p.weight, types: p.types.map(function (t) { return t.type.name; }),
+        stats: p.stats.map(function (x) { return [x.stat.name, x.base_stat]; }), genus: genus ? genus.genus : '',
+        flavor: flav.length ? flav[0].flavor_text.replace(/[\f\n\r­]+/g, ' ').replace(/\s+/g, ' ') : '', chain: null };
+      var chainUrl = s.evolution_chain && s.evolution_chain.url;
+      return (chainUrl ? getJSON(chainUrl).then(function (c) { mon.chain = flatten(c.chain); }, function () {}) : Promise.resolve()).then(function () { write(K.mon + id, mon); return mon; });
+    });
+  }
+
+  var seq = 0;
+  function open(id) { write(K.last, id); show(id); }
+  function close() { write(K.last, null); $('detail').hidden = true; $('browse').hidden = false; renderGrid(); }
+  function show(id) {
+    var mine = ++seq, box = $('detail'); $('browse').hidden = true; box.hidden = false; box.textContent = '';
+    var backBtn = el('button', 'btn', '← All Pokémon'); backBtn.type = 'button'; backBtn.addEventListener('click', close);
+    box.append(backBtn, el('div', 'msg', 'Looking up ' + pad(id) + '…'));
+    scrollTo(0, 0);
+    fetchMon(id).then(function (m) {
+      if (mine !== seq) return;
+      box.textContent = '';
+      var d = el('article', 'detail'), head = el('div', 'head'), back = el('button', 'btn', '← All'); back.type = 'button'; back.addEventListener('click', close);
+      var isCaught = !!caught[m.id], c = el('button', 'btn catch', isCaught ? '● Caught' : '○ Caught?'); c.type = 'button'; c.setAttribute('aria-pressed', String(isCaught));
+      c.addEventListener('click', function () { caught[m.id] = !caught[m.id]; if (!caught[m.id]) delete caught[m.id]; write(K.caught, caught); if (navigator.vibrate) navigator.vibrate(12); show(m.id); });
+      head.append(back, el('span', 'count', pad(m.id)), c);
+      var art = el('div', 'art'); art.append(img(SPRITE + 'other/official-artwork/' + m.id + '.png', 'Artwork of ' + nice(m.name), 240));
+      var name = el('div', 'name'); name.append(el('h2', null, nice(m.name)), el('div', 'genus', m.genus));
+      var types = el('div', 'types'); m.types.forEach(function (t) { var s = el('span', 'type', t); s.style.background = TYPES[t] || '#888'; types.append(s); }); name.append(types);
+      var facts = el('div', 'facts'), h = el('div'), w = el('div');
+      h.append(el('small', null, 'Height'), el('b', null, (m.height / 10).toFixed(1) + ' m')); w.append(el('small', null, 'Weight'), el('b', null, (m.weight / 10).toFixed(1) + ' kg')); facts.append(h, w);
+      d.append(head, art, name, facts);
+      if (m.flavor) d.append(el('p', 'flavor', '“' + m.flavor + '”'));
+      var st = el('div', 'stats'), main = TYPES[m.types[0]] || '#888';
+      m.stats.forEach(function (s) { var bar = el('div', 'bar'), fill = el('i'); fill.style.width = Math.min(100, s[1] / 180 * 100) + '%'; fill.style.background = main; bar.append(fill); bar.setAttribute('aria-hidden', 'true'); st.append(el('span', null, STAT[s[0]] || s[0]), el('b', null, s[1]), bar); });
+      d.append(el('h3', null, 'Base stats'), st);
+      if (m.chain && m.chain.length > 1) {
+        var evo = el('div', 'evo');
+        m.chain.forEach(function (stage, i) {
+          if (i) evo.append(el('span', 'arrow', '→'));
+          var col = el('div', 'stage');
+          stage.forEach(function (s) {
+            var b = el('button'); b.type = 'button'; b.append(img(SPRITE + s.id + '.png', '', 56), el('span', null, nice(s.name)));
+            if (s.id === m.id) b.setAttribute('aria-current', 'true');
+            b.addEventListener('click', function () { if (s.id !== m.id) open(s.id); });
+            col.append(b);
+          });
+          evo.append(col);
+        });
+        d.append(el('h3', null, 'Evolution'), evo);
+      }
+      box.append(d);
+    }, function (e) {
+      if (mine !== seq) return;
+      box.lastChild.className = 'msg err'; box.lastChild.textContent = 'Couldn’t look up ' + pad(id) + '. ' + reason(e) + ' Pokémon opened before still work offline.';
+      var retry = el('button', 'btn', 'Try again'); retry.type = 'button'; retry.addEventListener('click', function () { show(id); }); box.append(retry);
+    });
+  }
+
+  $('q').addEventListener('input', renderGrid);
+  $('onlyCaught').addEventListener('click', function () { onlyCaught = !onlyCaught; $('onlyCaught').setAttribute('aria-pressed', String(onlyCaught)); renderGrid(); });
+  addEventListener('storage', function (e) { if (e.key === K.caught) { caught = read(K.caught, {}) || {}; if (!$('browse').hidden) renderGrid(); } });
+  loadList();
+  var last = read(K.last, null); if (last) show(last);
+})();
+</script>
+</body>
+</html>

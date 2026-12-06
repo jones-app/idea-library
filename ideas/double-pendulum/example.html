@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Three double pendulums start a hair’s breadth apart and drift into chaos.">
+<meta name="jones:icon" content="〰️">
+<title>Chaos Pendulum</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f5f0; --surface: #ffffff; --fg: #1e1b16; --muted: #6e675c; --line: #e2ddd2; --rod: #3a342b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0d0b; --surface: #181613; --fg: #f1ece4; --muted: #a39b8f; --line: #2a2723; --rod: #d9d2c5; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e0d0b; --surface: #181613; --fg: #f1ece4; --muted: #a39b8f; --line: #2a2723; --rod: #d9d2c5; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); gap: 10px; max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; color: var(--muted); font-size: 14px; }
+  .stage { position: relative; flex: 1; min-height: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, select { font: inherit; color: var(--fg); min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+  button:focus-visible, select:focus-visible { outline: 3px solid #e0592a; outline-offset: 2px; }
+  .div { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<h1>Chaos pendulum</h1>
+<p>Three double pendulums start a hair’s breadth apart — their angles differ by a millionth of a radian. At first they swing as one; then they drift apart completely. That’s <b>sensitive dependence on initial conditions</b>: tiny differences grow until prediction becomes impossible.</p>
+<div class="stage"><canvas id="c" aria-label="Three double pendulums. Drag an arm to set new starting angles."></canvas></div>
+<div class="bar">
+  <button type="button" class="primary" id="play">Pause</button>
+  <button type="button" id="reset">Restart</button>
+  <select id="copies" aria-label="Number of pendulums"><option value="2">2 copies</option><option value="3">3 copies</option><option value="10">10 copies</option></select>
+  <span class="div" id="div"></span>
+</div>
+<p>Drag either bob to choose new starting angles.</p>
+<script>
+(function () {
+  var KEY = 'chaos-pendulum:setup';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d');
+  var trail = document.createElement('canvas'), tctx = trail.getContext('2d');
+  var W, H, dpr, L, ox, oy, pendulums = [], running = true, dragging = null, time = 0;
+  var g = 9.81, m1 = 1, m2 = 1, l1 = 1, l2 = 1;
+  var setup = { a1: 2.2, a2: 2.4, copies: 3 };
+  try { Object.assign(setup, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  $('copies').value = String(setup.copies);
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  function reset() {
+    pendulums = [];
+    for (var i = 0; i < setup.copies; i++) pendulums.push({ a1: setup.a1, a2: setup.a2 + i * 1e-6, w1: 0, w2: 0, hue: (i * 360 / setup.copies + 15) % 360, last: null });
+    time = 0; tctx.clearRect(0, 0, trail.width, trail.height);
+    try { localStorage.setItem(KEY, JSON.stringify(setup)); } catch (e) {}
+  }
+  function resize() {
+    var r = canvas.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height;
+    canvas.width = trail.width = W * dpr; canvas.height = trail.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    L = Math.min(W, H) * 0.22; ox = W / 2; oy = H * 0.42;
+    pendulums.forEach(function (p) { p.last = null; });
+  }
+
+  // Equations of motion for a double pendulum, integrated with RK4.
+  function deriv(s) {
+    var a1 = s[0], a2 = s[1], w1 = s[2], w2 = s[3], d = a1 - a2, den = 2 * m1 + m2 - m2 * Math.cos(2 * d);
+    var dw1 = (-g * (2 * m1 + m2) * Math.sin(a1) - m2 * g * Math.sin(a1 - 2 * a2) - 2 * Math.sin(d) * m2 * (w2 * w2 * l2 + w1 * w1 * l1 * Math.cos(d))) / (l1 * den);
+    var dw2 = (2 * Math.sin(d) * (w1 * w1 * l1 * (m1 + m2) + g * (m1 + m2) * Math.cos(a1) + w2 * w2 * l2 * m2 * Math.cos(d))) / (l2 * den);
+    return [w1, w2, dw1, dw2];
+  }
+  function rk4(p, h) {
+    var s = [p.a1, p.a2, p.w1, p.w2], k1 = deriv(s);
+    var k2 = deriv(s.map(function (v, i) { return v + k1[i] * h / 2; }));
+    var k3 = deriv(s.map(function (v, i) { return v + k2[i] * h / 2; }));
+    var k4 = deriv(s.map(function (v, i) { return v + k3[i] * h; }));
+    var n = s.map(function (v, i) { return v + h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]); });
+    p.a1 = n[0]; p.a2 = n[1]; p.w1 = n[2]; p.w2 = n[3];
+  }
+  function pos(p) {
+    var x1 = ox + L * Math.sin(p.a1), y1 = oy + L * Math.cos(p.a1);
+    return [x1, y1, x1 + L * Math.sin(p.a2), y1 + L * Math.cos(p.a2)];
+  }
+
+  function draw() {
+    tctx.globalCompositeOperation = 'destination-out'; tctx.fillStyle = 'rgba(0,0,0,0.02)'; tctx.fillRect(0, 0, W, H); tctx.globalCompositeOperation = 'source-over';
+    pendulums.forEach(function (p) {
+      var q = pos(p);
+      if (p.last && running) { tctx.strokeStyle = 'hsl(' + p.hue + ',80%,55%)'; tctx.lineWidth = 1.6; tctx.beginPath(); tctx.moveTo(p.last[0], p.last[1]); tctx.lineTo(q[2], q[3]); tctx.stroke(); }
+      p.last = [q[2], q[3]];
+    });
+    ctx.clearRect(0, 0, W, H); ctx.drawImage(trail, 0, 0, W, H);
+    var rod = css('--rod');
+    pendulums.forEach(function (p) {
+      var q = pos(p), c = 'hsl(' + p.hue + ',80%,55%)';
+      ctx.strokeStyle = rod; ctx.globalAlpha = 0.7; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[2], q[3]); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(q[0], q[1], 7, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(q[2], q[3], 9, 0, 7); ctx.fill();
+    });
+    ctx.fillStyle = rod; ctx.beginPath(); ctx.arc(ox, oy, 4, 0, 7); ctx.fill();
+    if (pendulums.length > 1) {
+      var spread = Math.abs(pendulums[pendulums.length - 1].a2 - pendulums[0].a2);
+      $('div').textContent = 't = ' + time.toFixed(1) + ' s · difference ' + (spread < 0.001 ? spread.toExponential(1) : spread.toFixed(2)) + ' rad';
+    }
+  }
+  var last = performance.now();
+  function loop(now) {
+    var dt = Math.min(0.033, (now - last) / 1000); last = now;
+    if (running && !dragging) { var steps = 8, h = dt * (reduced ? 0.4 : 1) / steps; for (var i = 0; i < steps; i++) pendulums.forEach(function (p) { rk4(p, h); }); time += dt; }
+    draw(); requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    var r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, q = pos(pendulums[0]);
+    if (Math.hypot(x - q[2], y - q[3]) < 30) dragging = 2; else if (Math.hypot(x - q[0], y - q[1]) < 30) dragging = 1; else return;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (dragging === 1) setup.a1 = Math.atan2(x - ox, y - oy);
+    else { var q = pos(pendulums[0]); setup.a2 = Math.atan2(x - q[0], y - q[1]); }
+    reset();
+  });
+  canvas.addEventListener('pointerup', function () { dragging = null; });
+  $('play').addEventListener('click', function () { running = !running; this.textContent = running ? 'Pause' : 'Play'; });
+  $('reset').addEventListener('click', reset);
+  $('copies').addEventListener('change', function () { setup.copies = Number(this.value); reset(); });
+  window.addEventListener('resize', resize);
+  reset(); resize(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

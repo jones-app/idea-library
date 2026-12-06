@@ -1,0 +1,79 @@
+# Turns "Suggest an idea" and "Improve a prompt" issues into pull requests, so
+# a maintainer only has to read and merge. Editing the issue updates the PR.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and
+# approve pull requests".
+name: Idea from issue
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  convert:
+    if: github.event.issue.state == 'open' && (contains(github.event.issue.body, '### Prompt') || contains(github.event.issue.body, '### New prompt'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write the idea
+        id: convert
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/from-issue.mjs > "$RUNNER_TEMP/result.json"
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          result="$RUNNER_TEMP/result.json"
+          if [ "$(jq -r .ok "$result")" != "true" ]; then
+            {
+              echo "Thanks! A few things need fixing before this can become a pull request:"
+              echo
+              jq -r '.problems[] | "- " + .' "$result"
+              echo
+              echo "Edit this issue and I'll check again."
+            } > "$RUNNER_TEMP/comment.md"
+            gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+            exit 0
+          fi
+
+          branch=$(jq -r .branch "$result")
+          title=$(jq -r .title "$result")
+          jq -r .body "$result" > "$RUNNER_TEMP/body.md"
+          printf '\n\nSuggested by @%s.\n' "$AUTHOR" >> "$RUNNER_TEMP/body.md"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add ideas
+          git commit -m "$title" -m "From #$NUMBER, suggested by @$AUTHOR." --quiet
+          git push --force origin "$branch"
+
+          existing=$(gh api "repos/$REPO/pulls?head=${REPO%%/*}:$branch&state=open" --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$existing" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+            echo "Updated #$existing"
+          else
+            pr=$(gh api "repos/$REPO/pulls" -f title="$title" -f head="$branch" -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url)
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="Thanks! It's ready for review in $pr. Edit this issue to change it." > /dev/null
+          fi

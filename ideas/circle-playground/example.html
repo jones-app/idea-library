@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Place circles on a grid, drag their radii, and see where they meet — export as SVG.">
+<meta name="jones:icon" content="⭕">
+<title>Circle Playground</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f9; --card: #ffffff; --ink: #172033; --muted: #66708a; --line: #dde2ec; --grid: #d3d9e6; --axis: #b4bdd0; --accent: #3159e0; --accent-ink: #fff; --meet: #e8590c; --sl: 46%; --fa: .14; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e121a; --card: #171d29; --ink: #e9edf6; --muted: #8e98ae; --line: #283144; --grid: #232c3d; --axis: #36415a; --accent: #7d9bff; --accent-ink: #0b1230; --meet: #ffa94d; --sl: 66%; --fa: .16; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e121a; --card: #171d29; --ink: #e9edf6; --muted: #8e98ae; --line: #283144; --grid: #232c3d; --axis: #36415a; --accent: #7d9bff; --accent-ink: #0b1230; --meet: #ffa94d; --sl: 66%; --fa: .16; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  @media (min-width: 760px) { main { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; } header { grid-column: 1 / -1; } }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .board { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 8px; }
+  svg#canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+  .gl { stroke: var(--grid); stroke-width: .03; }
+  .gl.ax { stroke: var(--axis); stroke-width: .045; }
+  .gp { fill: var(--axis); }
+  .c { stroke: hsl(var(--h) 72% var(--sl)); fill: hsl(var(--h) 72% var(--sl) / var(--fa)); stroke-width: .07; }
+  .c.sel { stroke-width: .12; }
+  .ctr { fill: hsl(var(--h) 72% var(--sl)); }
+  .ring { fill: none; stroke: var(--accent); stroke-width: .05; stroke-dasharray: .15 .1; }
+  .rad { stroke: hsl(var(--h) 72% var(--sl)); stroke-width: .05; }
+  .rl { fill: var(--ink); font: 600 .42px/1 -apple-system, system-ui, sans-serif; paint-order: stroke; stroke: var(--card); stroke-width: .12; }
+  .snapmark { fill: none; stroke: var(--accent); stroke-width: .07; }
+  .snapmark.strong { stroke-width: .11; }
+  .x { fill: var(--meet); stroke: var(--card); stroke-width: .05; }
+  .x.t { fill: var(--card); stroke: var(--meet); stroke-width: .08; }
+  .panel { display: grid; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 10px; }
+  .card h2 { margin: 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .slider { display: grid; grid-template-columns: auto minmax(0, 1fr) 64px; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; height: 36px; accent-color: var(--accent); margin: 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn, .ghost, .chip { min-height: 42px; border-radius: 12px; font: 600 14px/1 sans-serif; font-family: inherit; padding: 0 12px; cursor: pointer; }
+  .btn { border: 0; background: var(--accent); color: var(--accent-ink); }
+  .ghost { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+  .ghost:disabled { opacity: .45; cursor: default; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); display: inline-flex; align-items: center; gap: 6px; min-height: 38px; font-size: 13px; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .sw { width: 14px; height: 14px; border-radius: 50%; background: hsl(var(--h) 72% var(--sl)); flex: none; }
+  .hues { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hue { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; background: hsl(var(--h) 72% var(--sl)); cursor: pointer; }
+  .hue[aria-pressed="true"] { border-color: var(--ink); }
+  .toggles { display: grid; gap: 2px; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 500; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; }
+  td { padding: 6px; border-top: 1px solid var(--line); }
+  td:first-child { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .facts { color: var(--muted); font-size: 13px; margin: 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; opacity: 0; pointer-events: none; max-width: calc(100% - 32px); text-align: center; }
+  .toast.on { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .25s; } }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  svg#canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #chips { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>◯ Circle playground</h1><div class="sub">Tap a grid point to add a circle · drag a circle to move it</div></div>
+    <div class="row">
+      <button class="ghost" type="button" id="undo" disabled>↶ Undo</button>
+      <button class="ghost" type="button" id="export">⤓ SVG</button>
+    </div>
+  </header>
+
+  <div class="board">
+    <svg id="canvas" viewBox="-0.6 -0.6 13.2 13.2" role="application" aria-label="Circle grid. Arrow keys move the selected circle, plus and minus change its radius, Delete removes it." tabindex="0"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2><span>Circles</span><span id="count"></span></h2>
+      <div class="chips" id="chips" role="group" aria-label="Select a circle"></div>
+      <div id="selBox" hidden>
+        <div class="slider"><label for="radius">Radius</label><input type="range" id="radius" min="0.5" max="8" step="0.5"><output id="radiusOut" for="radius"></output></div>
+        <div class="hues" id="hues" role="group" aria-label="Colour"></div>
+        <p class="facts" id="facts"></p>
+        <div class="row">
+          <button class="ghost" type="button" id="dup">⧉ Duplicate</button>
+          <button class="ghost" type="button" id="del">✕ Remove</button>
+        </div>
+      </div>
+      <p class="muted" id="noSel">Tap a circle’s centre or a chip above to change its radius. While dragging, centres snap to crossing points, other centres and outlines, and with grid snap on to grid points and where outlines cross grid lines.</p>
+    </div>
+
+    <div class="card">
+      <h2>All circles</h2>
+      <div class="slider"><label for="scale">Scale</label><input type="range" id="scale" min="0.25" max="2" step="0.05"><output id="scaleOut" for="scale"></output></div>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="optAnim"> Animate (the drawing breathes)</label>
+        <label class="check"><input type="checkbox" id="optGrid"> Show the grid</label>
+        <label class="check"><input type="checkbox" id="optCentres"> Show centre points</label>
+        <label class="check"><input type="checkbox" id="optMeet"> Mark where circles meet</label>
+        <label class="check"><input type="checkbox" id="optMeasure"> Show radius, circumference and area</label>
+        <label class="check"><input type="checkbox" id="optSnap"> Snap to the grid</label>
+      </div>
+      <table id="table" hidden><thead><tr><th>Circle</th><th>r</th><th>C = 2πr</th><th>A = πr²</th></tr></thead><tbody id="tbody"></tbody></table>
+      <p class="muted" id="summary"></p>
+    </div>
+
+    <div class="card">
+      <h2>Presets</h2>
+      <div class="row" id="presets"></div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  var N = 12, NS = 'http://www.w3.org/2000/svg';
+  var K = { layout: 'circles:layout', opts: 'circles:options' };
+  var HUES = [215, 350, 145, 35, 275, 185];
+  var LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').classList.remove('on'); }, 1800); }
+  function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function fmt(n) { return (Math.round(n * 100) / 100).toString(); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var PRESETS = {
+    'Venn': [{ cx: 4.5, cy: 5, r: 3, h: 215 }, { cx: 7.5, cy: 5, r: 3, h: 350 }, { cx: 6, cy: 7.5, r: 3, h: 145 }],
+    'Olympic rings': [{ cx: 2.5, cy: 5, r: 2, h: 215 }, { cx: 6, cy: 5, r: 2, h: 0, k: true }, { cx: 9.5, cy: 5, r: 2, h: 355 }, { cx: 4.25, cy: 7, r: 2, h: 45 }, { cx: 7.75, cy: 7, r: 2, h: 140 }],
+    'Target': [{ cx: 6, cy: 6, r: 1, h: 350 }, { cx: 6, cy: 6, r: 2.5, h: 350 }, { cx: 6, cy: 6, r: 4, h: 350 }, { cx: 6, cy: 6, r: 5.5, h: 350 }],
+    'Tangent chain': [{ cx: 2, cy: 6, r: 1, h: 215 }, { cx: 4.5, cy: 6, r: 1.5, h: 275 }, { cx: 8, cy: 6, r: 2, h: 350 }, { cx: 11, cy: 6, r: 1, h: 35 }],
+    'Flower': [{ cx: 6, cy: 6, r: 2, h: 185 }, { cx: 8, cy: 6, r: 2, h: 185 }, { cx: 4, cy: 6, r: 2, h: 185 }, { cx: 7, cy: 7.73, r: 2, h: 185 }, { cx: 5, cy: 7.73, r: 2, h: 185 }, { cx: 7, cy: 4.27, r: 2, h: 185 }, { cx: 5, cy: 4.27, r: 2, h: 185 }]
+  };
+
+  function valid(c) { return c && isFinite(c.cx) && isFinite(c.cy) && isFinite(c.r) && c.r > 0 && isFinite(c.h); }
+  var saved = read(K.layout, null);
+  var circles = saved && Array.isArray(saved.circles) ? saved.circles.filter(valid) : null;
+  var nextId = saved && saved.nextId > 0 ? saved.nextId : 1;
+  if (!circles) { circles = []; loadPreset('Venn', true); }
+  circles.forEach(function (c) { if (!c.id) c.id = nextId++; });
+  var opts = read(K.opts, {}) || {};
+  opts = { scale: clamp(+opts.scale || 1, .25, 2), meet: opts.meet !== false, measure: !!opts.measure, snap: opts.snap !== false, grid: opts.grid !== false, centres: opts.centres !== false };
+  // The animation always starts off and isn't saved: a page that opens moving is hard to read.
+  var anim = false;
+  var sel = null, history = [];
+
+  function persist() { write(K.layout, { circles: circles, nextId: nextId }); }
+  function saveOpts() { write(K.opts, opts); }
+  function checkpoint() { history.push(JSON.stringify(circles)); if (history.length > 60) history.shift(); $('undo').disabled = false; }
+  function R(c) { return c.r * opts.scale * pulse; }
+  // Numbers on screen use the set size, so they hold still while the drawing animates.
+  function RS(c) { return c.r * opts.scale; }
+  function byId(id) { for (var i = 0; i < circles.length; i++) if (circles[i].id === id) return circles[i]; return null; }
+  function label(c) { var i = circles.indexOf(c); return i < 26 ? LETTERS[i] : '#' + (i + 1); }
+  function loadPreset(name, quiet) {
+    if (!quiet) checkpoint();
+    circles = PRESETS[name].map(function (p) { return { id: nextId++, cx: p.cx, cy: p.cy, r: p.r, h: p.h, k: !!p.k }; });
+    sel = null;
+  }
+
+  // --- geometry -------------------------------------------------------
+  var EPS = 0.02;
+  function meetings(list) {
+    list = list || circles;
+    var pts = [];
+    for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) {
+      var a = list[i], b = list[j], ra = R(a), rb = R(b);
+      var dx = b.cx - a.cx, dy = b.cy - a.cy, d = Math.hypot(dx, dy);
+      if (d < 1e-9) continue;
+      var outer = Math.abs(d - (ra + rb)) < EPS, inner = Math.abs(d - Math.abs(ra - rb)) < EPS;
+      if (outer || inner) {
+        var s = (outer ? ra : (ra > rb ? ra : -ra)) / d;
+        pts.push({ x: a.cx + dx * s, y: a.cy + dy * s, t: true });
+        continue;
+      }
+      if (d > ra + rb || d < Math.abs(ra - rb)) continue;
+      var l = (ra * ra - rb * rb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, ra * ra - l * l));
+      var mx = a.cx + dx * l / d, my = a.cy + dy * l / d;
+      pts.push({ x: mx + h * dy / d, y: my - h * dx / d }, { x: mx - h * dy / d, y: my + h * dx / d });
+    }
+    return { pts: pts };
+  }
+
+  // --- drawing --------------------------------------------------------
+  var svg = $('canvas');
+  function drawGrid(into) {
+    if (!opts.grid) return;
+    var g = el('g', {}, into);
+    for (var i = 0; i <= N; i++) {
+      el('line', { x1: i, y1: 0, x2: i, y2: N, class: 'gl' + (i === N / 2 ? ' ax' : '') }, g);
+      el('line', { x1: 0, y1: i, x2: N, y2: i, class: 'gl' + (i === N / 2 ? ' ax' : '') }, g);
+    }
+    for (var x = 0; x <= N; x++) for (var y = 0; y <= N; y++) el('circle', { cx: x, cy: y, r: .05, class: 'gp' }, g);
+  }
+  function draw() {
+    svg.textContent = '';
+    drawGrid(svg);
+    var m = opts.meet ? meetings() : { pts: [] };
+    var shapes = el('g', {}, svg), marks = el('g', {}, svg);
+    circles.forEach(function (c) {
+      var cls = 'c' + (sel === c.id ? ' sel' : '');
+      var e = el('circle', { cx: c.cx, cy: c.cy, r: R(c), class: cls, style: c.k ? '--h:0; --sl: 12%' : '--h:' + c.h }, shapes);
+      if (c.k) e.setAttribute('style', 'stroke: var(--ink); fill: none');
+    });
+    circles.forEach(function (c) {
+      var st = c.k ? 'fill: var(--ink)' : '--h:' + c.h;
+      if (sel === c.id) {
+        el('circle', { cx: c.cx, cy: c.cy, r: .42, class: 'ring' }, marks);
+      }
+      if (sel === c.id && pulse === 1) {
+        el('line', { x1: c.cx, y1: c.cy, x2: c.cx + R(c), y2: c.cy, class: 'rad', style: c.k ? 'stroke: var(--ink)' : '--h:' + c.h }, marks);
+        var t = el('text', { x: c.cx + R(c) / 2, y: c.cy - .18, 'text-anchor': 'middle', class: 'rl' }, marks); t.textContent = 'r = ' + fmt(R(c));
+      }
+      if (opts.centres || sel === c.id) el('circle', { cx: c.cx, cy: c.cy, r: .14, class: 'ctr', style: st }, marks);
+      if (opts.measure || sel === c.id) { var lt = el('text', { x: c.cx + .2, y: c.cy + .5, class: 'rl' }, marks); lt.textContent = label(c); }
+    });
+    m.pts.forEach(function (p) { el('circle', { cx: p.x, cy: p.y, r: p.t ? .16 : .11, class: 'x' + (p.t ? ' t' : '') }, marks); });
+    if (drag && drag.snap && drag.snap.kind !== 'grid') el('circle', { cx: drag.snap.x, cy: drag.snap.y, r: drag.snap.kind === 'meet' ? .36 : .28, class: 'snapmark' + (drag.snap.kind === 'meet' ? ' strong' : '') }, marks);
+    renderPanel(m);
+  }
+
+  function renderPanel(m) {
+    $('count').textContent = circles.length ? circles.length : '';
+    var chips = $('chips'); chips.textContent = '';
+    circles.forEach(function (c) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', String(sel === c.id));
+      var s = document.createElement('span'); s.className = 'sw'; s.style.cssText = c.k ? 'background: var(--ink)' : '--h:' + c.h;
+      b.appendChild(s); b.appendChild(document.createTextNode(label(c) + ' · r ' + fmt(RS(c))));
+      b.onclick = function () { sel = sel === c.id ? null : c.id; draw(); };
+      chips.appendChild(b);
+    });
+    if (!circles.length) { var p = document.createElement('span'); p.className = 'muted'; p.textContent = 'No circles yet — tap the grid.'; chips.appendChild(p); }
+    var c = byId(sel);
+    $('selBox').hidden = !c; $('noSel').hidden = !!c || !circles.length;
+    if (c) {
+      $('radius').step = opts.snap ? .5 : .1;
+      $('radius').value = c.r; $('radiusOut').textContent = fmt(c.r) + (opts.scale !== 1 ? ' ×' + fmt(opts.scale) : '');
+      Array.prototype.forEach.call($('hues').children, function (b) { b.setAttribute('aria-pressed', String(!c.k && +b.dataset.h === c.h)); });
+      var r = RS(c);
+      $('facts').textContent = label(c) + ' at (' + fmt(c.cx) + ', ' + fmt(c.cy) + ') · r ' + fmt(r) + ' · circumference ' + fmt(2 * Math.PI * r) + ' · area ' + fmt(Math.PI * r * r);
+    }
+    $('scale').value = opts.scale; $('scaleOut').textContent = '×' + fmt(opts.scale);
+    $('optMeet').checked = opts.meet; $('optMeasure').checked = opts.measure; $('optSnap').checked = opts.snap; $('optGrid').checked = opts.grid; $('optCentres').checked = opts.centres;
+    var tb = $('tbody'); tb.textContent = '';
+    $('table').hidden = !opts.measure || !circles.length;
+    if (opts.measure) circles.forEach(function (c) {
+      var tr = document.createElement('tr'), r = RS(c);
+      var td = document.createElement('td'), s = document.createElement('span'); s.className = 'sw'; s.style.cssText = c.k ? 'background: var(--ink)' : '--h:' + c.h; td.appendChild(s); td.appendChild(document.createTextNode(label(c))); tr.appendChild(td);
+      [fmt(r), fmt(2 * Math.PI * r), fmt(Math.PI * r * r)].forEach(function (v) { var d = document.createElement('td'); d.textContent = v; tr.appendChild(d); });
+      tb.appendChild(tr);
+    });
+    var cross = m.pts.filter(function (p) { return !p.t; }).length, tan = m.pts.length - cross;
+    if (pulse === 1) $('summary').textContent = opts.meet && circles.length > 1 ? cross + ' crossing point' + (cross === 1 ? '' : 's') + (tan ? ' · ' + tan + ' touching point' + (tan === 1 ? '' : 's') + ' (hollow)' : '') : '';
+  }
+
+  // --- pointer --------------------------------------------------------
+  function toSvg(e) { var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; var m = svg.getScreenCTM(); return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 }; }
+  function snap(v) { return opts.snap ? Math.round(v) : Math.round(v * 10) / 10; }
+  function nearestCentre(p, within) {
+    var best = null, bd = within;
+    for (var i = circles.length - 1; i >= 0; i--) { var c = circles[i], d = Math.hypot(c.cx - p.x, c.cy - p.y); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  function onStroke(p) {
+    for (var i = circles.length - 1; i >= 0; i--) { var c = circles[i]; if (Math.abs(Math.hypot(c.cx - p.x, c.cy - p.y) - R(c)) < .3) return c; }
+    return null;
+  }
+  /** The circle whose disc holds p: the smallest when circles nest, else the one whose centre is nearest. */
+  function insideCircle(p) {
+    var best = null, bd = 0;
+    for (var i = circles.length - 1; i >= 0; i--) {
+      var c = circles[i], r = R(c), d = Math.hypot(c.cx - p.x, c.cy - p.y);
+      if (d <= r && (!best || r < R(best) - 1e-6 || (Math.abs(r - R(best)) <= 1e-6 && d < bd))) { best = c; bd = d; }
+    }
+    return best;
+  }
+  // How close (in grid units) a dragged centre must come before it snaps; crossing points pull hardest. The grid
+  // targets (grid points, and where an outline crosses a grid line) only count while "Snap to the grid" is on.
+  var PULL = { meet: .6, centre: .45, cross: .4, grid: .32, edge: .28 };
+  /** Every snap target near p for the dragged circle's centre, each scored by distance relative to its pull (lower is better). */
+  function snapTargets(p, self, reach) {
+    var others = circles.filter(function (c) { return c !== self; }), out = [];
+    function add(x, y, kind, id) { var d = Math.hypot(x - p.x, y - p.y); if (d < PULL[kind] * reach && x >= 0 && x <= N && y >= 0 && y <= N) out.push({ x: x, y: y, kind: kind, id: id, score: d / PULL[kind] }); }
+    meetings(others).pts.forEach(function (q) { add(q.x, q.y, 'meet', 'meet:' + q.x.toFixed(3) + ',' + q.y.toFixed(3)); });
+    others.forEach(function (c) {
+      var r = R(c), d = Math.hypot(p.x - c.cx, p.y - c.cy);
+      add(c.cx, c.cy, 'centre', 'centre:' + c.id);
+      if (d > 1e-6) add(c.cx + (p.x - c.cx) * r / d, c.cy + (p.y - c.cy) * r / d, 'edge', 'edge:' + c.id);
+      if (!opts.snap) return;
+      for (var k = Math.floor(p.x) - 1; k <= Math.ceil(p.x) + 1; k++) { var ox = k - c.cx; if (Math.abs(ox) <= r) { var oy = Math.sqrt(r * r - ox * ox); add(k, c.cy + oy, 'cross', 'cross:' + c.id + ':x' + k + '+'); add(k, c.cy - oy, 'cross', 'cross:' + c.id + ':x' + k + '-'); } }
+      for (k = Math.floor(p.y) - 1; k <= Math.ceil(p.y) + 1; k++) { var oy2 = k - c.cy; if (Math.abs(oy2) <= r) { var ox2 = Math.sqrt(r * r - oy2 * oy2); add(c.cx + ox2, k, 'cross', 'cross:' + c.id + ':y' + k + '+'); add(c.cx - ox2, k, 'cross', 'cross:' + c.id + ':y' + k + '-'); } }
+    });
+    if (opts.snap) add(Math.round(p.x), Math.round(p.y), 'grid', 'grid:' + Math.round(p.x) + ',' + Math.round(p.y));
+    return out;
+  }
+  /**
+   * The spot the dragged centre snaps to near p, or null. Points (crossings, centres, grid) beat sliding along an
+   * outline; among them the best score wins. The current target is kept until another is clearly better, so the
+   * circle doesn't flicker between close neighbours.
+   */
+  function geoSnap(p, self, prev) {
+    function rank(t) { return t.kind === 'edge' ? 1 : 0; }
+    function better(a, b) { return !b || rank(a) < rank(b) || (rank(a) === rank(b) && a.score < b.score); }
+    var best = null, held = null;
+    snapTargets(p, self, 1.25).forEach(function (t) { if (t.score < 1 && better(t, best)) best = t; if (prev && t.id === prev.id) held = t; });
+    if (held && (!best || (rank(best) >= rank(held) && best.score > held.score * 0.6))) return held;
+    return best;
+  }
+  var drag = null;
+  svg.addEventListener('pointerdown', function (e) {
+    var p = toSvg(e), c = nearestCentre(p, .75);
+    // A press near a centre grabs that circle at once; a press elsewhere inside a circle grabs it once the finger moves,
+    // so a plain tap inside a circle still adds a new one at the grid point.
+    drag = { start: p, c: c, inside: c ? null : insideCircle(p), moved: false, id: e.pointerId, ox: c ? c.cx : 0, oy: c ? c.cy : 0, snap: null };
+    try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+    if (c) { sel = c.id; draw(); }
+    e.preventDefault();
+  });
+  svg.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var p = toSvg(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    if (!drag.moved && Math.hypot(dx, dy) < .25) return;
+    if (!drag.moved && !drag.c && drag.inside) { drag.c = drag.inside; drag.ox = drag.c.cx; drag.oy = drag.c.cy; sel = drag.c.id; }
+    if (!drag.moved && drag.c) checkpoint();
+    drag.moved = true;
+    if (drag.c) {
+      var raw = { x: clamp(drag.ox + dx, 0, N), y: clamp(drag.oy + dy, 0, N) }, g = geoSnap(raw, drag.c, drag.snap);
+      var nx = g ? g.x : clamp(snap(raw.x), 0, N), ny = g ? g.y : clamp(snap(raw.y), 0, N);
+      var changed = (g ? g.id : '') !== (drag.snap ? drag.snap.id : '');
+      drag.snap = g;
+      if (nx !== drag.c.cx || ny !== drag.c.cy || changed) {
+        drag.c.cx = nx; drag.c.cy = ny;
+        if (changed && g) buzz(g.kind === 'meet' ? 14 : g.kind === 'grid' ? 4 : 8); else if (!g && opts.snap) buzz(4);
+        draw();
+      }
+    }
+  });
+  function end(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag; drag = null;
+    if (d.snap) draw();
+    if (d.c) { if (d.moved) persist(); return; }
+    if (d.moved) return;
+    var s = onStroke(d.start);
+    if (s) { sel = s.id; draw(); return; }
+    var x = clamp(Math.round(d.start.x), 0, N), y = clamp(Math.round(d.start.y), 0, N);
+    if (!opts.snap) { x = clamp(snap(d.start.x), 0, N); y = clamp(snap(d.start.y), 0, N); }
+    if (Math.hypot(x - d.start.x, y - d.start.y) > .45 && opts.snap) { sel = null; draw(); return; }
+    checkpoint();
+    var c = { id: nextId++, cx: x, cy: y, r: 2, h: HUES[circles.length % HUES.length] };
+    circles.push(c); sel = c.id; persist(); buzz(10); draw();
+  }
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', function (e) { if (drag && drag.c && drag.moved) persist(); var had = drag && drag.snap; drag = null; if (had) draw(); });
+
+  svg.addEventListener('keydown', function (e) {
+    var c = byId(sel), step = opts.snap ? 1 : .1, map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!c) { if (e.key === 'Tab') return; if (circles.length && /^Arrow/.test(e.key)) { sel = circles[0].id; draw(); e.preventDefault(); } return; }
+    if (map[e.key]) { checkpoint(); c.cx = clamp(snap(c.cx + map[e.key][0] * step), 0, N); c.cy = clamp(snap(c.cy + map[e.key][1] * step), 0, N); }
+    else if (e.key === '+' || e.key === '=') { checkpoint(); c.r = clamp(c.r + (opts.snap ? .5 : .1), .5, 8); }
+    else if (e.key === '-') { checkpoint(); c.r = clamp(c.r - (opts.snap ? .5 : .1), .5, 8); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { removeSel(); e.preventDefault(); return; }
+    else if (e.key === 'Escape') { sel = null; }
+    else return;
+    e.preventDefault(); persist(); draw();
+  });
+
+  // --- controls -------------------------------------------------------
+  HUES.forEach(function (h) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'hue'; b.dataset.h = h; b.style.cssText = '--h:' + h; b.setAttribute('aria-label', 'Hue ' + h + '°');
+    b.onclick = function () { var c = byId(sel); if (!c) return; checkpoint(); c.h = h; c.k = false; persist(); draw(); };
+    $('hues').appendChild(b);
+  });
+  var sliding = false;
+  $('radius').addEventListener('input', function () { var c = byId(sel); if (!c) return; if (!sliding) { checkpoint(); sliding = true; } c.r = +this.value; draw(); });
+  $('radius').addEventListener('change', function () { sliding = false; persist(); });
+  $('scale').addEventListener('input', function () { opts.scale = +this.value; draw(); });
+
+  // Animate: the whole drawing's scale breathes around the chosen scale.
+  // Paused while a circle is dragged; off under reduced motion.
+  var pulse = 1, animT0 = 0, animFrame = 0, still = matchMedia('(prefers-reduced-motion: reduce)');
+  function breathe(t) { return 1 + .12 * Math.sin(t * Math.PI * 2 / 4); }
+  function animate(now) {
+    animFrame = 0; if (!anim || still.matches || document.hidden) { if (pulse !== 1) { pulse = 1; draw(); } return; }
+    if (!animT0) animT0 = now; var k = breathe((now - animT0) / 1000);
+    if (!dragging() && Math.abs(k - pulse) > 1e-4) { pulse = k; draw(); }
+    animFrame = requestAnimationFrame(animate);
+  }
+  function dragging() { return !!drag; }
+  function setAnim(on) {
+    anim = on; animT0 = 0; $('optAnim').checked = on;
+    if (!animFrame) animFrame = requestAnimationFrame(animate);
+  }
+  $('optAnim').onchange = function () { setAnim(this.checked); };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !animFrame) animFrame = requestAnimationFrame(animate); });
+  still.addEventListener && still.addEventListener('change', function () { if (!animFrame) animFrame = requestAnimationFrame(animate); });
+  setAnim(anim);
+  $('scale').addEventListener('change', saveOpts);
+  $('optMeet').onchange = function () { opts.meet = this.checked; saveOpts(); draw(); };
+  $('optMeasure').onchange = function () { opts.measure = this.checked; saveOpts(); draw(); };
+  $('optSnap').onchange = function () { opts.snap = this.checked; saveOpts(); draw(); };
+  $('optGrid').onchange = function () { opts.grid = this.checked; saveOpts(); draw(); };
+  $('optCentres').onchange = function () { opts.centres = this.checked; saveOpts(); draw(); };
+  function removeSel() { var c = byId(sel); if (!c) return; checkpoint(); circles.splice(circles.indexOf(c), 1); sel = null; persist(); draw(); }
+  $('del').onclick = removeSel;
+  $('dup').onclick = function () {
+    var c = byId(sel); if (!c) return; checkpoint();
+    var d = { id: nextId++, cx: clamp(c.cx + 1, 0, N), cy: clamp(c.cy + 1, 0, N), r: c.r, h: HUES[(HUES.indexOf(c.h) + 1) % HUES.length] || HUES[0] };
+    circles.push(d); sel = d.id; persist(); draw();
+  };
+  $('undo').onclick = function () {
+    if (!history.length) return;
+    try { circles = JSON.parse(history.pop()).filter(valid); } catch (e) {}
+    if (!byId(sel)) sel = null;
+    $('undo').disabled = !history.length; persist(); draw();
+  };
+  Object.keys(PRESETS).forEach(function (name) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = name;
+    b.onclick = function () { loadPreset(name); persist(); draw(); toast(name + ' — undo brings your circles back'); };
+    $('presets').appendChild(b);
+  });
+  var clear = document.createElement('button'); clear.type = 'button'; clear.className = 'ghost'; clear.textContent = 'Clear';
+  clear.onclick = function () { if (!circles.length) return; checkpoint(); circles = []; sel = null; persist(); draw(); };
+  $('presets').appendChild(clear);
+
+  $('export').onclick = function () {
+    pulse = 1; // export the drawing at its set scale, not mid-animation
+    var m = opts.meet ? meetings() : { pts: [] }, pad = .6, out = [];
+    out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + -pad + ' ' + -pad + ' ' + (N + 2 * pad) + ' ' + (N + 2 * pad) + '" width="' + (N + 2 * pad) * 40 + '" height="' + (N + 2 * pad) * 40 + '">');
+    out.push('<rect x="' + -pad + '" y="' + -pad + '" width="' + (N + 2 * pad) + '" height="' + (N + 2 * pad) + '" fill="#ffffff"/>');
+    if (opts.grid) for (var i = 0; i <= N; i++) out.push('<line x1="' + i + '" y1="0" x2="' + i + '" y2="' + N + '" stroke="#dde2ec" stroke-width=".03"/><line x1="0" y1="' + i + '" x2="' + N + '" y2="' + i + '" stroke="#dde2ec" stroke-width=".03"/>');
+    circles.forEach(function (c) {
+      var col = c.k ? '#1d1d1f' : 'hsl(' + c.h + ' 72% 46%)';
+      out.push('<circle cx="' + c.cx + '" cy="' + c.cy + '" r="' + fmt(R(c)) + '" stroke="' + col + '" stroke-width=".07" fill="' + (c.k ? 'none' : 'hsl(' + c.h + ' 72% 46% / .14)') + '"/>');
+      if (opts.centres) out.push('<circle cx="' + c.cx + '" cy="' + c.cy + '" r=".1" fill="' + col + '"/>');
+    });
+    m.pts.forEach(function (p) { out.push('<circle cx="' + fmt(p.x) + '" cy="' + fmt(p.y) + '" r=".1" fill="#e8590c"/>'); });
+    out.push('</svg>');
+    var url = URL.createObjectURL(new Blob([out.join('\n')], { type: 'image/svg+xml' }));
+    var a = document.createElement('a'); a.href = url; a.download = 'circles.svg'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  };
+
+  persist();
+  draw();
+})();
+</script>
+</body>
+</html>

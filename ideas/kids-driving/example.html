@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A little red car for toddlers to drive — big bright buttons, no way to lose, lots of honking.">
+<meta name="jones:icon" content="🚙">
+<title>Little Red Car</title>
+<style>
+  :root { color-scheme: light dark; --sky: #9be3ff; --hill: #7ccf6b; --grass: #5cb85c; --road: #6c757d; --line: #ffffff; --btn: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .controls { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+  .controls button { pointer-events: auto; width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--btn); font-size: 46px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+  .controls button:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .controls .horn { width: 110px; height: 110px; font-size: 54px; background: #ffd43b; }
+  button:focus-visible { outline: 5px solid #ff6b6b; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .done { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 18px; background: rgba(0,0,0,.35); animation: pop .3s ease-out; }
+  .done .big { font-size: 110px; line-height: 1; } .done .stars { font-size: 44px; letter-spacing: 6px; }
+  .done button { width: 150px; height: 110px; border-radius: 30px; border: 0; background: var(--btn); font-size: 60px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+  @keyframes pop { from { opacity: 0; transform: scale(.9); } }
+  @media (prefers-reduced-motion: reduce) { .done { animation: none; } }
+  .count { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 22px; letter-spacing: 2px; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A little red car driving along a road, collecting stars and balloons."></canvas>
+<div class="count" id="count" aria-live="polite"></div>
+<div class="done" id="done" hidden role="dialog" aria-label="Home! You collected everything."><div class="big" aria-hidden="true">🏠🎉</div><div class="stars" aria-hidden="true">⭐⭐⭐</div><button type="button" id="again" aria-label="Drive again">🚗</button></div>
+<div class="controls">
+  <button type="button" id="left" aria-label="Move left">⬅️</button>
+  <button type="button" class="horn" id="horn" aria-label="Honk the horn">📯</button>
+  <button type="button" id="right" aria-label="Move right">➡️</button>
+</div>
+<script>
+(function () {
+  // No way to lose, no text needed. Collected treasures are remembered.
+  var KEY = 'little-red-car:collected';
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d'), W, H, t = 0, lane = 1, carX = 0, items = [], bursts = [], honk = 0, collected = 0;
+  try { collected = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function resize() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); carX = laneX(lane); }
+  function road() { var top = H * .42, bot = H * .98; return { top: top, bot: bot, wTop: W * .22, wBot: W * .95 }; }
+  function carYPos() { return Math.min(road().bot - 120, H - 250); }
+  function laneX(l, y) { var r = road(), yy = y == null ? carYPos() : y, k = (yy - r.top) / (r.bot - r.top), w = r.wTop + (r.wBot - r.wTop) * k; return W / 2 + (l - 1) * w / 3; }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function sound(kind) {
+    try {
+      var a = sfx(); if (!a) return; var audio = a.ctx;
+      var tt = audio.currentTime + .02;
+      var notes = kind === 'honk' ? [[392, .25, 'square'], [330, .25, 'square']] : [[784, .08, 'sine'], [1047, .12, 'sine'], [1319, .18, 'sine']];
+      notes.forEach(function (n, i) { var o = audio.createOscillator(), g = audio.createGain(); o.type = n[2]; o.frequency.value = n[0]; var st = tt + (kind === 'honk' ? i * .02 : i * .08); g.gain.setValueAtTime(.0001, st); g.gain.exponentialRampToValueAtTime(kind === 'honk' ? .08 : .12, st + .005); g.gain.exponentialRampToValueAtTime(.0001, st + n[1]); o.connect(g).connect(a.out); o.start(st); o.stop(st + n[1] + .02); });
+    } catch (e) {}
+  }
+  // A trip: after GOAL treasures the house comes down the road, and arriving ends the drive.
+  var GOAL = 20, trip = 0, home = null, arrived = false;
+  function spawn() { if (home || arrived) return; items.push({ lane: Math.floor(Math.random() * 3), y: road().top, kind: ['⭐', '🎈', '⭐', '🍎', '🎈'][Math.floor(Math.random() * 5)] }); }
+  function drawCar(x, y, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(0, 46, 70, 12, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e03131'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-64, -10, 128, 50, 14) : ctx.rect(-64, -10, 128, 50); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-40, -10); ctx.quadraticCurveTo(-30, -48, 0, -48); ctx.quadraticCurveTo(30, -48, 40, -10); ctx.fill();
+    ctx.fillStyle = '#d0ebff'; ctx.beginPath(); ctx.moveTo(-30, -12); ctx.quadraticCurveTo(-22, -38, 0, -38); ctx.quadraticCurveTo(22, -38, 30, -12); ctx.fill();
+    ctx.fillStyle = '#212529'; [-40, 40].forEach(function (wx) { ctx.beginPath(); ctx.arc(wx, 40, 16, 0, 7); ctx.fill(); ctx.fillStyle = '#adb5bd'; ctx.beginPath(); ctx.arc(wx, 40, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#212529'; });
+    ctx.fillStyle = isDark() ? '#fff3bf' : '#ffe066'; [-50, 50].forEach(function (lx) { ctx.beginPath(); ctx.arc(lx, 12, 7, 0, 7); ctx.fill(); });
+    // Headlights reach up the road ahead: the beams narrow towards the horizon and fade out.
+    if (isDark()) { var beam = ctx.createLinearGradient(0, 6, 0, -190); beam.addColorStop(0, 'rgba(255,243,191,.32)'); beam.addColorStop(1, 'rgba(255,243,191,0)'); ctx.fillStyle = beam; ctx.beginPath(); ctx.moveTo(-58, 8); ctx.lineTo(-22, -190); ctx.lineTo(-4, -190); ctx.lineTo(-40, 8); ctx.fill(); ctx.beginPath(); ctx.moveTo(40, 8); ctx.lineTo(4, -190); ctx.lineTo(22, -190); ctx.lineTo(58, 8); ctx.fill(); }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-14, 18, 6, 0, 7); ctx.arc(14, 18, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#212529'; ctx.beginPath(); ctx.arc(-14, 19, 3, 0, 7); ctx.arc(14, 19, 3, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#212529'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 26, 9, .2, Math.PI - .2); ctx.stroke();
+    ctx.restore();
+  }
+  var last = performance.now(), spawnT = 0;
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000); last = now; var speed = reduced ? .35 : 1; t += dt * speed; spawnT += dt * speed;
+    if (spawnT > 1.4) { spawnT = 0; spawn(); }
+    var r = road(), dark = isDark();
+    ctx.fillStyle = css('--sky'); ctx.fillRect(0, 0, W, H);
+    if (dark) { ctx.fillStyle = '#fff'; for (var i = 0; i < 30; i++) { ctx.globalAlpha = .4 + .4 * Math.sin(t * 2 + i); ctx.fillRect((i * 137) % W, (i * 71) % (H * .35), 2, 2); } ctx.globalAlpha = 1; ctx.fillStyle = '#fff9db'; ctx.beginPath(); ctx.arc(W * .8, H * .12, 26, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = '#ffd43b'; ctx.beginPath(); ctx.arc(W * .82, H * .12, 34, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.9)'; [[.2, .12], [.5, .2], [.12, .28]].forEach(function (cl, k) { var x = ((cl[0] * W + t * 20 * (k + 1)) % (W + 120)) - 60; ctx.beginPath(); ctx.arc(x, cl[1] * H, 22, 0, 7); ctx.arc(x + 24, cl[1] * H - 8, 26, 0, 7); ctx.arc(x + 50, cl[1] * H, 20, 0, 7); ctx.fill(); }); }
+    ctx.fillStyle = css('--hill'); ctx.beginPath(); ctx.moveTo(0, r.top); for (var x = 0; x <= W; x += 20) ctx.lineTo(x, r.top - 30 - Math.sin(x * .01 + 1) * 24); ctx.lineTo(W, r.top); ctx.fill();
+    ctx.fillStyle = css('--grass'); ctx.fillRect(0, r.top, W, H - r.top);
+    ctx.fillStyle = css('--road'); ctx.beginPath(); ctx.moveTo(W / 2 - r.wTop / 2, r.top); ctx.lineTo(W / 2 + r.wTop / 2, r.top); ctx.lineTo(W / 2 + r.wBot / 2, r.bot + 40); ctx.lineTo(W / 2 - r.wBot / 2, r.bot + 40); ctx.fill();
+    ctx.fillStyle = css('--line');
+    for (var k = 0; k < 12; k++) { var f = ((k / 12 + t * .5) % 1), y = r.top + (f * f) * (r.bot - r.top + 40), h = 8 + f * 26; [0, 2].forEach(function (li) { var lx = W / 2 + (li - 1) * ((r.wTop + (r.wBot - r.wTop) * ((y - r.top) / (r.bot - r.top))) / 6); ctx.fillRect(lx - (1 + f * 3), y, 2 + f * 6, h); }); }
+    carX += (laneX(lane) - carX) * Math.min(1, dt * 10);
+    items.forEach(function (it) { it.y += (60 + (it.y - r.top) * 1.2) * dt * speed; var s = .4 + (it.y - r.top) / (r.bot - r.top) * 1.1; ctx.font = (40 * s) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.kind, laneX(it.lane, it.y), it.y); });
+    var carY = carYPos();
+    if (home && !arrived) { home.y += (60 + (home.y - r.top) * 1.2) * dt * speed; var hs = .4 + (home.y - r.top) / (r.bot - r.top) * 1.6; ctx.font = (60 * hs) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', W / 2, home.y); if (home.y >= carY - 50) arrive(); }
+    items = items.filter(function (it) { if (it.lane === lane && Math.abs(it.y - carY) < 40) { collected++; trip++; if (trip >= GOAL && !home) home = { y: r.top }; try { localStorage.setItem(KEY, String(collected)); } catch (e) {} bursts.push({ x: laneX(lane), y: carY - 40, life: 1, kind: it.kind }); sound('ding'); return false; } return it.y < H + 40; });
+    bursts.forEach(function (b) { b.life -= dt; b.y -= 80 * dt; ctx.globalAlpha = Math.max(0, b.life); ctx.font = '44px system-ui, sans-serif'; for (var q = 0; q < 6; q++) { var a = q / 6 * Math.PI * 2 + (1 - b.life) * 3; ctx.fillText('✨', b.x + Math.cos(a) * (1 - b.life) * 70, b.y + Math.sin(a) * (1 - b.life) * 70); } ctx.globalAlpha = 1; });
+    bursts = bursts.filter(function (b) { return b.life > 0; });
+    var bounce = reduced ? 0 : Math.sin(t * 14) * 2, sc = Math.min(1.1, W / 420);
+    drawCar(carX, carY + bounce - (honk > 0 ? Math.sin(honk * 30) * 4 : 0), sc);
+    if (honk > 0) { honk -= dt; ctx.font = '40px system-ui'; ctx.fillText('🎵', carX + 70 * sc, carY - 70 * sc - (1 - honk) * 30); }
+    // How far along the trip: ten dots fill up, then the house.
+    var dots = Math.min(10, Math.floor(trip / 2)); var bar = '🟡'.repeat(dots) + '⚪'.repeat(10 - dots) + ' 🏠'; if ($('count').textContent !== bar) $('count').textContent = bar;
+    requestAnimationFrame(frame);
+  }
+  function arrive() {
+    arrived = true; items = []; sound('ding'); setTimeout(function () { sound('honk'); }, 250); if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 80]);
+    $('done').hidden = false; $('again').focus();
+  }
+  $('again').addEventListener('click', function () { trip = 0; home = null; arrived = false; items = []; spawnT = 0; $('done').hidden = true; });
+  // Little hands miss buttons: a tap anywhere on the left or right half of the road steers too.
+  canvas.addEventListener('pointerdown', function (e) { if (arrived) return; e.preventDefault(); move(e.clientX < W / 2 ? -1 : 1); });
+  function move(d) { lane = Math.max(0, Math.min(2, lane + d)); if (navigator.vibrate) navigator.vibrate(10); }
+  $('left').addEventListener('pointerdown', function (e) { e.preventDefault(); move(-1); });
+  $('right').addEventListener('pointerdown', function (e) { e.preventDefault(); move(1); });
+  $('horn').addEventListener('pointerdown', function (e) { e.preventDefault(); honk = 1; sound('honk'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') move(-1); if (e.key === 'ArrowRight') move(1); if (e.key === ' ' || e.key === 'h') { honk = 1; sound('honk'); } });
+  window.addEventListener('resize', resize);
+  resize(); for (var s = 0; s < 3; s++) { spawn(); items[s].y += s * 60; } requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

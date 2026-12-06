@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Decks of questions worth asking — for friends, couples, or people you’ve just met.">
+<meta name="jones:icon" content="🗨️">
+<title>Conversation Cards</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6efe6; --ink: #2b2420; --muted: #857466; --line: #e5d8c8; --card: #fffaf3; --friends: #e0793f; --couples: #c9476b; --ice: #3f8f8a; --mine: #7a62c9; --glow: rgba(224,121,63,.14); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #1a1512; --ink: #f5ebe0; --muted: #b4a293; --line: #3a302a; --card: #251e1a; --friends: #f09a62; --couples: #ee7896; --ice: #6cc3bd; --mine: #a896ec; --glow: rgba(240,154,98,.12); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #1a1512; --ink: #f5ebe0; --muted: #b4a293; --line: #3a302a; --card: #251e1a; --friends: #f09a62; --couples: #ee7896; --ice: #6cc3bd; --mine: #a896ec; --glow: rgba(240,154,98,.12); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  /* A card swiped out must not make the page wider: that turned the swipe into a sideways scroll and cancelled it. */
+  html, body { overflow-x: clip; }
+  body { margin: 0; background: radial-gradient(120% 70% at 50% 0%, var(--glow), transparent 70%), var(--bg); color: var(--ink); font: 16px/1.45 Georgia, "Iowan Old Style", serif; }
+  main { max-width: 560px; min-height: 100%; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .ui { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+  .decks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .deck { min-height: 40px; border-radius: 99px; border: 1.5px solid var(--line); background: none; color: var(--ink); font: 600 14px/1 -apple-system, "Segoe UI", system-ui, sans-serif; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .deck i { width: 10px; height: 10px; border-radius: 50%; }
+  .deck[aria-pressed="true"] { border-color: currentColor; background: var(--card); }
+  .deck small { color: var(--muted); font-weight: 500; }
+  .stage { flex: 1; display: grid; place-items: center; min-height: 360px; perspective: 1200px; }
+  .card { position: relative; width: 100%; max-width: 440px; aspect-ratio: 3 / 4; max-height: 62vh; cursor: pointer; transform-style: preserve-3d; touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
+  .face { position: absolute; inset: 0; border-radius: 26px; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; padding: 26px 24px; box-shadow: 0 18px 44px rgba(40,20,10,.18); }
+  .back { background: var(--accent, var(--friends)); color: #fff; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+  .back .big { font-size: 34px; font-weight: 600; }
+  .back .sub { font: 600 13px/1.3 -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+  .back .pattern { position: absolute; inset: 14px; border: 2px solid rgba(255,255,255,.35); border-radius: 18px; pointer-events: none; }
+  .front { background: var(--card); border: 1px solid var(--line); transform: rotateY(180deg); justify-content: space-between; }
+  .card.up { transform: rotateY(180deg); }
+  .tag { font: 700 12px/1 -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--accent, var(--friends)); }
+  .q { font-size: clamp(24px, 7vw, 32px); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+  .count { font: 500 13px/1 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--muted); }
+  .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .controls button, .ghost { min-height: 50px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: 600 15px/1.1 -apple-system, "Segoe UI", system-ui, sans-serif; cursor: pointer; padding: 0 10px; }
+  .controls .next { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .controls button[aria-pressed="true"] { color: var(--couples); border-color: var(--couples); }
+  .links { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .links button { min-height: 40px; border: 0; background: none; color: var(--muted); font: 600 14px/1 -apple-system, "Segoe UI", system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 0 8px; }
+  dialog { width: min(520px, calc(100% - 24px)); max-height: 80vh; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink); padding: 18px; }
+  dialog::backdrop { background: rgba(20,10,5,.45); }
+  dialog h2 { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+  dialog ul { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+  dialog li { display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  dialog li span { flex: 1; min-width: 0; }
+  dialog li small { display: block; font: 600 11px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  dialog li button { width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; flex: none; }
+  dialog textarea, dialog select { width: 100%; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px; font: 17px/1.35 Georgia, serif; }
+  dialog textarea { min-height: 90px; resize: vertical; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+  dialog .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .empty { color: var(--muted); font-style: italic; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible, .card:focus-visible { outline: 3px solid var(--friends); outline-offset: 3px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .card { transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+    .card.dragging { transition: none; }
+    .card.leave { transition: transform .28s ease-in, opacity .28s ease-in; opacity: 0; }
+  }
+  @media (max-height: 640px) { .stage { min-height: 300px; } .card { max-height: 52vh; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Conversation cards</h1><span class="count ui" id="left"></span></header>
+  <div class="decks" id="decks" role="group" aria-label="Decks"></div>
+  <div class="stage">
+    <div class="card" id="card" tabindex="0" role="button" aria-live="polite">
+      <div class="face back"><div class="pattern"></div><div class="sub" id="backDeck"></div><div class="big">Tap to turn over</div><div class="sub">then pass the phone</div></div>
+      <div class="face front"><div class="tag" id="tag"></div><div class="q" id="q"></div><div class="count" id="hint">Swipe or tap Next for another</div></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button type="button" id="skip">Skip</button>
+    <button type="button" id="fav" aria-pressed="false">♡ Keep</button>
+    <button type="button" class="next" id="next">Next →</button>
+  </div>
+  <div class="links"><button type="button" id="openFavs">Kept questions</button><button type="button" id="openAdd">Add your own</button><button type="button" id="restart">Start the decks over</button></div>
+</main>
+
+<dialog id="favs" aria-labelledby="favsTitle"><h2 id="favsTitle">Kept questions</h2><ul id="favList"></ul><p class="empty" id="favEmpty">Tap ♡ Keep on a card you liked and it appears here.</p><div class="row"><button class="ghost" type="button" data-close>Close</button></div></dialog>
+<dialog id="add" aria-labelledby="addTitle"><h2 id="addTitle">Your own questions</h2>
+  <form id="addForm" method="dialog"><label class="ui" for="newQ" style="font-size:13px;color:var(--muted)">Question</label><textarea id="newQ" required placeholder="What’s something you changed your mind about this year?"></textarea>
+  <label class="ui" for="newDeck" style="font-size:13px;color:var(--muted);display:block;margin-top:8px">Deck</label><select id="newDeck"></select>
+  <div class="row"><button class="ghost" type="button" data-close>Close</button><button class="ghost primary" type="submit">Add question</button></div></form>
+  <ul id="mineList" style="margin-top:14px"></ul>
+</dialog>
+
+<script>
+(function () {
+  var DECKS = [
+    { id: 'couples', name: 'Couples', color: 'var(--couples)', qs: [
+      'What was your very first impression of me — honestly?',
+      'When did you first know this was something special?',
+      'What’s a small thing I do that makes you feel loved?',
+      'Which of our days together would you happily live again?',
+      'What’s something you’ve learned from me?',
+      'What does a perfect lazy Sunday together look like to you?',
+      'Is there something you’ve wanted to tell me but haven’t found the moment for?',
+      'What’s a dream you have that I might not know about?',
+      'How do you like to be comforted when you’ve had a bad day?',
+      'What’s one thing we do better as a team than either of us alone?',
+      'Which trip together would you choose to repeat, and why?',
+      'What’s a habit of mine you secretly find adorable?',
+      'What would you like us to do more of this year?',
+      'What does home mean to you?',
+      'What song reminds you of us?',
+      'What’s a challenge we got through that you’re proud of?',
+      'How have we changed each other since we met?',
+      'What’s your favourite way to spend time with me when we have no plans?',
+      'Where do you picture us in ten years, on a normal Tuesday?',
+      'What’s a way I could support you better right now?',
+      'Which of your friends’ relationships do you admire, and what about it?',
+      'What’s a tiny moment with me you still think about?',
+      'If we started a small tradition this month, what should it be?',
+      'What’s one thing you’d like to learn together?',
+      'What made you laugh the hardest with me?',
+      'How do you know when I’m really happy?',
+      'What’s something you’re looking forward to about getting older together?',
+      'What do you need more of from me — and less of?',
+      'What was the best surprise we ever gave each other?',
+      'What’s a question you have always wanted to ask me?',
+      'When do you feel closest to me?',
+      'What would you tell us on the day we met?'
+    ] },
+    { id: 'friends', name: 'Friends', color: 'var(--friends)', qs: [
+      'What’s a small thing that made you really happy this week?',
+      'Which memory of us do you think about more than I would guess?',
+      'What’s a hill you would genuinely die on?',
+      'If you could master one skill overnight, what would you pick and what would you do first?',
+      'What’s the best advice you ignored?',
+      'What did you believe as a child that makes you laugh now?',
+      'Who in your life deserves more credit than they get?',
+      'What’s something you’re quietly proud of?',
+      'If our friendship were a film, what genre would it be — and who plays you?',
+      'What would your perfect ordinary Saturday look like?',
+      'What’s a risk you’re glad you took?',
+      'Which song instantly takes you back to a specific year?',
+      'What’s something you’d love to be asked about more often?',
+      'When did you last change your mind about something important?',
+      'What’s a tradition you would like to start?',
+      'What do you think you will be nostalgic for in ten years?',
+      'Who were you at fifteen, in three words?',
+      'What’s the most “you” thing you own?',
+      'What are you looking forward to that nobody knows about?',
+      'Which place have you been that you still daydream about?',
+      'What’s a compliment you received that stuck with you?',
+      'If you could relive one day just as it was, which would it be?',
+      'What’s a thing you are bad at but love doing anyway?',
+      'What would you do with a whole year off and enough money?',
+      'What habit changed your life more than you expected?',
+      'What’s the funniest misunderstanding you have been part of?',
+      'Which fictional world would you actually want to live in?',
+      'What’s something you are trying to get better at right now?',
+      'What’s the kindest thing a stranger has done for you?',
+      'If you wrote a book, what would it be about?',
+      'What do you wish more people knew about you?',
+      'What’s one thing we should definitely do together this year?'
+    ] },
+    { id: 'ice', name: 'Strangers', color: 'var(--ice)', qs: [
+      'What’s something you’re excited about at the moment?',
+      'What was the highlight of your last week?',
+      'What’s your go-to comfort food?',
+      'What’s the best thing you’ve watched, read, or listened to lately?',
+      'Where did you grow up, and what was it like?',
+      'What’s a skill you have that would surprise people?',
+      'Morning person or night owl — and has that always been true?',
+      'What’s a place you would recommend everyone visits once?',
+      'What did you want to be when you were little?',
+      'What’s a small luxury you refuse to give up?',
+      'What’s the most interesting thing you’ve learned this month?',
+      'If you could have dinner with anyone, living or not, who would it be?',
+      'What’s your favourite way to spend a free afternoon?',
+      'What’s a hobby you’d like to pick up one day?',
+      'What’s the best meal you have ever had?',
+      'Which app on your phone could you not live without?',
+      'What’s a fun fact about you that people rarely guess?',
+      'Are you a planner or do you go with the flow?',
+      'What’s a song you never skip?',
+      'What’s the last thing that made you laugh out loud?',
+      'What’s your favourite season, and what do you do in it?',
+      'What’s a job you would try for one week, just to see?',
+      'Tea, coffee, or neither — and how do you take it?',
+      'What’s something on your list to do this year?',
+      'What was your first job?',
+      'Which three words would your friends use to describe you?',
+      'What’s the best piece of advice you’ve been given?',
+      'Do you have a favourite local spot around here?',
+      'What’s a movie you could watch again and again?',
+      'What’s the most spontaneous thing you have done?',
+      'If you had a free ticket anywhere tomorrow, where would you go?',
+      'What’s something you’re curious about right now?'
+    ] }
+  ];
+  // Your own questions can join any deck, or a Custom deck of their own.
+  var MINE = { id: 'mine', name: 'Custom', color: 'var(--mine)', qs: [] };
+  function decks() { return mine.some(function (m) { return m.deck === 'mine'; }) ? DECKS.concat(MINE) : DECKS; }
+  function allIds() { return decks().map(function (d) { return d.id; }); }
+  var K = { decks: 'talk:decks', seen: 'talk:seen', favs: 'talk:favs', mine: 'talk:mine', current: 'talk:current' };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+  var chosen = read(K.decks, ['friends', 'couples', 'ice']), seen = read(K.seen, {}), favs = read(K.favs, []), mine = read(K.mine, []), current = read(K.current, null), up = false;
+  if (!Array.isArray(chosen) || !chosen.length) chosen = ['friends', 'couples', 'ice'];
+  if (!seen || typeof seen !== 'object') seen = {}; if (!Array.isArray(favs)) favs = []; if (!Array.isArray(mine)) mine = [];
+
+  // Every card has a stable id: "friends:3", or "mine:<id>" for your own.
+  function cards() {
+    var list = [];
+    DECKS.forEach(function (d) { d.qs.forEach(function (q, i) { list.push({ id: d.id + ':' + i, deck: d.id, q: q }); }); });
+    mine.forEach(function (m) { list.push({ id: 'mine:' + m.id, deck: m.deck, q: m.q, mine: true }); });
+    return list;
+  }
+  function byId(id) { var all = cards(); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
+  function deckOf(id) { for (var i = 0; i < DECKS.length; i++) if (DECKS[i].id === id) return DECKS[i]; return MINE; }
+  function pool() { return cards().filter(function (c) { return chosen.indexOf(c.deck) >= 0; }); }
+  function unseen() { return pool().filter(function (c) { return !seen[c.id]; }); }
+
+  function draw() {
+    var left = unseen();
+    if (!left.length) {
+      // Deck used up: start the chosen decks over, but not with the card just shown.
+      pool().forEach(function (c) { delete seen[c.id]; });
+      left = pool().filter(function (c) { return c.id !== current; });
+      if (!left.length) left = pool();
+    }
+    var arr = new Uint32Array(1); crypto.getRandomValues(arr);
+    var c = left[arr[0] % left.length];
+    current = c ? c.id : null; if (c) seen[c.id] = true;
+    write(K.seen, seen); write(K.current, current);
+  }
+
+  // Tapping a deck plays that deck alone; "All" brings every deck back.
+  function renderDecks() {
+    var box = $('decks'), ids = allIds(); box.textContent = '';
+    var all = document.createElement('button'); all.type = 'button'; all.className = 'deck'; all.textContent = 'All'; all.style.color = 'var(--ink)';
+    all.setAttribute('aria-pressed', String(ids.every(function (id) { return chosen.indexOf(id) >= 0; })));
+    all.addEventListener('click', function () { chosen = ids.slice(); write(K.decks, chosen); render(); }); box.append(all);
+    decks().forEach(function (d) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'deck'; b.style.color = d.color;
+      var on = chosen.indexOf(d.id) >= 0; b.setAttribute('aria-pressed', String(on));
+      var dot = document.createElement('i'); dot.style.background = d.color;
+      var name = document.createElement('span'); name.style.color = 'var(--ink)'; name.textContent = d.name;
+      var mineCount = mine.filter(function (m) { return m.deck === d.id; }).length;
+      var n = document.createElement('small'); n.textContent = d.qs.length + mineCount;
+      b.append(dot, name, n); b.setAttribute('aria-pressed', String(on && chosen.length === 1));
+      b.addEventListener('click', function () {
+        chosen = [d.id]; write(K.decks, chosen);
+        if (current && chosen.indexOf((byId(current) || {}).deck) < 0) { draw(); up = false; }
+        render();
+      });
+      box.append(b);
+    });
+  }
+
+  function render() {
+    renderDecks();
+    var c = current && byId(current);
+    if (!c || chosen.indexOf(c.deck) < 0) { draw(); c = byId(current); }
+    var d = deckOf(c.deck), card = $('card');
+    card.style.setProperty('--accent', d.color);
+    card.classList.toggle('up', up);
+    $('backDeck').textContent = d.name + (c.mine && c.deck !== 'mine' ? ' · yours' : '');
+    $('tag').textContent = d.name + (c.mine && c.deck !== 'mine' ? ' · your own' : '');
+    $('q').textContent = up ? c.q : '';
+    card.setAttribute('aria-label', up ? d.name + ' question: ' + c.q : d.name + ' card, face down. Tap to turn it over.');
+    var isFav = favs.indexOf(c.id) >= 0; $('fav').setAttribute('aria-pressed', String(isFav)); $('fav').textContent = isFav ? '♥ Kept' : '♡ Keep';
+    $('fav').disabled = !up; $('next').textContent = up ? 'Next →' : 'Turn over';
+    var left = unseen().length; $('left').textContent = left + ' of ' + pool().length + ' left';
+  }
+
+  function flip() { if (up) return; up = true; if (navigator.vibrate) navigator.vibrate(8); render(); }
+  function next(dir) {
+    var card = $('card');
+    function go() { draw(); up = false; card.classList.remove('leave'); card.style.transform = ''; render(); }
+    if (reduced.matches) { go(); return; }
+    card.classList.add('leave'); card.style.transform = 'translateX(' + (dir || -1) * 120 + '%) rotate(' + (dir || -1) * 12 + 'deg)' + (up ? ' rotateY(180deg)' : '');
+    setTimeout(function () { card.classList.add('dragging'); go(); requestAnimationFrame(function () { card.classList.remove('dragging'); }); }, 280);
+  }
+
+  // Swipe sideways for the next card; a plain tap turns it over.
+  (function () {
+    var card = $('card'), x0 = null, y0 = 0, dx = 0, moved = false;
+    card.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; });
+    card.addEventListener('pointermove', function (e) {
+      if (x0 == null) return; dx = e.clientX - x0;
+      if (!moved && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - y0)) { moved = true; card.classList.add('dragging'); try { card.setPointerCapture(e.pointerId); } catch (x) {} }
+      if (moved) card.style.transform = 'translateX(' + dx + 'px) rotate(' + dx / 20 + 'deg)' + (up ? ' rotateY(180deg)' : '');
+    });
+    function end() {
+      if (x0 == null) return; x0 = null; card.classList.remove('dragging');
+      if (moved && Math.abs(dx) > 80) next(dx > 0 ? 1 : -1);
+      else if (moved) { card.style.transform = ''; render(); }
+      else if (!up) flip();
+    }
+    card.addEventListener('pointerup', end); card.addEventListener('pointercancel', function () { x0 = null; card.classList.remove('dragging'); card.style.transform = ''; });
+    card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (up) next(-1); else flip(); } if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') next(e.key === 'ArrowRight' ? 1 : -1); });
+  })();
+
+  $('next').addEventListener('click', function () { if (!up) flip(); else next(-1); });
+  $('skip').addEventListener('click', function () { next(1); });
+  $('fav').addEventListener('click', function () {
+    var i = favs.indexOf(current); if (i >= 0) favs.splice(i, 1); else favs.unshift(current); write(K.favs, favs); render();
+  });
+  $('restart').addEventListener('click', function () { if (!confirm('Put every card back in the chosen decks?')) return; pool().forEach(function (c) { delete seen[c.id]; }); draw(); up = false; render(); });
+
+  function openDialog(d) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+  function renderFavs() {
+    var ul = $('favList'); ul.textContent = '';
+    favs.forEach(function (id) {
+      var c = byId(id); if (!c) return;
+      var li = document.createElement('li'), s = document.createElement('span'), tag = document.createElement('small'), x = document.createElement('button');
+      tag.textContent = deckOf(c.deck).name; s.append(tag, document.createTextNode(c.q));
+      x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remove from kept');
+      x.addEventListener('click', function () { favs = favs.filter(function (f) { return f !== id; }); write(K.favs, favs); renderFavs(); render(); });
+      li.append(s, x); ul.append(li);
+    });
+    $('favEmpty').hidden = ul.children.length > 0;
+  }
+  $('openFavs').addEventListener('click', function () { renderFavs(); openDialog($('favs')); });
+
+  DECKS.concat(MINE).forEach(function (d) { var o = document.createElement('option'); o.value = d.id; o.textContent = d.name; $('newDeck').append(o); });
+  function renderMine() {
+    var ul = $('mineList'); ul.textContent = '';
+    mine.forEach(function (m) {
+      var li = document.createElement('li'), s = document.createElement('span'), tag = document.createElement('small'), x = document.createElement('button');
+      tag.textContent = deckOf(m.deck).name; s.append(tag, document.createTextNode(m.q));
+      x.type = 'button'; x.textContent = '🗑'; x.setAttribute('aria-label', 'Delete your question');
+      x.addEventListener('click', function () { if (!confirm('Delete this question?')) return; mine = mine.filter(function (y) { return y.id !== m.id; }); write(K.mine, mine); renderMine(); render(); });
+      li.append(s, x); ul.append(li);
+    });
+  }
+  $('openAdd').addEventListener('click', function () { $('newDeck').value = chosen.length === 1 ? chosen[0] : 'mine'; renderMine(); openDialog($('add')); $('newQ').focus(); });
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var q = $('newQ').value.trim(); if (!q) return;
+    var deck = $('newDeck').value; mine.unshift({ id: Date.now().toString(36), deck: deck, q: q }); write(K.mine, mine);
+    // A first Custom question adds that deck; if every deck was playing, it plays too.
+    if (deck === 'mine' && chosen.indexOf('mine') < 0 && DECKS.every(function (x) { return chosen.indexOf(x.id) >= 0; })) { chosen = chosen.concat('mine'); write(K.decks, chosen); }
+    $('newQ').value = ''; renderMine(); render();
+  });
+
+  addEventListener('storage', function (e) {
+    if (!e.key || e.key.indexOf('talk:') !== 0) return;
+    favs = read(K.favs, favs); mine = read(K.mine, mine); seen = read(K.seen, seen); chosen = read(K.decks, chosen); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

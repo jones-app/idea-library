@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Draggable diagrams that show how game characters find their way with A* pathfinding.">
+<meta name="jones:icon" content="➗">
+<title>How Pathfinding Works</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f7f4; --card: #ffffff; --ink: #1f1f1c; --muted: #75746c; --line: #e4e3dc; --cell: #f1f0ea; --wall: #343a40; --open: #d0ebff; --closed: #a5d8ff; --path: #f59f00; --start: #2f9e44; --goal: #e03131; --accent: #1971c2; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #111112; --card: #1a1a1c; --ink: #ebeae4; --muted: #9c9a92; --line: #2c2c2e; --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --accent: #74c0fc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #111112; --card: #1a1a1c; --ink: #ebeae4; --muted: #9c9a92; --line: #2c2c2e; --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --accent: #74c0fc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Georgia, "Iowan Old Style", serif; }
+  article { max-width: 680px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom)); }
+  h1 { font-size: clamp(28px, 8vw, 40px); line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 28px 0 6px; }
+  p { margin: .6em 0; }
+  .demo { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 14px 0; font: 14px/1.4 -apple-system, sans-serif; }
+  .grid { display: grid; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .grid div { aspect-ratio: 1; border-radius: 3px; background: var(--cell); position: relative; font-size: 9px; color: var(--muted); display: grid; place-items: center; }
+  .grid .w { background: var(--wall); } .grid .o { background: var(--open); } .grid .c { background: var(--closed); } .grid .p { background: var(--path); } .grid .s { background: var(--start); } .grid .g { background: var(--goal); }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .bar button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 0 12px; }
+  .bar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .readout { font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  code { font: 14px ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<article>
+  <h1>How a game character finds its way</h1>
+  <p>When you click somewhere in a strategy game, your unit threads through walls and around lakes. Most games do this with an algorithm called <b>A*</b> (“A-star”). Let’s build the intuition by playing with it.</p>
+  <h2>1. The world is a grid</h2>
+  <p>Draw walls by dragging on the grid below. Drag the green start or red goal to move them. Then press <b>Find path</b>.</p>
+  <div class="demo">
+    <div class="grid" id="grid" aria-label="Pathfinding grid — drag to draw walls"></div>
+    <div class="bar"><button type="button" data-algo="bfs">Breadth-first</button><button type="button" data-algo="greedy">Greedy</button><button type="button" data-algo="astar">A*</button><span style="flex:1"></span><button type="button" id="run">▶ Find path</button><button type="button" id="clear">Clear walls</button><button type="button" id="maze">Random walls</button></div>
+    <div class="readout" id="readout" aria-live="polite"></div>
+    <div class="legend"><span><i style="background:var(--open)"></i>to explore</span><span><i style="background:var(--closed)"></i>explored</span><span><i style="background:var(--path)"></i>path</span></div>
+  </div>
+  <h2>2. Breadth-first: ask everyone</h2>
+  <p>The simplest idea is to spread out evenly in every direction, like ripples in a pond. It always finds the shortest path — but it wastes time exploring away from the goal. Watch how many squares go blue.</p>
+  <h2>3. Greedy: always head for the goal</h2>
+  <p>The opposite idea: always step towards the goal “as the crow flies”. It’s fast in open fields, but walls fool it — it happily walks into dead ends and ends up with long, silly routes.</p>
+  <h2>4. A*: the best of both</h2>
+  <p>A* scores each square as <code>distance walked so far + guess of distance left</code>. The first part keeps it honest; the second points it at the goal. As long as the guess never overestimates, A* finds the shortest path while exploring far fewer squares than breadth-first. Compare the numbers under the grid.</p>
+  <p>That guess is called a <em>heuristic</em>. On a grid where you move up, down, left and right, the classic choice is the Manhattan distance: how many blocks across plus how many blocks down.</p>
+</article>
+<script>
+(function () {
+  // The wall layout, start/goal and chosen algorithm are saved.
+  var KEY = 'pathfinding:state', W = 16, H = 12;
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || !Array.isArray(st.walls)) { st = { walls: ['0,0', '1,0', '6,0', '7,0', '9,0', '10,0', '12,0', '13,0', '6,1', '9,1', '10,1', '14,1', '2,2', '3,2', '8,2', '11,2', '12,2', '13,2', '15,2', '5,3', '6,3', '11,3', '13,3', '1,4', '2,4', '9,4', '2,5', '7,5', '10,5', '12,5', '13,5', '4,6', '7,6', '8,6', '11,6', '14,6', '0,7', '5,7', '14,7', '4,8', '13,8', '14,8', '2,9', '3,9', '13,9', '5,10', '7,10', '14,10', '1,11'], s: [1, 6], g: [14, 5], algo: 'astar' }; } // a layout where greedy takes a 30-step detour and A* finds 18
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); }, cells = [], walls = {}, timer = 0;
+  st.walls.forEach(function (k) { walls[k] = 1; });
+  var grid = $('grid'); grid.style.gridTemplateColumns = 'repeat(' + W + ', 1fr)';
+  for (var i = 0; i < W * H; i++) { var d = document.createElement('div'); d.dataset.x = i % W; d.dataset.y = Math.floor(i / W); grid.append(d); cells.push(d); }
+  function cell(x, y) { return cells[y * W + x]; }
+  function paint() { cells.forEach(function (c) { var k = c.dataset.x + ',' + c.dataset.y; c.className = walls[k] ? 'w' : ''; c.textContent = ''; }); cell(st.s[0], st.s[1]).className = 's'; cell(st.g[0], st.g[1]).className = 'g'; document.querySelectorAll('[data-algo]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.algo === st.algo); }); }
+  function search(algo) {
+    var key = function (p) { return p[0] + ',' + p[1]; }, h = function (p) { return Math.abs(p[0] - st.g[0]) + Math.abs(p[1] - st.g[1]); };
+    var open = [{ p: st.s, g: 0, f: h(st.s) }], came = {}, gs = {}, closed = {}, frames = [];
+    gs[key(st.s)] = 0;
+    while (open.length) {
+      open.sort(function (a, b) { return algo === 'bfs' ? a.g - b.g : algo === 'greedy' ? h(a.p) - h(b.p) : a.f - b.f || h(a.p) - h(b.p); });
+      var cur = open.shift(), ck = key(cur.p); if (closed[ck]) continue; closed[ck] = 1; frames.push({ closed: ck, open: open.map(function (o) { return key(o.p); }) });
+      if (cur.p[0] === st.g[0] && cur.p[1] === st.g[1]) { var path = [], k = ck; while (k) { path.unshift(k); k = came[k]; } return { frames: frames, path: path, explored: Object.keys(closed).length }; }
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var n = [cur.p[0] + d[0], cur.p[1] + d[1]], nk = key(n); if (n[0] < 0 || n[1] < 0 || n[0] >= W || n[1] >= H || walls[nk] || closed[nk]) return; var g = cur.g + 1; if (gs[nk] == null || (algo !== 'greedy' && g < gs[nk])) { /* greedy keeps the first route it saw */ gs[nk] = g; came[nk] = ck; open.push({ p: n, g: g, f: g + h(n) }); } });
+    }
+    return { frames: frames, path: null, explored: Object.keys(closed).length };
+  }
+  function run() {
+    clearInterval(timer); paint(); var res = search(st.algo), i = 0, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function show(f) { f.open.forEach(function (k) { var p = k.split(','), c = cell(+p[0], +p[1]); if (!c.className) c.className = 'o'; }); var q = f.closed.split(','), cc = cell(+q[0], +q[1]); if (cc.className !== 's' && cc.className !== 'g') cc.className = 'c'; }
+    function finish() { if (res.path) res.path.slice(1, -1).forEach(function (k) { var p = k.split(','); cell(+p[0], +p[1]).className = 'p'; }); $('readout').textContent = (res.path ? 'Path length ' + (res.path.length - 1) + ' steps' : 'No path — the goal is walled off') + ' · explored ' + res.explored + ' squares with ' + { bfs: 'breadth-first', greedy: 'greedy', astar: 'A*' }[st.algo] + '.'; }
+    if (reduced) { res.frames.forEach(show); finish(); return; }
+    timer = setInterval(function () { for (var k = 0; k < 3 && i < res.frames.length; k++) show(res.frames[i++]); if (i >= res.frames.length) { clearInterval(timer); finish(); } }, 16);
+  }
+  // Drawing: drag on empty cells to add walls, on walls to erase, on start/goal to move them.
+  var mode = null;
+  function at(e) { var el = document.elementFromPoint(e.clientX, e.clientY); return el && el.parentNode === grid ? [+el.dataset.x, +el.dataset.y] : null; }
+  grid.addEventListener('pointerdown', function (e) { var p = at(e); if (!p) return; clearInterval(timer); grid.setPointerCapture(e.pointerId); var k = p.join(','); mode = p[0] === st.s[0] && p[1] === st.s[1] ? 'start' : p[0] === st.g[0] && p[1] === st.g[1] ? 'goal' : walls[k] ? 'erase' : 'draw'; apply(p); });
+  grid.addEventListener('pointermove', function (e) { if (mode) { var p = at(e); if (p) apply(p); } });
+  function end() { if (!mode) return; mode = null; st.walls = Object.keys(walls); save(); run(); }
+  grid.addEventListener('pointerup', end); grid.addEventListener('pointercancel', end);
+  function apply(p) { var k = p.join(','); if (mode === 'start' || mode === 'goal') { if (walls[k] || (mode === 'start' ? (p[0] === st.g[0] && p[1] === st.g[1]) : (p[0] === st.s[0] && p[1] === st.s[1]))) return; st[mode === 'start' ? 's' : 'g'] = p; } else if ((p[0] !== st.s[0] || p[1] !== st.s[1]) && (p[0] !== st.g[0] || p[1] !== st.g[1])) { if (mode === 'draw') walls[k] = 1; else delete walls[k]; } paint(); }
+  document.querySelectorAll('[data-algo]').forEach(function (b) { b.addEventListener('click', function () { st.algo = b.dataset.algo; save(); run(); }); });
+  $('run').addEventListener('click', run);
+  $('clear').addEventListener('click', function () { walls = {}; st.walls = []; save(); run(); });
+  $('maze').addEventListener('click', function () { walls = {}; for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (Math.random() < .28) walls[x + ',' + y] = 1; delete walls[st.s.join(',')]; delete walls[st.g.join(',')]; st.walls = Object.keys(walls); save(); run(); });
+  paint(); run();
+})();
+</script>
+</body>
+</html>

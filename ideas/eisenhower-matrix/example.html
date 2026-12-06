@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Drag tasks into urgent and important quadrants to decide what to do next.">
+<meta name="jones:icon" content="🧭">
+<title>Priority Matrix</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f6f8; --surface: #ffffff; --fg: #171a1f; --muted: #646b76; --line: #e1e4e9; --do: #e03131; --plan: #1971c2; --delegate: #e67700; --drop: #868e96; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0f12; --surface: #171a1f; --fg: #eceef1; --muted: #959ca6; --line: #272b33; --do: #ff6b6b; --plan: #4dabf7; --delegate: #ffa94d; --drop: #adb5bd; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0f12; --surface: #171a1f; --fg: #eceef1; --muted: #959ca6; --line: #272b33; --do: #ff6b6b; --plan: #4dabf7; --delegate: #ffa94d; --drop: #adb5bd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 10px max(20px, env(safe-area-inset-bottom)); }
+  main { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: inherit; padding: 0 12px; }
+  button { font: inherit; color: var(--fg); }
+  .btn { min-height: 46px; border-radius: 12px; border: 0; background: var(--fg); color: var(--bg); padding: 0 16px; font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--plan); outline-offset: 2px; }
+  .axis { display: grid; grid-template-columns: 1fr 1fr; text-align: center; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .quad { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 14px; padding: 8px; min-height: 170px; display: flex; flex-direction: column; gap: 6px; }
+  .quad.over { outline: 3px dashed var(--c); outline-offset: -3px; }
+  .quad h2 { margin: 0 2px 2px; font-size: 14px; color: var(--c); display: flex; justify-content: space-between; }
+  .quad h2 small { color: var(--muted); font-weight: 400; }
+  .inbox { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .inbox h2 { margin: 0 2px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .task { display: flex; align-items: center; gap: 6px; background: var(--bg); border-radius: 10px; padding: 4px 4px 4px 8px; touch-action: none; cursor: grab; font-size: 14px; }
+  .task.dragging { opacity: .4; }
+  .task input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--c, var(--plan)); }
+  .task .tick { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -9px -12px -10px; cursor: pointer; }
+  .task span { flex: 1; overflow-wrap: anywhere; }
+  .task.done span { text-decoration: line-through; color: var(--muted); }
+  .task .move { min-width: 34px; min-height: 34px; border: 0; background: none; color: var(--muted); border-radius: 8px; }
+  .ghost { position: fixed; pointer-events: none; z-index: 10; opacity: .9; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .review { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .review h2 { margin: 0 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .review ul { margin: 0; padding-left: 18px; }
+  .row { display: flex; gap: 8px; }
+  .row .ghostbtn { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+  .sheet { position: fixed; inset: auto 0 0 0; background: var(--surface); border-top: 1px solid var(--line); padding: 12px 12px max(16px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; box-shadow: 0 -10px 30px rgba(0,0,0,.2); }
+  .sheet[hidden] { display: none; }
+  .sheet p { grid-column: 1 / -1; margin: 0 0 4px; font-weight: 600; }
+  .sheet button { min-height: 48px; border-radius: 12px; border: 2px solid var(--c); background: none; color: var(--c); font-weight: 600; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <form id="add"><input id="text" placeholder="Capture a task…" maxlength="80" aria-label="New task"><button type="submit" class="btn">Add</button></form>
+  <div class="inbox" id="q-inbox" data-q="inbox"><h2>Inbox — drag into a quadrant</h2></div>
+  <div class="axis"><span>Urgent</span><span>Not urgent</span></div>
+  <div class="grid">
+    <div class="quad" id="q-do" data-q="do" style="--c:var(--do)"><h2>Do now <small>important</small></h2></div>
+    <div class="quad" id="q-plan" data-q="plan" style="--c:var(--plan)"><h2>Schedule <small>important</small></h2></div>
+    <div class="quad" id="q-delegate" data-q="delegate" style="--c:var(--delegate)"><h2>Delegate <small>less important</small></h2></div>
+    <div class="quad" id="q-drop" data-q="drop" style="--c:var(--drop)"><h2>Drop <small>less important</small></h2></div>
+  </div>
+  <div class="row"><button type="button" class="ghostbtn" id="clearDone">Clear tasks finished over a week ago</button></div>
+  <section class="review"><h2>Done this week</h2><ul id="review"></ul></section>
+</main>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Move task">
+  <p id="sheetTitle"></p>
+  <button type="button" data-to="do" style="--c:var(--do)">Do now</button><button type="button" data-to="plan" style="--c:var(--plan)">Schedule</button>
+  <button type="button" data-to="delegate" style="--c:var(--delegate)">Delegate</button><button type="button" data-to="drop" style="--c:var(--drop)">Drop</button>
+  <button type="button" data-to="inbox" style="--c:var(--muted);grid-column:1/-1">Back to inbox</button>
+</div>
+<script>
+(function () {
+  // Each task is its own key so edits from two paired phones merge; a small
+  // index lists them in order.
+  var INDEX = 'matrix:index', TASK = 'matrix:task:', MAX = 150;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function remove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function nid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  var index = read(INDEX, null);
+  if (!Array.isArray(index)) {
+    index = [];
+    [['Reply to the landlord about the leak', 'do'], ['Book dentist appointment', 'plan'], ['Plan next quarter', 'plan'], ['Order printer ink', 'delegate'], ['Reorganise the bookmarks', 'drop'], ['Renew passport', 'inbox'], ['Call Grandma', 'inbox']].forEach(function (t) {
+      var id = nid() + index.length; index.push(id); write(TASK + id, { text: t[0], q: t[1], done: false, doneAt: null });
+    });
+    write(INDEX, index);
+  }
+  function task(id) { var t = read(TASK + id, null); return t && typeof t.text === 'string' ? t : null; }
+  var sheetFor = null;
+
+  function render() {
+    ['inbox', 'do', 'plan', 'delegate', 'drop'].forEach(function (q) { var box = $('q-' + q); Array.from(box.querySelectorAll('.task, .empty')).forEach(function (n) { n.remove(); }); });
+    index.forEach(function (id) {
+      var t = task(id); if (!t) return;
+      var box = $('q-' + (['inbox', 'do', 'plan', 'delegate', 'drop'].indexOf(t.q) >= 0 ? t.q : 'inbox'));
+      var el = document.createElement('div'); el.className = 'task' + (t.done ? ' done' : ''); el.dataset.id = id; el.style.setProperty('--c', getComputedStyle(box).getPropertyValue('--c'));
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = t.done; cb.setAttribute('aria-label', 'Done: ' + t.text);
+      cb.addEventListener('change', function () { var x = task(id); if (!x) return; x.done = cb.checked; x.doneAt = cb.checked ? Date.now() : null; write(TASK + id, x); render(); });
+      var sp = document.createElement('span'); sp.textContent = t.text;
+      var mv = document.createElement('button'); mv.type = 'button'; mv.className = 'move'; mv.textContent = '⇄'; mv.setAttribute('aria-label', 'Move ' + t.text);
+      mv.addEventListener('click', function () { sheetFor = id; $('sheetTitle').textContent = 'Move “' + t.text + '”'; $('sheet').hidden = false; $('sheet').querySelector('button').focus(); });
+      var tick = document.createElement('label'); tick.className = 'tick'; tick.append(cb);
+      el.append(tick, sp, mv); dragify(el); box.append(el);
+    });
+    ['inbox', 'do', 'plan', 'delegate', 'drop'].forEach(function (q) { var box = $('q-' + q); if (!box.querySelector('.task')) { var e = document.createElement('div'); e.className = 'empty'; e.style.cssText = 'color:var(--muted);font-size:13px;padding:4px'; e.textContent = q === 'inbox' ? 'Inbox zero.' : 'Nothing here.'; box.append(e); } });
+    var weekAgo = Date.now() - 7 * 86400000, done = index.map(task).filter(function (t) { return t && t.done && t.doneAt > weekAgo; });
+    var ul = $('review'); ul.textContent = '';
+    done.forEach(function (t) { var li = document.createElement('li'); li.textContent = t.text; ul.append(li); });
+    if (!done.length) { var li = document.createElement('li'); li.textContent = 'Nothing yet — tick a task when it’s done.'; li.style.color = 'var(--muted)'; ul.append(li); }
+  }
+  function moveTo(id, q) { var t = task(id); if (!t) return; t.q = q; write(TASK + id, t); render(); }
+
+  // Long-press (or mouse press) and drag a task into another quadrant.
+  function dragify(el) {
+    var timer, ghost, startX, startY, dragging = false;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('input, button, label')) return;
+      startX = e.clientX; startY = e.clientY;
+      timer = setTimeout(function () {
+        dragging = true; el.setPointerCapture(e.pointerId); el.classList.add('dragging');
+        ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.style.width = el.offsetWidth + 'px'; document.body.append(ghost); position(e);
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, e.pointerType === 'mouse' ? 120 : 280);
+    });
+    function position(e) { ghost.style.left = e.clientX - 20 + 'px'; ghost.style.top = e.clientY - 20 + 'px'; document.querySelectorAll('.quad, .inbox').forEach(function (q) { var r = q.getBoundingClientRect(); q.classList.toggle('over', e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom); }); }
+    el.addEventListener('pointermove', function (e) { if (!dragging) { if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) clearTimeout(timer); return; } e.preventDefault(); position(e); });
+    function end(e) {
+      clearTimeout(timer); if (!dragging) return; dragging = false; el.classList.remove('dragging'); if (ghost) ghost.remove();
+      var target = null; document.querySelectorAll('.quad, .inbox').forEach(function (q) { if (q.classList.contains('over')) target = q.dataset.q; q.classList.remove('over'); });
+      if (target) moveTo(el.dataset.id, target);
+    }
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  $('add').addEventListener('submit', function (e) {
+    e.preventDefault(); var v = $('text').value.trim(); if (!v) return;
+    if (index.length >= MAX) { alert('The matrix is full — clear finished tasks first.'); return; }
+    var id = nid(); write(TASK + id, { text: v.slice(0, 80), q: 'inbox', done: false, doneAt: null }); index.push(id); write(INDEX, index); $('text').value = ''; render();
+  });
+  $('sheet').addEventListener('click', function (e) { var to = e.target.dataset && e.target.dataset.to; if (to && sheetFor) moveTo(sheetFor, to); $('sheet').hidden = true; sheetFor = null; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('sheet').hidden = true; });
+  $('clearDone').addEventListener('click', function () {
+    var weekAgo = Date.now() - 7 * 86400000;
+    index = index.filter(function (id) { var t = task(id); if (t && t.done && t.doneAt < weekAgo) { remove(TASK + id); return false; } return !!t; });
+    // Recently finished tasks stay for the weekly review; older ones are removed.
+    write(INDEX, index); render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+# Contributing
+
+The easiest way is through the issue forms. They need no git and no setup:
+[suggest an idea](../../issues/new?template=idea.yml) or
+[improve a prompt](../../issues/new?template=improve.yml). A bot turns each one
+into a pull request, and a maintainer reviews and merges it.
+
+## What makes a good idea
+
+- **One request, one useful page.** A capable model should be able to build it
+  in one go as a single HTML file that works on a phone and offline.
+- **Blanks make it personal.** Put what people will want to change in double
+  braces, like `{{cuisine}}`, and give each a sensible default so the prompt
+  reads well before anything is changed.
+- **Honest confidence.** Rate how often one request gives a good result, from 1
+  (often disappointing) to 5 (reliably great). If something tends to go wrong,
+  say what in the caveat.
+- **No external services.** Pages run offline, so avoid prompts that need API
+  keys, logins or live data.
+
+## The format
+
+`ideas/<id>/idea.json`:
+
+```json
+{
+  "id": "recipe-box",
+  "region": "home",
+  "title": "Recipe box",
+  "summary": "Your recipes with scaling, a cooking mode, and a shopping list.",
+  "confidence": 4,
+  "caveat": "Optional: what tends to go wrong.",
+  "prompt": "Make a recipe box pre-filled with {{count}} {{cuisine}} recipes…",
+  "blanks": [
+    { "key": "count", "label": "Starter recipes", "fallback": "five" },
+    { "key": "cuisine", "label": "Cuisine", "fallback": "weeknight vegetarian", "options": ["Italian", "baking"] }
+  ],
+  "tags": ["cooking", "food"],
+  "source": { "label": "Optional credit", "url": "https://…" }
+}
+```
+
+- `id` is lowercase words joined by hyphens, and matches the folder name.
+- `region` is one of the ids in `regions.json`.
+- `title` stays under 40 characters, and `summary` under 120.
+- Every `{{key}}` in the prompt has a blank, and every blank is used.
+
+`ideas/<id>/example.html` is optional: a page an AI made from the prompt, as one
+self-contained HTML file under 1 MB. Maintainers review examples before
+merging, because they run as ordinary web pages on the gallery site.
+
+## With git
+
+```sh
+node scripts/validate.mjs   # lists anything that needs fixing
+node scripts/build.mjs      # builds the gallery into site/
+```
+
+Open a pull request against `main`. The same checks run on it automatically.

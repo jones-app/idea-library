@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A calm, glowing shape that grows and shrinks to pace your breathing, with soft tones.">
+<meta name="jones:icon" content="🫧">
+<title>Breathe</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #e9e4f5; --bg2: #f7e7ea; --fg: #2a2440; --muted: #6d6687; --orb1: #7a67ee; --orb2: #f08fb4; --accent: #5b3fd6; --line: rgba(42,36,64,.14); --btn: rgba(255,255,255,.7); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #141230; --bg2: #2a1633; --fg: #ece8ff; --muted: #a49fc4; --orb1: #6d5ce6; --orb2: #d46a9a; --accent: #a594ff; --line: rgba(236,232,255,.14); --btn: rgba(255,255,255,.08); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #141230; --bg2: #2a1633; --fg: #ece8ff; --muted: #a49fc4; --orb1: #6d5ce6; --orb2: #d46a9a; --accent: #a594ff; --line: rgba(236,232,255,.14); --btn: rgba(255,255,255,.08); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: linear-gradient(160deg, var(--bg1), var(--bg2)); color: var(--fg); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
+  .patterns, .lengths { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; color: var(--fg); min-height: 42px; border-radius: 999px; border: 1px solid var(--line); background: var(--btn); padding: 0 14px; }
+  button[aria-pressed="true"] { background: var(--fg); color: var(--bg1); border-color: var(--fg); }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .stage { position: relative; width: min(78vw, 340px); aspect-ratio: 1; display: flex; align-items: center; justify-content: center; margin: 12px 0; }
+  .orb { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--orb2), var(--orb1) 70%); filter: blur(.5px); transform: scale(.45); box-shadow: 0 0 60px color-mix(in srgb, var(--orb1) 55%, transparent); }
+  .ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px dashed var(--line); opacity: .6; }
+  /* Layered outlines around the orb: each breathes by its own amount and turns at its own pace. */
+  svg.layers { position: absolute; inset: -8%; width: 116%; height: 116%; overflow: visible; pointer-events: none; }
+  svg.layers g { transform-origin: 100px 100px; transform-box: view-box; }
+  /* Only the two rings outside the orb remain, faint so the orb stays the focus. */
+  svg.layers .b { fill: none; stroke: var(--orb2); stroke-width: 1.2; stroke-dasharray: 2 5; opacity: .35; }
+  svg.layers .d { fill: none; stroke: var(--orb1); stroke-width: 2; stroke-dasharray: .1 7; stroke-linecap: round; opacity: .3; }
+  .label { position: relative; text-align: center; pointer-events: none; }
+  .label b { display: block; font-size: 26px; font-weight: 600; letter-spacing: .02em; }
+  .label span { font-size: 44px; font-weight: 200; font-variant-numeric: tabular-nums; }
+  .start { min-width: 160px; min-height: 52px; font-size: 18px; font-weight: 600; background: var(--fg); color: var(--bg1); border: 0; }
+  .meta { color: var(--muted); font-size: 14px; text-align: center; min-height: 20px; }
+  label.sound { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; min-height: 44px; padding: 0 6px; cursor: pointer; }
+  label.sound input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="patterns" role="group" aria-label="Pattern" id="patterns"></div>
+<div class="stage" aria-live="polite">
+  <div class="ring" aria-hidden="true"></div>
+  <div class="orb" id="orb" aria-hidden="true"></div>
+  <svg class="layers" viewBox="0 0 200 200" aria-hidden="true">
+    <g id="L4"><circle class="d" cx="100" cy="100" r="96"/></g>
+    <g id="L2"><circle class="b" cx="100" cy="100" r="80"/></g>
+  </svg>
+  <div class="label"><b id="phase">Ready</b><span id="count"></span></div>
+</div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:12px">
+  <div class="lengths" role="group" aria-label="Session length" id="lengths"></div>
+  <button type="button" class="start" id="start">Begin</button>
+  <label class="sound"><input type="checkbox" id="sound"> Soft tones</label>
+  <div class="meta" id="meta"></div>
+</div>
+<script>
+(function () {
+  var PATTERNS = {
+    box: { name: 'Box 4-4-4-4', phases: [['Breathe in', 4, 1], ['Hold', 4, 1], ['Breathe out', 4, 0], ['Hold', 4, 0]] },
+    relax: { name: '4-7-8', phases: [['Breathe in', 4, 1], ['Hold', 7, 1], ['Breathe out', 8, 0]] },
+    coherent: { name: 'Coherent 5-5', phases: [['Breathe in', 5, 1], ['Breathe out', 5, 0]] },
+  };
+  var KEY = 'breathe:settings', LOG = 'breathe:log';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { pattern: 'box', minutes: 3, sound: false };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!PATTERNS[s.pattern]) s.pattern = 'box';
+  var log = []; try { log = JSON.parse(localStorage.getItem(LOG)) || []; } catch (e) { try { if (localStorage.getItem(LOG + ':unreadable') == null) localStorage.setItem(LOG + ':unreadable', localStorage.getItem(LOG)); } catch (x) {} }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var running = false, startAt = 0, raf, lastPhase = -1;
+  function save() { try { var json = JSON.stringify(s); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+
+  function buttons(box, items, key, fmt) {
+    box.textContent = '';
+    items.forEach(function (v) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = fmt(v); b.setAttribute('aria-pressed', String(s[key] === v));
+      b.addEventListener('click', function () { if (running) return; s[key] = v; save(); render(); }); box.append(b);
+    });
+  }
+  function render() {
+    buttons($('patterns'), Object.keys(PATTERNS), 'pattern', function (k) { return PATTERNS[k].name; });
+    buttons($('lengths'), [1, 3, 5, 10], 'minutes', function (m) { return m + ' min'; });
+    $('sound').checked = s.sound;
+    var today = new Date().toDateString(), mins = log.filter(function (e) { return new Date(e.at).toDateString() === today; }).reduce(function (n, e) { return n + e.minutes; }, 0);
+    $('meta').textContent = running ? '' : (mins ? mins + ' mindful minute' + (mins === 1 ? '' : 's') + ' today' : 'Find a comfortable position.');
+  }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function tone(up) {
+    if (!s.sound) return;
+    try {
+      var a = sfx(); if (!a) return; var audio = a.ctx;
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.02;
+      o.type = 'sine'; o.frequency.value = up ? 396 : 264;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+      o.connect(g).connect(a.out); o.start(t); o.stop(t + 1.7);
+    } catch (e) {}
+  }
+  // Outer layers breathe less and lag behind the orb, and rotate in alternating directions.
+  var lag = [0.3, 0.3];
+  function layers(size, t) {
+    var cfg = [['L2', 0.6, 0.42, -9, 0.1], ['L4', 0.82, 0.2, -3, 0.05]];
+    cfg.forEach(function (c, i) { lag[i] += (size - lag[i]) * c[4]; document.getElementById(c[0]).style.transform = 'rotate(' + (t * c[3]).toFixed(2) + 'deg) scale(' + (c[1] + c[2] * lag[i]).toFixed(3) + ')'; });
+  }
+  function frame() {
+    var p = PATTERNS[s.pattern].phases, cycle = p.reduce(function (n, x) { return n + x[1]; }, 0);
+    var elapsed = (performance.now() - startAt) / 1000, total = s.minutes * 60;
+    if (elapsed >= total) return finish(true);
+    var t = elapsed % cycle, i = 0; while (t >= p[i][1]) { t -= p[i][1]; i++; }
+    var ph = p[i], prevFull = p[(i + p.length - 1) % p.length][2], k = t / ph[1];
+    // In and out ease the orb between small and full; holds keep it still.
+    var from = ph[0] === 'Hold' ? ph[2] : prevFull, to = ph[2];
+    var ease = 0.5 - 0.5 * Math.cos(Math.PI * k), size = from + (to - from) * ease;
+    $('orb').style.transform = reduced ? 'scale(' + (to ? 0.95 : 0.55) + ')' : 'scale(' + (0.45 + 0.55 * size) + ')';
+    if (!reduced) layers(size, elapsed);
+    $('phase').textContent = ph[0]; $('count').textContent = Math.ceil(ph[1] - t);
+    if (i !== lastPhase) { lastPhase = i; if (ph[0] !== 'Hold') tone(ph[2] === 1); if (navigator.vibrate) navigator.vibrate(30); }
+    raf = requestAnimationFrame(frame);
+  }
+  function finish(done) {
+    running = false; cancelAnimationFrame(raf); lastPhase = -1;
+    if (done) { log.push({ at: Date.now(), minutes: s.minutes }); log = log.slice(-200); try { localStorage.setItem(LOG, JSON.stringify(log)); } catch (e) {} }
+    $('phase').textContent = done ? 'Well done' : 'Ready'; $('count').textContent = '';
+    $('orb').style.transform = 'scale(.45)'; $('start').textContent = 'Begin'; render();
+  }
+  $('start').addEventListener('click', function () {
+    if (running) return finish(false);
+    if (s.sound) sfx();
+    running = true; startAt = performance.now(); $('start').textContent = 'Stop'; render(); frame();
+  });
+  $('sound').addEventListener('change', function () { s.sound = this.checked; save(); });
+  render();
+})();
+</script>
+</body>
+</html>

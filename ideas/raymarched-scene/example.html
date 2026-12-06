@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A glowing garden of shapes drawn by a raymarching shader, orbited with a drag.">
+<meta name="jones:icon" content="🔮">
+<title>Raymarched Garden</title>
+<style>
+  :root { color-scheme: light dark; --bg: #dfe9f3; --ink: #1c2633; --panel: rgba(255,255,255,.75); --line: rgba(28,38,51,.15); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #05070d; --ink: #e5ecf6; --panel: rgba(14,18,30,.8); --line: rgba(229,236,246,.15); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #05070d; --ink: #e5ecf6; --panel: rgba(14,18,30,.8); --line: rgba(229,236,246,.15); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .bar button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 12px; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .hint { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; opacity: .7; pointer-events: none; }
+  .err { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; }
+  button:focus-visible { outline: 2px solid #4dabf7; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A raymarched scene of glossy spheres on a checkered floor — drag to orbit"></canvas>
+<div class="hint">Drag to orbit · every pixel is computed from signed distance functions</div>
+<div class="bar"><button type="button" id="q">Quality: auto</button><button type="button" id="play" aria-pressed="true">Animate</button></div>
+<script>
+(function () {
+  // Remembers the camera angle, quality and animation setting.
+  var KEY = 'raymarch:view';
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || typeof st.yaw !== 'number') st = { yaw: .6, pitch: .35, q: 'auto', play: true };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  var c = document.getElementById('c'), gl = c.getContext('webgl', { antialias: false });
+  if (!gl) { var d = document.createElement('div'); d.className = 'err'; d.textContent = 'This device doesn’t support WebGL, so the scene can’t be drawn.'; document.body.append(d); return; }
+  var VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
+  var FS = [
+    'precision highp float;',
+    'uniform vec2 res; uniform float t; uniform vec2 ang; uniform float night;',
+    'float sdSphere(vec3 p, float r){ return length(p) - r; }',
+    'float sdTorus(vec3 p, vec2 q){ vec2 d = vec2(length(p.xz) - q.x, p.y); return length(d) - q.y; }',
+    'float smin(float a, float b, float k){ float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }',
+    'vec2 map(vec3 p){',
+    '  float fl = p.y + 1.;',
+    '  float s1 = sdSphere(p - vec3(sin(t * .7) * .6, .1 + sin(t * 1.3) * .15, 0.), .7);',
+    '  float s2 = sdSphere(p - vec3(1.3, -.45 + abs(sin(t * 1.8)) * .6, .6), .45);',
+    '  float blob = smin(s1, s2, .45);',
+    '  vec3 q = p - vec3(-1.5, -.55, -.4); float c = cos(t * .5), s = sin(t * .5); q.xy = mat2(c, -s, s, c) * q.xy;',
+    '  float tor = sdTorus(q, vec2(.45, .16));',
+    '  vec2 r = vec2(fl, 0.); if (blob < r.x) r = vec2(blob, 1.); if (tor < r.x) r = vec2(tor, 2.); return r; }',
+    'vec3 normal(vec3 p){ vec2 e = vec2(.001, 0.); return normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x)); }',
+    'float shadow(vec3 ro, vec3 rd){ float res = 1., d = .02; for (int i = 0; i < 32; i++){ float h = map(ro + rd * d).x; if (h < .001) return 0.; res = min(res, 10. * h / d); d += clamp(h, .02, .3); if (d > 8.) break; } return clamp(res, 0., 1.); }',
+    'vec3 sky(vec3 rd){ vec3 day = mix(vec3(.85, .9, 1.), vec3(.35, .55, .9), clamp(rd.y * 1.5, 0., 1.)); vec3 nt = mix(vec3(.05, .06, .12), vec3(.01, .015, .04), clamp(rd.y * 1.5, 0., 1.)); return mix(day, nt, night); }',
+    'vec3 shade(vec3 ro, vec3 rd, out vec3 hitP, out vec3 hitN, out float hit, out float refl){',
+    '  float d = 0.; vec2 h; hit = 0.; refl = 0.;',
+    '  for (int i = 0; i < 90; i++){ h = map(ro + rd * d); if (h.x < .001) { hit = 1.; break; } d += h.x; if (d > 30.) break; }',
+    '  if (hit < .5) return sky(rd);',
+    '  vec3 p = ro + rd * d, n = normal(p); hitP = p; hitN = n;',
+    '  vec3 L = normalize(mix(vec3(.6, .8, .4), vec3(-.4, .6, -.2), night));',
+    '  vec3 col = h.y < .5 ? mix(vec3(.85), vec3(.35), mod(floor(p.x) + floor(p.z), 2.)) : h.y < 1.5 ? vec3(.95, .35, .45) : vec3(.3, .7, .95);',
+    '  if (night > .5 && h.y < .5) col *= .35;',
+    '  refl = h.y < .5 ? .15 : .35;',
+    '  float dif = clamp(dot(n, L), 0., 1.) * shadow(p + n * .01, L), sp = pow(clamp(dot(reflect(rd, n), L), 0., 1.), 40.);',
+    '  vec3 amb = mix(vec3(.25, .3, .38), vec3(.06, .07, .12), night);',
+    '  vec3 lc = mix(vec3(1., .95, .85), vec3(.6, .7, 1.), night);',
+    '  vec3 o = col * (amb + dif * lc) + sp * lc * .8;',
+    '  return mix(o, sky(rd), 1. - exp(-.004 * d * d)); }',
+    'void main(){',
+    '  vec2 uv = (gl_FragCoord.xy - .5 * res) / res.y;',
+    '  vec3 ro = vec3(sin(ang.x) * cos(ang.y), sin(ang.y), cos(ang.x) * cos(ang.y)) * 5. * max(1., .85 * res.y / res.x);',
+    '  vec3 ta = vec3(0., -.2, 0.), f = normalize(ta - ro), r = normalize(cross(vec3(0., 1., 0.), f)), u = cross(f, r);',
+    '  vec3 rd = normalize(uv.x * r + uv.y * u + 1.6 * f);',
+    '  vec3 p, n; float hit, refl; vec3 col = shade(ro, rd, p, n, hit, refl);',
+    '  if (hit > .5) { vec3 p2, n2; float h2, r2; vec3 rc = shade(p + n * .02, reflect(rd, n), p2, n2, h2, r2); col = mix(col, rc, refl); }',
+    '  col = pow(col, vec3(.4545)); gl_FragColor = vec4(col, 1.); }'
+  ].join('\n');
+  function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  var U = {}; ['res', 't', 'ang', 'night'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+  // Quality = render scale. "auto" lowers it if frames get slow.
+  var scale = st.q === 'high' ? 1 : st.q === 'low' ? .35 : .6, slow = 0, time = 0, last = performance.now();
+  function resize() { var dpr = Math.min(2, devicePixelRatio || 1) * scale; c.width = Math.max(64, Math.round(innerWidth * dpr)); c.height = Math.max(64, Math.round(innerHeight * dpr)); gl.viewport(0, 0, c.width, c.height); }
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function frame(now) {
+    var dt = (now - last) / 1000; last = now; if (st.play) time += Math.min(dt, .05);
+    if (st.q === 'auto') { slow = dt > .05 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20 && scale > .3) { scale *= .8; slow = 0; resize(); } }
+    gl.uniform2f(U.res, c.width, c.height); gl.uniform1f(U.t, time); gl.uniform2f(U.ang, st.yaw, st.pitch); gl.uniform1f(U.night, dark() ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(frame);
+  }
+  var drag = null;
+  c.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, yaw: st.yaw, pitch: st.pitch }; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', function (e) { if (!drag) return; st.yaw = drag.yaw - (e.clientX - drag.x) * .008; st.pitch = Math.max(.05, Math.min(1.3, drag.pitch + (e.clientY - drag.y) * .006)); });
+  c.addEventListener('pointerup', function () { drag = null; save(); }); c.addEventListener('pointercancel', function () { drag = null; });
+  var qb = document.getElementById('q'), pb = document.getElementById('play');
+  function paint() { qb.textContent = 'Quality: ' + st.q; pb.setAttribute('aria-pressed', st.play); pb.textContent = st.play ? 'Pause' : 'Animate'; }
+  qb.addEventListener('click', function () { st.q = { auto: 'high', high: 'low', low: 'auto' }[st.q]; scale = st.q === 'high' ? 1 : st.q === 'low' ? .35 : .6; save(); paint(); resize(); });
+  pb.addEventListener('click', function () { st.play = !st.play; save(); paint(); });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches && st.play == null) st.play = false;
+  addEventListener('resize', resize); paint(); resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

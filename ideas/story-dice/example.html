@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Roll picture dice and tell a story that uses them all.">
+<meta name="jones:icon" content="🎲">
+<title>Story Dice</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f0fb; --surface: #ffffff; --fg: #22182e; --muted: #6f6380; --line: #e5daf0; --die: #fffdf7; --pip: #5b2a86; --accent: #7c3aed; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #120d18; --surface: #1c1524; --fg: #f1eaf8; --muted: #a698b6; --line: #2f2539; --die: #2a2035; --pip: #d0b3ff; --accent: #a78bfa; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #120d18; --surface: #1c1524; --fg: #f1eaf8; --muted: #a698b6; --line: #2f2539; --die: #2a2035; --pip: #d0b3ff; --accent: #a78bfa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; }
+  select, button { font: inherit; color: var(--fg); min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .tray { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; perspective: 700px; }
+  .die { position: relative; aspect-ratio: 1; border-radius: 18px; background: var(--die); border: 1px solid var(--line); box-shadow: 0 6px 0 var(--line), 0 10px 20px rgba(0,0,0,.08); display: flex; align-items: center; justify-content: center; font-size: clamp(38px, 12vw, 56px); padding: 0; transform-style: preserve-3d; }
+  .die.kept { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .die.kept::after { content: '📌'; position: absolute; top: 4px; right: 6px; font-size: 16px; }
+  .die.rolling { animation: tumble .7s cubic-bezier(.3,.7,.4,1); }
+  @keyframes tumble { 0% { transform: rotateX(0) translateY(0); } 40% { transform: rotateX(360deg) translateY(-24px) scale(.92); } 100% { transform: rotateX(720deg) translateY(0); } }
+  .roll { min-height: 56px; font-size: 18px; font-weight: 700; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .timer { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .timer b { font: 700 28px ui-monospace, monospace; font-variant-numeric: tabular-nums; min-width: 4ch; }
+  .timer .bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .timer .bar span { display: block; height: 100%; background: var(--accent); }
+  textarea { width: 100%; min-height: 110px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); font: inherit; padding: 12px; resize: vertical; }
+  textarea:focus-visible { outline: 3px solid var(--accent); }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; }
+  h2 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .stories { display: flex; flex-direction: column; gap: 8px; }
+  .story { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .story .icons { font-size: 20px; letter-spacing: 4px; }
+  .story p { margin: 4px 0 0; white-space: pre-wrap; }
+  @media (prefers-reduced-motion: reduce) { .die.rolling { animation: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Story dice</h1><select id="theme" aria-label="Dice theme"><option value="fairy">Fairy tales</option><option value="space">Space</option><option value="mystery">Mystery</option><option value="everyday">Everyday life</option></select></header>
+  <div class="tray" id="tray" aria-live="polite"></div>
+  <p class="muted">Tap a die to keep it for the next roll. Tell a story that uses every picture.</p>
+  <button type="button" class="roll" id="roll">🎲 Roll the dice</button>
+  <div class="timer"><button type="button" id="timerBtn">Start 2-min timer</button><b id="time">2:00</b><div class="bar"><span id="bar" style="width:100%"></span></div></div>
+  <textarea id="draft" placeholder="Write your story down if you like…" aria-label="Your story"></textarea>
+  <button type="button" id="keep">Save this story</button>
+  <h2>Saved stories</h2>
+  <div class="stories" id="stories"></div>
+</main>
+<script>
+(function () {
+  var SETS = {
+    fairy: ['🏰', '🐉', '👑', '🧙', '🍎', '🗝️', '🦊', '🌙', '🪄', '🐸', '🌹', '🧚', '🗡️', '🕯️', '🐺', '🪞', '⛲', '🎻'],
+    space: ['🚀', '🪐', '👽', '🛰️', '🌌', '☄️', '🔭', '🤖', '🌑', '🛸', '⭐', '🧑‍🚀', '🌋', '💎', '📡', '🧪', '🕳️', '🌠'],
+    mystery: ['🔍', '🕵️', '🗝️', '📜', '🕰️', '🚪', '🩸', '🧤', '📷', '🎭', '🐈‍⬛', '🌫️', '💌', '🚂', '🔒', '🕯️', '🪜', '☕'],
+    everyday: ['☕', '🚲', '📱', '🍕', '🐶', '🌧️', '🎒', '🛒', '🎂', '🚌', '🧦', '📚', '🔑', '🌻', '🎧', '🧁', '🏠', '⏰'],
+  };
+  var COUNT = 9, STATE = 'story-dice:state', STORY = 'story-dice:story:', MAX_STORIES = 30;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var st = read(STATE, null);
+  if (!st || !Array.isArray(st.faces)) st = { theme: 'fairy', faces: [], kept: [], draft: '' };
+  $('theme').value = SETS[st.theme] ? st.theme : 'fairy';
+  function pick() { var set = SETS[$('theme').value]; return set[Math.floor(Math.random() * set.length)]; }
+  function roll() {
+    var faces = [];
+    for (var i = 0; i < COUNT; i++) faces.push(st.kept[i] && st.faces[i] ? st.faces[i] : null);
+    // Avoid repeating a picture within one roll.
+    for (i = 0; i < COUNT; i++) if (!faces[i]) { var f; do { f = pick(); } while (faces.indexOf(f) >= 0); faces[i] = f; }
+    st.faces = faces; st.theme = $('theme').value; write(STATE, st); render(true);
+  }
+  function render(animate) {
+    var tray = $('tray'); tray.textContent = '';
+    st.faces.forEach(function (face, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'die' + (st.kept[i] ? ' kept' : '') + (animate && !st.kept[i] ? ' rolling' : '');
+      b.textContent = face; b.setAttribute('aria-label', face + (st.kept[i] ? ', kept' : '')); b.style.animationDelay = (i * 40) + 'ms';
+      b.addEventListener('click', function () { st.kept[i] = !st.kept[i]; write(STATE, st); render(false); });
+      tray.append(b);
+    });
+    $('draft').value = st.draft || '';
+    renderStories();
+  }
+  function storyKeys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(STORY) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out; }
+  function renderStories() {
+    var box = $('stories'); box.textContent = '';
+    var list = storyKeys().map(function (k) { var v = read(k, null); if (v) v.key = k; return v; }).filter(function (v) { return v && Array.isArray(v.faces); }).sort(function (a, b) { return b.at - a.at; });
+    list.forEach(function (s) {
+      var d = document.createElement('div'); d.className = 'story';
+      var ic = document.createElement('div'); ic.className = 'icons'; ic.textContent = s.faces.join('');
+      var p = document.createElement('p'); p.textContent = s.text || '(told out loud)';
+      var meta = document.createElement('div'); meta.className = 'muted'; meta.textContent = new Date(s.at).toLocaleDateString() + ' · ';
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = 'Delete'; del.style.cssText = 'min-height:32px;padding:0 8px;font-size:13px';
+      del.addEventListener('click', function () { if (confirm('Delete this story?')) { try { localStorage.removeItem(s.key); } catch (e) {} renderStories(); } });
+      meta.append(del); d.append(ic, p, meta); box.append(d);
+    });
+    if (!list.length) box.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Stories you save appear here.' }));
+  }
+  var endAt = 0, tId = null;
+  function tick() {
+    var left = Math.max(0, endAt - Date.now());
+    $('time').textContent = Math.floor(left / 60000) + ':' + String(Math.ceil(left / 1000) % 60).padStart(2, '0').replace(/^60$/, '00');
+    $('bar').style.width = (left / 120000 * 100) + '%';
+    if (!left) { clearInterval(tId); tId = null; $('timerBtn').textContent = 'Start 2-min timer'; $('time').textContent = 'Time!'; if (navigator.vibrate) navigator.vibrate([100, 60, 100]); }
+  }
+  $('timerBtn').addEventListener('click', function () {
+    if (tId) { clearInterval(tId); tId = null; this.textContent = 'Start 2-min timer'; $('time').textContent = '2:00'; $('bar').style.width = '100%'; return; }
+    endAt = Date.now() + 120000; tId = setInterval(tick, 250); this.textContent = 'Stop'; tick();
+  });
+  $('roll').addEventListener('click', roll);
+  $('theme').addEventListener('change', function () { st.kept = []; roll(); });
+  var dTimer; $('draft').addEventListener('input', function () { st.draft = this.value; clearTimeout(dTimer); dTimer = setTimeout(function () { write(STATE, st); }, 400); });
+  $('keep').addEventListener('click', function () {
+    // Each saved story is its own key; only the newest few are kept.
+    write(STORY + Date.now().toString(36), { faces: st.faces, text: $('draft').value.trim(), at: Date.now() });
+    storyKeys().sort().slice(0, Math.max(0, storyKeys().length - MAX_STORIES)).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    st.draft = ''; write(STATE, st); render(false);
+  });
+  if (!st.faces.length) roll(); else render(false);
+})();
+</script>
+</body>
+</html>

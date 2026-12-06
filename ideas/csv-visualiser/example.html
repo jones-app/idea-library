@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Paste a spreadsheet and get clean, labelled, colour-blind-safe charts.">
+<meta name="jones:icon" content="📊">
+<title>CSV Chart Maker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f6f8; --card: #ffffff; --ink: #1b2030; --muted: #6c7489; --line: #e1e5ec; --accent: #4263eb; --grid: rgba(27,32,48,.08); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e1016; --card: #171a23; --ink: #e6e9f2; --muted: #8e96ab; --line: #282d3a; --accent: #748ffc; --grid: rgba(230,233,242,.08); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e1016; --card: #171a23; --ink: #e6e9f2; --muted: #8e96ab; --line: #282d3a; --accent: #748ffc; --grid: rgba(230,233,242,.08); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .top h1 { flex: 1; min-width: 0; } .top select { flex: none; max-width: 46vw; font: 600 14px -apple-system, sans-serif; color: var(--ink); background-color: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding-left: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .title { font: 700 18px -apple-system, sans-serif; border: 0; background: none; color: var(--ink); width: 100%; padding: 0 0 8px; outline: none; }
+  .chart { position: relative; height: min(58vh, 380px); }
+  .btn.save { width: 100%; min-height: 46px; font-size: 15px; }
+  .ctrls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { font: 600 13px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 7px; min-height: 34px; padding: 0 10px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  select, .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; }
+  .cols { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cols label { display: flex; align-items: center; gap: 6px; font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 44px; padding: 0 14px 0 12px; cursor: pointer; }
+  .cols input { width: 20px; height: 20px; margin: 0; }
+  .cols i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  textarea { width: 100%; min-height: 150px; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; resize: vertical; white-space: pre; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  .err { color: #e03131; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not(#title) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>📊 CSV chart maker</h1><select id="scheme" aria-label="Colour scheme"><option value="bold">Bold</option><option value="safe">Colour-blind safe</option><option value="ocean">Ocean</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="mono">Greys</option></select></div>
+  <section class="card"><input class="title" id="title" aria-label="Chart title" maxlength="80"><div class="chart"><canvas id="c" role="img" aria-label="Chart"></canvas></div></section>
+  <div class="ctrls"><div class="seg" id="type"></div><label class="muted">X axis <select id="xcol"></select></label></div>
+  <div class="cols" id="cols" aria-label="Series to show"></div>
+  <textarea id="csv" spellcheck="false" aria-label="CSV data"></textarea>
+  <p class="muted" id="info"></p>
+  <button type="button" class="btn save" id="png">Save chart as PNG</button>
+</main>
+<script>
+(function () {
+  // The pasted data and chart settings are kept in one key (data capped at
+  // 60,000 characters to stay within a single synced value).
+  var KEY = 'csvchart:state', MAX = 60000;
+  var SAMPLE = 'month,coffee,tea,water\nJan,62,20,110\nFeb,58,24,118\nMar,55,27,125\nApr,48,30,140\nMay,41,33,168\nJun,36,31,190\nJul,33,28,214\nAug,35,29,205\nSep,44,30,170\nOct,52,28,142\nNov,59,25,121\nDec,66,22,112';
+  // Colour schemes for the series; the colour-blind safe one is Okabe & Ito's.
+  var SCHEMES = { bold: ['#4263eb', '#e8590c', '#0ca678', '#d6336c', '#7048e8', '#f59f00', '#1098ad', '#868e96'], safe: ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#555555'], ocean: ['#1864ab', '#1098ad', '#0ca678', '#4dabf7', '#3bc9db', '#38d9a9', '#748ffc', '#495057'], sunset: ['#e8590c', '#c2255c', '#fab005', '#9c36b5', '#ff922b', '#e64980', '#f59f00', '#868e96'], forest: ['#2b8a3e', '#5c940d', '#a9e34b', '#8f5b2e', '#0b7285', '#e67700', '#69db7c', '#495057'], mono: ['#212529', '#495057', '#868e96', '#adb5bd', '#343a40', '#6c757d', '#ced4da', '#1c1f26'] };
+  var PAL = SCHEMES.bold;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(KEY, null); if (!st || typeof st.csv !== 'string') st = { csv: SAMPLE, type: 'line', x: 0, hidden: [], title: 'Drinks per month' };
+  if (!SCHEMES[st.scheme]) st.scheme = 'bold'; PAL = SCHEMES[st.scheme];
+  $('csv').value = st.csv; $('title').value = st.title || '';
+  function save() { st.csv = $('csv').value.slice(0, MAX); st.title = $('title').value; write(KEY, st); }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  var chart = null, parsed = null;
+  function parse() {
+    var r = Papa.parse($('csv').value.trim(), { skipEmptyLines: true }); var rows = r.data.filter(function (x) { return x.length > 1 || x[0] !== ''; });
+    if (rows.length < 2) return { err: 'Paste at least a header row and one row of data.' };
+    var head = rows[0].map(function (h, i) { return String(h).trim() || 'Column ' + (i + 1); }), body = rows.slice(1), n = head.length;
+    var numeric = head.map(function (_, i) { var vals = body.map(function (r) { return r[i]; }).filter(function (v) { return v != null && String(v).trim() !== ''; }); return vals.length > 0 && vals.every(function (v) { return !isNaN(parseFloat(String(v).replace(/[,\s%$€£]/g, ''))); }); });
+    return { head: head, body: body, numeric: numeric, n: n };
+  }
+  function num(v) { var f = parseFloat(String(v == null ? '' : v).replace(/[,\s%$€£]/g, '')); return isNaN(f) ? null : f; }
+  function draw() {
+    parsed = parse(); var info = $('info');
+    if (parsed.err) { info.textContent = parsed.err; info.className = 'muted err'; if (chart) { chart.destroy(); chart = null; } return; }
+    var p = parsed; if (st.x >= p.n) st.x = 0;
+    var xs = $('xcol'); xs.textContent = ''; p.head.forEach(function (h, i) { var o = document.createElement('option'); o.value = i; o.textContent = h; xs.append(o); }); xs.value = String(st.x);
+    var series = p.head.map(function (h, i) { return i; }).filter(function (i) { return i !== st.x && p.numeric[i]; });
+    var cols = $('cols'); cols.textContent = '';
+    series.forEach(function (i, k) { var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = st.hidden.indexOf(p.head[i]) < 0; c.addEventListener('change', function () { var h = p.head[i], j = st.hidden.indexOf(h); if (c.checked && j >= 0) st.hidden.splice(j, 1); else if (!c.checked && j < 0) st.hidden.push(h); save(); draw(); }); var sw = document.createElement('i'); sw.style.background = PAL[k % PAL.length]; l.append(c, sw, document.createTextNode(p.head[i])); cols.append(l); });
+    var shown = series.filter(function (i) { return st.hidden.indexOf(p.head[i]) < 0; });
+    info.className = 'muted'; info.textContent = p.body.length + ' rows × ' + p.n + ' columns · ' + series.length + ' numeric series' + (series.length ? '' : ' — add a column of numbers to chart it');
+    var labels = p.body.map(function (r) { return r[st.x]; }), ink = css('--ink'), muted = css('--muted'), grid = css('--grid'), type = st.type;
+    var pie = type === 'pie';
+    var datasets = (pie ? shown.slice(0, 1) : shown).map(function (i) { var k = series.indexOf(i), col = PAL[k % PAL.length]; return { label: p.head[i], data: p.body.map(function (r) { return num(r[i]); }), borderColor: pie ? css('--card') : col, backgroundColor: pie ? labels.map(function (_, j) { return PAL[j % PAL.length]; }) : type === 'line' ? col + '22' : col + 'cc', borderWidth: pie ? 2 : 2.5, tension: .3, fill: type === 'area', pointRadius: type === 'line' || type === 'area' ? 3 : 0, borderRadius: type === 'bar' ? 4 : 0 }; });
+    if (chart) chart.destroy();
+    chart = new Chart($('c'), { type: pie ? 'doughnut' : type === 'area' ? 'line' : type, data: { labels: labels, datasets: datasets }, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 400 }, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: pie || datasets.length > 1, labels: { color: ink, boxWidth: 12 } }, tooltip: { enabled: true } }, scales: pie ? {} : { x: { ticks: { color: muted }, grid: { color: grid } }, y: { ticks: { color: muted }, grid: { color: grid }, beginAtZero: true, stacked: false } } } });
+  }
+  function seg() { var s = $('type'); s.textContent = ''; [['line', 'Line'], ['area', 'Area'], ['bar', 'Bar'], ['pie', 'Pie']].forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t[1]; b.setAttribute('aria-pressed', st.type === t[0]); b.addEventListener('click', function () { st.type = t[0]; save(); seg(); draw(); }); s.append(b); }); }
+  $('csv').addEventListener('input', function () { save(); clearTimeout(draw.t); draw.t = setTimeout(draw, 300); });
+  $('title').addEventListener('input', save);
+  $('xcol').addEventListener('change', function () { st.x = +$('xcol').value; save(); draw(); });
+  $('png').addEventListener('click', function () {
+    var src = $('c'), out = document.createElement('canvas'), pad = 60; out.width = src.width; out.height = src.height + pad; var o = out.getContext('2d'); o.fillStyle = css('--card'); o.fillRect(0, 0, out.width, out.height); o.fillStyle = css('--ink'); o.font = '700 ' + Math.round(out.width / 30) + 'px -apple-system, sans-serif'; o.fillText($('title').value || 'Chart', 20, pad * .7); o.drawImage(src, 0, pad);
+    var a = document.createElement('a'); a.href = out.toDataURL('image/png'); a.download = ($('title').value || 'chart').replace(/[^\w]+/g, '-').toLowerCase() + '.png'; document.body.append(a); a.click(); a.remove();
+  });
+  function retheme() { if (chart) draw(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  addEventListener('reliccolorschemechange', retheme);
+  $('scheme').value = st.scheme; $('scheme').addEventListener('change', function () { st.scheme = this.value; PAL = SCHEMES[st.scheme] || SCHEMES.bold; write(KEY, st); draw(); });
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  addEventListener('storage', function (e) { if (e.key === KEY && document.activeElement !== $('csv')) { var n = read(KEY, null); if (n && typeof n.csv === 'string') { st = n; if (!SCHEMES[st.scheme]) st.scheme = 'bold'; PAL = SCHEMES[st.scheme]; $('scheme').value = st.scheme; $('csv').value = st.csv; $('title').value = st.title || ''; seg(); draw(); } } });
+  if (typeof Chart === 'undefined' || typeof Papa === 'undefined') { $('info').textContent = 'The chart library didn’t load — check your connection once, and it will work offline afterwards.'; return; }
+  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  seg(); draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Focus sessions and breaks with a calm countdown and a log of today’s work.">
+<meta name="jones:icon" content="🍅">
+<title>Pomodoro Timer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1ea; --surface: #fffdf8; --fg: #1f1b16; --muted: #6f675c; --line: #e4ddd0;
+    --focus: #c2410c; --rest: #2f7d62; --track: #ebe4d7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #14120f; --surface: #1d1a16; --fg: #f3ede2; --muted: #a79d8e; --line: #2e2922;
+      --focus: #f08a4b; --rest: #5cc39b; --track: #2a251f;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #14120f; --surface: #1d1a16; --fg: #f3ede2; --muted: #a79d8e; --line: #2e2922;
+    --focus: #f08a4b; --rest: #5cc39b; --track: #2a251f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .modes { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .modes button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 999px; min-height: 40px; }
+  .modes button[aria-pressed="true"] { background: var(--accent); color: var(--bg); font-weight: 600; }
+  .dial { position: relative; width: min(78vw, 300px); aspect-ratio: 1; }
+  .dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .dial circle { fill: none; stroke-width: 10; }
+  .dial .track { stroke: var(--track); }
+  .dial .bar { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .4s linear; }
+  .readout { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .time { font-size: clamp(48px, 17vw, 72px); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .phase { color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: .12em; }
+  label.task { width: 100%; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
+  input[type="text"] { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 46px; }
+  .controls { display: flex; gap: 12px; width: 100%; }
+  .controls button { flex: 1; min-height: 52px; border-radius: 14px; font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+  .controls .primary { background: var(--accent); border-color: var(--accent); color: var(--bg); flex: 2; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  section.log { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  section.log h2 { margin: 0 0 8px; font-size: 15px; display: flex; justify-content: space-between; }
+  section.log h2 span { color: var(--muted); font-weight: 400; }
+  section.log ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  section.log li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  section.log li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 14px; margin: 0; }
+  .settings { width: 100%; display: flex; gap: 10px; }
+  .settings label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .settings select { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-height: 42px; }
+  @media (prefers-reduced-motion: reduce) { .dial .bar { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="modes" role="group" aria-label="Session type">
+    <button type="button" data-mode="focus" aria-pressed="true">Focus</button>
+    <button type="button" data-mode="rest" aria-pressed="false">Break</button>
+  </div>
+
+  <div class="dial" role="timer" aria-live="off">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="track" cx="60" cy="60" r="52"></circle>
+      <circle class="bar" cx="60" cy="60" r="52"></circle>
+    </svg>
+    <div class="readout">
+      <div class="time" id="time">25:00</div>
+      <div class="phase" id="phase">Focus</div>
+    </div>
+  </div>
+
+  <label class="task">What are you working on?
+    <input type="text" id="task" placeholder="e.g. Draft the report" maxlength="80" autocomplete="off">
+  </label>
+
+  <div class="controls">
+    <button type="button" id="reset">Reset</button>
+    <button type="button" class="primary" id="toggle">Start</button>
+    <button type="button" id="skip">Skip</button>
+  </div>
+
+  <div class="settings">
+    <label>Focus
+      <select id="focusLen"><option>15</option><option selected>25</option><option>50</option></select>
+    </label>
+    <label>Break
+      <select id="restLen"><option selected>5</option><option>10</option><option>15</option></select>
+    </label>
+  </div>
+
+  <section class="log" aria-labelledby="logTitle">
+    <h2 id="logTitle">Today <span id="total"></span></h2>
+    <ol id="log"></ol>
+    <p class="empty" id="empty">No sessions finished yet today.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var KEYS = { settings: 'pomodoro:settings', state: 'pomodoro:state', log: 'pomodoro:log' };
+  function read(key, fallback) {
+    var raw = null;
+    try { raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+    catch (e) {
+      // Keep anything this version can't read instead of overwriting it.
+      try { if (raw != null && localStorage.getItem(key + ':unreadable') == null) localStorage.setItem(key + ':unreadable', raw); } catch (x) {}
+      return fallback;
+    }
+  }
+  function write(key, value) {
+    try { var json = JSON.stringify(value); if (localStorage.getItem(key) !== json) localStorage.setItem(key, json); } catch (e) { /* storage unavailable */ }
+  }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+
+  var settings = read(KEYS.settings, { focus: 25, rest: 5 });
+  if (!(settings.focus > 0) || !(settings.rest > 0)) settings = { focus: 25, rest: 5 };
+  // A running timer is stored as its end time, so it survives the page closing.
+  var state = read(KEYS.state, null);
+  if (!state || (state.mode !== 'focus' && state.mode !== 'rest')) {
+    state = { mode: 'focus', endsAt: null, remaining: settings.focus * 60000, task: '' };
+  }
+  var log = read(KEYS.log, { day: today(), items: [] });
+  if (!log || log.day !== today() || !Array.isArray(log.items)) log = { day: today(), items: [] };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var bar = document.querySelector('.bar');
+  var CIRC = 2 * Math.PI * 52;
+  bar.style.strokeDasharray = CIRC;
+
+  $('focusLen').value = String(settings.focus);
+  $('restLen').value = String(settings.rest);
+  $('task').value = state.task || '';
+
+  function length(mode) { return (mode === 'focus' ? settings.focus : settings.rest) * 60000; }
+  function remaining() { return state.endsAt ? Math.max(0, state.endsAt - Date.now()) : state.remaining; }
+  function fmt(ms) {
+    var s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+    return String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function chime() {
+    try {
+      var a = sfx(); if (!a) return; var audio = a.ctx;
+      [660, 880, 990].forEach(function (f, i) {
+        var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.02 + i * 0.18;
+        o.frequency.value = f; o.type = 'sine';
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        o.connect(g).connect(a.out); o.start(t); o.stop(t + 0.65);
+      });
+    } catch (e) { /* audio unavailable */ }
+  }
+
+  function save() { state.task = $('task').value.trim(); write(KEYS.state, state); }
+
+  function switchTo(mode) {
+    state.mode = mode; state.endsAt = null; state.remaining = length(mode); save(); render();
+  }
+
+  function finish() {
+    if (state.mode === 'focus') {
+      if (log.day !== today()) log = { day: today(), items: [] };
+      log.items.unshift({ task: state.task || 'Focus session', minutes: settings.focus, at: Date.now() });
+      write(KEYS.log, log);
+    }
+    chime();
+    switchTo(state.mode === 'focus' ? 'rest' : 'focus');
+  }
+
+  function render() {
+    var left = remaining();
+    var total = length(state.mode);
+    document.documentElement.style.setProperty('--accent', state.mode === 'focus' ? 'var(--focus)' : 'var(--rest)');
+    $('time').textContent = fmt(left);
+    $('phase').textContent = state.mode === 'focus' ? 'Focus' : 'Break';
+    $('toggle').textContent = state.endsAt ? 'Pause' : (left < total ? 'Resume' : 'Start');
+    bar.style.strokeDashoffset = CIRC * (1 - left / total);
+    document.querySelectorAll('.modes button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+    });
+    document.title = state.endsAt ? fmt(left) + ' · ' + (state.mode === 'focus' ? 'Focus' : 'Break') : 'Pomodoro Timer';
+
+    var list = $('log'); list.textContent = '';
+    log.items.forEach(function (item) {
+      var li = document.createElement('li');
+      var name = document.createElement('span'); name.textContent = item.task;
+      var when = document.createElement('time');
+      when.textContent = new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      li.append(name, when); list.append(li);
+    });
+    var minutes = log.items.reduce(function (n, i) { return n + i.minutes; }, 0);
+    $('total').textContent = log.items.length ? log.items.length + ' · ' + minutes + ' min' : '';
+    $('empty').hidden = log.items.length > 0;
+  }
+
+  function tick() {
+    if (state.endsAt && remaining() <= 0) finish();
+    render();
+  }
+
+  $('toggle').addEventListener('click', function () {
+    if (state.endsAt) { state.remaining = remaining(); state.endsAt = null; }
+    else { state.endsAt = Date.now() + remaining(); sfx(); } // open audio inside the tap, so later sounds can play
+    save(); render();
+  });
+  $('reset').addEventListener('click', function () { switchTo(state.mode); });
+  $('skip').addEventListener('click', function () { switchTo(state.mode === 'focus' ? 'rest' : 'focus'); });
+  document.querySelectorAll('.modes button').forEach(function (b) {
+    b.addEventListener('click', function () { if (b.dataset.mode !== state.mode) switchTo(b.dataset.mode); });
+  });
+  $('task').addEventListener('input', save);
+  ['focusLen', 'restLen'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      settings = { focus: Number($('focusLen').value), rest: Number($('restLen').value) };
+      write(KEYS.settings, settings);
+      if (!state.endsAt) { state.remaining = length(state.mode); save(); }
+      render();
+    });
+  });
+
+  // Finish any session that ended while the page was closed.
+  if (state.endsAt && remaining() <= 0) finish();
+  render();
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>

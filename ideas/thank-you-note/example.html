@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A thank-you note that writes itself out stroke by stroke, like ink on paper.">
+<meta name="jones:icon" content="🙏">
+<title>Thank You, Priya</title>
+<style>
+  :root { color-scheme: light dark; --bg: #e9e4da; --paper: #fdfbf5; --ink: #1d3a6e; --rule: rgba(29,58,110,.12); --margin: rgba(214,51,108,.35); --muted: #8a8373; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #121212; --paper: #1f1d19; --ink: #b9cdf5; --rule: rgba(185,205,245,.1); --margin: rgba(240,101,149,.35); --muted: #8f8a7e; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #121212; --paper: #1f1d19; --ink: #b9cdf5; --rule: rgba(185,205,245,.1); --margin: rgba(240,101,149,.35); --muted: #8f8a7e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); font-family: "Bradley Hand", "Segoe Print", "Snell Roundhand", "Noteworthy", "Comic Sans MS", cursive; }
+  .paper { position: relative; width: min(94vw, 480px); background: var(--paper); color: var(--ink); padding: 34px 22px 30px 54px; box-shadow: 0 1px 1px rgba(0,0,0,.1), 0 18px 40px rgba(0,0,0,.18); transform: rotate(-.6deg); background-image: repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px); background-position: 0 30px; line-height: 34px; font-size: 21px; }
+  .paper::before { content: ''; position: absolute; left: 38px; top: 0; bottom: 0; width: 2px; background: var(--margin); }
+  .paper::after { content: ''; position: absolute; top: -12px; left: 50%; width: 110px; height: 26px; margin-left: -55px; background: rgba(255,230,150,.55); transform: rotate(2deg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .line { min-height: 34px; white-space: pre-wrap; }
+  .ch { opacity: 0; display: inline; }
+  .ch.on { opacity: 1; animation: ink .28s ease-out; }
+  .sig { text-align: right; font-size: 28px; margin-top: 6px; }
+  #pen { position: absolute; width: 26px; height: 26px; pointer-events: none; transform: translate(-3px, -24px) rotate(0deg); transition: left .06s linear, top .12s; font-size: 22px; }
+  .ctrl { position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; justify-content: center; gap: 8px; font: 600 12px -apple-system, sans-serif; color: var(--muted); align-items: center; }
+  .ctrl button { font: 600 13px -apple-system, sans-serif; color: var(--muted); background: var(--paper); border: 1px solid var(--rule); border-radius: 99px; min-height: 36px; padding: 0 14px; }
+  @keyframes ink { from { opacity: 0; filter: blur(2px); transform: translateY(2px); } to { opacity: 1; filter: none; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .ch { opacity: 1; } .ch.on { animation: none; } #pen { display: none; } }
+</style>
+</head>
+<body>
+<article class="paper" id="paper" aria-label="Thank-you note"><span id="pen" aria-hidden="true">🖋️</span></article>
+<div class="ctrl"><button type="button" id="replay">Write it again</button><span id="seen"></span></div>
+<script>
+(function () {
+  // Remembers the first time the note was read, and how often since.
+  var KEY = 'thankyou:read';
+  var LINES = ['Dear Priya,', '', 'Thank you for looking after the garden (and Biscuit!) while we were away. The tomatoes have never looked happier — and neither has the dog.', '', 'Dinner is on us next week.'];
+  var SIGN = 'With love, Tom & Ellie';
+  var paper = document.getElementById('paper'), pen = document.getElementById('pen'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, timers = [];
+  var chars = [];
+  function build() {
+    paper.querySelectorAll('.line, .sig').forEach(function (e) { e.remove(); }); chars = [];
+    LINES.concat([SIGN]).forEach(function (t, i) {
+      var d = document.createElement('div'); d.className = i === LINES.length ? 'sig' : 'line';
+      t.split('').forEach(function (ch) { var s = document.createElement('span'); s.className = 'ch'; s.textContent = ch; d.append(s); chars.push(s); });
+      if (!t) d.innerHTML = '&nbsp;'; paper.append(d);
+    });
+  }
+  function write() {
+    timers.forEach(clearTimeout); timers = []; build();
+    if (reduced) { chars.forEach(function (c) { c.classList.add('on'); }); return; }
+    var t = 500;
+    chars.forEach(function (c) {
+      var ch = c.textContent, gap = ch === ' ' ? 70 : /[,.—!]/.test(ch) ? 260 : 45 + Math.random() * 45;
+      timers.push(setTimeout(function () { c.classList.add('on'); var r = c.getBoundingClientRect(), p = paper.getBoundingClientRect(); pen.style.left = (r.right - p.left) + 'px'; pen.style.top = (r.top - p.top + 30) + 'px'; }, t));
+      t += gap;
+    });
+    timers.push(setTimeout(function () { pen.style.opacity = 0; }, t + 400));
+    pen.style.opacity = 1;
+  }
+  var rec = null; try { rec = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!rec || typeof rec.first !== 'number') rec = { first: Date.now(), count: 0 };
+  rec.count++; try { localStorage.setItem(KEY, JSON.stringify(rec)); } catch (e) {}
+  document.getElementById('seen').textContent = rec.count > 1 ? 'first read ' + new Date(rec.first).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+  document.getElementById('replay').addEventListener('click', write);
+  write();
+})();
+</script>
+</body>
+</html>

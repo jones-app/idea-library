@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Spread readings and assignments evenly across the weeks before a deadline.">
+<meta name="jones:icon" content="📚">
+<title>Study Planner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f9; --card: #ffffff; --ink: #1a2030; --muted: #69718a; --line: #e0e4ee; --accent: #3b5bdb; --done: #2f9e44; --late: #e03131; --now: #eef2ff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d1017; --card: #161a24; --ink: #e5e9f3; --muted: #8e96ad; --line: #272d3d; --accent: #748ffc; --done: #69db7c; --late: #ff8787; --now: #1d2440; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d1017; --card: #161a24; --ink: #e5e9f3; --muted: #8e96ad; --line: #272d3d; --accent: #748ffc; --done: #69db7c; --late: #ff8787; --now: #1d2440; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .head { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
+  .head .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; } .head .two label { min-width: 0; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  input { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; width: 100%; min-width: 0; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; position: relative; } .bar i { display: block; height: 100%; background: var(--done); } .bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+  .sum { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); flex-wrap: wrap; gap: 6px; } .sum strong { color: var(--ink); }
+  .week { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 14px 10px; }
+  .week.now { border-color: var(--accent); background: var(--now); }
+  .week h2 { margin: 8px 0 4px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .week.now h2 { color: var(--accent); }
+  .task { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; min-height: 46px; border-top: 1px solid var(--line); }
+  .task input[type=checkbox] { width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--done); }
+  .task .tick { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -10px; cursor: pointer; }
+  .task .t { min-width: 0; } .task .t b { font-weight: 600; display: block; overflow-wrap: anywhere; } .task .t small { color: var(--muted); font-size: 12px; }
+  .task.done .t b { color: var(--muted); text-decoration: line-through; }
+  .task.late .t small { color: var(--late); font-weight: 600; }
+  .task .h { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .task button { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 26px; min-height: 26px; }
+  .due { border-left: 4px solid var(--late); padding-left: 8px; }
+  form.add { display: grid; grid-template-columns: 1fr 76px 70px auto; gap: 6px; background: var(--card); border: 1px dashed var(--line); border-radius: 14px; padding: 10px; }
+  form.add input { min-height: 40px; font-size: 15px; } form.add select { font: 18px -apple-system, sans-serif; color: var(--ink); background-color: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding-left: 10px; }
+  /* A due date replaces the hours: it has no reading time of its own. */
+  form.add.due { grid-template-columns: 1fr 150px 70px auto; }
+  form.add button { font: 600 15px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 10px; padding: 0 18px; min-height: 40px; }
+  /* On a phone the task gets its own row; hours, kind and Add share the next one, so Add keeps its full height. */
+  @media (max-width: 480px) { form.add, form.add.due { grid-template-columns: 1fr 70px auto; } form.add input:first-child { grid-column: 1 / -1; } }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--ink); border-color: var(--ink); color: var(--card); }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <h1>📚 Study planner</h1>
+  <section class="head"><label>Course<input id="course" maxlength="60"></label><div class="two"><label>Start<input type="date" id="start"></label><label>Exam / deadline<input type="date" id="end"></label></div><div class="bar" id="bar"><i></i><b></b></div><div class="sum" id="sum"></div></section>
+  <div id="weeks" style="display:grid;gap:10px"></div>
+  <form class="add" id="add"><input id="aName" placeholder="Reading or assignment" maxlength="80" required aria-label="Task"><input id="aHours" type="number" min="0.5" max="40" step="0.5" placeholder="Hours" inputmode="decimal" aria-label="Hours"><input id="aDue" type="date" aria-label="Due date" hidden><select id="aKind" aria-label="Kind"><option value="read">📖</option><option value="write">✍️</option><option value="due">📌</option></select><button type="submit">Add</button></form>
+  <p class="muted">Tasks are spread evenly across the weeks you have left, in order. Pinned (📌) deadlines stay in their own week. Unticked work from past weeks rolls forward.</p>
+</main>
+<script>
+(function () {
+  // Course settings are one key; each task is its own key ("study:task:<id>")
+  // so ticking things off on a phone and adding readings on a laptop merge.
+  var SET = 'study:course', TASK = 'study:task:';
+  var $ = function (id) { return document.getElementById(id); };
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made the remove buttons look dead. ask({ text, ok, cancel }) resolves true or false.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div');
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no);
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(ok); });
+      document.body.append(d); d.showModal(); yes.focus();
+    });
+  }
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function monday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  var set = read(SET, null); if (!set || !set.start) { var s0 = addDays(new Date(), -10), e0 = addDays(new Date(), 45); set = { course: 'History of Science — Module 3', start: iso(s0), end: iso(e0) }; write(SET, set); }
+  function tasks() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(TASK) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.name) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out.sort(function (a, b) { return a.o - b.o; }); }
+  if (!tasks().length) [['Read: Kuhn, ch. 1–3', 3, 'read', 1], ['Read: Shapin, The Scientific Revolution, intro', 2, 'read', 1], ['Seminar notes on paradigms', 1.5, 'write', 0], ['Read: Daston & Galison, “Objectivity” ch. 1', 3, 'read', 0], ['Essay plan', 2, 'write', 0], ['Read: Latour, Laboratory Life (selection)', 3, 'read', 0], ['Essay draft', 6, 'write', 0], ['Essay due', 0, 'due', 0, 21], ['Revision: make flashcards', 3, 'write', 0], ['Past paper, timed', 3, 'write', 0]].forEach(function (x, i) { write(TASK + 's' + i, { name: x[0], hours: x[1], kind: x[2], done: !!x[3], o: i, due: x[4] != null ? iso(addDays(new Date(), x[4])) : null }); });
+  $('course').value = set.course; $('start').value = set.start; $('end').value = set.end;
+  function plan() {
+    // Weeks from the current Monday to the deadline; finished tasks stay in the week they were done.
+    var list = tasks(), today = new Date(), thisMon = monday(today), end = new Date(set.end + 'T12:00'), weeks = [];
+    for (var w = monday(new Date(set.start + 'T12:00')); w <= end; w = addDays(w, 7)) weeks.push({ mon: w, items: [], hours: 0 });
+    if (!weeks.length) weeks.push({ mon: thisMon, items: [], hours: 0 });
+    function weekOf(d) { for (var i = weeks.length - 1; i >= 0; i--) if (d >= weeks[i].mon) return weeks[i]; return weeks[0]; }
+    var future = weeks.filter(function (w) { return w.mon >= thisMon; }); if (!future.length) future = [weeks[weeks.length - 1]];
+    list.filter(function (t) { return t.done; }).forEach(function (t) { var w = weekOf(t.doneAt ? new Date(t.doneAt) : weeks[0].mon); w.items.push(t); });
+    list.filter(function (t) { return !t.done && t.due; }).forEach(function (t) { var w = weekOf(new Date(t.due + 'T12:00')); w.items.push(t); w.hours += t.hours; });
+    var open = list.filter(function (t) { return !t.done && !t.due; }), total = open.reduce(function (a, t) { return a + (t.hours || 1); }, 0), per = total / future.length, wi = 0;
+    open.forEach(function (t) { while (wi < future.length - 1 && future[wi].hours > 0 && future[wi].hours + (t.hours || 1) / 2 > per) wi++; future[wi].items.push(t); future[wi].hours += t.hours || 1; });
+    return { weeks: weeks, list: list, thisMon: thisMon };
+  }
+  function render() {
+    var p = plan(), box = $('weeks'); box.textContent = '';
+    var allH = p.list.reduce(function (a, t) { return a + (t.hours || 0); }, 0), doneH = p.list.filter(function (t) { return t.done; }).reduce(function (a, t) { return a + (t.hours || 0); }, 0);
+    var s = new Date(set.start + 'T00:00'), e = new Date(set.end + 'T23:59'), timeFrac = Math.max(0, Math.min(1, (Date.now() - s) / (e - s))), daysLeft = Math.ceil((e - Date.now()) / 864e5);
+    $('bar').querySelector('i').style.width = (allH ? doneH / allH * 100 : 0) + '%'; $('bar').querySelector('b').style.left = (timeFrac * 100) + '%';
+    var ahead = allH ? doneH / allH - timeFrac : 0;
+    $('sum').innerHTML = ''; [['Done', Math.round(doneH * 10) / 10 + ' of ' + allH + ' h'], ['Left', daysLeft > 0 ? daysLeft + ' days' : 'deadline passed'], ['Pace', Math.abs(ahead) < .05 ? 'on track' : ahead > 0 ? 'ahead ✓' : 'behind — catch up this week']].forEach(function (x) { var sp = document.createElement('span'); sp.append(x[0] + ': '); var st = document.createElement('strong'); st.textContent = x[1]; sp.append(st); $('sum').append(sp); });
+    p.weeks.forEach(function (w) {
+      if (!w.items.length && w.mon < p.thisMon) return;
+      var sec = document.createElement('section'), isNow = +w.mon === +p.thisMon; sec.className = 'week' + (isNow ? ' now' : '');
+      var h = document.createElement('h2'), lab = document.createElement('span'), hrs = document.createElement('span'); lab.textContent = (isNow ? 'This week · ' : '') + w.mon.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' – ' + addDays(w.mon, 6).toLocaleDateString([], { day: 'numeric', month: 'short' }); hrs.textContent = w.items.filter(function (t) { return !t.done; }).reduce(function (a, t) { return a + (t.hours || 0); }, 0) + ' h to do'; h.append(lab, hrs); sec.append(h);
+      w.items.forEach(function (t) {
+        var row = document.createElement('div'), late = !t.done && w.mon < p.thisMon; row.className = 'task' + (t.done ? ' done' : '') + (t.kind === 'due' ? ' due' : '') + (late ? ' late' : '');
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!t.done; cb.setAttribute('aria-label', 'Done: ' + t.name);
+        cb.addEventListener('change', function () { var v = read(t.k, null); if (!v) return; v.done = cb.checked; v.doneAt = cb.checked ? Date.now() : null; write(t.k, v); render(); if (cb.checked && navigator.vibrate) navigator.vibrate(12); });
+        var tt = document.createElement('div'); tt.className = 't'; var b = document.createElement('b'); b.textContent = { read: '📖 ', write: '✍️ ', due: '📌 ' }[t.kind] + t.name; var sm = document.createElement('small'); sm.textContent = t.kind === 'due' && t.due ? 'due ' + new Date(t.due + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : t.done ? 'done' : ''; tt.append(b, sm);
+        var hh = document.createElement('span'); hh.className = 'h'; hh.textContent = t.hours ? t.hours + ' h' : '';
+        var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Remove ' + t.name); del.addEventListener('click', function () { ask({ text: 'Remove “' + t.name + '”?', ok: 'Remove' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(t.k); } catch (e) {} render(); }); });
+        var right = document.createElement('span'); right.style.display = 'flex'; right.style.alignItems = 'center'; right.append(hh, del);
+        var tick = document.createElement('label'); tick.className = 'tick'; tick.append(cb);
+        row.append(tick, tt, right); sec.append(row);
+      });
+      if (!w.items.length) { var em = document.createElement('p'); em.className = 'muted'; em.style.padding = '8px 0'; em.textContent = 'A free week — nice.'; sec.append(em); }
+      box.append(sec);
+    });
+  }
+  ['course', 'start', 'end'].forEach(function (id) { $(id).addEventListener('change', function () { set[id] = $(id).value; if (set.end < set.start) { set.end = set.start; $('end').value = set.end; } write(SET, set); render(); }); });
+  // A due date is picked in the form itself (prompt() is blocked in embedded browsers, so adding one did nothing).
+  function syncKind() { var isDue = $('aKind').value === 'due'; $('add').classList.toggle('due', isDue); $('aHours').hidden = isDue; $('aDue').hidden = !isDue; $('aDue').required = isDue; if (isDue && !$('aDue').value) $('aDue').value = set.end; }
+  $('aKind').addEventListener('change', syncKind);
+  $('add').addEventListener('submit', function (e) { e.preventDefault(); var list = tasks(); if (list.length >= 150) return; var kind = $('aKind').value, due = kind === 'due' ? $('aDue').value : null; if (kind === 'due' && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return; write(TASK + Date.now().toString(36), { name: $('aName').value.trim(), hours: kind === 'due' ? 0 : +$('aHours').value || 1, kind: kind, done: false, o: list.length ? list[list.length - 1].o + 1 : 0, due: due }); e.target.reset(); syncKind(); render(); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('study:') === 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { set = read(SET, set) || set; $('course').value = set.course; $('start').value = set.start; $('end').value = set.end; render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

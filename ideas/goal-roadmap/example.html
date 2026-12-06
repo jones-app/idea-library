@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Break a big goal into milestones and steps, with a trail that shows your progress.">
+<meta name="jones:icon" content="🏁">
+<title>Goal Roadmap</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f5f3; --card: #ffffff; --ink: #19251f; --muted: #6c7b73; --line: #dde5e0; --accent: #2f9e44; --trail: #c3e6cb; --flag: #e8590c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d1210; --card: #161d19; --ink: #e4ede7; --muted: #8c9c93; --line: #25302a; --accent: #69db7c; --trail: #1f3a27; --flag: #ff922b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d1210; --card: #161d19; --ink: #e4ede7; --muted: #8c9c93; --line: #25302a; --accent: #69db7c; --trail: #1f3a27; --flag: #ff922b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 600px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  main > * { min-width: 0; }
+  .goal { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+  .goal .name { resize: none; overflow: hidden; line-height: 1.2; display: block; width: 100%; font: 700 24px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; outline: none; padding: 0; }
+  /* Long text wraps onto more lines instead of being cut off (textareas that grow, see grow()). */
+  .goal .why, .step textarea { resize: none; overflow: hidden; line-height: 1.35; display: block; }
+  .goal .why { width: 100%; font: 15px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; outline: none; padding: 4px 0 0; }
+  .meta { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .meta input { font: 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 34px; padding: 0 8px; }
+  /* The countdown shares a row with the date field alone, so it centres on the field rather than on field and label. */
+  .meta.due { display: grid; gap: 4px; justify-items: start; } .meta.due .drow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .prog { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 12px; } .prog i { display: block; height: 100%; background: var(--accent); transition: width .5s; }
+  .pct { font-weight: 700; color: var(--accent); }
+  /* minmax(0, 1fr): the column may shrink below its fields' natural width, so narrow phones don't scroll sideways. */
+  .trail { position: relative; padding-left: 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .trail::before { content: ''; position: absolute; left: 19px; top: 24px; bottom: 24px; width: 4px; border-radius: 2px; background: repeating-linear-gradient(var(--line) 0 8px, transparent 8px 14px); }
+  .ms { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .ms::before { content: attr(data-n); position: absolute; left: -44px; top: 12px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--card); border: 3px solid var(--line); color: var(--muted); }
+  .ms.done::before { content: '✓'; background: var(--accent); border-color: var(--accent); color: var(--card); }
+  .ms.active::before { border-color: var(--accent); color: var(--accent); }
+  .ms.done { background: color-mix(in srgb, var(--trail) 50%, var(--card)); }
+  .ms header { display: flex; gap: 8px; align-items: center; }
+  .ms header input { flex: 1; min-width: 0; font: 700 17px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; outline: none; padding: 4px 0; }
+  .ms header small { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ms header button { background: none; border: 0; color: var(--muted); font-size: 18px; min-width: 32px; min-height: 32px; }
+  .step { display: flex; gap: 10px; align-items: center; min-height: 40px; border-top: 1px solid var(--line); }
+  .step input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
+  .step .tick { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -9px -12px -10px; cursor: pointer; }
+  .step textarea { flex: 1; min-width: 0; font: 15px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; outline: none; padding: 6px 0; }
+  .step.ok textarea { color: var(--muted); text-decoration: line-through; }
+  .step button { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 28px; min-height: 28px; opacity: .6; }
+  .addstep { width: 100%; font: 14px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-top: 1px dashed var(--line); padding: 10px 0 2px; outline: none; }
+  .addms { font: 600 15px -apple-system, sans-serif; color: var(--accent); background: none; border: 2px dashed var(--line); border-radius: 16px; min-height: 52px; }
+  .finish { text-align: center; font-size: 34px; margin-left: -44px; }
+  .finish small { display: block; font-size: 13px; color: var(--muted); }
+  .confetti { position: fixed; top: -10px; width: 8px; height: 14px; pointer-events: none; animation: fall 2.4s ease-in forwards; z-index: 9; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not(#name):not(header input) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <section class="goal"><textarea class="name" id="name" rows="1" aria-label="Goal" maxlength="80"></textarea><textarea class="why" id="why" rows="1" aria-label="Why it matters" placeholder="Why does this matter to you?" maxlength="140"></textarea><div class="meta due"><label for="due">Target date</label><div class="drow"><input type="date" id="due"><span id="left"></span></div></div><div class="prog"><i id="bar"></i></div><div class="meta"><span><span class="pct" id="pct">0%</span> of steps done</span><span id="nextUp"></span></div></section>
+  <div class="trail" id="trail"></div>
+  <button type="button" class="addms" id="addMs">+ Add a milestone</button>
+</main>
+<script>
+(function () {
+  // The goal header is one key; each milestone is its own key so steps
+  // ticked on different milestones from different devices merge cleanly.
+  var GOAL = 'roadmap:goal', MS = 'roadmap:ms:', MAX_MS = 20, MAX_STEPS = 30, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function milestones() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(MS) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && typeof v.title === 'string' && Array.isArray(v.steps)) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out.sort(function (a, b) { return a.order - b.order; }); }
+  var goal = read(GOAL, null);
+  if (!goal || typeof goal.name !== 'string') {
+    var d = new Date(); d.setMonth(d.getMonth() + 5); goal = { name: 'Run my first half marathon', why: 'To prove to myself I can stick with something hard.', due: iso(d) }; write(GOAL, goal);
+    [['Build the habit', [['Run 3× a week for 3 weeks', 1], ['Buy proper running shoes', 1], ['Find a route I like', 1]]], ['Reach 10 km', [['Run 5 km without stopping', 1], ['Add 1 km to the long run each week', 0], ['Run 10 km at an easy pace', 0]]], ['Train for distance', [['Sign up for the race', 0], ['Long run of 16 km', 0], ['Practise race-day breakfast', 0]]], ['Race week', [['Taper: shorter, easier runs', 0], ['Lay out kit the night before', 0], ['Cross the finish line 🏅', 0]]]].forEach(function (m, i) { write(MS + 's' + i, { order: i, title: m[0], steps: m[1].map(function (s) { return { t: s[0], ok: !!s[1] }; }) }); });
+  }
+  // One-line fields that wrap: they grow to fit their text, and Enter finishes the edit rather than adding a line.
+  function fit(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+  function grow(el) {
+    el.addEventListener('input', function () { el.value = el.value.replace(/\n/g, ' '); fit(el); });
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+    requestAnimationFrame(function () { fit(el); });
+  }
+  grow($('name')); grow($('why')); addEventListener('resize', function () { document.querySelectorAll('textarea').forEach(fit); });
+  $('name').value = goal.name; $('why').value = goal.why || ''; $('due').value = goal.due || '';
+  function saveGoal() { goal.name = $('name').value; goal.why = $('why').value; goal.due = $('due').value; write(GOAL, goal); header(milestones()); }
+  ['name', 'why', 'due'].forEach(function (id) { $(id).addEventListener(id === 'due' ? 'change' : 'input', saveGoal); });
+  function header(ms) {
+    var all = 0, done = 0; ms.forEach(function (m) { all += m.steps.length; done += m.steps.filter(function (s) { return s.ok; }).length; });
+    var pct = all ? Math.round(done / all * 100) : 0; $('pct').textContent = pct + '%'; $('bar').style.width = pct + '%';
+    if (goal.due) { var n = Math.ceil((new Date(goal.due + 'T00:00') - new Date(iso(new Date()) + 'T00:00')) / 864e5); $('left').textContent = n > 0 ? n + ' days to go' : n === 0 ? 'Today’s the day!' : Math.abs(n) + ' days past'; } else $('left').textContent = '';
+    var next = null; ms.some(function (m) { return m.steps.some(function (s) { if (!s.ok) { next = s.t; return true; } }); }); $('nextUp').textContent = next ? 'Next: ' + next : all ? 'Every step done 🎉' : '';
+    return pct;
+  }
+  function edit(m, fn) { var v = read(m.k, null); if (!v) return; fn(v); write(m.k, v); }
+  function render(focusSel) {
+    var ms = milestones(), box = $('trail'); box.textContent = ''; var activeFound = false;
+    ms.forEach(function (m, i) {
+      var done = m.steps.length && m.steps.every(function (s) { return s.ok; }), sec = document.createElement('section'); sec.className = 'ms' + (done ? ' done' : !activeFound ? ' active' : ''); if (!done) activeFound = true; sec.dataset.n = i + 1;
+      var h = document.createElement('header'), ti = document.createElement('input'); ti.value = m.title; ti.maxLength = 60; ti.setAttribute('aria-label', 'Milestone ' + (i + 1));
+      ti.addEventListener('change', function () { edit(m, function (v) { v.title = ti.value.trim() || 'Milestone'; }); });
+      var cnt = document.createElement('small'); cnt.textContent = m.steps.filter(function (s) { return s.ok; }).length + '/' + m.steps.length;
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Delete milestone ' + m.title); del.addEventListener('click', function () { if (confirm('Delete “' + m.title + '” and its steps?')) { try { localStorage.removeItem(m.k); } catch (e) {} render(); } });
+      h.append(ti, cnt, del); sec.append(h);
+      m.steps.forEach(function (s, j) {
+        var row = document.createElement('div'), cb = document.createElement('input'); row.className = 'step' + (s.ok ? ' ok' : ''); cb.type = 'checkbox'; cb.checked = s.ok; cb.setAttribute('aria-label', 'Done: ' + s.t);
+        cb.addEventListener('change', function () { var before = header(milestones()); edit(m, function (v) { if (v.steps[j]) v.steps[j].ok = cb.checked; }); render(); var after = header(milestones()); if (cb.checked && navigator.vibrate) navigator.vibrate(15); if (after === 100 && before < 100) celebrate(); });
+        var t = document.createElement('textarea'); t.rows = 1; t.value = s.t; t.maxLength = 100; t.setAttribute('aria-label', 'Step'); grow(t);
+        t.addEventListener('change', function () { edit(m, function (v) { if (!v.steps[j]) return; if (t.value.trim()) v.steps[j].t = t.value.trim(); else v.steps.splice(j, 1); }); render(); });
+        var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove step'); x.addEventListener('click', function () { edit(m, function (v) { v.steps.splice(j, 1); }); render(); });
+        var tick = document.createElement('label'); tick.className = 'tick'; tick.append(cb);
+        row.append(tick, t, x); sec.append(row);
+      });
+      var add = document.createElement('input'); add.className = 'addstep'; add.placeholder = m.steps.length >= MAX_STEPS ? 'Milestone is full' : '+ Add a step'; add.disabled = m.steps.length >= MAX_STEPS; add.maxLength = 100; add.setAttribute('aria-label', 'Add a step to ' + m.title); add.enterKeyHint = 'done';
+      add.addEventListener('keydown', function (e) { if (e.key === 'Enter' && add.value.trim()) { edit(m, function (v) { v.steps.push({ t: add.value.trim(), ok: false }); }); render('[data-n="' + (i + 1) + '"] .addstep'); } });
+      sec.append(add); box.append(sec);
+    });
+    var fin = document.createElement('div'); fin.className = 'finish'; fin.innerHTML = '🏁<small></small>'; fin.querySelector('small').textContent = goal.name; box.append(fin);
+    $('addMs').disabled = ms.length >= MAX_MS;
+    header(ms); if (focusSel) { var f = box.querySelector(focusSel); if (f) f.focus(); }
+  }
+  function celebrate() { if (reduced) return; for (var i = 0; i < 80; i++) { var c = document.createElement('div'); c.className = 'confetti'; c.style.left = Math.random() * 100 + 'vw'; c.style.background = ['#2f9e44', '#e8590c', '#fab005', '#4263eb', '#d6336c'][i % 5]; c.style.animationDelay = Math.random() * .6 + 's'; document.body.append(c); setTimeout(function (el) { el.remove(); }, 3200, c); } }
+  $('addMs').addEventListener('click', function () { var ms = milestones(), order = ms.length ? ms[ms.length - 1].order + 1 : 0; write(MS + Date.now().toString(36), { order: order, title: 'New milestone', steps: [] }); render('[data-n="' + (ms.length + 1) + '"] header input'); var f = document.querySelector('[data-n="' + (ms.length + 1) + '"] header input'); if (f) f.select(); });
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('roadmap:') !== 0) return; if (document.activeElement && document.activeElement.tagName === 'INPUT') return; if (e.key === GOAL) { goal = read(GOAL, goal) || goal; $('name').value = goal.name; $('why').value = goal.why || ''; $('due').value = goal.due || ''; } render(); });
+  render();
+})();
+</script>
+</body>
+</html>

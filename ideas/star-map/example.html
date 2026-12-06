@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="An offline chart of the bright stars and constellations above you tonight.">
+<meta name="jones:icon" content="🔭">
+<title>Night Sky Guide</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef1f7; --panel: #ffffff; --ink: #18203a; --muted: #69718a; --line: #dde2ee; --sky: #1b2550; --skyedge: #3b4a86; --star: #ffffff; --cons: rgba(170,195,255,.6); --lbl: #c9d4f5; --accent: #4263eb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #04060d; --panel: #0e1220; --ink: #e3e8f7; --muted: #8b93ad; --line: #1e2438; --sky: #070b1a; --skyedge: #1d2750; --star: #ffffff; --cons: rgba(150,175,255,.55); --lbl: #9fb0e0; --accent: #748ffc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #04060d; --panel: #0e1220; --ink: #e3e8f7; --muted: #8b93ad; --line: #1e2438; --sky: #070b1a; --skyedge: #1d2750; --star: #ffffff; --cons: rgba(150,175,255,.55); --lbl: #9fb0e0; --accent: #748ffc; }
+  /* Red-light mode keeps night vision when you're actually outside. */
+  body.red { --bg: #0a0000; --panel: #140202; --ink: #ff4d4d; --muted: #b33030; --line: #3a0a0a; --sky: #0a0000; --skyedge: #3a0808; --star: #ff5c5c; --cons: rgba(255,60,60,.35); --lbl: #d63c3c; --accent: #ff3b3b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; } h1 { margin: 0; font-size: 20px; flex: 1; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 11px; }
+  .btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .opts > * { height: 40px; min-height: 40px; box-sizing: border-box; } /* picker, button and date field share one height */
+  select, input[type=date] { font: 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 8px; max-width: 100%; }
+  .skybox { position: relative; }
+  svg#sky { display: block; width: 100%; height: auto; touch-action: manipulation; }
+  .time { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; color: var(--muted); }
+  .time input { width: 100%; accent-color: var(--accent); } .time b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+  .info { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-height: 64px; }
+  .info h2 { margin: 0 0 2px; font-size: 17px; } .info .muted { color: var(--muted); font-size: 13px; }
+  .info .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .list { display: flex; flex-wrap: wrap; gap: 5px; } .list button { font: 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; min-height: 32px; padding: 0 10px; } .list button.seen { border-color: var(--accent); } .list button.seen::before { content: "✓ "; color: var(--accent); }
+  .muted { color: var(--muted); font-size: 12px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🔭 Night sky</h1><button type="button" class="btn" id="red" aria-pressed="false">Red light</button></header>
+  <div class="opts"><select id="place" aria-label="Where you are"></select><button type="button" class="btn" id="here">📍 Here</button><input type="date" id="date" aria-label="Date"></div>
+  <div class="skybox"><svg id="sky" viewBox="0 0 400 400" aria-label="Sky chart: the circle is your horizon, the centre is straight overhead. North is at the top, and east is on the left, as when you hold the chart above your head."></svg></div>
+  <div class="time"><span>Time</span><input type="range" id="t" min="720" max="2155" step="5" aria-label="Time of night"><b id="tl"></b></div>
+  <div class="opts"><button type="button" class="btn" id="lines" aria-pressed="true">Constellations</button><button type="button" class="btn" id="labels" aria-pressed="true">Names</button><button type="button" class="btn" id="now">Now</button></div>
+  <section class="info" id="info"><span class="muted">Tap a star to learn about it. Hold the chart above your head with the top pointing north.</span></section>
+  <section><div class="muted" style="margin-bottom:6px">Bright stars above your horizon — tap to find, and tick them off once you’ve spotted them:</div><div class="list" id="list"></div></section>
+  <p class="muted">Positions come from about 100 bright stars built into this page and standard sidereal-time maths, so the sky is right to within a degree or so — but there are no planets, Moon or faint stars. Times are shown in your device’s time zone.</p>
+</main>
+<script>
+(function () {
+  // Settings are one key; each "spotted" star is its own key so two devices can tick stars independently.
+  var KEY = 'sky:settings', SEEN = 'sky:seen:';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { var raw = null; try { raw = localStorage.getItem(k); } catch (e) { return fb; } if (raw == null) return fb; try { return JSON.parse(raw); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  // name, constellation, RA "h m", Dec "±d m", magnitude (J2000).
+  var STARS = [
+    ['Sirius', 'Canis Major', '6 45.1', '-16 43', -1.46], ['Canopus', 'Carina', '6 23.9', '-52 41', -0.74], ['Arcturus', 'Boötes', '14 15.7', '+19 11', -0.05], ['Rigil Kentaurus', 'Centaurus', '14 39.6', '-60 50', -0.27],
+    ['Vega', 'Lyra', '18 36.9', '+38 47', 0.03], ['Capella', 'Auriga', '5 16.7', '+46 00', 0.08], ['Rigel', 'Orion', '5 14.5', '-8 12', 0.13], ['Procyon', 'Canis Minor', '7 39.3', '+5 13', 0.34],
+    ['Achernar', 'Eridanus', '1 37.7', '-57 14', 0.46], ['Betelgeuse', 'Orion', '5 55.2', '+7 24', 0.5], ['Hadar', 'Centaurus', '14 03.8', '-60 22', 0.61], ['Altair', 'Aquila', '19 50.8', '+8 52', 0.76],
+    ['Acrux', 'Crux', '12 26.6', '-63 06', 0.76], ['Aldebaran', 'Taurus', '4 35.9', '+16 31', 0.86], ['Antares', 'Scorpius', '16 29.4', '-26 26', 0.96], ['Spica', 'Virgo', '13 25.2', '-11 10', 0.97],
+    ['Pollux', 'Gemini', '7 45.3', '+28 02', 1.14], ['Fomalhaut', 'Piscis Austrinus', '22 57.7', '-29 37', 1.16], ['Deneb', 'Cygnus', '20 41.4', '+45 17', 1.25], ['Mimosa', 'Crux', '12 47.7', '-59 41', 1.25],
+    ['Regulus', 'Leo', '10 08.4', '+11 58', 1.35], ['Adhara', 'Canis Major', '6 58.6', '-28 58', 1.5], ['Castor', 'Gemini', '7 34.6', '+31 53', 1.58], ['Gacrux', 'Crux', '12 31.2', '-57 07', 1.63],
+    ['Shaula', 'Scorpius', '17 33.6', '-37 06', 1.63], ['Bellatrix', 'Orion', '5 25.1', '+6 21', 1.64], ['Elnath', 'Taurus', '5 26.3', '+28 36', 1.65], ['Alnilam', 'Orion', '5 36.2', '-1 12', 1.69],
+    ['Alnitak', 'Orion', '5 40.8', '-1 57', 1.77], ['Mintaka', 'Orion', '5 32.0', '-0 18', 2.23], ['Saiph', 'Orion', '5 47.8', '-9 40', 2.09], ['Meissa', 'Orion', '5 35.1', '+9 56', 3.39],
+    ['Alioth', 'Ursa Major', '12 54.0', '+55 58', 1.77], ['Dubhe', 'Ursa Major', '11 03.7', '+61 45', 1.79], ['Merak', 'Ursa Major', '11 01.8', '+56 23', 2.37], ['Phecda', 'Ursa Major', '11 53.8', '+53 42', 2.44],
+    ['Megrez', 'Ursa Major', '12 15.4', '+57 02', 3.31], ['Mizar', 'Ursa Major', '13 23.9', '+54 56', 2.23], ['Alkaid', 'Ursa Major', '13 47.5', '+49 19', 1.86],
+    ['Polaris', 'Ursa Minor', '2 31.8', '+89 16', 1.98], ['Kochab', 'Ursa Minor', '14 50.7', '+74 09', 2.08], ['Pherkad', 'Ursa Minor', '15 20.7', '+71 50', 3.0], ['Yildun', 'Ursa Minor', '17 32.2', '+86 35', 4.35], ['Epsilon UMi', 'Ursa Minor', '16 46.0', '+82 02', 4.2], ['Zeta UMi', 'Ursa Minor', '15 44.1', '+77 48', 4.3], ['Eta UMi', 'Ursa Minor', '16 17.5', '+75 45', 4.95],
+    ['Mirzam', 'Canis Major', '6 22.7', '-17 57', 1.98], ['Wezen', 'Canis Major', '7 08.4', '-26 24', 1.83], ['Aludra', 'Canis Major', '7 24.1', '-29 18', 2.45],
+    ['Alphard', 'Hydra', '9 27.6', '-8 40', 1.98], ['Hamal', 'Aries', '2 07.2', '+23 28', 2.0],
+    ['Kaus Australis', 'Sagittarius', '18 24.2', '-34 23', 1.85], ['Nunki', 'Sagittarius', '18 55.3', '-26 18', 2.05], ['Kaus Media', 'Sagittarius', '18 21.0', '-29 50', 2.7], ['Kaus Borealis', 'Sagittarius', '18 28.0', '-25 25', 2.8], ['Ascella', 'Sagittarius', '19 02.6', '-29 53', 2.6], ['Alnasl', 'Sagittarius', '18 05.8', '-30 25', 3.0], ['Phi Sgr', 'Sagittarius', '18 45.7', '-26 59', 3.2], ['Tau Sgr', 'Sagittarius', '19 06.9', '-27 40', 3.3],
+    ['Alpheratz', 'Andromeda', '0 08.4', '+29 05', 2.06], ['Mirach', 'Andromeda', '1 09.7', '+35 37', 2.05], ['Almach', 'Andromeda', '2 03.9', '+42 20', 2.1],
+    ['Scheat', 'Pegasus', '23 03.8', '+28 05', 2.4], ['Markab', 'Pegasus', '23 04.8', '+15 12', 2.48], ['Algenib', 'Pegasus', '0 13.2', '+15 11', 2.83], ['Enif', 'Pegasus', '21 44.2', '+9 52', 2.4],
+    ['Schedar', 'Cassiopeia', '0 40.5', '+56 32', 2.24], ['Caph', 'Cassiopeia', '0 09.2', '+59 09', 2.28], ['Navi', 'Cassiopeia', '0 56.7', '+60 43', 2.15], ['Ruchbah', 'Cassiopeia', '1 25.8', '+60 14', 2.66], ['Segin', 'Cassiopeia', '1 54.4', '+63 40', 3.35],
+    ['Sadr', 'Cygnus', '20 22.2', '+40 15', 2.23], ['Aljanah', 'Cygnus', '20 46.2', '+33 58', 2.48], ['Fawaris', 'Cygnus', '19 45.0', '+45 08', 2.87], ['Albireo', 'Cygnus', '19 30.7', '+27 58', 3.08],
+    ['Denebola', 'Leo', '11 49.1', '+14 34', 2.14], ['Algieba', 'Leo', '10 20.0', '+19 50', 2.08], ['Zosma', 'Leo', '11 14.1', '+20 31', 2.56], ['Chertan', 'Leo', '11 14.2', '+15 26', 3.33], ['Eta Leo', 'Leo', '10 07.3', '+16 46', 3.5], ['Algenubi', 'Leo', '9 45.9', '+23 46', 2.98], ['Rasalas', 'Leo', '9 52.8', '+26 00', 3.88], ['Adhafera', 'Leo', '10 16.7', '+23 25', 3.44],
+    ['Dschubba', 'Scorpius', '16 00.3', '-22 37', 2.29], ['Acrab', 'Scorpius', '16 05.4', '-19 48', 2.62], ['Pi Sco', 'Scorpius', '15 58.9', '-26 07', 2.89], ['Tau Sco', 'Scorpius', '16 35.9', '-28 13', 2.82], ['Larawag', 'Scorpius', '16 50.2', '-34 18', 2.29], ['Mu Sco', 'Scorpius', '16 51.9', '-38 03', 3.0], ['Zeta Sco', 'Scorpius', '16 54.6', '-42 22', 3.6], ['Eta Sco', 'Scorpius', '17 12.2', '-43 14', 3.33], ['Sargas', 'Scorpius', '17 37.3', '-43 00', 1.86], ['Iota Sco', 'Scorpius', '17 47.6', '-40 08', 3.0], ['Girtab', 'Scorpius', '17 42.5', '-39 02', 2.39], ['Lesath', 'Scorpius', '17 30.8', '-37 18', 2.7],
+    ['Imai', 'Crux', '12 15.1', '-58 45', 2.8],
+    ['Sheliak', 'Lyra', '18 50.1', '+33 22', 3.5], ['Sulafat', 'Lyra', '18 59.0', '+32 41', 3.25], ['Zeta Lyr', 'Lyra', '18 44.8', '+37 36', 4.3], ['Delta Lyr', 'Lyra', '18 54.5', '+36 54', 4.3],
+    ['Tarazed', 'Aquila', '19 46.3', '+10 37', 2.7], ['Alshain', 'Aquila', '19 55.3', '+6 24', 3.7],
+    ['Alcyone (Pleiades)', 'Taurus', '3 47.5', '+24 06', 2.87], ['Tianguan', 'Taurus', '5 37.6', '+21 09', 3.0], ['Ain', 'Taurus', '4 28.6', '+19 11', 3.5], ['Prima Hyadum', 'Taurus', '4 19.8', '+15 38', 3.65], ['Secunda Hyadum', 'Taurus', '4 22.9', '+17 33', 3.8],
+    ['Alhena', 'Gemini', '6 37.7', '+16 24', 1.93], ['Mebsuta', 'Gemini', '6 43.9', '+25 08', 3.0], ['Tejat', 'Gemini', '6 23.0', '+22 31', 2.88], ['Wasat', 'Gemini', '7 20.1', '+21 59', 3.5],
+    ['Izar', 'Boötes', '14 45.0', '+27 04', 2.35], ['Muphrid', 'Boötes', '13 54.7', '+18 24', 2.68], ['Seginus', 'Boötes', '14 32.1', '+38 18', 3.0], ['Nekkar', 'Boötes', '15 01.9', '+40 23', 3.5], ['Delta Boo', 'Boötes', '15 15.5', '+33 19', 3.47],
+    ['Menkent', 'Centaurus', '14 06.7', '-36 22', 2.06], ['Miaplacidus', 'Carina', '9 13.2', '-69 43', 1.68], ['Avior', 'Carina', '8 22.5', '-59 31', 1.86], ['Peacock', 'Pavo', '20 25.6', '-56 44', 1.94], ['Alnair', 'Grus', '22 08.2', '-46 58', 1.74], ['Diphda', 'Cetus', '0 43.6', '-17 59', 2.04], ['Rasalhague', 'Ophiuchus', '17 34.9', '+12 34', 2.07], ['Algol', 'Perseus', '3 08.2', '+40 57', 2.1], ['Mirfak', 'Perseus', '3 24.3', '+49 52', 1.79], ['Menkalinan', 'Auriga', '5 59.5', '+44 57', 1.9], ['Alphecca', 'Corona Borealis', '15 34.7', '+26 43', 2.23], ['Eltanin', 'Draco', '17 56.6', '+51 29', 2.23]
+  ];
+  var LINES = {
+    'Orion': [['Betelgeuse', 'Bellatrix'], ['Betelgeuse', 'Alnitak'], ['Bellatrix', 'Mintaka'], ['Mintaka', 'Alnilam'], ['Alnilam', 'Alnitak'], ['Alnitak', 'Saiph'], ['Mintaka', 'Rigel'], ['Betelgeuse', 'Meissa'], ['Bellatrix', 'Meissa']],
+    'Ursa Major': [['Dubhe', 'Merak'], ['Merak', 'Phecda'], ['Phecda', 'Megrez'], ['Megrez', 'Dubhe'], ['Megrez', 'Alioth'], ['Alioth', 'Mizar'], ['Mizar', 'Alkaid']],
+    'Ursa Minor': [['Polaris', 'Yildun'], ['Yildun', 'Epsilon UMi'], ['Epsilon UMi', 'Zeta UMi'], ['Zeta UMi', 'Kochab'], ['Kochab', 'Pherkad'], ['Pherkad', 'Eta UMi'], ['Eta UMi', 'Zeta UMi']],
+    'Cassiopeia': [['Caph', 'Schedar'], ['Schedar', 'Navi'], ['Navi', 'Ruchbah'], ['Ruchbah', 'Segin']],
+    'Cygnus': [['Deneb', 'Sadr'], ['Sadr', 'Albireo'], ['Fawaris', 'Sadr'], ['Sadr', 'Aljanah']],
+    'Lyra': [['Vega', 'Zeta Lyr'], ['Zeta Lyr', 'Sheliak'], ['Sheliak', 'Sulafat'], ['Sulafat', 'Delta Lyr'], ['Delta Lyr', 'Zeta Lyr']],
+    'Aquila': [['Tarazed', 'Altair'], ['Altair', 'Alshain']],
+    'Leo': [['Regulus', 'Eta Leo'], ['Eta Leo', 'Algieba'], ['Algieba', 'Zosma'], ['Zosma', 'Denebola'], ['Denebola', 'Chertan'], ['Chertan', 'Regulus'], ['Algieba', 'Adhafera'], ['Adhafera', 'Rasalas'], ['Rasalas', 'Algenubi']],
+    'Scorpius': [['Acrab', 'Dschubba'], ['Dschubba', 'Pi Sco'], ['Dschubba', 'Antares'], ['Antares', 'Tau Sco'], ['Tau Sco', 'Larawag'], ['Larawag', 'Mu Sco'], ['Mu Sco', 'Zeta Sco'], ['Zeta Sco', 'Eta Sco'], ['Eta Sco', 'Sargas'], ['Sargas', 'Iota Sco'], ['Iota Sco', 'Girtab'], ['Girtab', 'Shaula'], ['Shaula', 'Lesath']],
+    'Crux': [['Acrux', 'Gacrux'], ['Mimosa', 'Imai']],
+    'Centaurus': [['Rigil Kentaurus', 'Hadar']],
+    'Taurus': [['Aldebaran', 'Secunda Hyadum'], ['Secunda Hyadum', 'Prima Hyadum'], ['Prima Hyadum', 'Ain'], ['Ain', 'Elnath'], ['Aldebaran', 'Tianguan']],
+    'Gemini': [['Castor', 'Mebsuta'], ['Mebsuta', 'Tejat'], ['Pollux', 'Wasat'], ['Wasat', 'Alhena'], ['Castor', 'Pollux']],
+    'Canis Major': [['Mirzam', 'Sirius'], ['Sirius', 'Wezen'], ['Wezen', 'Adhara'], ['Wezen', 'Aludra']],
+    'Sagittarius': [['Alnasl', 'Kaus Media'], ['Kaus Media', 'Kaus Australis'], ['Kaus Australis', 'Alnasl'], ['Kaus Media', 'Kaus Borealis'], ['Kaus Borealis', 'Phi Sgr'], ['Phi Sgr', 'Kaus Media'], ['Phi Sgr', 'Nunki'], ['Nunki', 'Tau Sgr'], ['Tau Sgr', 'Ascella'], ['Ascella', 'Phi Sgr'], ['Ascella', 'Kaus Australis']],
+    'Pegasus': [['Alpheratz', 'Scheat'], ['Scheat', 'Markab'], ['Markab', 'Algenib'], ['Algenib', 'Alpheratz'], ['Markab', 'Enif']],
+    'Andromeda': [['Alpheratz', 'Mirach'], ['Mirach', 'Almach']],
+    'Boötes': [['Arcturus', 'Izar'], ['Izar', 'Delta Boo'], ['Delta Boo', 'Nekkar'], ['Nekkar', 'Seginus'], ['Seginus', 'Arcturus'], ['Arcturus', 'Muphrid']]
+  };
+  var NOTES = { Sirius: 'The brightest star in the night sky, 8.6 light-years away.', Polaris: 'The North Star — it barely moves, and marks due north.', Betelgeuse: 'A red supergiant in Orion’s shoulder, big enough to swallow Mars’s orbit.', Vega: 'One corner of the Summer Triangle, with Deneb and Altair.', Deneb: 'One of the most luminous stars you can see — about 2,600 light-years away.', Altair: 'Spins so fast it’s squashed into an egg shape.', Arcturus: 'Follow the arc of the Big Dipper’s handle to find it.', Antares: 'The red “heart” of the Scorpion; its name means “rival of Mars”.', Acrux: 'The foot of the Southern Cross, which points towards the south celestial pole.', Canopus: 'The second-brightest star, and a navigation star for spacecraft.', Rigel: 'A blue supergiant marking Orion’s knee.', Aldebaran: 'The red eye of Taurus the bull.', Capella: 'Actually two pairs of stars orbiting each other.', Mizar: 'Sharp eyes can see its faint companion, Alcor.', Algol: 'The “Demon Star” — it dims every 2.9 days when its companion passes in front.', 'Alcyone (Pleiades)': 'The brightest of the Seven Sisters star cluster.', Spica: 'A blue-white double star in Virgo.', Fomalhaut: 'The lonely bright star of the southern autumn sky.', Regulus: 'The heart of Leo, the lion.' };
+  var PLACES = [['London', 51.5, -0.1], ['New York', 40.7, -74.0], ['Los Angeles', 34.1, -118.2], ['Berlin', 52.5, 13.4], ['Madrid', 40.4, -3.7], ['Reykjavík', 64.1, -21.9], ['Mumbai', 19.1, 72.9], ['Tokyo', 35.7, 139.7], ['Singapore', 1.3, 103.8], ['Nairobi', -1.3, 36.8], ['Cape Town', -33.9, 18.4], ['São Paulo', -23.6, -46.6], ['Sydney', -33.9, 151.2], ['Auckland', -36.8, 174.8]];
+  var R = Math.PI / 180;
+  STARS.forEach(function (s) { var ra = s[2].split(' '), de = s[3].split(' '), sign = de[0][0] === '-' ? -1 : 1; s.ra = (+ra[0] + ra[1] / 60) * 15; s.dec = sign * (Math.abs(+de[0]) + de[1] / 60); });
+  var BY = {}; STARS.forEach(function (s) { BY[s[0]] = s; });
+  var st = read(KEY, null); if (!st || typeof st.lat !== 'number') st = { place: 'London', lat: 51.5, lon: -0.1, lines: true, labels: true, red: false };
+  var now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()), mins = 22 * 60, sel = null;
+  function seen(n) { return !!read(SEEN + n, false); }
+  function when() { var d = new Date(day.getTime()); d.setMinutes(mins); return d; /* mins runs noon → noon, so one night is one continuous slider */ }
+  function altaz(s, d) { var D = (d.getTime() - Date.UTC(2000, 0, 1, 12)) / 864e5, gmst = (280.46061837 + 360.98564736629 * D) % 360, lst = gmst + st.lon, ha = ((lst - s.ra) % 360 + 360) % 360, lat = st.lat * R, dec = s.dec * R, h = ha * R;
+    var alt = Math.asin(Math.sin(dec) * Math.sin(lat) + Math.cos(dec) * Math.cos(lat) * Math.cos(h)), az = Math.atan2(-Math.sin(h) * Math.cos(dec), Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.sin(lat) * Math.cos(h)); return [alt / R, ((az / R) + 360) % 360]; }
+  var C = 200, RAD = 186;
+  function proj(alt, az) { var r = RAD * Math.tan((90 - alt) / 2 * R) / Math.tan(45 * R); return [C - r * Math.sin(az * R), C - r * Math.cos(az * R)]; }
+  function ns(tag, a) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (var k in a) e.setAttribute(k, a[k]); return e; }
+  function draw() {
+    var svg = $('sky'), d = when(); svg.textContent = '';
+    var defs = ns('defs', {}), rg = ns('radialGradient', { id: 'sg' }); rg.append(ns('stop', { offset: '0%', 'stop-color': 'var(--sky)' })); rg.append(ns('stop', { offset: '100%', 'stop-color': 'var(--skyedge)' })); defs.append(rg); svg.append(defs);
+    svg.append(ns('circle', { cx: C, cy: C, r: RAD, fill: 'url(#sg)', stroke: 'var(--line)', 'stroke-width': 2 }));
+    [30, 60].forEach(function (a) { var r = RAD * Math.tan((90 - a) / 2 * R); svg.append(ns('circle', { cx: C, cy: C, r: r, fill: 'none', stroke: 'var(--cons)', 'stroke-dasharray': '2 5', 'stroke-width': .7 })); });
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(function (c) { var p = [C - (RAD + 8) * Math.sin(c[1] * R), C - (RAD + 8) * Math.cos(c[1] * R) + 4], t = ns('text', { x: p[0], y: p[1], 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: 'var(--muted)', 'font-family': '-apple-system, sans-serif' }); t.textContent = c[0]; svg.append(t); });
+    var boxes = []; function free(x, y, w) { var b = [x - w / 2, y - 8, x + w / 2, y + 2]; if (boxes.some(function (o) { return b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3]; })) return false; boxes.push(b); return true; }
+    var pos = {}; STARS.forEach(function (s) { var a = altaz(s, d); s.alt = a[0]; s.az = a[1]; if (a[0] > -1) pos[s[0]] = proj(Math.max(0, a[0]), a[1]); });
+    if (st.lines) Object.keys(LINES).forEach(function (c) { var drawn = []; LINES[c].forEach(function (l) { var a = pos[l[0]], b = pos[l[1]]; if (!a || !b) return; svg.append(ns('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: sel && BY[sel] && BY[sel][1] === c ? 'var(--lbl)' : 'var(--cons)', 'stroke-width': 1.1 })); drawn.push(a, b); });
+      if (st.labels && drawn.length > 3) { var x = 0, y = 0; drawn.forEach(function (p) { x += p[0]; y += p[1]; }); x /= drawn.length; y = y / drawn.length + 16; var w = c.length * 7.2; if (!free(x, y, w) && !free(x, (y += 12), w) && !free(x, (y -= 26), w)) return; var t = ns('text', { x: x, y: y, 'text-anchor': 'middle', 'font-size': 8.5, 'letter-spacing': '.12em', fill: 'var(--lbl)', opacity: .75, 'font-family': '-apple-system, sans-serif' }); t.textContent = c.toUpperCase(); svg.append(t); } });
+    STARS.slice().sort(function (a, b) { return b[4] - a[4]; }).forEach(function (s) { var p = pos[s[0]]; if (!p) return; var r = Math.max(.9, 4.2 - s[4] * .95), g = ns('g', { tabindex: -1 });
+      if (s[0] === sel) g.append(ns('circle', { cx: p[0], cy: p[1], r: r + 7, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      g.append(ns('circle', { cx: p[0], cy: p[1], r: r, fill: 'var(--star)', opacity: s.alt < 5 ? .55 : 1 }));
+      var hit = ns('circle', { cx: p[0], cy: p[1], r: 11, fill: 'transparent' }); hit.style.cursor = 'pointer'; hit.addEventListener('click', function () { pick(s[0]); }); g.append(hit);
+      if (st.labels && (s[4] < 1.3 || s[0] === sel)) { var t = ns('text', { x: p[0] + r + 3, y: p[1] + 3, 'font-size': 9.5, fill: 'var(--lbl)', 'font-family': '-apple-system, sans-serif' }); t.textContent = s[0]; g.append(t); }
+      svg.append(g); });
+    var h = d.getHours(), m = d.getMinutes(); $('tl').textContent = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    info(); list();
+  }
+  function compass(az) { return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(az / 45) % 8]; }
+  function info() { var box = $('info'); if (!sel) return; var s = BY[sel]; box.textContent = '';
+    var h = document.createElement('h2'); h.textContent = s[0]; var m = document.createElement('div'); m.className = 'muted'; m.textContent = s[1] + ' · magnitude ' + s[4] + (s.alt > 0 ? ' · ' + Math.round(s.alt) + '° up, towards the ' + compass(s.az) : ' · below your horizon right now');
+    var n = document.createElement('div'); n.style.marginTop = '4px'; n.textContent = NOTES[s[0]] || '';
+    var row = document.createElement('div'); row.className = 'row'; var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; var on = seen(s[0]); b.setAttribute('aria-pressed', on); b.textContent = on ? '✓ Spotted' : 'I spotted it'; b.addEventListener('click', function () { if (seen(s[0])) del(SEEN + s[0]); else write(SEEN + s[0], new Date().toISOString().slice(0, 10)); if (navigator.vibrate) navigator.vibrate(10); draw(); }); row.append(b);
+    if (on) { var w = document.createElement('span'); w.className = 'muted'; w.textContent = 'on ' + read(SEEN + s[0], ''); row.append(w); }
+    box.append(h, m); if (n.textContent) box.append(n); box.append(row); }
+  function list() { var L = $('list'); L.textContent = ''; var up = STARS.filter(function (s) { return s.alt > 5 && s[4] < 2.1; }).sort(function (a, b) { return a[4] - b[4]; });
+    if (!up.length) { var e = document.createElement('span'); e.className = 'muted'; e.textContent = 'No bright stars above the horizon at this time.'; L.append(e); }
+    up.forEach(function (s) { var b = document.createElement('button'); b.type = 'button'; b.textContent = s[0]; if (seen(s[0])) b.className = 'seen'; b.addEventListener('click', function () { pick(s[0]); $('sky').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); L.append(b); });
+    var total = STARS.filter(function (s) { return s[4] < 2.1; }).length, got = STARS.filter(function (s) { return s[4] < 2.1 && seen(s[0]); }).length; var c = document.createElement('span'); c.className = 'muted'; c.style.alignSelf = 'center'; c.textContent = got + ' of ' + total + ' bright stars spotted'; L.append(c); }
+  function pick(n) { sel = sel === n ? null : n; if (!sel) $('info').innerHTML = '<span class="muted">Tap a star to learn about it. Hold the chart above your head with the top pointing north.</span>'; draw(); }
+  function ui() { $('lines').setAttribute('aria-pressed', !!st.lines); $('labels').setAttribute('aria-pressed', !!st.labels); $('red').setAttribute('aria-pressed', !!st.red); document.body.classList.toggle('red', !!st.red);
+    var p = $('place'); if (!p.options.length) { PLACES.forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[0]; p.append(o); }); var o = document.createElement('option'); o.value = 'here'; o.textContent = 'My location'; p.append(o); }
+    p.value = st.place === 'here' ? 'here' : st.place; $('date').value = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0'); $('t').value = mins; }
+  $('place').addEventListener('change', function () { var v = $('place').value; if (v === 'here') { $('here').click(); return; } var x = PLACES.filter(function (p) { return p[0] === v; })[0]; st.place = x[0]; st.lat = x[1]; st.lon = x[2]; write(KEY, st); draw(); });
+  $('here').addEventListener('click', function () { if (!navigator.geolocation) return; $('here').textContent = '📍 …'; navigator.geolocation.getCurrentPosition(function (p) { st.place = 'here'; st.lat = Math.round(p.coords.latitude * 10) / 10; st.lon = Math.round(p.coords.longitude * 10) / 10; write(KEY, st); $('here').textContent = '📍 Here'; ui(); draw(); }, function () { $('here').textContent = '📍 Here'; ui(); }, { maximumAge: 36e5, timeout: 15000 }); });
+  $('date').addEventListener('change', function () { var v = $('date').value.split('-'); if (v.length === 3) { day = new Date(+v[0], v[1] - 1, +v[2]); draw(); } });
+  $('t').addEventListener('input', function () { mins = +$('t').value; draw(); });
+  function setNow() { var n = new Date(), early = n.getHours() < 12; day = new Date(n.getFullYear(), n.getMonth(), n.getDate() - (early ? 1 : 0)); mins = n.getHours() * 60 + n.getMinutes() + (early ? 1440 : 0); }
+  $('now').addEventListener('click', function () { setNow(); ui(); draw(); });
+  ['lines', 'labels', 'red'].forEach(function (k) { $(k).addEventListener('click', function () { st[k] = !st[k]; write(KEY, st); ui(); draw(); }); });
+  addEventListener('storage', function (e) { if (e.key === KEY) { var v = read(KEY, null); if (v && typeof v.lat === 'number') { st = v; ui(); draw(); } } else if (e.key == null || e.key.indexOf(SEEN) === 0) draw(); });
+  ui(); draw();
+})();
+</script>
+</body>
+</html>

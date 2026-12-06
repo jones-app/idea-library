@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pick a few possible days, let everyone mark when they can, and see the best one.">
+<meta name="jones:icon" content="📆">
+<title>Group Date Finder</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f4f1; --card: #ffffff; --ink: #1a211c; --muted: #66726a; --line: #dbe2dc; --accent: #2f7d5b; --accent-ink: #fff; --soft: #e3f1e9; --yes: #2f9e62; --maybe: #e5a823; --no: #d2544a; --bar: #e9eeea; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1411; --card: #19211c; --ink: #e8efe9; --muted: #92a098; --line: #2a352e; --accent: #5cc893; --accent-ink: #062014; --soft: #1b3326; --yes: #4cc983; --maybe: #f0bf4a; --no: #f07b70; --bar: #243029; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1411; --card: #19211c; --ink: #e8efe9; --muted: #92a098; --line: #2a352e; --accent: #5cc893; --accent-ink: #062014; --soft: #1b3326; --yes: #4cc983; --maybe: #f0bf4a; --no: #f07b70; --bar: #243029; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(32px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  main > * { min-width: 0; }
+  header { display: grid; gap: 2px; }
+  .kicker { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  #title { font: 800 24px/1.2 sans-serif; font-family: inherit; border: 0; background: none; color: var(--ink); padding: 2px 0; width: 100%; border-bottom: 2px dashed transparent; border-radius: 0; }
+  #title:focus { outline: none; border-bottom-color: var(--accent); }
+  .sub { color: var(--muted); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
+  .card > h2 { margin: 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .btn, .ghost { min-height: 44px; border-radius: 12px; font: 700 15px/1 sans-serif; font-family: inherit; padding: 0 16px; cursor: pointer; }
+  .btn { border: 0; background: var(--accent); color: var(--accent-ink); }
+  .ghost { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; font-size: 14px; }
+  .small { min-height: 36px; padding: 0 10px; font-size: 13px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+
+  /* results */
+  .opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .opt { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
+  .opt.best { border-color: var(--accent); background: var(--soft); }
+  .opt.chosen { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .opt.past { opacity: .6; }
+  .opt-top { display: flex; align-items: baseline; gap: 8px; }
+  .when { font-weight: 800; font-size: 16px; flex: 1; min-width: 0; }
+  .when small { font-weight: 600; color: var(--muted); font-size: 13px; margin-left: 4px; }
+  .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 2px 6px; flex: none; }
+  .score { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; flex: none; }
+  .bar { height: 10px; border-radius: 99px; background: var(--bar); overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar .y { background: var(--yes); } .bar .m { background: var(--maybe); }
+  .who { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .who b { font-weight: 700; }
+  .who .y b { color: var(--yes); } .who .m b { color: var(--maybe); } .who .n b { color: var(--no); }
+  .pick { justify-self: start; }
+
+  /* people */
+  .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .person { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 8px; border-radius: 12px; border: 1px solid var(--line); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; flex: none; font-size: 14px; }
+  .pname { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+  .pname small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+  .icon { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; flex: none; }
+  .sample { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+
+  /* answer editor */
+  .editor { border: 2px solid var(--accent); border-radius: 16px; padding: 12px; display: grid; gap: 10px; }
+  label.field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  input[type=text], textarea { min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 8px 10px; font: 16px/1.3 sans-serif; font-family: inherit; width: 100%; min-width: 0; }
+  textarea { min-height: 84px; resize: vertical; }
+  .answers { display: grid; gap: 6px; }
+  .ans { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .ans span { font-weight: 600; overflow-wrap: anywhere; }
+  .tri { display: flex; gap: 4px; }
+  .tri button { width: 46px; height: 42px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--muted); font: 700 17px/1 sans-serif; font-family: inherit; cursor: pointer; }
+  .tri button[aria-pressed="true"][data-v="y"] { background: var(--yes); border-color: var(--yes); color: #fff; }
+  .tri button[aria-pressed="true"][data-v="m"] { background: var(--maybe); border-color: var(--maybe); color: #2a1d00; }
+  .tri button[aria-pressed="true"][data-v="n"] { background: var(--no); border-color: var(--no); color: #fff; }
+
+  /* calendar */
+  details.cal { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+  details.cal > summary { list-style: none; cursor: pointer; padding: 14px; min-height: 48px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  details.cal > summary::-webkit-details-marker { display: none; }
+  details.cal > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+  details.cal[open] > summary::after { content: '▴'; }
+  .calbody { padding: 0 14px 14px; display: grid; gap: 10px; }
+  .month { font-weight: 800; font-size: 14px; margin: 4px 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .dow { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 0; }
+  .day { aspect-ratio: 1; min-height: 38px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: 700 14px/1 sans-serif; font-family: inherit; cursor: pointer; padding: 0; position: relative; }
+  .day.we { background: var(--bg); }
+  .day[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .day:disabled { opacity: .3; cursor: default; }
+  .day .m { position: absolute; top: 2px; left: 0; right: 0; font-size: 9px; font-weight: 700; opacity: .8; text-transform: uppercase; }
+  .times { display: grid; gap: 6px; }
+  .time { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px) auto; gap: 6px; align-items: center; }
+  .time span { font-weight: 700; font-size: 14px; }
+  .time input { min-height: 40px; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; opacity: 0; pointer-events: none; max-width: calc(100% - 32px); text-align: center; z-index: 9; }
+  .toast.on { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .25s; } }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="kicker">📅 Date finder</span>
+    <input id="title" type="text" aria-label="What are we planning?" maxlength="80">
+    <span class="sub" id="headline"></span>
+  </header>
+
+  <section class="card" id="resultsCard">
+    <h2><span>Best dates</span><span id="respCount"></span></h2>
+    <ol class="opts" id="opts"></ol>
+    <p class="muted" id="noOpts">Pick a few possible days below to get started.</p>
+    <div class="row" id="winnerRow" hidden><button class="btn" type="button" id="shareWinner">↗ Share the plan</button></div>
+  </section>
+
+  <section class="card">
+    <h2><span>Who’s answered</span><button class="ghost small" type="button" id="clearSamples" hidden>Remove samples</button></h2>
+    <div class="editor" id="editor" hidden>
+      <label class="field">Name<input type="text" id="eName" maxlength="40" autocomplete="off" placeholder="Your name"></label>
+      <div class="answers" id="eAnswers"></div>
+      <div class="row"><button class="btn" type="button" id="eSave">Save answers</button><button class="ghost" type="button" id="eCancel">Cancel</button></div>
+    </div>
+    <ul class="people" id="people"></ul>
+    <button class="btn" type="button" id="addPerson">＋ Add my answers</button>
+    <p class="muted">Pass the phone round, or share the poll: in Jones, <b>Share &amp; sync</b> gives you an invitation link, and everyone who joins answers on their own phone in this same poll. Each person is saved separately, so answers never overwrite each other. Without Jones, send the poll code below.</p>
+  </section>
+
+  <details class="cal" id="calBox">
+    <summary>🗓️ Possible dates <span class="muted" id="optCount"></span></summary>
+    <div class="calbody">
+      <p class="muted">Tap days to offer them. Add a time if it matters.</p>
+      <div id="cal"></div>
+      <div class="times" id="times"></div>
+    </div>
+  </details>
+
+  <details class="cal" id="shareBox">
+    <summary>✉️ Share by code</summary>
+    <div class="calbody">
+      <p class="muted">For friends who don’t use Jones’s Share &amp; sync: send them the poll code. They paste it into their own copy, add their answers, and send you an answer code back to paste here.</p>
+      <div class="row"><button class="ghost" type="button" id="sendPoll">Send the poll</button></div>
+      <label class="field">Paste a poll or answer code<textarea id="paste" spellcheck="false" autocapitalize="none" placeholder="DATES1:…"></textarea></label>
+      <div class="row"><button class="btn" type="button" id="importCode">Add from code</button></div>
+    </div>
+  </details>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  // The poll (title and dates) is one key; each person is their own key
+  // ("dates:person:<id>") so answers added on two phones never collide.
+  var POLL = 'dates:poll', PERSON = 'dates:person:', SEEDED = 'dates:seeded', WEEKS = 6, PREFIX = 'DATES1:';
+  var COLORS = ['#2f7d5b', '#c2562d', '#3c63c9', '#8a4fc0', '#c23d74', '#1f8a8a', '#a17a12', '#5a6b2f'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').classList.remove('on'); }, 2200); }
+  function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function parse(s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function today() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  var dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  var monFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+  function whenText(o) { return dayFmt.format(parse(o.date)) + (o.time ? ' · ' + o.time : ''); }
+  function colorOf(p) { var h = 0; for (var i = 0; i < p.id.length; i++) h = (h * 31 + p.id.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; }
+  function b64enc(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function b64dec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
+
+  function validPoll(p) { return p && typeof p === 'object' && Array.isArray(p.options) && typeof p.title === 'string'; }
+  function cleanPoll(p) {
+    return { id: typeof p.id === 'string' ? p.id : uid(), title: p.title.slice(0, 80), chosen: typeof p.chosen === 'string' ? p.chosen : null,
+      options: p.options.filter(function (o) { return o && typeof o.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(o.date); }).map(function (o) { return { id: o.id, date: o.date, time: typeof o.time === 'string' ? o.time.slice(0, 30) : '' }; }) };
+  }
+  function validPerson(p) { return p && typeof p.id === 'string' && typeof p.name === 'string' && p.answers && typeof p.answers === 'object'; }
+
+  var poll = read(POLL, null), people = {};
+  function loadPeople() {
+    people = {};
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PERSON) !== 0 || /:unreadable$/.test(k)) return; var p = read(k, null); if (validPerson(p)) people[p.id] = p; }); } catch (e) {}
+  }
+  function list() { return Object.keys(people).map(function (k) { return people[k]; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
+  function savePoll() { write(POLL, poll); }
+  function savePerson(p) { people[p.id] = p; write(PERSON + p.id, p); }
+  function removePerson(id) { delete people[id]; drop(PERSON + id); }
+
+  function seed() {
+    if (read(SEEDED, false)) return; write(SEEDED, true);
+    if (validPoll(poll) || list().length) return;
+    var t = today(), fri = addDays(t, ((5 - t.getDay() + 7) % 7) + 7);
+    var opts = [
+      { id: 'o1', date: iso(fri), time: '7 pm' }, { id: 'o2', date: iso(addDays(fri, 1)), time: 'afternoon' },
+      { id: 'o3', date: iso(addDays(fri, 7)), time: '7 pm' }, { id: 'o4', date: iso(addDays(fri, 8)), time: '' }, { id: 'o5', date: iso(addDays(fri, 14)), time: '' }
+    ];
+    poll = { id: uid(), title: 'Meet up with friends', options: opts, chosen: null };
+    savePoll();
+    [['Sam', 'yyynm'], ['Priya', 'nyyym'], ['Leo', 'mnyyn'], ['Mira', 'ymyny']].forEach(function (s, i) {
+      var a = {}; opts.forEach(function (o, j) { a[o.id] = s[1][j]; });
+      savePerson({ id: 'sample' + i + uid(), name: s[0], answers: a, at: Date.now() - (4 - i) * 6e4, sample: true });
+    });
+  }
+
+  loadPeople();
+  if (validPoll(poll)) poll = cleanPoll(poll); else poll = null;
+  seed();
+  if (!poll) { poll = { id: uid(), title: 'Meet up with friends', options: [], chosen: null }; savePoll(); }
+
+  function sorted() { return poll.options.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || '').localeCompare(b.time || ''); }); }
+  function tally(o) {
+    var r = { y: [], m: [], n: [], missing: [] };
+    list().forEach(function (p) { var v = p.answers[o.id]; (v === 'y' || v === 'm' || v === 'n' ? r[v] : r.missing).push(p.name); });
+    r.score = r.y.length + r.m.length / 2; return r;
+  }
+
+  // --- results --------------------------------------------------------
+  function renderResults() {
+    var ol = $('opts'); ol.textContent = '';
+    var ppl = list(), t = iso(today());
+    $('noOpts').hidden = poll.options.length > 0;
+    $('respCount').textContent = ppl.length ? ppl.length + ' answered' : '';
+    var ranked = sorted().map(function (o) { return { o: o, t: tally(o) }; }).sort(function (a, b) {
+      var pa = a.o.date < t, pb = b.o.date < t; if (pa !== pb) return pa ? 1 : -1;
+      return b.t.score - a.t.score || b.t.y.length - a.t.y.length || (a.o.date < b.o.date ? -1 : 1);
+    });
+    var top = ranked.length && ranked[0].t.score > 0 && ranked[0].o.date >= t ? ranked[0].t.score : -1;
+    ranked.forEach(function (r) {
+      var o = r.o, li = document.createElement('li'), past = o.date < t;
+      li.className = 'opt' + (r.t.score === top && !past ? ' best' : '') + (poll.chosen === o.id ? ' chosen' : '') + (past ? ' past' : '');
+      var topRow = document.createElement('div'); topRow.className = 'opt-top';
+      var w = document.createElement('span'); w.className = 'when'; w.textContent = dayFmt.format(parse(o.date));
+      if (o.time) { var sm = document.createElement('small'); sm.textContent = o.time; w.appendChild(sm); }
+      topRow.appendChild(w);
+      if (poll.chosen === o.id) addBadge(topRow, 'Chosen'); else if (r.t.score === top && !past) addBadge(topRow, 'Best');
+      if (past) addBadge(topRow, 'Past');
+      var sc = document.createElement('span'); sc.className = 'score'; sc.textContent = ppl.length ? r.t.y.length + (r.t.m.length ? ' + ' + r.t.m.length + '?' : '') + ' / ' + ppl.length : '';
+      topRow.appendChild(sc); li.appendChild(topRow);
+      if (ppl.length) {
+        var bar = document.createElement('div'); bar.className = 'bar'; bar.setAttribute('aria-hidden', 'true');
+        var y = document.createElement('i'); y.className = 'y'; y.style.width = (r.t.y.length / ppl.length * 100) + '%';
+        var m = document.createElement('i'); m.className = 'm'; m.style.width = (r.t.m.length / ppl.length * 100) + '%';
+        bar.appendChild(y); bar.appendChild(m); li.appendChild(bar);
+        var who = document.createElement('div'); who.className = 'who';
+        [['y', 'Yes'], ['m', 'Maybe'], ['n', 'Can’t'], ['missing', 'No answer']].forEach(function (k) {
+          if (!r.t[k[0]].length) return;
+          var s = document.createElement('span'); s.className = k[0] === 'missing' ? '' : k[0];
+          var b = document.createElement('b'); b.textContent = k[1] + ': '; s.appendChild(b); s.appendChild(document.createTextNode(r.t[k[0]].join(', ')));
+          who.appendChild(s);
+        });
+        li.appendChild(who);
+      }
+      if (!past) {
+        var pick = document.createElement('button'); pick.type = 'button'; pick.className = 'ghost small pick';
+        pick.textContent = poll.chosen === o.id ? 'Undo choice' : 'Choose this date';
+        pick.onclick = function () { poll.chosen = poll.chosen === o.id ? null : o.id; savePoll(); buzz(20); render(); };
+        li.appendChild(pick);
+      }
+      ol.appendChild(li);
+    });
+    var ch = poll.options.filter(function (o) { return o.id === poll.chosen; })[0];
+    $('winnerRow').hidden = !ch;
+    $('headline').textContent = ch ? 'It’s on: ' + whenText(ch) : poll.options.length ? poll.options.length + ' possible date' + (poll.options.length === 1 ? '' : 's') + ' · ' + (ppl.length ? 'best so far is highlighted' : 'waiting for answers') : 'Choose some dates to offer';
+  }
+  function addBadge(row, text) { var b = document.createElement('span'); b.className = 'badge'; b.textContent = text; row.appendChild(b); }
+
+  // --- people ---------------------------------------------------------
+  var editing = null, draft = {};
+  function renderPeople() {
+    var ul = $('people'); ul.textContent = '';
+    var ppl = list();
+    ppl.forEach(function (p) {
+      var li = document.createElement('li'); li.className = 'person';
+      var av = document.createElement('span'); av.className = 'avatar'; av.style.background = colorOf(p); av.textContent = (p.name.trim()[0] || '?').toUpperCase();
+      var n = document.createElement('div'); n.className = 'pname'; n.textContent = p.name;
+      if (p.sample) { var s = document.createElement('span'); s.className = 'sample'; s.textContent = 'sample'; n.appendChild(s); }
+      var yes = poll.options.filter(function (o) { return p.answers[o.id] === 'y'; }).length, open = poll.options.filter(function (o) { return !p.answers[o.id]; }).length;
+      var sm = document.createElement('small'); sm.textContent = yes + ' of ' + poll.options.length + ' work' + (open ? ' · ' + open + ' not answered' : ''); n.appendChild(sm);
+      var e = document.createElement('button'); e.type = 'button'; e.className = 'icon'; e.textContent = '✎'; e.setAttribute('aria-label', 'Edit ' + p.name + '’s answers'); e.onclick = function () { openEditor(p); };
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'icon'; c.textContent = '✉'; c.setAttribute('aria-label', 'Send ' + p.name + '’s answers as a code'); c.onclick = function () { sendCode({ t: 'a', poll: poll.id, person: p }, p.name + '’s answers for “' + poll.title + '”'); };
+      var d = document.createElement('button'); d.type = 'button'; d.className = 'icon'; d.textContent = '✕'; d.setAttribute('aria-label', 'Remove ' + p.name);
+      d.onclick = function () { if (confirm('Remove ' + p.name + '’s answers?')) { removePerson(p.id); render(); } };
+      li.appendChild(av); li.appendChild(n); li.appendChild(e); li.appendChild(c); li.appendChild(d); ul.appendChild(li);
+    });
+    $('clearSamples').hidden = !ppl.some(function (p) { return p.sample; });
+    $('addPerson').hidden = !!editing;
+  }
+  function openEditor(p) {
+    if (!poll.options.length) { toast('Add some possible dates first'); $('calBox').open = true; $('calBox').scrollIntoView({ block: 'start' }); return; }
+    editing = p ? p.id : 'new'; draft = p ? JSON.parse(JSON.stringify(p.answers)) : {};
+    $('eName').value = p ? p.name : '';
+    var box = $('eAnswers'); box.textContent = '';
+    sorted().forEach(function (o) {
+      var row = document.createElement('div'); row.className = 'ans';
+      var s = document.createElement('span'); s.textContent = whenText(o); row.appendChild(s);
+      var tri = document.createElement('div'); tri.className = 'tri'; tri.setAttribute('role', 'group'); tri.setAttribute('aria-label', whenText(o));
+      [['y', '✓', 'Yes'], ['m', '?', 'Maybe'], ['n', '✕', 'Can’t']].forEach(function (v) {
+        var b = document.createElement('button'); b.type = 'button'; b.dataset.v = v[0]; b.textContent = v[1]; b.setAttribute('aria-label', v[2]);
+        b.setAttribute('aria-pressed', String(draft[o.id] === v[0]));
+        b.onclick = function () { draft[o.id] = draft[o.id] === v[0] ? undefined : v[0]; Array.prototype.forEach.call(tri.children, function (x) { x.setAttribute('aria-pressed', String(draft[o.id] === x.dataset.v)); }); buzz(6); };
+        tri.appendChild(b);
+      });
+      row.appendChild(tri); box.appendChild(row);
+    });
+    $('editor').hidden = false; renderPeople();
+    $('editor').scrollIntoView({ block: 'nearest' });
+    if (!p) $('eName').focus();
+  }
+  function closeEditor() { editing = null; $('editor').hidden = true; renderPeople(); }
+  $('addPerson').onclick = function () { openEditor(null); };
+  $('eCancel').onclick = closeEditor;
+  $('eSave').onclick = function () {
+    var name = $('eName').value.trim();
+    if (!name) { toast('Add a name first'); $('eName').focus(); return; }
+    var answers = {}; Object.keys(draft).forEach(function (k) { if (draft[k]) answers[k] = draft[k]; });
+    var p = editing !== 'new' && people[editing] ? people[editing] : { id: uid(), at: Date.now() };
+    p.name = name.slice(0, 40); p.answers = answers; delete p.sample;
+    savePerson(p); buzz(20); closeEditor(); render(); toast('Saved ' + p.name + '’s answers');
+  };
+  $('clearSamples').onclick = function () { list().forEach(function (p) { if (p.sample) removePerson(p.id); }); render(); };
+
+  // --- calendar -------------------------------------------------------
+  function renderCal() {
+    var box = $('cal'); box.textContent = '';
+    var t = today(), start = addDays(t, -((t.getDay() + 6) % 7)), month = -1, grid = null;
+    var picked = {}; poll.options.forEach(function (o) { picked[o.date] = true; });
+    var dows = []; for (var k = 0; k < 7; k++) dows.push(new Intl.DateTimeFormat(undefined, { weekday: 'narrow' }).format(addDays(start, k)));
+    for (var i = 0; i < WEEKS * 7; i++) {
+      var d = addDays(start, i);
+      if (d.getMonth() !== month && (i % 7 === 0 || !grid)) {
+        month = d.getMonth();
+        var h = document.createElement('p'); h.className = 'month'; h.textContent = monFmt.format(d); box.appendChild(h);
+        grid = document.createElement('div'); grid.className = 'grid'; box.appendChild(grid);
+        dows.forEach(function (x) { var s = document.createElement('span'); s.className = 'dow'; s.textContent = x; s.setAttribute('aria-hidden', 'true'); grid.appendChild(s); });
+      }
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'day' + (d.getDay() === 0 || d.getDay() === 6 ? ' we' : '');
+      b.textContent = d.getDate(); var key = iso(d);
+      if (d.getDate() === 1 && i % 7 !== 0) { var m = document.createElement('span'); m.className = 'm'; m.textContent = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(d); b.appendChild(m); }
+      b.setAttribute('aria-label', dayFmt.format(d)); b.setAttribute('aria-pressed', String(!!picked[key]));
+      if (d < t) b.disabled = true;
+      b.onclick = (function (key) { return function () { toggleDay(key); }; })(key);
+      grid.appendChild(b);
+    }
+    var times = $('times'); times.textContent = '';
+    sorted().forEach(function (o) {
+      var row = document.createElement('div'); row.className = 'time';
+      var s = document.createElement('span'); s.textContent = dayFmt.format(parse(o.date));
+      var inp = document.createElement('input'); inp.type = 'text'; inp.value = o.time; inp.placeholder = 'Any time'; inp.maxLength = 30; inp.setAttribute('aria-label', 'Time for ' + s.textContent);
+      inp.onchange = function () { o.time = inp.value.trim(); savePoll(); renderResults(); };
+      var add = document.createElement('button'); add.type = 'button'; add.className = 'icon'; add.textContent = '＋'; add.setAttribute('aria-label', 'Offer another time on ' + s.textContent);
+      add.onclick = function () { poll.options.push({ id: uid(), date: o.date, time: '' }); savePoll(); render(); };
+      row.appendChild(s); row.appendChild(inp); row.appendChild(add); times.appendChild(row);
+    });
+    $('optCount').textContent = poll.options.length ? '· ' + poll.options.length : '';
+  }
+  function toggleDay(key) {
+    var had = poll.options.filter(function (o) { return o.date === key; });
+    if (had.length) {
+      var answered = had.some(function (o) { return list().some(function (p) { return p.answers[o.id]; }); });
+      if (answered && !confirm('People have answered for ' + dayFmt.format(parse(key)) + '. Remove it anyway?')) return;
+      poll.options = poll.options.filter(function (o) { return o.date !== key; });
+      if (had.some(function (o) { return o.id === poll.chosen; })) poll.chosen = null;
+    } else poll.options.push({ id: uid(), date: key, time: '' });
+    savePoll(); buzz(8); render();
+  }
+
+  // --- codes ----------------------------------------------------------
+  function sendCode(obj, label) {
+    var code = PREFIX + b64enc(JSON.stringify(obj));
+    var text = label + '\nPaste this into the Date finder:\n' + code;
+    if (navigator.share) navigator.share({ text: text }).catch(function () {});
+    else copyText(text, 'Code copied — send it to your friends');
+  }
+  function copyText(t, ok) {
+    function fallback() { var a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) {} a.remove(); toast(done ? ok : 'Couldn’t copy on this device'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast(ok); }, fallback); else fallback();
+  }
+  $('sendPoll').onclick = function () {
+    if (!poll.options.length) { toast('Add some possible dates first'); return; }
+    sendCode({ t: 'p', poll: { id: poll.id, title: poll.title, options: poll.options } }, 'When can you make “' + poll.title + '”?');
+  };
+  $('importCode').onclick = function () {
+    var m = /DATES1:([A-Za-z0-9_-]+)/.exec($('paste').value), data;
+    if (!m) { toast('No code found — it starts with DATES1:'); return; }
+    try { data = JSON.parse(b64dec(m[1])); } catch (e) { toast('That code looks damaged'); return; }
+    if (data && data.t === 'p' && validPoll(data.poll)) {
+      var incoming = cleanPoll(data.poll);
+      if (incoming.id === poll.id) {
+        var known = {}; poll.options.forEach(function (o) { known[o.id] = true; });
+        incoming.options.forEach(function (o) { if (!known[o.id]) poll.options.push(o); });
+        poll.title = incoming.title;
+      } else {
+        if (list().length && !confirm('Replace “' + poll.title + '” and its answers with “' + incoming.title + '”?')) return;
+        list().forEach(function (p) { removePerson(p.id); });
+        poll = incoming; poll.chosen = null;
+      }
+      savePoll(); $('paste').value = ''; render(); toast('Poll added — now add your answers'); openEditor(null);
+    } else if (data && data.t === 'a' && validPerson(data.person)) {
+      if (data.poll !== poll.id && !confirm('These answers are for a different poll. Add them anyway? Only matching dates will count.')) return;
+      var p = data.person, existing = people[p.id];
+      savePerson({ id: p.id, name: String(p.name).slice(0, 40), answers: p.answers, at: existing ? existing.at : Date.now() });
+      $('paste').value = ''; render(); toast((existing ? 'Updated ' : 'Added ') + p.name + '’s answers'); buzz(20);
+    } else toast('That code isn’t one this date finder understands');
+  };
+
+  $('shareWinner').onclick = function () {
+    var ch = poll.options.filter(function (o) { return o.id === poll.chosen; })[0]; if (!ch) return;
+    var t = tally(ch), text = poll.title + ' is on ' + whenText(ch) + '! 🎉' + (t.y.length ? '\nComing: ' + t.y.join(', ') : '') + (t.m.length ? '\nMaybe: ' + t.m.join(', ') : '');
+    if (navigator.share) navigator.share({ text: text }).catch(function () {}); else copyText(text, 'Message copied');
+  };
+
+  $('title').value = poll.title;
+  $('title').addEventListener('input', function () { poll.title = this.value.slice(0, 80) || 'Meet up'; savePoll(); });
+  $('title').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+
+  function render() { renderResults(); renderPeople(); renderCal(); }
+  if (!poll.options.length) $('calBox').open = true;
+  render();
+})();
+</script>
+</body>
+</html>

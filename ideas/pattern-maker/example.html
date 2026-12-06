@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Design repeating patterns and save them as tiles or phone wallpapers.">
+<meta name="jones:icon" content="🧵">
+<title>Pattern Maker</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f2ee; --panel: #ffffff; --ink: #1f1d1a; --muted: #7b766d; --line: #e4e0d8; --accent: #d6336c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #111010; --panel: #1b1a19; --ink: #ece9e3; --muted: #9f998f; --line: #2e2c29; --accent: #f06595; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #111010; --panel: #1b1a19; --ink: #ece9e3; --muted: #9f998f; --line: #2e2c29; --accent: #f06595; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 300px; gap: 14px; align-items: start; }
+  main > * { min-width: 0; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  h1 { margin: 0 0 8px; font-size: 22px; grid-column: 1 / -1; }
+  .preview { position: sticky; top: 10px; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.15); aspect-ratio: 1; }
+  @media (max-width: 760px) { .preview { position: relative; top: 0; aspect-ratio: 4 / 3; } }
+  .preview canvas { width: 100%; height: 100%; display: block; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 12px; }
+  .group b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opts button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 36px; min-width: 40px; padding: 0 10px; }
+  .opts button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pal button { height: 34px; border-radius: 10px; border: 2px solid transparent; padding: 0; display: flex; overflow: hidden; }
+  .pal button i { flex: 1; } .pal button[aria-pressed="true"] { border-color: var(--ink); }
+  label.sl { display: grid; grid-template-columns: 70px 1fr 40px; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  label.sl input { accent-color: var(--accent); } label.sl output { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { flex: 1; font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .saved { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+  .saved button { aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); padding: 0; background-size: cover; }
+  .muted { color: var(--muted); font-size: 12px; margin: 0; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🧵 Pattern maker</h1>
+  <div class="preview"><canvas id="c" role="img" aria-label="Pattern preview"></canvas></div>
+  <section class="panel">
+    <div class="group"><b>Motif</b><div class="opts" id="motif"></div></div>
+    <div class="group"><b>Repeat</b><div class="opts" id="repeat"></div></div>
+    <div class="group"><b>Colours</b><div class="pal" id="pal"></div></div>
+    <label class="sl">Size <input type="range" id="size" min="30" max="160"><output id="sizeV"></output></label>
+    <label class="sl">Rotate <input type="range" id="rot" min="0" max="90" step="5"><output id="rotV"></output></label>
+    <label class="sl">Density <input type="range" id="dens" min="1" max="4"><output id="densV"></output></label>
+    <div class="row"><button type="button" class="btn" id="rand">🎲 Surprise me</button><button type="button" class="btn" id="keep">♥ Keep</button></div>
+    <div class="row"><button type="button" class="btn primary" id="png">Save tile PNG</button><button type="button" class="btn" id="wall">Save wallpaper</button></div>
+    <div class="group"><b>Kept patterns</b><div class="saved" id="saved"></div><p class="muted" id="none">Tap ♥ Keep to collect patterns here.</p></div>
+  </section>
+</main>
+<script>
+(function () {
+  // Current settings in one key, and kept patterns one key each.
+  var CUR = 'pattern:current', KEPT = 'pattern:kept:', MAXKEPT = 40;
+  var MOTIFS = ['dots', 'triangles', 'waves', 'leaves', 'stars', 'hearts', 'crosses', 'arches'], REPEATS = ['grid', 'brick', 'half-drop', 'mirror'];
+  var PALS = [['#fff4e6', '#e8590c', '#2b8a3e', '#fab005'], ['#1b1b2f', '#e94560', '#f5f5f5', '#0f3460'], ['#e7f5ff', '#1c7ed6', '#74c0fc', '#ffffff'], ['#fff0f6', '#d6336c', '#f783ac', '#862e9c'], ['#f4f1de', '#e07a5f', '#3d405b', '#81b29a'], ['#0b132b', '#5bc0be', '#ffd166', '#3a506b'], ['#fefae0', '#606c38', '#283618', '#dda15e'], ['#212529', '#f8f9fa', '#ced4da', '#ffd43b']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(CUR, null); if (!st || MOTIFS.indexOf(st.motif) < 0) st = { motif: 'leaves', repeat: 'half-drop', pal: 4, size: 80, rot: 20, dens: 2 };
+  function shape(ctx, m, s, col, alt) {
+    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = s * .06; ctx.lineCap = 'round'; ctx.beginPath();
+    if (m === 'dots') { ctx.arc(0, 0, s * .22, 0, 7); ctx.fill(); ctx.fillStyle = alt; ctx.beginPath(); ctx.arc(0, 0, s * .09, 0, 7); ctx.fill(); }
+    else if (m === 'triangles') { ctx.moveTo(0, -s * .3); ctx.lineTo(s * .27, s * .18); ctx.lineTo(-s * .27, s * .18); ctx.closePath(); ctx.fill(); }
+    else if (m === 'waves') { ctx.moveTo(-s * .5, 0); ctx.bezierCurveTo(-s * .25, -s * .25, 0, -s * .25, 0, 0); ctx.bezierCurveTo(0, s * .25, s * .25, s * .25, s * .5, 0); ctx.stroke(); }
+    else if (m === 'leaves') { ctx.moveTo(0, -s * .35); ctx.quadraticCurveTo(s * .28, 0, 0, s * .35); ctx.quadraticCurveTo(-s * .28, 0, 0, -s * .35); ctx.fill(); ctx.strokeStyle = alt; ctx.lineWidth = s * .025; ctx.beginPath(); ctx.moveTo(0, -s * .3); ctx.lineTo(0, s * .3); ctx.stroke(); }
+    else if (m === 'stars') { for (var i = 0; i < 10; i++) { var r = i % 2 ? s * .12 : s * .3, a = i * Math.PI / 5 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
+    else if (m === 'hearts') { var h = s * .28; ctx.moveTo(0, h * .9); ctx.bezierCurveTo(-h * 1.4, -h * .1, -h * .6, -h * 1.2, 0, -h * .45); ctx.bezierCurveTo(h * .6, -h * 1.2, h * 1.4, -h * .1, 0, h * .9); ctx.fill(); }
+    else if (m === 'crosses') { ctx.lineWidth = s * .09; ctx.moveTo(-s * .18, 0); ctx.lineTo(s * .18, 0); ctx.moveTo(0, -s * .18); ctx.lineTo(0, s * .18); ctx.stroke(); }
+    else if (m === 'arches') { for (var k = 3; k >= 1; k--) { ctx.fillStyle = k % 2 ? col : alt; ctx.beginPath(); ctx.arc(0, s * .25, s * .12 * k, Math.PI, 0); ctx.fill(); } }
+  }
+  // Draws one repeatable tile of size T×T (motifs that cross an edge are drawn on both sides).
+  function tile(ctx, T, o) {
+    var p = PALS[o.pal], cell = T / o.dens; ctx.fillStyle = p[0]; ctx.fillRect(0, 0, T, T);
+    for (var gy = -1; gy <= o.dens; gy++) for (var gx = -1; gx <= o.dens; gx++) {
+      var x = (gx + .5) * cell, y = (gy + .5) * cell, rot = o.rot * Math.PI / 180;
+      if (o.repeat === 'brick' && ((gy % 2) + 2) % 2) x += cell / 2;
+      if (o.repeat === 'half-drop' && ((gx % 2) + 2) % 2) y += cell / 2;
+      if (o.repeat === 'mirror' && ((gx + gy) % 2 + 2) % 2) rot = -rot + Math.PI;
+      var col = p[1 + ((gx + gy * 2) % 3 + 3) % 3], alt = p[0];
+      [[0, 0], [T, 0], [-T, 0], [0, T], [0, -T]].forEach(function (off) { ctx.save(); ctx.translate(x + off[0], y + off[1]); ctx.rotate(rot); shape(ctx, o.motif, cell * o.size / 100, col, alt); ctx.restore(); });
+    }
+  }
+  function tileCanvas(T, o) { var c = document.createElement('canvas'); c.width = c.height = T; var x = c.getContext('2d'); x.save(); x.beginPath(); x.rect(0, 0, T, T); x.clip(); tile(x, T, o); x.restore(); return c; }
+  function draw() {
+    var c = $('c'), r = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); c.width = r.width * dpr; c.height = r.height * dpr;
+    var ctx = c.getContext('2d'), T = Math.round(Math.min(r.width, r.height) / 2.6 * dpr), pat = ctx.createPattern(tileCanvas(T, st), 'repeat'); ctx.fillStyle = pat; ctx.fillRect(0, 0, c.width, c.height);
+    ['size', 'rot', 'dens'].forEach(function (k) { $(k).value = st[k]; }); $('sizeV').textContent = st.size + '%'; $('rotV').textContent = st.rot + '°'; $('densV').textContent = st.dens + '×';
+    opts('motif', MOTIFS, 'motif'); opts('repeat', REPEATS, 'repeat'); pals(); write(CUR, st);
+  }
+  function opts(id, list, key) { var box = $(id); box.textContent = ''; list.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.textContent = m; b.setAttribute('aria-pressed', st[key] === m); b.addEventListener('click', function () { st[key] = m; draw(); }); box.append(b); }); }
+  function pals() { var box = $('pal'); box.textContent = ''; PALS.forEach(function (p, i) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', st.pal === i); b.setAttribute('aria-label', 'Palette ' + (i + 1)); p.forEach(function (c) { var s = document.createElement('i'); s.style.background = c; b.append(s); }); b.addEventListener('click', function () { st.pal = i; draw(); }); box.append(b); }); }
+  ['size', 'rot', 'dens'].forEach(function (k) { $(k).addEventListener('input', function () { st[k] = +$(k).value; draw(); }); });
+  $('rand').addEventListener('click', function () { st = { motif: MOTIFS[Math.floor(Math.random() * MOTIFS.length)], repeat: REPEATS[Math.floor(Math.random() * REPEATS.length)], pal: Math.floor(Math.random() * PALS.length), size: 40 + Math.round(Math.random() * 100), rot: Math.round(Math.random() * 18) * 5, dens: 1 + Math.floor(Math.random() * 4) }; draw(); });
+  function download(canvas, name) { var a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = name; document.body.append(a); a.click(); a.remove(); }
+  $('png').addEventListener('click', function () { download(tileCanvas(512, st), 'pattern-tile-' + st.motif + '.png'); });
+  $('wall').addEventListener('click', function () { var W = 1170, H = 2532, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'); x.fillStyle = x.createPattern(tileCanvas(390, st), 'repeat'); x.fillRect(0, 0, W, H); download(c, 'pattern-wallpaper.png'); });
+  function kept() { try { return Object.keys(localStorage).filter(function (k) { return k.indexOf(KEPT) === 0 && k.slice(-11) !== ':unreadable'; }).sort().reverse().map(function (k) { var v = read(k, null); return v && MOTIFS.indexOf(v.motif) >= 0 ? Object.assign({ k: k }, v) : null; }).filter(Boolean); } catch (e) { return []; } }
+  function renderKept() { var box = $('saved'); box.textContent = ''; var list = kept(); $('none').hidden = !!list.length; list.forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.style.backgroundImage = 'url(' + tileCanvas(96, o).toDataURL() + ')'; b.setAttribute('aria-label', o.motif + ' pattern — tap to load, long-press to delete'); b.addEventListener('click', function () { st = { motif: o.motif, repeat: o.repeat, pal: o.pal, size: o.size, rot: o.rot, dens: o.dens }; draw(); }); b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (confirm('Delete this kept pattern?')) { try { localStorage.removeItem(o.k); } catch (x) {} renderKept(); } }); box.append(b); }); }
+  $('keep').addEventListener('click', function () { if (kept().length >= MAXKEPT) { alert('You have kept ' + MAXKEPT + ' patterns — long-press one to delete it.'); return; } write(KEPT + Date.now().toString(36), st); renderKept(); if (navigator.vibrate) navigator.vibrate(12); });
+  addEventListener('resize', draw);
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(KEPT) === 0) renderKept(); });
+  draw(); renderKept();
+})();
+</script>
+</body>
+</html>

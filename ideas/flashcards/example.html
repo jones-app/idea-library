@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Spanish vocabulary cards that come back just before you would forget them.">
+<meta name="jones:icon" content="🗂️">
+<title>Spanish Flashcards</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f1fa; --surface: #ffffff; --fg: #1d1928; --muted: #6a6480; --line: #e0dbee; --accent: #6b4de6; --again: #d9480f; --hard: #e8a317; --good: #2f9e44; --easy: #1c7ed6; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #110f18; --surface: #1b1826; --fg: #eeeaf8; --muted: #a39db8; --line: #2c283b; --accent: #9d87ff; --again: #ff8a5c; --hard: #ffc34d; --good: #69db7c; --easy: #74c0fc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #110f18; --surface: #1b1826; --fg: #eeeaf8; --muted: #a39db8; --line: #2c283b; --accent: #9d87ff; --again: #ff8a5c; --hard: #ffc34d; --good: #69db7c; --easy: #74c0fc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { margin: 0; font-size: 20px; }
+  .pills { display: flex; gap: 6px; font-size: 13px; }
+  .pill { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .tabs { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .tabs button { flex: 1; min-height: 40px; border: 0; background: none; font: inherit; color: var(--muted); border-radius: 9px; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+  .card { perspective: 1000px; height: 260px; cursor: pointer; }
+  .inner { position: relative; width: 100%; height: 100%; transition: transform .45s; transform-style: preserve-3d; }
+  .card.flipped .inner { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+  .face.back { transform: rotateY(180deg); }
+  .face .word { font-size: clamp(30px, 9vw, 42px); font-weight: 700; overflow-wrap: anywhere; }
+  .face .hint { color: var(--muted); font-size: 14px; }
+  .rates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .rates button { min-height: 58px; border-radius: 14px; border: 0; color: #fff; font: inherit; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+  .rates button small { font-weight: 400; opacity: .85; font-size: 11px; }
+  .rates button:disabled { opacity: .35; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .done { text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px 18px; }
+  .done h2 { margin: 0 0 6px; }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .row .due { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  input { font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 10px; min-width: 0; }
+  form button, .ghost { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; padding: 0 12px; }
+  .hidden { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .inner { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Español</h1><div class="pills"><span class="pill" id="dueCount"></span><span class="pill" id="streak"></span></div></header>
+  <div class="tabs" role="group" aria-label="View"><button type="button" data-view="study" aria-pressed="true">Study</button><button type="button" data-view="cards" aria-pressed="false">Cards</button></div>
+
+  <section id="study">
+    <div class="card" id="card" role="button" tabindex="0" aria-label="Flashcard. Tap to flip.">
+      <div class="inner">
+        <div class="face"><span class="word" id="front"></span><span class="hint">Tap to reveal</span></div>
+        <div class="face back"><span class="word" id="back"></span><span class="hint" id="backHint"></span></div>
+      </div>
+    </div>
+    <div class="rates" id="rates" style="margin-top:14px">
+      <button type="button" data-q="0" style="background:var(--again)">Again<small id="i0"></small></button>
+      <button type="button" data-q="3" style="background:var(--hard)">Hard<small id="i3"></small></button>
+      <button type="button" data-q="4" style="background:var(--good)">Good<small id="i4"></small></button>
+      <button type="button" data-q="5" style="background:var(--easy)">Easy<small id="i5"></small></button>
+    </div>
+    <div class="done hidden" id="done"><h2>¡Muy bien! 🎉</h2><p id="doneText"></p><button type="button" class="ghost" id="extra">Practise 10 more anyway</button></div>
+  </section>
+
+  <section id="cards" class="hidden">
+    <form id="add"><input id="newFront" placeholder="Spanish" aria-label="Spanish" required><input id="newBack" placeholder="English" aria-label="English" required><button type="submit">Add</button></form>
+    <div class="list" id="list" style="margin-top:10px"></div>
+  </section>
+</main>
+<script>
+(function () {
+  var STARTER = [['hola', 'hello'], ['gracias', 'thank you'], ['por favor', 'please'], ['el agua', 'water'], ['la casa', 'house'], ['el perro', 'dog'], ['el gato', 'cat'], ['comer', 'to eat'], ['beber', 'to drink'], ['hablar', 'to speak'], ['la mañana', 'morning'], ['la noche', 'night'], ['el libro', 'book'], ['la calle', 'street'], ['el pan', 'bread'], ['feliz', 'happy'], ['cansado', 'tired'], ['rápido', 'fast'], ['despacio', 'slowly'], ['siempre', 'always'], ['nunca', 'never'], ['el trabajo', 'work'], ['el amigo', 'friend'], ['la ciudad', 'city'], ['el tiempo', 'time / weather'], ['ayer', 'yesterday'], ['mañana', 'tomorrow'], ['la playa', 'beach'], ['caminar', 'to walk'], ['entender', 'to understand']];
+  // One key per card (its text and review schedule) plus an ordered index, so
+  // studying on two paired devices merges card by card. Capped well inside
+  // Jones's 250-key budget.
+  var INDEX = 'flashcards:index', CARD = 'flashcards:card:', STATS = 'flashcards:stats', DAY = 86400000, MAX = 200;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function today() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function load() {
+    var ids = read(INDEX, null); if (!Array.isArray(ids)) return null;
+    return ids.map(function (id) { var c = read(CARD + id, null); if (!c || typeof c.front !== 'string') return null; c.id = id; return c; }).filter(Boolean);
+  }
+  function saveCard(c) { var copy = Object.assign({}, c); delete copy.id; write(CARD + c.id, copy); }
+  function saveIndex() { write(INDEX, cards.map(function (c) { return c.id; })); }
+  var cards = load();
+  if (!cards) {
+    cards = STARTER.map(function (p, i) { return { id: 'c' + i, front: p[0], back: p[1], ease: 2.5, interval: 0, reps: 0, due: today() }; });
+    cards.forEach(saveCard); saveIndex();
+  }
+  var stats = read(STATS, { streak: 0, lastDay: 0, reviewedToday: 0 });
+  var current = null, flipped = false, extra = [];
+
+  // SM-2: quality 0–5 adjusts the ease factor; the interval grows by it.
+  function schedule(c, q, preview) {
+    var ease = c.ease, reps = c.reps, interval = c.interval;
+    if (q < 3) { reps = 0; interval = 0; }
+    else { reps += 1; interval = reps === 1 ? (q === 5 ? 4 : 1) : reps === 2 ? (q === 5 ? 6 : q === 3 ? 2 : 3) : Math.round(interval * ease * (q === 3 ? 0.8 : q === 5 ? 1.3 : 1)); }
+    ease = Math.max(1.3, ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
+    if (preview) return interval;
+    c.ease = ease; c.reps = reps; c.interval = interval; c.due = q < 3 ? Date.now() + 60000 : today() + interval * DAY;
+  }
+  function label(days) { return days === 0 ? '<1m' : days === 1 ? '1d' : days < 30 ? days + 'd' : Math.round(days / 30) + 'mo'; }
+  function dueCards() { var now = Date.now(); return cards.filter(function (c) { return c.due <= now; }).sort(function (a, b) { return a.due - b.due; }); }
+
+  function next() {
+    var due = dueCards(); current = extra.length ? extra.shift() : due[0] || null;
+    // A new card appears front up at once: turning the old one back would show
+    // the new answer on its back face for the length of the turn.
+    var inner = $('card').querySelector('.inner');
+    if (flipped) { inner.style.transition = 'none'; $('card').classList.remove('flipped'); void inner.offsetWidth; inner.style.transition = ''; }
+    flipped = false;
+    $('dueCount').textContent = due.length + ' due';
+    $('streak').textContent = '🔥 ' + stats.streak;
+    $('done').classList.toggle('hidden', !!current); $('card').classList.toggle('hidden', !current); $('rates').classList.toggle('hidden', !current);
+    if (!current) { var soon = cards.slice().sort(function (a, b) { return a.due - b.due; })[0]; $('doneText').textContent = 'Nothing due right now. Next review ' + (soon ? new Date(soon.due).toLocaleDateString([], { weekday: 'long' }) : 'soon') + '. ' + stats.reviewedToday + ' reviewed today.'; return; }
+    $('front').textContent = current.front; $('back').textContent = current.back; $('backHint').textContent = current.front;
+    document.querySelectorAll('#rates button').forEach(function (b) { b.disabled = true; $('i' + b.dataset.q).textContent = label(schedule(current, Number(b.dataset.q), true)); });
+  }
+  function flip() { if (!current) return; flipped = !flipped; $('card').classList.toggle('flipped', flipped); document.querySelectorAll('#rates button').forEach(function (b) { b.disabled = !flipped; }); }
+  function rate(q) {
+    if (!current || !flipped) return;
+    schedule(current, q);
+    var t = today();
+    if (stats.lastDay !== t) { stats.streak = stats.lastDay === t - DAY ? stats.streak + 1 : 1; stats.lastDay = t; stats.reviewedToday = 0; }
+    stats.reviewedToday++;
+    saveCard(current); write(STATS, stats); next();
+  }
+  function renderList() {
+    var list = $('list'); list.textContent = '';
+    cards.forEach(function (c) {
+      var row = document.createElement('div'); row.className = 'row';
+      var f = document.createElement('span'); f.textContent = c.front; var b = document.createElement('span'); b.textContent = c.back;
+      var del = document.createElement('button'); del.className = 'ghost'; del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete ' + c.front);
+      del.addEventListener('click', function () { if (confirm('Delete “' + c.front + '”?')) { cards = cards.filter(function (x) { return x !== c; }); saveIndex(); try { localStorage.removeItem(CARD + c.id); } catch (e) {} renderList(); } });
+      var due = document.createElement('span'); due.className = 'due'; due.textContent = c.due <= Date.now() ? 'due' : 'in ' + label(Math.ceil((c.due - Date.now()) / DAY));
+      var right = document.createElement('div'); right.style.display = 'flex'; right.style.gap = '6px'; right.style.alignItems = 'center'; right.append(due, del);
+      row.append(f, b, right); list.append(row);
+    });
+  }
+  $('card').addEventListener('click', flip);
+  $('card').addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); } });
+  document.querySelectorAll('#rates button').forEach(function (b) { b.addEventListener('click', function () { rate(Number(b.dataset.q)); }); });
+  document.addEventListener('keydown', function (e) { var map = { 1: 0, 2: 3, 3: 4, 4: 5 }; if (map[e.key] != null && flipped) rate(map[e.key]); });
+  $('extra').addEventListener('click', function () { extra = cards.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 10); next(); });
+  $('add').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (cards.length >= MAX) { alert('This deck is full (' + MAX + ' cards).'); return; }
+    var card = { id: 'c' + Date.now().toString(36), front: $('newFront').value.trim(), back: $('newBack').value.trim(), ease: 2.5, interval: 0, reps: 0, due: today() };
+    cards.push(card); saveCard(card); saveIndex(); $('newFront').value = ''; $('newBack').value = ''; $('newFront').focus(); renderList();
+  });
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      $('study').classList.toggle('hidden', b.dataset.view !== 'study'); $('cards').classList.toggle('hidden', b.dataset.view !== 'cards');
+      if (b.dataset.view === 'cards') renderList(); else next();
+    });
+  });
+  if (stats.lastDay !== today()) stats.reviewedToday = 0;
+  next();
+})();
+</script>
+</body>
+</html>

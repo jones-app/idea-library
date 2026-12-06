@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A grid of little squares that fill in as you keep your habits.">
+<meta name="jones:icon" content="✅">
+<title>Habit Grid</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --surface: #ffffff; --fg: #17191d; --muted: #666c78; --line: #e3e6eb; --empty: #ebedf0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d1014; --surface: #151a20; --fg: #e8ecf1; --muted: #8e97a4; --line: #242b34; --empty: #1f252d; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d1014; --surface: #151a20; --fg: #e8ecf1; --muted: #8e97a4; --line: #242b34; --empty: #1f252d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(14px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font-size: 22px; }
+  /* One explicit track: a grid item is as wide as its content otherwise, and the year view spread the page sideways. */
+  #list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .habit { min-width: 0; }
+  .habit { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top .name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+  .today { min-width: 52px; min-height: 44px; border-radius: 12px; border: 2px solid var(--c); background: transparent; font-size: 20px; color: var(--c); }
+  .today[aria-pressed="true"] { background: var(--c); color: #fff; }
+  .stats { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
+  .grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 18px); grid-auto-columns: 18px; gap: 4px; overflow-x: auto; padding-bottom: 2px; direction: rtl; justify-content: start; }
+  .grid button { width: 18px; height: 18px; border: 0; border-radius: 4px; background: var(--empty); padding: 0; direction: ltr; }
+  .grid button.on { background: var(--c); }
+  .grid button.future { visibility: hidden; }
+  .grid button.is-today { box-shadow: inset 0 0 0 2px var(--fg); } /* an outline was cut off by the scroller's edge */
+  /* 4 weeks: two habits side by side, each grid with its today button below it. Wider screens also pair up 12 weeks. */
+  #list.w4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #list.w4 .habit { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name menu" "stats stats" "grid grid" "today today"; align-items: center; column-gap: 8px; }
+  #list.w4 .top { display: contents; }
+  #list.w4 .name { grid-area: name; } #list.w4 .menu { grid-area: menu; } #list.w4 .stats { grid-area: stats; }
+  /* Four weeks fill the card's width in square cells, with the today button in its own row below. */
+  #list.w4 .grid { grid-area: grid; grid-template-rows: repeat(7, auto); grid-auto-columns: minmax(0, 1fr); gap: 5px; overflow: visible; }
+  #list.w4 .grid button { width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; }
+  #list.w4 .today { grid-area: today; justify-self: stretch; margin: 2px 0 0; }
+  @media (min-width: 720px) { main { max-width: 760px; } #list.w12 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .menu { border: 0; background: none; color: var(--muted); min-width: 40px; min-height: 40px; font-size: 18px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #2f7de1; outline-offset: 2px; }
+  form { display: flex; gap: 8px; }
+  input, select { font: inherit; color: var(--fg); min-height: 46px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 12px; min-width: 0; }
+  input { flex: 1; }
+  form button, .seg button { font: inherit; min-height: 46px; border-radius: 12px; border: 0; background: var(--fg); color: var(--bg); padding: 0 16px; font-weight: 600; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { min-height: 34px; background: var(--surface); color: var(--muted); border: 1px solid var(--line); font-weight: 500; padding: 0 12px; }
+  .seg button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .grid { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Habits</h1><div class="seg" role="group" aria-label="Span" id="span"></div></header>
+  <div id="list"></div>
+  <form id="add"><input id="name" placeholder="New habit" maxlength="40" aria-label="New habit" autocomplete="off"><button type="submit">Add</button></form>
+  <p class="muted">Tap the big button to check off today. Tap any square to fix a past day. Each habit is saved on its own.</p>
+</main>
+<script>
+(function () {
+  var COLORS = ['#2f9e44', '#1c7ed6', '#e8590c', '#ae3ec9', '#0ca678', '#f08c00', '#d6336c'];
+  var INDEX = 'habits:index', DAY = 86400000;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function key(d) { var x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+  var index = read(INDEX, null);
+  if (!Array.isArray(index)) {
+    index = [];
+    ['Read', 'Stretch', 'Drink water', 'No phone after 10pm'].forEach(function (n, i) { var id = 'h' + i; index.push(id); write('habit:' + id, { name: n, color: COLORS[i], days: {} }); });
+    write(INDEX, index);
+  }
+  var weeks = Number(read('habits:span', 0)) || (matchMedia('(min-width: 720px)').matches ? 52 : 12); // the year view fits wide screens; phones start at 12 weeks
+  function habit(id) { var h = read('habit:' + id, null); return h && typeof h.days === 'object' ? h : null; }
+
+  function streaks(days) {
+    var cur = 0, best = 0, run = 0, d = new Date(); d.setHours(12, 0, 0, 0);
+    if (!days[key(d)]) d = new Date(d.getTime() - DAY); // an unchecked today doesn't break the streak yet
+    for (var t = d.getTime(); days[key(t)]; t -= DAY) cur++;
+    Object.keys(days).sort().forEach(function (k, i, all) {
+      var prev = i ? new Date(all[i - 1] + 'T12:00').getTime() : 0, now = new Date(k + 'T12:00').getTime();
+      run = prev && Math.round((now - prev) / DAY) === 1 ? run + 1 : 1; best = Math.max(best, run);
+    });
+    return [cur, best];
+  }
+
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  function render() {
+    var spanBox = $('span'); spanBox.textContent = '';
+    [[4, '4 wks'], [12, '12 wks'], [52, 'Year']].forEach(function (o) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = o[1]; b.setAttribute('aria-pressed', String(weeks === o[0]));
+      b.addEventListener('click', function () { weeks = o[0]; write('habits:span', weeks); render(); }); spanBox.append(b);
+    });
+    var list = $('list'); list.textContent = '';
+    list.className = 'w' + weeks;
+    var today = new Date(); today.setHours(12, 0, 0, 0);
+    // Columns are weeks (Monday on top); the newest week is on the right.
+    var dow = (today.getDay() + 6) % 7, start = today.getTime() - (weeks * 7 - 1 - (6 - dow)) * DAY;
+    index.forEach(function (id, n) {
+      var h = habit(id); if (!h) return;
+      var card = document.createElement('section'); card.className = 'habit'; card.style.setProperty('--c', h.color || COLORS[n % COLORS.length]);
+      var top = document.createElement('div'); top.className = 'top';
+      var name = document.createElement('div'); name.className = 'name'; name.textContent = h.name;
+      var done = !!h.days[key(today)];
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'today'; btn.textContent = done ? '✓' : '○';
+      btn.setAttribute('aria-pressed', String(done)); btn.setAttribute('aria-label', (done ? 'Undo ' : 'Check off ') + h.name + ' for today');
+      btn.addEventListener('click', function () { toggle(id, key(today)); });
+      var menu = document.createElement('button'); menu.type = 'button'; menu.className = 'menu'; menu.textContent = '⋯'; menu.setAttribute('aria-label', 'Edit ' + h.name);
+      menu.addEventListener('click', function () {
+        // Asked in the page: embedded browsers block prompt() and confirm(), which made this button do nothing.
+        ask({ text: 'Rename, or clear the name to delete this habit', value: h.name, ok: 'Save' }).then(function (v) {
+          if (v === null) return;
+          if (!v.trim()) { ask({ text: 'Delete ' + h.name + ' and its history?', ok: 'Delete' }).then(function (yes) { if (!yes) return; index = index.filter(function (x) { return x !== id; }); write(INDEX, index); try { localStorage.removeItem('habit:' + id); } catch (e) {} render(); }); return; }
+          h.name = v.trim().slice(0, 40); write('habit:' + id, h); render();
+        });
+      });
+      top.append(name, btn, menu);
+      var st = streaks(h.days), total = Object.keys(h.days).length;
+      var stats = document.createElement('div'); stats.className = 'stats';
+      stats.textContent = 'Streak ' + st[0] + ' · best ' + st[1] + ' · ' + total + ' day' + (total === 1 ? '' : 's') + ' total';
+      var grid = document.createElement('div'); grid.className = 'grid';
+      var cells = [];
+      for (var t = start; t < start + weeks * 7 * DAY; t += DAY) {
+        var k = key(t), b = document.createElement('button'); b.type = 'button';
+        if (t > today.getTime()) b.className = 'future';
+        else { if (h.days[k]) b.classList.add('on'); if (k === key(today)) b.classList.add('is-today'); }
+        b.setAttribute('aria-label', new Date(t).toLocaleDateString() + (h.days[k] ? ', done' : ''));
+        (function (k) { b.addEventListener('click', function () { toggle(id, k); }); })(k);
+        cells.push(b);
+      }
+      // The grid is right-to-left so it scrolls from today; add weeks newest first.
+      for (var w = weeks - 1; w >= 0; w--) for (var d = 0; d < 7; d++) grid.append(cells[w * 7 + d]);
+      card.append(top, stats, grid); list.append(card);
+    });
+  }
+  function toggle(id, k) {
+    var h = habit(id); if (!h) return;
+    if (h.days[k]) delete h.days[k]; else h.days[k] = 1;
+    write('habit:' + id, h); if (navigator.vibrate) navigator.vibrate(12); render();
+  }
+  $('add').addEventListener('submit', function (e) {
+    e.preventDefault(); var n = $('name').value.trim(); if (!n) return;
+    var id = 'h' + Date.now().toString(36); index.push(id);
+    write('habit:' + id, { name: n.slice(0, 40), color: COLORS[index.length % COLORS.length], days: {} }); write(INDEX, index);
+    $('name').value = ''; render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Fill-ups, fuel economy, costs, and service reminders for your car.">
+<meta name="jones:icon" content="🚗">
+<title>Car &amp; Fuel Log</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f4f6; --card: #ffffff; --ink: #1c1f26; --muted: #6b7280; --line: #e2e5ea; --accent: #0b7285; --warn: #d9480f; --ok: #2b8a3e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1114; --card: #181b20; --ink: #e8eaee; --muted: #949aa6; --line: #2a2e36; --accent: #3bc9db; --warn: #ff922b; --ok: #69db7c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1114; --card: #181b20; --ink: #e8eaee; --muted: #949aa6; --line: #2a2e36; --accent: #3bc9db; --warn: #ff922b; --ok: #69db7c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 600px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { margin: 0; font-size: 22px; }
+  select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 36px; padding: 0 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kpis div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; } .kpis b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; } .kpis small { color: var(--muted); font-size: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  /* The date gets the widest column so the whole date shows; odometer and volume need fewer digits. */
+  form { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(0, 1fr) minmax(0, .75fr); gap: 8px; } form label { min-width: 0; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+  input { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 8px; width: 100%; min-width: 0; }
+  /* The whole "Filled to full" box is the tap target, as tall as the fields beside it and lined up with their boxes. */
+  label.chk { grid-column: span 2; align-self: end; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font-size: 15px; cursor: pointer; -webkit-user-select: none; user-select: none; }
+  label.chk input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+  .full { grid-column: 1 / -1; } .two { grid-column: span 2; }
+  .quiet { justify-self: start; font: 500 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; min-height: 44px; padding: 0 4px; text-decoration: underline; }
+  .btn { font: 600 15px -apple-system, sans-serif; color: var(--card); background: var(--accent); border: 0; border-radius: 10px; min-height: 46px; }
+  .chart svg { width: 100%; height: 150px; display: block; }
+  .svc { display: grid; gap: 8px; }
+  .svc div { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+  .svc .bar { grid-column: 1 / -1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; } .svc .bar i { display: block; height: 100%; background: var(--ok); }
+  .svc .due i { background: var(--warn); } .svc .due span:nth-child(2) { color: var(--warn); font-weight: 700; }
+  .svc button { font: 600 12px -apple-system, sans-serif; color: var(--accent); background: none; border: 0; min-height: 28px; padding: 0; justify-self: start; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; } th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td button { background: none; border: 0; color: var(--muted); font-size: 16px; min-width: 28px; min-height: 28px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* Chromium's calendar button sits after the date and spills over the border when the cell is too narrow for both. */
+  input::-webkit-calendar-picker-indicator { margin: 0 0 0 2px; padding: 2px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🚗 Car &amp; fuel log</h1><select id="units" aria-label="Units"><option value="metric">km · L</option><option value="us">mi · gal</option></select></header>
+  <div class="kpis"><div><b id="kEff">–</b><small id="kEffL">average</small></div><div><b id="kCost">–</b><small id="kCostL">per 100 km</small></div><div><b id="kMonth">–</b><small>fuel this month</small></div></div>
+  <section class="card"><h2>Add a fill-up</h2><form id="form">
+    <label>Date<input type="date" id="fDate" required></label><label><span id="odoL">Odometer (km)</span><input type="number" id="fOdo" inputmode="numeric" min="0" required></label><label><span id="volL">Litres</span><input type="number" id="fVol" inputmode="decimal" step="0.01" min="0" required></label>
+    <label>Total cost<input type="number" id="fCost" inputmode="decimal" step="0.01" min="0" required></label><label class="chk"><input type="checkbox" id="fFull" checked> Filled to full</label>
+    <button class="btn full" type="submit">Save fill-up</button></form></section>
+  <section class="card chart"><h2 id="chartT">Efficiency per tank</h2><div id="chart"></div></section>
+  <section class="card"><h2>Service reminders</h2><div class="svc" id="svc"></div></section>
+  <section class="card"><h2>History</h2><table><thead><tr><th>Date</th><th id="thOdo">km</th><th id="thVol">L</th><th>Cost</th><th id="thEff">L/100</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
+  <button type="button" class="quiet" id="clearAll">Clear all data</button>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // One key per fill-up ("car:fill:<id>"), plus service records and units.
+  // Distances are stored in km and volumes in litres; display converts.
+  var FILL = 'car:fill:', SVC = 'car:service', UNITS = 'car:units', SEEDED = 'car:seeded';
+  var SERVICES = [['Oil change', 15000], ['Tyre rotation', 10000], ['Brake check', 20000], ['Air filter', 30000]];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var units = read(UNITS, /^en-US/.test(navigator.language) ? 'us' : 'metric'); $('units').value = units;
+  var KM = 1.609344, GAL = 3.785411784;
+  function dist(km) { return units === 'us' ? km / KM : km; } function vol(l) { return units === 'us' ? l / GAL : l; }
+  function money(n) { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: units === 'us' ? 'USD' : /^en-GB/.test(navigator.language) ? 'GBP' : 'EUR' }).format(n); } catch (e) { return n.toFixed(2); } }
+  function fills() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(FILL) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.odo > 0 && v.vol > 0) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out.sort(function (a, b) { return a.odo - b.odo; }); }
+  // The sample log is added once; clearing the log doesn't bring it back.
+  if (fills().length) write(SEEDED, true);
+  else if (!read(SEEDED, false)) { write(SEEDED, true); var d = new Date(), odo = 48200; for (var i = 9; i >= 0; i--) { var dd = new Date(d); dd.setDate(d.getDate() - i * 12 - 3); var km = 480 + Math.round(Math.random() * 180), l = km * (5.6 + Math.random() * 1.4) / 100; odo += km; write(FILL + 's' + i, { date: iso(dd), odo: odo, vol: +l.toFixed(2), cost: +(l * (1.72 + Math.random() * .1)).toFixed(2), full: true }); } write(SVC, { 'Oil change': odo - 9800, 'Tyre rotation': odo - 9300, 'Brake check': odo - 6000, 'Air filter': odo - 12000 }); }
+  // Efficiency is only exact between two full tanks: fuel added since the
+  // last full fill ÷ distance driven since then.
+  function tanks(list) { var out = [], lastFull = null, acc = 0; list.forEach(function (f) { if (lastFull) acc += f.vol; if (f.full) { if (lastFull && f.odo > lastFull.odo) out.push({ f: f, km: f.odo - lastFull.odo, l: acc }); lastFull = f; acc = 0; } }); return out; }
+  function eff(km, l) { return units === 'us' ? (km / KM) / (l / GAL) : l / km * 100; }
+  function render() {
+    var list = fills(), t = tanks(list), lab = units === 'us' ? ['mpg', 'mi', 'gal', 'per 100 mi', 'Odometer (mi)', 'Gallons'] : ['L/100 km', 'km', 'L', 'per 100 km', 'Odometer (km)', 'Litres'];
+    $('kEffL').textContent = lab[0] + ' average'; $('kCostL').textContent = lab[3]; $('odoL').textContent = lab[4]; $('volL').textContent = lab[5]; $('thOdo').textContent = lab[1]; $('thVol').textContent = lab[2]; $('thEff').textContent = units === 'us' ? 'mpg' : 'L/100';
+    var totKm = t.reduce(function (a, x) { return a + x.km; }, 0), totL = t.reduce(function (a, x) { return a + x.l; }, 0);
+    $('kEff').textContent = totKm ? eff(totKm, totL).toFixed(1) : '–';
+    var first = list[0], last = list[list.length - 1], spend = list.slice(1).reduce(function (a, f) { return a + f.cost; }, 0), span = last && first ? last.odo - first.odo : 0;
+    $('kCost').textContent = span ? money(spend / dist(span) * 100) : '–';
+    var ym = iso(new Date()).slice(0, 7); $('kMonth').textContent = money(list.filter(function (f) { return f.date.slice(0, 7) === ym; }).reduce(function (a, f) { return a + f.cost; }, 0));
+    // Chart
+    var W = 560, H = 150, pts = t.map(function (x) { return eff(x.km, x.l); }); $('chartT').textContent = 'Efficiency per tank (' + lab[0] + ')';
+    if (pts.length < 2) $('chart').innerHTML = '<p style="color:var(--muted);margin:0">Log two full tanks to see a trend.</p>';
+    else { var mn = Math.min.apply(null, pts), mx = Math.max.apply(null, pts), pad = (mx - mn) * .2 || 1; mn -= pad; mx += pad; var x = function (i) { return 10 + i / (pts.length - 1) * (W - 20); }, y = function (v) { return 10 + (1 - (v - mn) / (mx - mn)) * (H - 30); };
+      var path = pts.map(function (v, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); }).join(''), avg = pts.reduce(function (a, b) { return a + b; }, 0) / pts.length;
+      $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Efficiency trend"><line x1="0" x2="' + W + '" y1="' + y(avg) + '" y2="' + y(avg) + '" stroke="var(--line)" stroke-dasharray="4 4"/><path d="' + path + '" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' + pts.map(function (v, i) { return '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="var(--accent)"><title>' + v.toFixed(1) + '</title></circle>'; }).join('') + '<text x="' + (W - 4) + '" y="' + (H - 4) + '" text-anchor="end" font-size="12" fill="var(--muted)">avg ' + avg.toFixed(1) + '</text></svg>'; }
+    // Services
+    var svc = read(SVC, {}) || {}, now = last ? last.odo : 0, box = $('svc'); box.textContent = '';
+    SERVICES.forEach(function (s) { var done = svc[s[0]], since = done != null ? now - done : null, frac = since == null ? 0 : since / s[1], d = document.createElement('div'); d.className = frac >= .9 ? 'due' : ''; d.innerHTML = '<span></span><span></span><span class="bar"><i></i></span><button type="button">Done today</button>'; d.children[0].textContent = s[0]; d.children[1].textContent = since == null ? 'not logged' : frac >= 1 ? 'overdue by ' + Math.round(dist(since - s[1])).toLocaleString() + ' ' + lab[1] : 'in ' + Math.round(dist(s[1] - since)).toLocaleString() + ' ' + lab[1]; d.querySelector('i').style.width = Math.min(100, frac * 100) + '%'; d.querySelector('button').addEventListener('click', function () { var v = read(SVC, {}) || {}; v[s[0]] = now; write(SVC, v); render(); }); box.append(d); });
+    // History (newest first)
+    var tb = $('rows'); tb.textContent = ''; var effBy = {}; t.forEach(function (x) { effBy[x.f.k] = eff(x.km, x.l); });
+    list.slice().reverse().slice(0, 30).forEach(function (f) { var tr = document.createElement('tr'); [new Date(f.date + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }), Math.round(dist(f.odo)).toLocaleString(), vol(f.vol).toFixed(1), money(f.cost), effBy[f.k] ? effBy[f.k].toFixed(1) : f.full ? '–' : 'part'].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.append(td); }); var td = document.createElement('td'), b = document.createElement('button'); b.type = 'button'; b.textContent = '×'; b.setAttribute('aria-label', 'Delete fill-up'); b.addEventListener('click', function () { ask({ text: 'Delete this fill-up?', ok: 'Delete' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(f.k); } catch (e) {} render(); }); }); td.append(b); tr.append(td); tb.append(tr); });
+    $('fDate').value = iso(new Date()); if (last && !$('fOdo').value) $('fOdo').placeholder = Math.round(dist(last.odo)).toLocaleString();
+  }
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault(); var odoKm = units === 'us' ? +$('fOdo').value * KM : +$('fOdo').value, l = units === 'us' ? +$('fVol').value * GAL : +$('fVol').value, list = fills();
+    var entry = { date: $('fDate').value, odo: Math.round(odoKm), vol: +l.toFixed(3), cost: +(+$('fCost').value).toFixed(2), full: $('fFull').checked }, form = e.target;
+    (list.length && odoKm <= list[list.length - 1].odo ? ask({ text: 'That odometer reading is lower than your last one. Save anyway?', ok: 'Save' }) : Promise.resolve(true)).then(function (yes) {
+      if (!yes) return; write(FILL + Date.now().toString(36), entry); form.reset(); $('fFull').checked = true; render();
+    });
+  });
+  $('units').addEventListener('change', function () { units = $('units').value; write(UNITS, units); render(); });
+  $('clearAll').addEventListener('click', function () {
+    ask({ text: 'Delete every fill-up and service record? Units stay as they are. This can’t be undone.', ok: 'Delete all' }).then(function (yes) {
+      if (!yes) return; var gone = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && (k.indexOf(FILL) === 0 || k === SVC)) gone.push(k); } } catch (e) {}
+      gone.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); render();
+    });
+  });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf('car:') === 0) { units = read(UNITS, units); $('units').value = units; render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Write a regular expression and see its matches highlighted live, with a cheat sheet.">
+<meta name="jones:icon" content="🔎">
+<title>Regex Playground</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2230; --muted: #6b7385; --line: #dde1e8; --accent: #7048e8; --m1: rgba(112,72,232,.2); --m2: rgba(12,166,120,.22); --g: #0ca678; --bad: #e03131; --code: #f1f3f7; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1115; --panel: #171a21; --ink: #e6e9f0; --muted: #8d95a8; --line: #2a2f3a; --accent: #a38bff; --m1: rgba(163,139,255,.28); --m2: rgba(56,217,169,.25); --g: #38d9a9; --bad: #ff8787; --code: #1f232c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1115; --panel: #171a21; --ink: #e6e9f0; --muted: #8d95a8; --line: #2a2f3a; --accent: #a38bff; --m1: rgba(163,139,255,.28); --m2: rgba(56,217,169,.25); --g: #38d9a9; --bad: #ff8787; --code: #1f232c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 4px 0 0; font-size: 22px; letter-spacing: -.01em; }
+  .mono, textarea, input { font: 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+  .re { display: flex; align-items: center; background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; padding: 0 12px; }
+  .re:focus-within { border-color: var(--accent); }
+  .re.bad { border-color: var(--bad); }
+  .re span { color: var(--muted); font: 18px ui-monospace, monospace; }
+  .re input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); padding: 12px 6px; outline: none; }
+  .re input.flags { flex: 0 0 64px; }
+  .err { color: var(--bad); font-size: 13px; min-height: 18px; }
+  label.h { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  textarea#text { width: 100%; min-height: 110px; resize: vertical; background: var(--panel); color: var(--ink); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; outline: none; }
+  textarea#text:focus { border-color: var(--accent); }
+  pre#hl { margin: 0; padding: 12px; background: var(--code); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 44px; }
+  mark { color: inherit; border-radius: 3px; background: var(--m1); box-shadow: 0 0 0 1px var(--m1); }
+  mark.alt { background: var(--m2); box-shadow: 0 0 0 1px var(--m2); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .count { font-weight: 600; color: var(--g); }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; }
+  th:first-child { width: 36px; } th:nth-child(3) { width: 58px; }
+  th, td { text-align: left; padding: 7px 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: var(--code); }
+  td.mono { font-size: 13px; word-break: break-all; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .chips button, .btn { flex: none; font: 500 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; cursor: pointer; }
+  .chips button.saved { border-style: dashed; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .replace { display: grid; gap: 6px; }
+  .replace input { background: var(--panel); color: var(--ink); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; outline: none; }
+  .out { background: var(--code); border-radius: 12px; padding: 12px; white-space: pre-wrap; word-break: break-word; min-height: 44px; }
+  .cheat { font-size: 13px; color: var(--muted); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; }
+  .cheat code { color: var(--accent); font-weight: 600; }
+  .top { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; } .top h1 { margin: 0; }
+  #cheatDlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 16px; background: var(--panel); color: var(--ink); }
+  #cheatDlg::backdrop { background: rgba(0,0,0,.4); }
+  .sheetHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .sheetHead h2 { margin: 0; font-size: 18px; } .tip { margin: 6px 0 12px; color: var(--muted); font-size: 13px; }
+  .cheat { gap: 8px 14px !important; } .cheat button.tok { font: 600 14px ui-monospace, Menlo, monospace; color: var(--accent); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 34px; min-width: 34px; padding: 0 8px; margin-right: 4px; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #chips { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Regex playground</h1><button type="button" class="btn" id="cheatBtn" aria-haspopup="dialog">📖 Cheat sheet</button></div>
+  <div class="chips" id="chips" aria-label="Examples and saved patterns"></div>
+  <div>
+    <div class="re" id="reBox"><span>/</span><input id="pattern" aria-label="Pattern" autocapitalize="off" autocomplete="off" spellcheck="false"><span>/</span><input id="flags" class="flags" aria-label="Flags" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
+    <div class="err" id="err" role="status"></div>
+  </div>
+  <label class="h" for="text">Test text · <span class="count" id="count"></span></label>
+  <textarea id="text" class="mono" spellcheck="false" autocapitalize="off"></textarea>
+  <pre id="hl" class="mono" aria-label="Highlighted matches"></pre>
+  <table id="groups" hidden><thead><tr><th>#</th><th>Match</th><th>Index</th><th>Groups</th></tr></thead><tbody></tbody></table>
+  <div class="replace"><label class="h" for="rep">Replace with ($1, $&lt;name&gt;)</label><input id="rep" class="mono" autocapitalize="off" autocomplete="off" spellcheck="false"><div class="out mono" id="out" aria-live="polite"></div></div>
+  <div class="row"><button type="button" class="btn primary" id="save">Save pattern</button><button type="button" class="btn" id="copy">Copy regex</button><span id="note" class="err" style="color:var(--muted)"></span></div>
+
+</main>
+<dialog id="cheatDlg" aria-labelledby="cheatT"><div class="sheetHead"><h2 id="cheatT">Cheat sheet</h2><button type="button" class="btn" id="cheatClose">Done</button></div><p class="tip">Tap a piece to put it into the pattern.</p><div class="cheat">
+    <span><code>.</code> any character</span><span><code>\d \w \s</code> digit, word, space</span><span><code>[abc]</code> one of</span><span><code>[^abc]</code> none of</span><span><code>^ $</code> start, end</span><span><code>\b</code> word boundary</span><span><code>* + ?</code> 0+, 1+, 0–1</span><span><code>{2,5}</code> 2 to 5 times</span><span><code>(…)</code> capture group</span><span><code>(?&lt;n&gt;…)</code> named group</span><span><code>(?:…)</code> no capture</span><span><code>a|b</code> either</span><span><code>(?=…)</code> lookahead</span><span><code>*?</code> lazy</span><span><code>g i m s u</code> flags</span>
+  </div></dialog>
+<script>
+(function () {
+  // The working draft and each saved pattern live under their own keys.
+  var DRAFT = 'regex:draft', SAVED = 'regex:saved:', MAX = 40;
+  var EXAMPLES = [
+    { name: 'Emails', p: '[\\w.+-]+@[\\w-]+\\.[\\w.]+', f: 'g', t: 'Write to ana@example.com or leo.silva+news@mail.co.uk — not @nobody.' },
+    { name: 'Dates', p: '(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})', f: 'g', t: 'Launch 2027-03-14, review on 2027-04-01.', r: '$<day>/$<month>/$<year>' },
+    { name: 'Hex colours', p: '#(?:[0-9a-f]{3}){1,2}\\b', f: 'gi', t: 'Brand: #7048E8, accent #0ca678, border #ddd, not #12345.' },
+    { name: 'Repeated words', p: '\\b(\\w+)\\s+\\1\\b', f: 'gi', t: 'This is is a test of the the doubled word finder.', r: '$1' },
+    { name: 'Phone numbers', p: '\\+?\\d[\\d ()-]{7,}\\d', f: 'g', t: 'Call +49 30 1234567 or (555) 010-9999 today.' }
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function savedList() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(SAVED) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && typeof v.p === 'string') out.push(Object.assign({ key: k }, v)); } } } catch (e) {} return out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); }); }
+
+  var d = read(DRAFT, null) || EXAMPLES[1];
+  $('pattern').value = d.p || ''; $('flags').value = d.f == null ? 'g' : d.f; $('text').value = d.t || ''; $('rep').value = d.r || '';
+
+  function esc(s) { return s.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  function chips() {
+    var box = $('chips'); box.textContent = '';
+    EXAMPLES.concat(savedList()).forEach(function (x) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = x.name; if (x.key) { b.className = 'saved'; b.title = 'Saved · long-press to delete'; }
+      b.addEventListener('click', function () { $('pattern').value = x.p; $('flags').value = x.f; if (x.t != null) $('text').value = x.t; $('rep').value = x.r || ''; run(); });
+      if (x.key) b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (confirm('Delete saved pattern “' + x.name + '”?')) { try { localStorage.removeItem(x.key); } catch (err) {} chips(); } });
+      box.append(b);
+    });
+  }
+  function run() {
+    var p = $('pattern').value, f = $('flags').value.replace(/[^dgimsuyv]/g, ''), t = $('text').value, re;
+    write(DRAFT, { p: p, f: $('flags').value, t: t, r: $('rep').value });
+    try { re = new RegExp(p, f.indexOf('g') < 0 ? f + 'g' : f); $('err').textContent = ''; $('reBox').classList.remove('bad'); }
+    catch (e) { $('err').textContent = e.message.replace(/^Invalid regular expression: /, ''); $('reBox').classList.add('bad'); $('hl').innerHTML = esc(t); $('count').textContent = ''; $('groups').hidden = true; $('out').textContent = ''; return; }
+    var html = '', last = 0, n = 0, rows = [], m, global = f.indexOf('g') >= 0;
+    if (p) while ((m = re.exec(t)) && n < 500) {
+      if (m[0] === '') { re.lastIndex++; if (!global) break; continue; }
+      html += esc(t.slice(last, m.index)) + '<mark' + (n % 2 ? ' class="alt"' : '') + '>' + esc(m[0]) + '</mark>'; last = m.index + m[0].length; n++;
+      if (rows.length < 50) rows.push(m);
+      if (!global) break;
+    }
+    $('hl').innerHTML = html + esc(t.slice(last));
+    $('count').textContent = p ? n + ' match' + (n === 1 ? '' : 'es') : '';
+    var tb = $('groups').querySelector('tbody'); tb.textContent = '';
+    rows.forEach(function (m, i) {
+      var tr = document.createElement('tr'), gs = [];
+      for (var k = 1; k < m.length; k++) gs.push('$' + k + ' = ' + (m[k] == null ? '∅' : m[k]));
+      if (m.groups) Object.keys(m.groups).forEach(function (k) { gs.push(k + ' = ' + m.groups[k]); });
+      [String(i + 1), m[0], String(m.index), gs.join('\n') || '—'].forEach(function (v, j) { var td = document.createElement('td'); td.textContent = v; if (j === 1 || j === 3) td.className = 'mono'; td.style.whiteSpace = 'pre-wrap'; tr.append(td); });
+      tb.append(tr);
+    });
+    $('groups').hidden = !rows.length;
+    try { $('out').textContent = p ? t.replace(new RegExp(p, f), $('rep').value) : t; } catch (e) { $('out').textContent = ''; }
+  }
+  ['pattern', 'flags', 'text', 'rep'].forEach(function (id) { $(id).addEventListener('input', run); });
+  $('save').addEventListener('click', function () {
+    var p = $('pattern').value; if (!p) return;
+    var list = savedList(); if (list.length >= MAX) { $('note').textContent = 'Saved list is full — long-press one to delete it.'; return; }
+    var name = prompt('Name this pattern', p.slice(0, 24)); if (!name) return;
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    write(SAVED + id, { name: name.slice(0, 40), p: p, f: $('flags').value, t: $('text').value.slice(0, 4000), r: $('rep').value, at: Date.now() });
+    $('note').textContent = 'Saved.'; chips();
+  });
+  $('copy').addEventListener('click', function () { var s = '/' + $('pattern').value + '/' + $('flags').value; if (navigator.clipboard) navigator.clipboard.writeText(s).then(function () { $('note').textContent = 'Copied ' + s; }, function () {}); });
+  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(SAVED) === 0) chips(); });
+  chips(); run();
+})();
+  // The cheat sheet's pieces insert themselves into the pattern at the cursor.
+  (function () {
+    var dlg = document.getElementById('cheatDlg'), pat = document.getElementById('pattern'), at = null;
+    Array.prototype.forEach.call(dlg.querySelectorAll('.cheat code'), function (code) {
+      var frag = document.createDocumentFragment();
+      code.textContent.split(' ').filter(Boolean).forEach(function (tok) { var b = document.createElement('button'); b.type = 'button'; b.className = 'tok'; b.textContent = tok; b.setAttribute('aria-label', 'Insert ' + tok); frag.append(b); });
+      code.replaceWith(frag);
+    });
+    document.getElementById('cheatBtn').addEventListener('click', function () { at = [pat.selectionStart, pat.selectionEnd]; dlg.showModal(); });
+    document.getElementById('cheatClose').addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('click', function (e) {
+      if (e.target === dlg) { dlg.close(); return; }
+      var b = e.target.closest('button.tok'); if (!b) return;
+      // Flag letters switch the flag on or off; other pieces go in at the cursor, with … left as the place to type.
+      if (/flags\s*$/.test(b.parentNode.textContent)) { var fl = document.getElementById('flags'), f = b.textContent; fl.value = fl.value.indexOf(f) >= 0 ? fl.value.replace(f, '') : fl.value + f; fl.dispatchEvent(new Event('input', { bubbles: true })); b.setAttribute('aria-pressed', String(fl.value.indexOf(f) >= 0)); return; }
+      var tok = b.textContent, hole = tok.indexOf('…'), a = at || [pat.value.length, pat.value.length];
+      pat.setRangeText(tok.replace('…', ''), a[0], a[1], 'end'); if (hole >= 0) { var c = a[0] + hole; pat.setSelectionRange(c, c); }
+      at = [pat.selectionStart, pat.selectionEnd]; pat.dispatchEvent(new Event('input', { bubbles: true })); dlg.close(); pat.focus();
+    });
+  })();
+</script>
+</body>
+</html>

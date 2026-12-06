@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Twenty-four doors that open one day at a time, each hiding a small treat, challenge, or coupon.">
+<meta name="jones:icon" content="🎄">
+<title>Advent Calendar</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3ece1; --ink: #3a2016; --muted: #8e7564; --door: #b3261e; --door2: #8f1d17; --gold: #c9971c; --inside: #fffaf0; --line: rgba(58,32,22,.18); --green: #2f6b3c; --title: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1a14; --ink: #f4ebdd; --muted: #a7b3a5; --door: #8f1d17; --door2: #611310; --gold: #e8bd4a; --inside: #1d2a21; --line: rgba(244,235,221,.18); --green: #7fbf86; --title: #e8bd4a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1a14; --ink: #f4ebdd; --muted: #a7b3a5; --door: #8f1d17; --door2: #611310; --gold: #e8bd4a; --inside: #1d2a21; --line: rgba(244,235,221,.18); --green: #7fbf86; --title: #e8bd4a; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Georgia, "Iowan Old Style", serif; }
+  main { max-width: 620px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom)); }
+  header { text-align: center; margin-bottom: 14px; }
+  h1 { margin: 0; font-weight: 400; font-style: italic; font-size: clamp(30px, 9vw, 42px); }
+  h1 span { color: var(--title); }
+  .sub { color: var(--muted); font: 13px -apple-system, sans-serif; margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; perspective: 900px; }
+  .cell { position: relative; aspect-ratio: 1; border-radius: 10px; background: var(--inside); box-shadow: inset 0 0 0 1px var(--line); }
+  .cell:nth-child(5n+2) { grid-row: span 1; }
+  .inside { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(26px, 8vw, 38px); }
+  .door { position: absolute; inset: 0; border-radius: 10px; border: 0; padding: 0; cursor: pointer; background: linear-gradient(145deg, var(--door), var(--door2)); color: var(--gold); font: 700 clamp(22px, 6.5vw, 32px) Georgia, serif; transform-origin: left center; transition: transform .8s cubic-bezier(.3,.8,.3,1), box-shadow .8s; box-shadow: 0 3px 8px rgba(0,0,0,.25), inset 0 0 0 3px rgba(255,255,255,.08); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .door::after { content: ''; position: absolute; right: 12%; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--gold); }
+  .door.locked { filter: saturate(.55) brightness(.9); cursor: default; }
+  .door.today { animation: glow 1.8s ease-in-out infinite; }
+  .open .door { transform: rotateY(-105deg); box-shadow: -6px 3px 10px rgba(0,0,0,.25); pointer-events: none; }
+  .snow { position: fixed; top: -10px; color: #fff; pointer-events: none; opacity: .8; animation: fall linear infinite; text-shadow: 0 0 2px rgba(0,0,0,.2); }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); padding: 16px; z-index: 5; }
+  .modal > div { width: min(100%, 380px); background: var(--inside); border-radius: 18px; padding: 22px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); border: 2px solid var(--gold); }
+  .modal .big { font-size: 64px; line-height: 1; }
+  .modal h2 { margin: 10px 0 6px; font-weight: 400; font-style: italic; font-size: 26px; }
+  .modal p { margin: 0; color: var(--muted); }
+  .modal button { margin-top: 16px; font: 700 15px -apple-system, sans-serif; color: #fff; background: var(--door); border: 0; border-radius: 99px; min-height: 46px; padding: 0 24px; }
+  .count { text-align: center; margin-top: 16px; color: var(--muted); font: 13px -apple-system, sans-serif; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 4px var(--gold), 0 3px 12px rgba(0,0,0,.3); } }
+  @keyframes fall { to { transform: translateY(110vh) translateX(30px); } }
+  @media (prefers-reduced-motion: reduce) { .door { transition: none; } .door.today { animation: none; box-shadow: 0 0 0 3px var(--gold); } .snow { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Advent <span>calendar</span></h1><div class="sub" id="sub"></div></header>
+  <div class="grid" id="grid"></div>
+  <div class="count" id="count"></div>
+</main>
+<div class="modal" id="modal" hidden><div role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="big" id="mIcon"></div><h2 id="mTitle"></h2><p id="mText"></p><button type="button" id="mClose">Close</button></div></div>
+<script>
+(function () {
+  // Which doors are open is saved (one key), so it syncs between devices
+  // and nobody sneaks the same surprise twice.
+  var KEY = 'advent:opened';
+  var GIFTS = [
+    ['☕', 'Hot chocolate day', 'Make the fanciest hot chocolate you can. Marshmallows mandatory.'], ['🎶', 'Carol call', 'Sing one verse of a carol to someone. Badly is fine.'], ['🍪', 'Cookie coupon', 'Redeem for one batch of cookies, baked together.'], ['✉️', 'Write a card', 'Send a real card to someone who wouldn’t expect it.'],
+    ['🧦', 'Cosy socks', 'Today calls for the fluffiest socks you own.'], ['🎬', 'Film night', 'You pick the Christmas film. No complaints allowed.'], ['❄️', 'Snowflake craft', 'Fold and cut one paper snowflake for the window.'], ['🌲', 'Forest walk', 'A walk somewhere green, even if it’s cold.'],
+    ['🧩', 'Puzzle hour', 'One hour, one puzzle, zero phones.'], ['🕯️', 'Candlelight dinner', 'Dinner with the lights off and candles on.'], ['🎁', 'Secret gift', 'Look under your pillow tonight…'], ['📖', 'Story time', 'Read a winter story aloud before bed.'],
+    ['⛸️', 'Skate or slide', 'Ice rink, sledge, or sliding in socks on the kitchen floor.'], ['🍊', 'Orange pomander', 'Stud an orange with cloves — the house will smell amazing.'], ['📸', 'Photo booth', 'Take a silly festive photo together.'], ['🥧', 'Pie day', 'Mince pie, apple pie, any pie.'],
+    ['🎄', 'Tree trimming', 'Add one handmade ornament to the tree.'], ['💌', 'Love note', 'There’s a note hidden in your coat pocket.'], ['🎲', 'Game night', 'Board games until someone gets competitive.'], ['🌟', 'Stargazing', 'Wrap up warm and find three constellations.'],
+    ['🍲', 'Soup for neighbours', 'Make a pot and share it next door.'], ['🎹', 'Playlist', 'Build the ultimate festive playlist together.'], ['🧁', 'Bake-off', 'Decorate cupcakes — judging is strictly biased.'], ['⭐', 'Christmas Eve', 'Pyjamas, cocoa, and one present early. Merry Christmas!']
+  ];
+  // Door order shuffled once (fixed), so numbers aren't in a boring grid.
+  var ORDER = [7, 15, 2, 21, 11, 4, 18, 1, 23, 9, 13, 6, 20, 3, 16, 10, 24, 12, 5, 19, 8, 22, 14, 17];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var now = new Date(), december = now.getMonth() === 11, today = december ? now.getDate() : 0;
+  var opened = read(KEY, []); if (!Array.isArray(opened)) opened = [];
+  // Outside December the calendar runs in preview mode: every door opens.
+  $('sub').textContent = december ? (today <= 24 ? 'Day ' + today + ' — one door a day until Christmas Eve' : 'Merry Christmas! Every door is open.') : 'Preview — in December, doors unlock one day at a time';
+  function canOpen(n) { return !december || n <= today; }
+  function render() {
+    var g = $('grid'); g.textContent = '';
+    ORDER.forEach(function (n) {
+      var cell = document.createElement('div'); cell.className = 'cell' + (opened.indexOf(n) >= 0 ? ' open' : '');
+      var inside = document.createElement('button'); inside.type = 'button'; inside.className = 'inside'; inside.style.cssText = 'border:0;background:none;cursor:pointer;color:inherit'; inside.textContent = GIFTS[n - 1][0]; inside.setAttribute('aria-label', 'Day ' + n + ': ' + GIFTS[n - 1][1]); inside.tabIndex = opened.indexOf(n) >= 0 ? 0 : -1; inside.addEventListener('click', function () { show(n); });
+      var door = document.createElement('button'); door.type = 'button'; door.className = 'door' + (canOpen(n) ? '' : ' locked') + (december && n === today && opened.indexOf(n) < 0 ? ' today' : ''); door.textContent = n;
+      door.setAttribute('aria-label', 'Door ' + n + (canOpen(n) ? '' : ' — opens on December ' + n));
+      door.addEventListener('click', function () {
+        if (!canOpen(n)) { door.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 300 }); return; }
+        opened.push(n); write(KEY, opened); cell.classList.add('open'); inside.tabIndex = 0; if (navigator.vibrate) navigator.vibrate(20); setTimeout(function () { show(n); }, 650); counter();
+      });
+      cell.append(inside, door); g.append(cell);
+    });
+    counter();
+  }
+  function counter() { $('count').textContent = opened.length + ' of 24 doors opened'; }
+  function show(n) { var g = GIFTS[n - 1]; $('mIcon').textContent = g[0]; $('mTitle').textContent = 'Day ' + n + ' · ' + g[1]; $('mText').textContent = g[2]; $('modal').hidden = false; $('mClose').focus(); }
+  $('mClose').addEventListener('click', function () { $('modal').hidden = true; });
+  $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) $('modal').hidden = true; });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') $('modal').hidden = true; });
+  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, []); if (Array.isArray(n)) { opened = n; render(); } } });
+  for (var i = 0; i < 24; i++) { var s = document.createElement('div'); s.className = 'snow'; s.textContent = '❄'; s.style.left = Math.random() * 100 + 'vw'; s.style.fontSize = 8 + Math.random() * 12 + 'px'; s.style.animationDuration = 8 + Math.random() * 10 + 's'; s.style.animationDelay = -Math.random() * 18 + 's'; s.setAttribute('aria-hidden', 'true'); document.body.append(s); }
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Music from the mic or a demo beat drawn as pulsing rings, bars, and waves.">
+<meta name="jones:icon" content="🎚️">
+<title>Sound Visualizer</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f3fb; --ink: #221c33; --muted: #7b7390; --panel: rgba(255,255,255,.8); --line: rgba(34,28,51,.14); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #07060d; --ink: #efeaff; --muted: #9a92b8; --panel: rgba(20,16,34,.8); --line: rgba(239,234,255,.14); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #07060d; --ink: #efeaff; --muted: #9a92b8; --panel: rgba(20,16,34,.8); --line: rgba(239,234,255,.14); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .note { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+  button:focus-visible { outline: 2px solid #9775fa; outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Sound visualization"></canvas>
+<div class="note" id="note">Tap ▶ Demo beat or 🎙 Mic to begin</div>
+<div class="bar" role="toolbar"><button type="button" id="demo">▶ Demo beat</button><button type="button" id="mic">🎙 Mic</button><button type="button" data-v="ring">Ring</button><button type="button" data-v="bars">Bars</button><button type="button" data-v="wave">Wave</button></div>
+<script>
+(function () {
+  // Remembers the chosen visual style.
+  var KEY = 'soundviz:style', STYLES = ['ring', 'bars', 'wave'];
+  var style = 'ring'; try { var s = localStorage.getItem(KEY); if (STYLES.indexOf(s) >= 0) style = s; } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); }, c = $('c'), ctx = c.getContext('2d'), W, H, dpr;
+  var ac = null, an = null, freq = null, wave = null, src = 'none', stream = null, beatT = 0, idle = 0;
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; }
+  function ensure() { if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .8; freq = new Uint8Array(an.frequencyBinCount); wave = new Uint8Array(an.fftSize);
+    // Everything audible goes through a limiter so the beat cannot clip, and a silent tone keeps the output open between sounds.
+    bus = ac.createDynamicsCompressor(); bus.threshold.value = -6; bus.knee.value = 6; bus.ratio.value = 12; bus.attack.value = .003; bus.release.value = .25; bus.connect(ac.destination);
+    var hold = ac.createOscillator(), silent = ac.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(ac.destination); hold.start(); } if (ac.state !== 'running') ac.resume(); return true; }
+  // Demo beat: a synthesised four-on-the-floor loop routed through the analyser.
+  var demoOut = null, bus = null;
+  function note(t, f, dur, type, vol, dest) { var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .02); return o; }
+  function scheduleBeats() { if (src !== 'demo') return; var spb = 60 / 118 / 2; while (beatT < ac.currentTime + .3) { var step = Math.round(beatT / spb) % 16; if (step % 4 === 0) { var o = note(beatT, 120, .25, 'sine', .9, demoOut); o.frequency.exponentialRampToValueAtTime(40, beatT + .2); } if (step % 4 === 2) note(beatT, 8000, .05, 'square', .06, demoOut); if (step === 4 || step === 12) note(beatT, 190, .15, 'triangle', .4, demoOut); var bass = [55, 55, 65.4, 73.4][Math.floor(step / 4)]; if (step % 2 === 0) note(beatT, bass, spb * 1.6, 'sawtooth', .18, demoOut); if (step % 3 === 0) note(beatT, [440, 523, 659, 784][step % 4], spb * 2, 'triangle', .07, demoOut); beatT += spb; } setTimeout(scheduleBeats, 100); }
+  function startDemo() { stopAll(); if (!ensure()) return; demoOut = ac.createGain(); demoOut.gain.value = .6; demoOut.connect(an); demoOut.connect(bus); src = 'demo'; beatT = ac.currentTime + .05; scheduleBeats(); $('note').textContent = ''; paintBtns(); }
+  function startMic() { stopAll(); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('note').textContent = 'Microphone isn’t available here — try the demo beat'; return; } if (!ensure()) return; navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) { stream = st; var m = ac.createMediaStreamSource(st); m.connect(an); src = 'mic'; $('note').textContent = 'Listening… make some noise'; paintBtns(); }, function () { $('note').textContent = 'Microphone access was refused — try the demo beat'; }); }
+  function stopAll() { if (demoOut) { var out = demoOut; out.gain.setTargetAtTime(0, ac.currentTime, .015); setTimeout(function () { try { out.disconnect(); } catch (e) {} }, 150); demoOut = null; } if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } src = 'none'; paintBtns(); }
+  function paintBtns() { $('demo').setAttribute('aria-pressed', src === 'demo'); $('demo').textContent = src === 'demo' ? '■ Stop' : '▶ Demo beat'; $('mic').setAttribute('aria-pressed', src === 'mic'); document.querySelectorAll('[data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === style); }); }
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); var dk = dark(); ctx.fillStyle = dk ? 'rgba(7,6,13,.28)' : 'rgba(245,243,251,.35)'; ctx.fillRect(0, 0, W, H);
+    var n = 64, vals = []; if (an && src !== 'none') { an.getByteFrequencyData(freq); an.getByteTimeDomainData(wave); for (var i = 0; i < n; i++) { var a = Math.floor(Math.pow(i / n, 1.7) * freq.length * .7), b2 = Math.max(a + 1, Math.floor(Math.pow((i + 1) / n, 1.7) * freq.length * .7)), s = 0; for (var k = a; k < b2; k++) s += freq[k]; vals.push(s / (b2 - a) / 255); } } else { idle += .016; for (i = 0; i < n; i++) vals.push(.08 + .06 * Math.sin(idle * 2 + i * .3)); }
+    var energy = vals.slice(0, 8).reduce(function (a, b) { return a + b; }, 0) / 8, cx = W / 2, cy = H / 2 - 20, R = Math.min(W, H) * .18;
+    if (style === 'ring') { for (var j = 0; j < n * 2; j++) { var v = vals[j < n ? j : 2 * n - 1 - j], ang = j / (n * 2) * Math.PI * 2 - Math.PI / 2, len = 10 + v * Math.min(W, H) * .28; ctx.strokeStyle = 'hsl(' + (260 + j * 1.6 + t * .01) + ',85%,' + (dk ? 62 : 52) + '%)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx + Math.cos(ang) * R * (1 + energy * .3), cy + Math.sin(ang) * R * (1 + energy * .3)); ctx.lineTo(cx + Math.cos(ang) * (R * (1 + energy * .3) + len), cy + Math.sin(ang) * (R * (1 + energy * .3) + len)); ctx.stroke(); } ctx.fillStyle = 'hsla(' + (280 + energy * 80) + ',80%,60%,' + (.25 + energy * .5) + ')'; ctx.beginPath(); ctx.arc(cx, cy, R * .8 * (1 + energy * .5), 0, 7); ctx.fill(); }
+    else if (style === 'bars') { var bw = W / n; vals.forEach(function (v, i) { var h = 6 + v * H * .7; ctx.fillStyle = 'hsl(' + (190 + i * 2.5) + ',80%,' + (dk ? 60 : 50) + '%)'; ctx.fillRect(i * bw + 1, H - 90 - h, bw - 2, h); ctx.globalAlpha = .25; ctx.fillRect(i * bw + 1, H - 88, bw - 2, h * .3); ctx.globalAlpha = 1; }); }
+    else { ctx.lineWidth = 3; ctx.strokeStyle = 'hsl(' + (320 + energy * 60) + ',85%,' + (dk ? 65 : 50) + '%)'; ctx.beginPath(); for (var x = 0; x < W; x += 3) { var idx = wave && src !== 'none' ? wave[Math.floor(x / W * wave.length)] : 128 + Math.sin(x * .02 + idle * 3) * 10, y = cy + (idx - 128) / 128 * H * .35; if (x) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
+    requestAnimationFrame(draw);
+  }
+  $('demo').addEventListener('click', function () { if (src === 'demo') stopAll(); else startDemo(); });
+  $('mic').addEventListener('click', function () { if (src === 'mic') stopAll(); else startMic(); });
+  document.querySelectorAll('[data-v]').forEach(function (b) { b.addEventListener('click', function () { style = b.dataset.v; try { localStorage.setItem(KEY, style); } catch (e) {} paintBtns(); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) return; stopAll(); if (ac) setTimeout(function () { if (document.hidden) try { ac.suspend(); } catch (e) {} }, 150); });
+  addEventListener('resize', resize); resize(); paintBtns(); requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

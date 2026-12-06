@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Your recipes with scaling, cooking mode, a shopping list, and schema.org import and sharing.">
+<meta name="jones:icon" content="🍳">
+<title>Recipe Box</title>
+<style>
+  :root { color-scheme: light dark; --bg: #faf6f0; --surface: #ffffff; --fg: #2a211a; --muted: #7c6e62; --line: #ece2d6; --accent: #c2410c; --herb: #2f9e44; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #14110e; --surface: #1e1a16; --fg: #f2e9df; --muted: #ab9e90; --line: #332c25; --accent: #ff8a4c; --herb: #69db7c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #14110e; --surface: #1e1a16; --fg: #f2e9df; --muted: #ab9e90; --line: #332c25; --accent: #ff8a4c; --herb: #69db7c; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button, .btn { font: inherit; color: var(--fg); min-height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  input[type="search"] { font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 12px; width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .rc { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; font: inherit; color: var(--fg); }
+  .rc .e { font-size: 38px; }
+  .rc b { display: block; margin-top: 4px; }
+  .rc small { color: var(--muted); }
+  .detail { display: flex; flex-direction: column; gap: 12px; }
+  .detail > .btn { align-self: flex-start; }
+  .detail h1 { margin: 4px 0 0; font: 700 26px/1.2 Georgia, serif; }
+  .detail .meta { color: var(--muted); display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .detail h2 { margin: 6px 0 0; }
+  .detail .ing label:last-child { border-bottom: 0; }
+  ol.steps { margin: 0; }
+  .io { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .io textarea { min-height: 80px; }
+  .serv { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; }
+  .serv button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 20px; }
+  .serv b { font-size: 18px; min-width: 2ch; text-align: center; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 4px; }
+  .detail .addAll { align-self: flex-start; }
+  .ing label { display: flex; gap: 10px; align-items: center; min-height: 42px; border-bottom: 1px solid var(--line); }
+  .ing input { width: 22px; height: 22px; accent-color: var(--herb); }
+  .ing .q { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; }
+  ol.steps { padding-left: 22px; } ol.steps li { margin-bottom: 8px; }
+  .cook { position: fixed; inset: 0; background: var(--bg); z-index: 20; display: flex; flex-direction: column; padding: max(18px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom)); }
+  .cook .num { color: var(--accent); font-weight: 700; }
+  .cook .text { flex: 1; display: flex; align-items: center; font: 30px/1.4 Georgia, serif; }
+  .cook .nav { display: flex; gap: 10px; }
+  .cook .nav button { flex: 1; min-height: 60px; font-size: 20px; }
+  .shop li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); min-height: 42px; align-items: center; }
+  .shop ul { list-style: none; padding: 0; margin: 0; }
+  .shop li.got span:first-child { text-decoration: line-through; color: var(--muted); }
+  .shop li button { border: 0; background: none; color: var(--muted); min-width: 40px; min-height: 40px; }
+  textarea { width: 100%; min-height: 100px; font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 0; font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 10px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <div class="tabs" role="group" aria-label="View"><button type="button" data-v="box">Recipes</button><button type="button" data-v="shop">Shopping list</button><button type="button" data-v="new">＋ Add</button></div>
+  <section id="box"><input type="search" id="q" placeholder="Search recipes or ingredients" aria-label="Search recipes"><div class="grid" id="grid" style="margin-top:10px"></div><div class="row" style="margin-top:14px"><button type="button" class="btn" id="exportAll">Export all (schema.org JSON)</button></div></section>
+  <section id="detail" class="detail" hidden></section>
+  <section id="shop" class="shop" hidden><h2>To buy</h2><ul id="shopList"></ul><div class="row" style="margin-top:10px"><button type="button" class="btn" id="clearGot">Clear ticked</button><button type="button" class="btn" id="copyShop">Copy list</button></div></section>
+  <section id="new" hidden>
+    <h2>New recipe</h2>
+    <div class="row"><input id="nTitle" placeholder="Title" maxlength="60" aria-label="Title"><input id="nServes" inputmode="numeric" placeholder="Serves" style="max-width:90px" aria-label="Serves"><input id="nTime" inputmode="numeric" placeholder="Minutes" style="max-width:100px" aria-label="Minutes"></div>
+    <h2>Ingredients (one per line: amount unit name)</h2><textarea id="nIng" placeholder="200 g spaghetti&#10;2 tbsp olive oil&#10;1 lemon"></textarea>
+    <h2>Steps (one per line)</h2><textarea id="nSteps"></textarea>
+    <button type="button" class="btn primary" id="saveNew" style="margin-top:10px">Save recipe</button>
+    <div class="io">
+      <h2 style="margin:0">Import recipes</h2>
+      <p class="muted" style="margin:0">Recipes in the schema.org Recipe format: a file exported from here or another app, or the JSON-LD a recipe website embeds in its page.</p>
+      <div class="row"><button type="button" class="btn" id="importFileBtn">Choose a file…</button></div>
+      <input type="file" id="importFile" accept=".json,.jsonld,application/json,application/ld+json" hidden>
+      <textarea id="importText" placeholder='{"@type": "Recipe", "name": …}' aria-label="Recipe JSON-LD to import"></textarea>
+      <div class="row"><button type="button" class="btn" id="importPaste">Import pasted JSON</button></div>
+    </div>
+  </section>
+</main>
+<div class="cook" id="cook" hidden role="dialog" aria-label="Cooking mode"><div class="num" id="cNum"></div><div class="text" id="cText" aria-live="polite"></div><div class="nav"><button type="button" class="btn" id="cPrev">‹ Back</button><button type="button" class="btn primary" id="cNext">Next ›</button></div><button type="button" class="btn" id="cClose" style="margin-top:10px">Close</button></div>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Each recipe is its own key; the shopping list is one key per item.
+  var RECIPE = 'recipes:r:', ITEM = 'recipes:shop:', MAX = 120;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function keys(prefix) { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(prefix) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out.sort(); }
+  if (!keys(RECIPE).length) {
+    [['lemon-pasta', '🍋', 'Lemon & garlic spaghetti', 2, 20, [[200, 'g', 'spaghetti'], [3, 'tbsp', 'olive oil'], [2, 'clove', 'garlic'], [1, '', 'lemon'], [40, 'g', 'parmesan'], [1, 'handful', 'parsley']], ['Boil the spaghetti in well-salted water until al dente.', 'Gently fry sliced garlic in the olive oil until just golden.', 'Add the zest and juice of the lemon.', 'Toss the pasta through with a splash of pasta water and the cheese.', 'Finish with parsley and black pepper.']],
+     ['dal', '🍛', 'Weeknight red lentil dal', 4, 35, [[250, 'g', 'red lentils'], [1, '', 'onion'], [3, 'clove', 'garlic'], [1, 'tbsp', 'curry powder'], [400, 'ml', 'coconut milk'], [1, 'handful', 'spinach']], ['Soften the chopped onion in a little oil.', 'Add garlic and curry powder; cook for a minute.', 'Stir in rinsed lentils, coconut milk and 500 ml water.', 'Simmer for 20 minutes, stirring now and then.', 'Wilt in the spinach and season to taste.']],
+     ['shakshuka', '🍳', 'Shakshuka', 2, 25, [[1, '', 'red pepper'], [1, '', 'onion'], [400, 'g', 'chopped tomatoes'], [1, 'tsp', 'cumin'], [4, '', 'eggs'], [50, 'g', 'feta']], ['Soften sliced onion and pepper in a wide pan.', 'Add cumin, then the tomatoes; simmer 10 minutes.', 'Make four wells and crack in the eggs.', 'Cover and cook until the whites set.', 'Crumble over the feta and serve with bread.']],
+     ['traybake', '🥕', 'Roast vegetable traybake', 3, 45, [[500, 'g', 'mixed root vegetables'], [1, '', 'red onion'], [400, 'g', 'chickpeas'], [2, 'tbsp', 'olive oil'], [1, 'tsp', 'smoked paprika'], [100, 'g', 'yoghurt']], ['Heat the oven to 200 °C.', 'Chop the vegetables into even chunks.', 'Toss everything with oil, paprika and salt on a tray.', 'Roast for 35 minutes, turning once.', 'Serve with a dollop of yoghurt.']],
+     ['pancakes', '🥞', 'Fluffy pancakes', 4, 20, [[200, 'g', 'flour'], [2, 'tsp', 'baking powder'], [1, 'tbsp', 'sugar'], [250, 'ml', 'milk'], [1, '', 'egg'], [30, 'g', 'butter']], ['Whisk the dry ingredients together.', 'Beat in milk, egg and melted butter until just combined.', 'Rest the batter for 5 minutes.', 'Cook ladlefuls in a hot pan until bubbles appear, then flip.', 'Serve warm with fruit or syrup.']]]
+    .forEach(function (r) { write(RECIPE + r[0], { emoji: r[1], title: r[2], serves: r[3], mins: r[4], ing: r[5], steps: r[6] }); });
+  }
+  var open = null, servings = 0, cookStep = 0;
+  function recipes() { return keys(RECIPE).map(function (k) { var r = read(k, null); if (r && Array.isArray(r.ing)) { r.key = k; return r; } return null; }).filter(Boolean); }
+  function fmt(n) { if (!n) return ''; var w = Math.floor(n), f = n - w, fr = [[.25, '¼'], [.33, '⅓'], [.5, '½'], [.66, '⅔'], [.75, '¾']].find(function (x) { return Math.abs(f - x[0]) < .05; }); if (n >= 10) return String(Math.round(n)); return f < .05 ? String(w) : fr ? (w ? w : '') + fr[1] : n.toFixed(1); }
+  function show(v) { ['box', 'detail', 'shop', 'new'].forEach(function (s) { $(s).hidden = s !== v; }); document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v || (v === 'detail' && b.dataset.v === 'box'))); }); if (v === 'box') grid(); if (v === 'shop') shop(); }
+  function grid() {
+    var q = $('q').value.toLowerCase(), g = $('grid'); g.textContent = '';
+    recipes().filter(function (r) { return !q || r.title.toLowerCase().indexOf(q) >= 0 || r.ing.some(function (i) { return String(i[2]).toLowerCase().indexOf(q) >= 0; }); }).forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'rc'; b.append(Object.assign(document.createElement('div'), { className: 'e', textContent: r.emoji || '🍽️' }), Object.assign(document.createElement('b'), { textContent: r.title }), Object.assign(document.createElement('small'), { textContent: r.mins + ' min · serves ' + r.serves }));
+      b.addEventListener('click', function () { detail(r.key); }); g.append(b);
+    });
+  }
+  function detail(key) {
+    var r = read(key, null); if (!r) return; open = key; servings = servings && open === key ? servings : r.serves;
+    var d = $('detail'); d.textContent = ''; var k = servings / r.serves;
+    d.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '‹ All recipes', onclick: function () { servings = 0; show('box'); } }));
+    d.append(Object.assign(document.createElement('h1'), { textContent: (r.emoji || '') + ' ' + r.title }));
+    var meta = document.createElement('div'); meta.className = 'meta'; meta.append(Object.assign(document.createElement('span'), { textContent: '⏱ ' + r.mins + ' min' }), Object.assign(document.createElement('span'), { textContent: '🥣 ' + r.ing.length + ' ingredients' })); d.append(meta);
+    var sv = document.createElement('div'); sv.className = 'serv'; sv.innerHTML = '<span>Serves</span><button type="button" aria-label="Fewer servings">−</button><b></b><button type="button" aria-label="More servings">+</button>';
+    sv.querySelector('b').textContent = servings; var bs = sv.querySelectorAll('button');
+    bs[0].onclick = function () { if (servings > 1) { servings--; detail(key); } }; bs[1].onclick = function () { if (servings < 20) { servings++; detail(key); } }; d.append(sv);
+    d.append(Object.assign(document.createElement('h2'), { textContent: 'Ingredients · tick to add to shopping list' }));
+    // The whole recipe onto the shopping list in one tap (or off it again, once it's all there).
+    var itemKeys = r.ing.map(function (i, n) { return ITEM + key.slice(RECIPE.length) + '-' + n; }), allOn = itemKeys.every(function (k2) { return read(k2, null); });
+    d.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn addAll', textContent: allOn ? 'Remove all from shopping list' : '🛒 Add all to shopping list', onclick: function () {
+      r.ing.forEach(function (i, n) { if (allOn) { try { localStorage.removeItem(itemKeys[n]); } catch (e) {} } else if (!read(itemKeys[n], null)) write(itemKeys[n], { text: (fmt(i[0] * k) + ' ' + (i[1] || '')).trim() + ' ' + i[2], from: r.title, got: false }); });
+      detail(key);
+    } }));
+    var ing = document.createElement('div'); ing.className = 'ing';
+    r.ing.forEach(function (i, n) { var l = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; var itemKey = ITEM + key.slice(RECIPE.length) + '-' + n; cb.checked = !!read(itemKey, null); cb.onchange = function () { if (cb.checked) write(itemKey, { text: (fmt(i[0] * k) + ' ' + (i[1] || '')).trim() + ' ' + i[2], from: r.title, got: false }); else try { localStorage.removeItem(itemKey); } catch (e) {} }; l.append(cb, Object.assign(document.createElement('span'), { className: 'q', textContent: (fmt(i[0] * k) + ' ' + (i[1] || '')).trim() }), i[2]); ing.append(l); });
+    d.append(ing, Object.assign(document.createElement('h2'), { textContent: 'Method' }));
+    var ol = document.createElement('ol'); ol.className = 'steps'; r.steps.forEach(function (s) { ol.append(Object.assign(document.createElement('li'), { textContent: s })); }); d.append(ol);
+    var row = document.createElement('div'); row.className = 'row';
+    row.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: '👩‍🍳 Cooking mode', onclick: function () { cookStep = 0; cook(r); } }), Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: 'Share', onclick: function () { shareRecipes([r], slug(r.title)); } }), Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: 'Delete', onclick: function () { ask({ text: 'Delete “' + r.title + '”?', ok: 'Delete' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(key); } catch (e) {} show('box'); }); } }));
+    d.append(row); show('detail');
+  }
+  var wake = null;
+  function cook(r) {
+    $('cook').hidden = false; $('cNum').textContent = 'Step ' + (cookStep + 1) + ' of ' + r.steps.length; $('cText').textContent = r.steps[cookStep];
+    $('cPrev').disabled = cookStep === 0; $('cNext').textContent = cookStep === r.steps.length - 1 ? 'Done ✓' : 'Next ›';
+    $('cPrev').onclick = function () { cookStep--; cook(r); }; $('cNext').onclick = function () { if (cookStep === r.steps.length - 1) return close(); cookStep++; cook(r); };
+    if (!wake && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {});
+  }
+  function close() { $('cook').hidden = true; if (wake) { wake.release(); wake = null; } }
+  $('cClose').onclick = close;
+  function shop() {
+    var ul = $('shopList'); ul.textContent = '';
+    keys(ITEM).forEach(function (k) { var it = read(k, null); if (!it) return; var li = document.createElement('li'); if (it.got) li.className = 'got';
+      var t = document.createElement('span'); t.textContent = it.text; t.style.flex = '1'; t.onclick = function () { it.got = !it.got; write(k, it); shop(); };
+      li.append(t, Object.assign(document.createElement('span'), { className: 'muted', textContent: it.from }), Object.assign(document.createElement('button'), { type: 'button', textContent: '✕', onclick: function () { try { localStorage.removeItem(k); } catch (e) {} shop(); } })); ul.append(li); });
+    if (!ul.children.length) ul.append(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Tick ingredients in a recipe to add them here.' }));
+  }
+  $('clearGot').onclick = function () { keys(ITEM).forEach(function (k) { var it = read(k, null); if (it && it.got) try { localStorage.removeItem(k); } catch (e) {} }); shop(); };
+  $('copyShop').onclick = function () { var text = keys(ITEM).map(function (k) { var it = read(k, null); return it && !it.got ? '• ' + it.text : null; }).filter(Boolean).join('\n'); if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () {}); };
+  $('saveNew').onclick = function () {
+    var title = $('nTitle').value.trim(); if (!title || keys(RECIPE).length >= MAX) return;
+    var ing = $('nIng').value.split('\n').map(parseIngredient).filter(Boolean);
+    var steps = $('nSteps').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    var key = RECIPE + Date.now().toString(36); write(key, { emoji: '🍽️', title: title, serves: Number($('nServes').value) || 2, mins: Number($('nTime').value) || 30, ing: ing, steps: steps.length ? steps : ['Enjoy!'] });
+    ['nTitle', 'nServes', 'nTime', 'nIng', 'nSteps'].forEach(function (id) { $(id).value = ''; }); detail(key);
+  };
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { servings = 0; show(b.dataset.v); }); });
+  $('q').addEventListener('input', grid);
+
+  // ---------- schema.org Recipe import and export ----------
+  // Recipes are saved in this app's own shape (amounts stay numbers so servings can scale) and travel as
+  // schema.org Recipe JSON-LD, which recipe sites embed and other recipe apps read.
+  function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'recipe'; }
+  function toSchema(r) {
+    return { '@context': 'https://schema.org', '@type': 'Recipe', name: r.title, recipeYield: String(r.serves), totalTime: 'PT' + r.mins + 'M',
+      recipeIngredient: r.ing.map(function (i) { return ((fmt(i[0]) + ' ' + (i[1] || '')).trim() + ' ' + i[2]).trim(); }),
+      recipeInstructions: r.steps.map(function (s) { return { '@type': 'HowToStep', text: s }; }), keywords: r.emoji || '' };
+  }
+  function minutes(iso) { var m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/i.exec(String(iso || '')); return m ? (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; }
+  function text(v) { return typeof v === 'string' ? v.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() : ''; }
+  function steps(v) {
+    if (typeof v === 'string') return v.split(/\n+/).map(text).filter(Boolean);
+    if (!Array.isArray(v)) return v && typeof v === 'object' ? steps([v]) : [];
+    return v.reduce(function (out, s) { if (typeof s === 'string') out.push(text(s)); else if (s && s.itemListElement) out = out.concat(steps(s.itemListElement)); else if (s) out.push(text(s.text || s.name)); return out; }, []).filter(Boolean);
+  }
+  function emojiOf(r) { var k = Array.isArray(r.keywords) ? r.keywords.join(' ') : String(r.keywords || ''); var m = k.match(/\p{Extended_Pictographic}/u); return m ? m[0] : '🍽️'; }
+  function fromSchema(r) {
+    var name = text(r.name); if (!name) return null;
+    var y = Array.isArray(r.recipeYield) ? r.recipeYield[0] : r.recipeYield;
+    var ing = (Array.isArray(r.recipeIngredient) ? r.recipeIngredient : Array.isArray(r.ingredients) ? r.ingredients : []).map(text).filter(Boolean).slice(0, 60).map(parseIngredient).filter(Boolean);
+    var how = steps(r.recipeInstructions).slice(0, 60);
+    return { emoji: emojiOf(r), title: name.slice(0, 60), serves: Math.min(50, parseInt(y, 10) || 2), mins: minutes(r.totalTime) || minutes(r.prepTime) + minutes(r.cookTime) || 30, ing: ing, steps: how.length ? how : ['Enjoy!'] };
+  }
+  // Recipes can sit alone, in an array, in an @graph, or in an ItemList.
+  function findRecipes(doc) {
+    var out = [];
+    (function walk(n) { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk);
+      var t = n['@type']; if (t === 'Recipe' || (Array.isArray(t) && t.indexOf('Recipe') >= 0)) out.push(n);
+      if (n['@graph']) walk(n['@graph']); if (n.itemListElement) walk(n.itemListElement); if (n.item) walk(n.item); })(doc);
+    return out.map(fromSchema).filter(Boolean);
+  }
+  function importText(raw, from) {
+    var doc; try { doc = JSON.parse(String(raw || '').trim()); } catch (e) { ask({ cancel: false, text: 'There’s no valid JSON in ' + from + '.' }); return; }
+    var found = findRecipes(doc); if (!found.length) { ask({ cancel: false, text: 'No schema.org recipes found in ' + from + '.' }); return; }
+    var have = {}; recipes().forEach(function (r) { have[r.title.toLowerCase()] = r.key; });
+    var updates = found.filter(function (r) { return have[r.title.toLowerCase()]; }).length, room = MAX - keys(RECIPE).length + updates;
+    if (found.length > room) found = found.slice(0, Math.max(0, room));
+    if (!found.length) { ask({ cancel: false, text: 'The recipe box is full (' + MAX + ' recipes).' }); return; }
+    ask({ text: 'Import ' + found.length + ' recipe' + (found.length === 1 ? '' : 's') + ': ' + found.map(function (r) { return r.title; }).slice(0, 6).join(', ') + (found.length > 6 ? '…' : '') + '?' + (updates ? ' ' + updates + ' with the same name will be updated.' : ''), ok: 'Import' }).then(function (yes) {
+      if (!yes) return; var last = null;
+      found.forEach(function (r, n) { last = have[r.title.toLowerCase()] || RECIPE + Date.now().toString(36) + n; write(last, r); });
+      $('importText').value = ''; if (found.length === 1) detail(last); else show('box');
+    });
+  }
+  function shareRecipes(list, name) {
+    var data = list.length === 1 ? toSchema(list[0]) : { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Recipe Box', itemListElement: list.map(function (r, i) { return { '@type': 'ListItem', position: i + 1, item: toSchema(r) }; }) };
+    var json = JSON.stringify(data, null, 2), file = null;
+    try { file = new File([json], name + '.json', { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: list.length === 1 ? list[0].title : 'Recipes' }).catch(function () {}); return; }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name + '.json';
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  // "2 tbsp olive oil", "1 ½ cups flour", "1/3 cup butter" → [amount, unit, name]
+  var FRAC = { '½': .5, '¼': .25, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3 };
+  function amount(q) { return q.trim().split(/\s+/).reduce(function (sum, part) { var f = /^(\d*)([½¼¾⅓⅔])$/.exec(part); if (f) return sum + (+f[1] || 0) + FRAC[f[2]]; if (part.indexOf('/') > 0) { var ab = part.split('/'); return sum + ab[0] / ab[1]; } return sum + (parseFloat(part.replace(',', '.')) || 0); }, 0); }
+  function parseIngredient(l) { var m = /^\s*((?:[\d.,]+|\d+\/\d+|\d*[½¼¾⅓⅔])(?:\s+(?:\d+\/\d+|[½¼¾⅓⅔]))?)?\s*(g|kg|ml|l|tsp|tbsp|cups?|cloves?|handful|pinch|oz|lb|cans?|tins?)?\.?\s+(.*)$/i.exec(' ' + l.trim()); if (!m || !m[3]) return null; var n = m[1] ? amount(m[1]) : 0; return [isFinite(n) ? Math.round(n * 1000) / 1000 : 0, m[2] || '', m[3]]; }
+  $('exportAll').onclick = function () { var all = recipes(); if (all.length) shareRecipes(all, 'recipes'); };
+  $('importFileBtn').onclick = function () { $('importFile').click(); };
+  $('importFile').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; if (!f) return; var fr = new FileReader(); fr.onload = function () { importText(fr.result, f.name); }; fr.readAsText(f); });
+  $('importPaste').onclick = function () { importText($('importText').value, 'the pasted text'); };
+  show('box');
+})();
+</script>
+</body>
+</html>

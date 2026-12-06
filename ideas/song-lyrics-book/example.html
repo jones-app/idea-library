@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Your songs with chords above the lyrics, transposable and autoscrolling.">
+<meta name="jones:icon" content="🎤">
+<title>Songbook</title>
+<style>
+  :root { color-scheme: light dark; --bg: #faf7f0; --card: #fffdf8; --ink: #2b2620; --muted: #8a8172; --line: #ebe4d6; --chord: #c2410c; --accent: #c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #12110e; --card: #1b1916; --ink: #ede7db; --muted: #a39a89; --line: #302c25; --chord: #ffa94d; --accent: #ffa94d; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #12110e; --card: #1b1916; --ink: #ede7db; --muted: #a39a89; --line: #302c25; --chord: #ffa94d; --accent: #ffa94d; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px max(90px, env(safe-area-inset-bottom)); }
+  main > * { min-width: 0; }
+  h1 { margin: 0 0 10px; font: 700 26px Georgia, serif; }
+  .list a { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 12px 4px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; cursor: pointer; }
+  .list a b { font: 600 18px Georgia, serif; } .list a small { color: var(--muted); white-space: nowrap; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .song h2 { margin: 6px 0 0; font: 700 28px Georgia, serif; } .song .by { color: var(--muted); margin-bottom: 14px; }
+  .sheet { font: 17px/1.3 ui-monospace, "SF Mono", Menlo, monospace; }
+  .ln { margin: 0 0 4px; }
+  .ln .seg { position: relative; display: inline-block; vertical-align: bottom; white-space: pre-wrap; max-width: 100%; }
+  .ln.has .seg { padding-top: 1.2em; }
+  .ch { position: absolute; left: 0; top: 0; color: var(--chord); font-weight: 700; font-size: .9em; white-space: nowrap; }
+  .ln.has .seg.c { min-width: calc(var(--cw, 2) * 1ch + .6ch); }
+  .sec { color: var(--muted); font: 600 12px -apple-system, sans-serif; letter-spacing: .08em; text-transform: uppercase; margin: 18px 0 6px; }
+  .blank { height: .8em; }
+  .dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.12); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .dock button { flex: none; font: 700 14px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; min-width: 34px; padding: 0 6px; }
+  .dock button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .dock span { font: 600 13px -apple-system, sans-serif; color: var(--muted); padding: 0 4px; white-space: nowrap; }
+  textarea { width: 100%; min-height: 50vh; font: 14px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; resize: vertical; }
+  .row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; } .row input { flex: 1; min-width: 0; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<div class="dock" id="dock" hidden><button type="button" id="back" aria-label="All songs">☰</button><button type="button" id="down" aria-label="Transpose down">−</button><span id="key"></span><button type="button" id="up" aria-label="Transpose up">+</button><button type="button" id="scroll" aria-pressed="false">▶ Scroll</button><button type="button" id="slower" aria-label="Scroll slower">🐢</button><button type="button" id="faster" aria-label="Scroll faster">🐇</button><button type="button" id="edit">Edit</button></div>
+<script>
+(function () {
+  // One key per song ("songbook:song:<id>"); transposition is saved per song.
+  // Chords are written inline in square brackets: [G]Amazing [C]grace.
+  var PRE = 'songbook:song:', SPEED = 'songbook:speed', MAX = 200;
+  var SEED = [
+    { title: 'Amazing Grace', by: 'Traditional (John Newton, 1779)', text: '# Verse 1\n[G]Amazing [G7]grace, how [C]sweet the [G]sound\nThat saved a wretch like [D]me\nI [G]once was [G7]lost, but [C]now am [G]found\nWas [Em]blind, but [D]now I [G]see\n\n# Verse 2\n\'Twas [G]grace that [G7]taught my [C]heart to [G]fear\nAnd grace my fears re[D]lieved\nHow [G]precious [G7]did that [C]grace ap[G]pear\nThe [Em]hour I [D]first be[G]lieved' },
+    { title: 'Oh My Darling, Clementine', by: 'Traditional American', text: '# Verse\nIn a [C]cavern, in a canyon\nExcavating for a [G]mine\nDwelt a [G7]miner, forty-niner\nAnd his [C]daughter, [G7]Clemen[C]tine\n\n# Chorus\nOh my [C]darling, oh my darling\nOh my darling Clemen[G]tine\nYou are [G7]lost and gone forever\nDreadful [C]sorry, [G7]Clemen[C]tine' },
+    { title: 'Scarborough Fair', by: 'Traditional English', text: '# Verse\n[Am]Are you going to [G]Scarborough [Am]Fair?\n[C]Parsley, [Am]sage, rose[C]mary and [D]thyme\n[Am]Remember [C]me to one who lives [G]there\n[Am]She once was a [G]true love of [Am]mine' }
+  ];
+  var NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], FLAT = { Db: 1, Eb: 3, Gb: 6, Ab: 8, Bb: 10 }, SHARP = { 'C#': 1, 'D#': 3, 'F#': 6, 'G#': 8, 'A#': 10 };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function songs() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PRE) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.title && typeof v.text === 'string') out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out.sort(function (a, b) { return a.title.localeCompare(b.title); }); }
+  if (!songs().length) SEED.forEach(function (s, i) { write(PRE + 'seed' + i, Object.assign({ shift: 0 }, s)); });
+  function idx(n) { if (SHARP[n] != null) return SHARP[n]; if (FLAT[n] != null) return FLAT[n]; return NOTES.indexOf(n); }
+  function tr(chord, n) { return chord.replace(/([A-G](?:#|b)?)/g, function (m) { var i = idx(m); return i < 0 ? m : NOTES[((i + n) % 12 + 12) % 12]; }); }
+  function firstChord(text) { var m = /\[([A-G][#b]?m?)/.exec(text); return m ? m[1] : null; }
+  var cur = null, scrollOn = false, speed = read(SPEED, 30) || 30, raf = 0, lastT = 0, acc = 0;
+  function list() {
+    stopScroll(); $('dock').hidden = true; var m = $('main'); m.textContent = ''; var h = document.createElement('h1'); h.textContent = '🎸 Songbook'; m.append(h);
+    var box = document.createElement('div'); box.className = 'list';
+    songs().forEach(function (s) { var a = document.createElement('a'); a.href = '#' + s.k.slice(PRE.length); a.innerHTML = '<b></b><small></small>'; a.firstChild.textContent = s.title; var fc = firstChord(s.text); a.lastChild.textContent = (s.by ? s.by + ' · ' : '') + (fc ? 'key of ' + tr(fc, s.shift || 0) : ''); box.append(a); });
+    m.append(box); var r = document.createElement('div'); r.className = 'row'; var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn primary'; nb.textContent = '+ New song'; nb.addEventListener('click', function () { if (songs().length >= MAX) return; var k = PRE + Date.now().toString(36); write(k, { title: 'New song', by: '', text: '# Verse\n[C]Write your [F]lyrics with [G]chords in [C]brackets', shift: 0 }); location.hash = k.slice(PRE.length); setTimeout(function () { editor(); }, 0); }); r.append(nb); m.append(r);
+    document.title = 'Songbook';
+  }
+  function render() {
+    var s = read(cur, null); if (!s) { location.hash = ''; return; } var m = $('main'); m.textContent = '';
+    var wrap = document.createElement('div'); wrap.className = 'song'; var h = document.createElement('h2'); h.textContent = s.title; var by = document.createElement('div'); by.className = 'by'; by.textContent = s.by || ''; wrap.append(h, by);
+    var sheet = document.createElement('div'); sheet.className = 'sheet';
+    s.text.split('\n').forEach(function (line) {
+      if (/^#\s*/.test(line)) { var sec = document.createElement('div'); sec.className = 'sec'; sec.textContent = line.replace(/^#\s*/, ''); sheet.append(sec); return; }
+      if (!line.trim()) { var b = document.createElement('div'); b.className = 'blank'; sheet.append(b); return; }
+      // Each chord sits above the syllable that follows it.
+      var ln = document.createElement('div'); ln.className = 'ln'; var parts = line.split(/(\[[^\]]{1,12}\])/), pending = null, any = false;
+      parts.forEach(function (p) { if (/^\[.*\]$/.test(p)) { pending = tr(p.slice(1, -1), s.shift || 0); any = true; return; } var seg = document.createElement('span'); seg.className = 'seg'; if (pending) { var c = document.createElement('span'); c.className = 'ch'; c.textContent = pending; seg.append(c); seg.classList.add('c'); seg.style.setProperty('--cw', pending.length); pending = null; } if (p) seg.append(p); else if (seg.classList.contains('c')) seg.append(' '); else return; ln.append(seg); });
+      if (pending) { var seg2 = document.createElement('span'); seg2.className = 'seg'; var c2 = document.createElement('span'); c2.className = 'ch'; c2.textContent = pending; seg2.classList.add('c'); seg2.style.setProperty('--cw', pending.length); seg2.append(c2, ' '); ln.append(seg2); }
+      if (any) ln.classList.add('has'); sheet.append(ln);
+    });
+    wrap.append(sheet); m.append(wrap);
+    var fc = firstChord(s.text); $('key').textContent = (fc ? tr(fc, s.shift || 0) : '—') + (s.shift ? ' (' + (s.shift > 0 ? '+' : '') + s.shift + ')' : ''); $('dock').hidden = false; document.title = s.title;
+  }
+  function editor() {
+    stopScroll(); var s = read(cur, null); if (!s) return; var m = $('main'); m.textContent = ''; $('dock').hidden = true;
+    var r = document.createElement('div'); r.className = 'row'; var ti = document.createElement('input'); ti.value = s.title; ti.maxLength = 80; ti.setAttribute('aria-label', 'Title'); var by = document.createElement('input'); by.value = s.by || ''; by.placeholder = 'Artist / source'; by.maxLength = 80; by.setAttribute('aria-label', 'Artist'); r.append(ti, by); m.append(r);
+    var ta = document.createElement('textarea'); ta.value = s.text; ta.maxLength = 12000; ta.setAttribute('aria-label', 'Song with chords'); m.append(ta);
+    var hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = 'Put chords in square brackets right before the syllable: “[G]Amazing [C]grace”. Start a line with # for a section name.'; m.append(hint);
+    var br = document.createElement('div'); br.className = 'row'; [['Save', 'primary', function () { var v = read(cur, s); v.title = ti.value.trim() || 'Untitled'; v.by = by.value.trim(); v.text = ta.value; write(cur, v); render(); }], ['Cancel', '', function () { render(); }], ['Delete song', '', function () { if (confirm('Delete “' + s.title + '”?')) { try { localStorage.removeItem(cur); } catch (e) {} location.hash = ''; } }]].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + x[1]; b.textContent = x[0]; b.addEventListener('click', x[2]); br.append(b); }); m.append(br);
+  }
+  function shift(n) { var s = read(cur, null); if (!s) return; s.shift = (((s.shift || 0) + n) % 12 + 12) % 12; if (s.shift > 6) s.shift -= 12; write(cur, s); render(); }
+  function stopScroll() { scrollOn = false; cancelAnimationFrame(raf); $('scroll').setAttribute('aria-pressed', 'false'); $('scroll').textContent = '▶ Scroll'; }
+  function loop(t) { if (!scrollOn) return; if (lastT) { acc += speed * (t - lastT) / 1000; if (acc >= 1) { scrollBy(0, Math.floor(acc)); acc -= Math.floor(acc); } if (innerHeight + scrollY >= document.body.scrollHeight - 2) { stopScroll(); return; } } lastT = t; raf = requestAnimationFrame(loop); }
+  $('scroll').addEventListener('click', function () { if (scrollOn) return stopScroll(); scrollOn = true; lastT = 0; $('scroll').setAttribute('aria-pressed', 'true'); $('scroll').textContent = '❚❚ ' + speed; raf = requestAnimationFrame(loop); });
+  $('slower').addEventListener('click', function () { speed = Math.max(8, speed - 6); write(SPEED, speed); if (scrollOn) $('scroll').textContent = '❚❚ ' + speed; });
+  $('faster').addEventListener('click', function () { speed = Math.min(120, speed + 6); write(SPEED, speed); if (scrollOn) $('scroll').textContent = '❚❚ ' + speed; });
+  $('up').addEventListener('click', function () { shift(1); }); $('down').addEventListener('click', function () { shift(-1); });
+  $('back').addEventListener('click', function () { location.hash = ''; }); $('edit').addEventListener('click', editor);
+  function route() { var id = location.hash.slice(1); if (id && localStorage.getItem(PRE + id)) { cur = PRE + id; stopScroll(); render(); scrollTo(0, 0); } else { cur = null; list(); } }
+  addEventListener('hashchange', route);
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && !document.querySelector('textarea')) { if (cur) render(); else list(); } });
+  route();
+})();
+</script>
+</body>
+</html>

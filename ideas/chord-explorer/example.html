@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Hear the chords in any key and build a progression you like.">
+<meta name="jones:icon" content="🎸">
+<title>Chord Explorer</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbf7f2; --card: #ffffff; --ink: #231f1c; --muted: #857b72; --line: #eadfd3; --accent: #e8590c; --I: #f59f00; --ii: #74b816; --iii: #12b886; --IV: #1c7ed6; --V: #d6336c; --vi: #7048e8; --vii: #868e96; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #14110f; --card: #1e1a17; --ink: #f1ebe4; --muted: #a79c91; --line: #342d27; --accent: #ff922b; --I: #ffc034; --ii: #94d82d; --iii: #38d9a9; --IV: #4dabf7; --V: #f06595; --vi: #9775fa; --vii: #adb5bd; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #14110f; --card: #1e1a17; --ink: #f1ebe4; --muted: #a79c91; --line: #342d27; --accent: #ff922b; --I: #ffc034; --ii: #94d82d; --iii: #38d9a9; --IV: #4dabf7; --V: #f06595; --vi: #9775fa; --vii: #adb5bd; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  main { max-width: 620px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h1 { flex: 1; margin: 0; font-size: 22px; }
+  select { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 8px; }
+  .label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .palette { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .ch { position: relative; border: 0; border-radius: 12px; min-height: 64px; color: #fff; font: 700 clamp(13px, 4vw, 17px) -apple-system, sans-serif; background: var(--c); box-shadow: inset 0 -4px 0 rgba(0,0,0,.18); cursor: pointer; padding: 4px 0 0; }
+  .ch small { display: block; font-size: 11px; font-weight: 600; opacity: .85; }
+  .ch:active, .ch.hit { transform: translateY(2px); box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); filter: brightness(1.1); }
+  main > * { min-width: 0; }
+  .prog { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .slot { position: relative; min-height: 88px; border-radius: 14px; border: 2px dashed var(--line); background: var(--card); display: grid; place-items: center; text-align: center; cursor: pointer; padding: 0; font: inherit; color: var(--ink); }
+  .slot.filled { border-style: solid; border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card)); }
+  .slot.sel { box-shadow: 0 0 0 3px var(--accent); }
+  .slot.now { transform: scale(1.05); transition: transform .1s; background: color-mix(in srgb, var(--c) 40%, var(--card)); }
+  .slot b { font-size: 22px; display: block; } .slot small { color: var(--muted); font-size: 12px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 14px; }
+  .btn.play { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 96px; }
+  .bpm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .bpm input { width: 100px; accent-color: var(--accent); }
+  .presets { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .presets button { flex: none; font: 500 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .presets button.mine { border-style: dashed; }
+  .kbd { position: relative; height: 70px; display: flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .kbd .w { flex: 1; background: #fff; border-right: 1px solid #ddd; }
+  .kbd .w.on { background: var(--accent); }
+  .kbd .b { position: absolute; top: 0; width: 5%; height: 60%; background: #222; border-radius: 0 0 3px 3px; }
+  .kbd .b.on { background: var(--accent); }
+  .tip { font-size: 13px; color: var(--muted); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #presets { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Chord explorer</h1>
+    <select id="key" aria-label="Key"></select>
+    <select id="sound" aria-label="Sound"><option value="pad">Soft pad</option><option value="pluck">Pluck</option><option value="organ">Organ</option></select>
+  </header>
+  <section><div class="label">Chords in this key · tap to hear</div><div class="palette" id="palette"></div></section>
+  <section><div class="label">Your progression · tap a slot, then a chord</div><div class="prog" id="prog"></div></section>
+  <div class="bar"><button type="button" class="btn play" id="play">▶ Play</button><label class="bpm">Tempo <input type="range" id="bpm" min="50" max="160" value="88"><span id="bpmV"></span></label><button type="button" class="btn" id="clear">Clear</button><button type="button" class="btn" id="keep">Save</button></div>
+  <section><div class="label">Famous progressions & your saves</div><div class="presets" id="presets"></div></section>
+  <div class="kbd" id="kbd" aria-hidden="true"></div>
+  <p class="tip" id="tip"></p>
+</main>
+<script>
+(function () {
+  // The current progression is one key; each saved one gets its own key.
+  var CUR = 'chords:current', SAVED = 'chords:saved:', MAX = 30;
+  var NOTES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  // Spell each chord from the key's letter so F♯ major gets G♯m, not A♭m.
+  var KEY_LETTER = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6], LETTERS = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11];
+  function spell(deg) { var l = (KEY_LETTER[st.key] + deg) % 7, pc = (st.key + DEG[deg].s) % 12, acc = ((pc - NATURAL[l]) % 12 + 18) % 12 - 6; return LETTERS[l] + (acc === -1 ? '♭' : acc === 1 ? '♯' : acc === 2 ? '𝄪' : acc === -2 ? '𝄫' : ''); }
+  var DEG = [{ r: 'I', s: 0, q: '' }, { r: 'ii', s: 2, q: 'm' }, { r: 'iii', s: 4, q: 'm' }, { r: 'IV', s: 5, q: '' }, { r: 'V', s: 7, q: '' }, { r: 'vi', s: 9, q: 'm' }, { r: 'vii°', s: 11, q: '°' }];
+  var COLORS = ['--I', '--ii', '--iii', '--IV', '--V', '--vi', '--vii'];
+  var PRESETS = [{ name: 'Pop anthem', p: [0, 4, 5, 3] }, { name: 'Doo-wop', p: [0, 5, 3, 4] }, { name: 'Pachelbel-ish', p: [0, 4, 5, 2] }, { name: 'Sad pop', p: [5, 3, 0, 4] }, { name: 'Jazz turnaround', p: [1, 4, 0, 5] }, { name: 'Folk', p: [0, 3, 0, 4] }];
+  var TIPS = { '0,4,5,3': 'I–V–vi–IV is in hundreds of hits.', '5,3,0,4': 'Starting on vi gives the same chords a wistful feel.', '1,4,0,5': 'ii–V–I is the backbone of jazz.', '0,5,3,4': 'The 1950s “doo-wop” loop.' };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var st = read(CUR, null);
+  if (!st || !Array.isArray(st.p) || st.p.length !== 4) st = { key: 0, p: [0, 4, 5, 3], bpm: 88, sound: 'pad' };
+  var sel = 0, playing = null;
+  NOTES.forEach(function (n, i) { var o = document.createElement('option'); o.value = i; o.textContent = n + ' major'; $('key').append(o); });
+  $('key').value = st.key; $('bpm').value = st.bpm; $('sound').value = st.sound || 'pad';
+  // Keyboard: two octaves from C3.
+  var WHITE = [0, 2, 4, 5, 7, 9, 11], keys = {};
+  for (var o = 0; o < 2; o++) WHITE.forEach(function (s) { var w = document.createElement('div'); w.className = 'w'; keys[o * 12 + s] = w; $('kbd').append(w); });
+  for (o = 0; o < 2; o++) [1, 3, 6, 8, 10].forEach(function (s) { var b = document.createElement('div'); b.className = 'b'; var wi = WHITE.indexOf(s - 1) + o * 7; b.style.left = ((wi + 1) / 14 * 100 - 2.5) + '%'; keys[o * 12 + s] = b; $('kbd').append(b); });
+
+  function name(d) { return spell(d) + DEG[d].q; }
+  function tones(d) { var x = DEG[d], root = x.s, third = x.q === '' ? 4 : 3, fifth = x.q === '°' ? 6 : 7; return [root, root + third, root + fifth].map(function (s) { return (st.key + s) % 12; }); }
+  function save() { write(CUR, st); }
+  function render() {
+    var pal = $('palette'); pal.textContent = '';
+    DEG.forEach(function (x, d) { var b = document.createElement('button'); b.type = 'button'; b.className = 'ch'; b.style.setProperty('--c', 'var(' + COLORS[d] + ')'); b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = name(d); b.lastChild.textContent = x.r; b.setAttribute('aria-label', name(d) + ', ' + x.r); b.addEventListener('click', function () { st.p[sel] = d; sel = (sel + 1) % 4; save(); render(); chord(d, .9); }); pal.append(b); });
+    var pr = $('prog'); pr.textContent = '';
+    st.p.forEach(function (d, i) { var s = document.createElement('button'); s.type = 'button'; s.className = 'slot' + (d != null ? ' filled' : '') + (i === sel ? ' sel' : ''); if (d != null) s.style.setProperty('--c', 'var(' + COLORS[d] + ')'); s.innerHTML = d != null ? '<div><b></b><small></small></div>' : '<small>+</small>'; if (d != null) { s.querySelector('b').textContent = name(d); s.querySelector('small').textContent = DEG[d].r; } s.setAttribute('aria-label', 'Slot ' + (i + 1) + ': ' + (d != null ? name(d) : 'empty')); s.addEventListener('click', function () { sel = i; render(); if (d != null) chord(d, .9); }); pr.append(s); });
+    $('bpmV').textContent = st.bpm;
+    $('tip').textContent = TIPS[st.p.join(',')] || 'Try swapping one chord — the V usually wants to go home to I.';
+    presets();
+  }
+  function presets() {
+    var box = $('presets'); box.textContent = '';
+    var mine = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(SAVED) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && Array.isArray(v.p)) mine.push(Object.assign({ k: k }, v)); } } } catch (e) {}
+    mine.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    PRESETS.concat(mine).forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x.name; if (x.k) { b.className = 'mine'; b.title = 'Long-press to delete'; b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (confirm('Delete “' + x.name + '”?')) { try { localStorage.removeItem(x.k); } catch (err) {} presets(); } }); }
+      b.addEventListener('click', function () { st.p = x.p.slice(0, 4); if (x.key != null) st.key = x.key; $('key').value = st.key; save(); render(); }); box.append(b); });
+    return mine;
+  }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function ctx() { var s = sfx(); return s && s.ctx; }
+  function light(ts, on) { Object.keys(keys).forEach(function (k) { keys[k].classList.remove('on'); }); if (on) ts.forEach(function (t, i) { var n = i === 0 ? t : t < ts[0] ? t + 12 : t; var el = keys[n % 24]; if (el) el.classList.add('on'); }); }
+  function chord(d, dur) {
+    var a = ctx(), ts = tones(d); light(ts, true); setTimeout(function () { if (!playing) light([], false); }, dur * 1000);
+    if (!a) return; var t0 = a.currentTime + .02, out = a.createGain(); out.gain.value = .18; out.connect(sfxAudio.out);
+    var voicing = ts.map(function (t, i) { var n = 48 + t; if (i > 0 && n < 48 + ts[0]) n += 12; return n; }); voicing.unshift(36 + ts[0]);
+    voicing.forEach(function (n) {
+      var f = 440 * Math.pow(2, (n - 69) / 12), o = a.createOscillator(), g = a.createGain(), s = st.sound;
+      o.type = s === 'organ' ? 'square' : s === 'pluck' ? 'triangle' : 'sawtooth'; o.frequency.value = f; if (s === 'pad') o.detune.value = (Math.random() - .5) * 12;
+      var lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = s === 'organ' ? 1400 : s === 'pluck' ? 2600 : 900;
+      g.gain.setValueAtTime(0, t0);
+      if (s === 'pluck') { g.gain.linearRampToValueAtTime(.35, t0 + .01); g.gain.exponentialRampToValueAtTime(.001, t0 + dur); }
+      else { g.gain.linearRampToValueAtTime(s === 'organ' ? .12 : .25, t0 + (s === 'pad' ? .12 : .02)); g.gain.setValueAtTime(s === 'organ' ? .12 : .25, t0 + dur * .8); g.gain.linearRampToValueAtTime(0, t0 + dur); }
+      o.connect(lp); lp.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + .05);
+    });
+  }
+  function stop() { clearTimeout(playing); playing = null; $('play').textContent = '▶ Play'; $('prog').querySelectorAll('.slot').forEach(function (s) { s.classList.remove('now'); }); light([], false); }
+  $('play').addEventListener('click', function () {
+    if (playing) return stop(); $('play').textContent = '■ Stop'; var i = 0;
+    (function step() { var slots = $('prog').querySelectorAll('.slot'); slots.forEach(function (s, j) { s.classList.toggle('now', j === i); }); var d = st.p[i], beat = 60 / st.bpm * 4; if (d != null) chord(d, beat * .95); i = (i + 1) % 4; playing = setTimeout(step, beat * 1000); })();
+  });
+  $('bpm').addEventListener('input', function () { st.bpm = +$('bpm').value; $('bpmV').textContent = st.bpm; save(); });
+  $('key').addEventListener('change', function () { st.key = +$('key').value; save(); render(); });
+  $('sound').addEventListener('change', function () { st.sound = $('sound').value; save(); });
+  $('clear').addEventListener('click', function () { stop(); st.p = [null, null, null, null]; sel = 0; save(); render(); });
+  $('keep').addEventListener('click', function () {
+    if (st.p.some(function (d) { return d == null; })) { $('tip').textContent = 'Fill all four slots first.'; return; }
+    if (presets().length >= MAX) { $('tip').textContent = 'Saved list is full — long-press one to delete it.'; return; }
+    var n = prompt('Name this progression', st.p.map(function (d) { return DEG[d].r; }).join('–')); if (!n) return;
+    write(SAVED + Date.now().toString(36), { name: n.slice(0, 30), p: st.p.slice(), key: st.key, at: Date.now() }); presets();
+  });
+  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(SAVED) === 0) presets(); });
+  render();
+})();
+</script>
+</body>
+</html>

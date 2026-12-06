@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Drag word magnets around the fridge to write little poems.">
+<meta name="jones:icon" content="🧲">
+<title>Fridge Poetry</title>
+<style>
+  :root { color-scheme: light dark; --bg: #e7ecef; --fridge: #f7f9fa; --tile: #ffffff; --ink: #1d1d1f; --muted: #6a7178; --line: #d5dce1; --accent: #0b7285; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e1113; --fridge: #1a1f23; --tile: #2a3036; --ink: #eef1f4; --muted: #99a3ab; --line: #2c3338; --accent: #3bc9db; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e1113; --fridge: #1a1f23; --tile: #2a3036; --ink: #eef1f4; --muted: #99a3ab; --line: #2c3338; --accent: #3bc9db; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom)); gap: 8px; user-select: none; -webkit-user-select: none; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  select, button { font: inherit; color: var(--ink); min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--fridge); padding: 0 10px; }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .board { position: relative; flex: 1; min-height: 300px; background: linear-gradient(160deg, var(--fridge), color-mix(in srgb, var(--fridge) 85%, var(--bg))); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; touch-action: none; }
+  .board::after { content: ''; position: absolute; right: 14px; top: 30%; width: 10px; height: 90px; border-radius: 6px; background: var(--line); }
+  .tile { position: absolute; background: var(--tile); color: var(--ink); font: 17px/1 Georgia, "Times New Roman", serif; padding: 7px 9px 6px; border-radius: 2px; box-shadow: 0 1px 0 rgba(0,0,0,.18), 0 3px 6px rgba(0,0,0,.12); cursor: grab; white-space: nowrap; touch-action: none; }
+  .tile.dragging { cursor: grabbing; box-shadow: 0 8px 20px rgba(0,0,0,.25); z-index: 5; }
+  .tile.on-board { font-weight: 600; }
+  .bag { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; }
+  /* Saved poems: a list, each with the poem and its date on the left and its buttons on the right. */
+  .gallery { display: grid; gap: 8px; }
+  .gallery figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; background: var(--fridge); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .gallery .when { grid-column: 1; font-size: 12px; color: var(--muted); }
+  .gallery .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+  .gallery button { min-height: 40px; min-width: 40px; padding: 0 10px; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+</style>
+</head>
+<body>
+<div class="bar">
+  <select id="set" aria-label="Word set"><option value="everyday">Everyday</option><option value="love">Love</option><option value="nature">Nature</option><option value="space">Space</option><option value="spooky">Spooky</option><option value="movies">Movie lines</option><option value="songs">Songwriting</option><option value="quotes">Famous quotes</option></select>
+  <button type="button" id="shuffle">Shuffle words</button>
+  <button type="button" id="clear">Clear board</button>
+  <button type="button" id="save">Save poem</button>
+</div>
+<div class="board" id="board" aria-label="Fridge door. Drag word magnets here."></div>
+<p class="muted">Drag words onto the fridge. Drag them back off to remove. Tap Shuffle for new words.</p>
+<div class="bag" id="bag" aria-label="Word bag"></div>
+<div class="gallery" id="gallery" aria-label="Saved poems"></div>
+<script>
+(function () {
+  var SETS = {
+    everyday: 'the a and I you we my your is was be in on of to with like morning coffee rain window light small quiet always never still again soft loud home road dream sleep remember forget slowly tomorrow yesterday laugh sing walk hold open close -s -ing -ed',
+    love: 'the a and I you we my your is are be in with to kiss heart hold warm burn slow sweet honey moon forever never always touch whisper promise ache bloom tender wild night morning skin rose -s -ing -ed',
+    nature: 'the a and I we is in on of to through over under river stone moss rain fern cloud tide root leaf sky wind bird frost bloom quiet green slow ancient wild deep light shadow grow fall -s -ing',
+    space: 'the a and I we is in of to beyond between orbit star dust silence planet comet signal drift gravity cold bright dark distant home void light year ship alone together wake dream -s -ing',
+    spooky: 'the a and I you is in under behind whisper shadow bone candle crow midnight door creak cold hollow grave moon mist lantern knock wait watch never alone again something -s -ing',
+    // Words to rebuild short, famous film lines ("here's looking at you, kid", "to infinity and beyond"…) or mix them up.
+    movies: 'here\'s looking at you kid may the Force be with I\'ll back there\'s no place like home you\'re gonna need a bigger boat to infinity and beyond just keep swimming Houston we have problem life is box of chocolates king world phone',
+    // Words to rebuild old, famous sayings ("to be or not to be", "I think therefore I am", "knowledge is power"…) or twist them.
+    quotes: 'to be or not that is the question I think therefore am knowledge power all the world\'s a stage only thing we have fear itself time is money where there\'s will way speak softly and carry big stick give me liberty death well done better than said ask what your country can do for you -s',
+    // Everyday song vocabulary for writing your own lines (no one else's lyrics).
+    songs: 'the a and I you we my your baby tonight dance heart fire radio summer highway dream alone together forever yeah oh hold me tight let go never again stars city lights run away home slow cry sing -s -ing'
+  };
+  // Every shuffle mixes some of these small joining words into the set's own,
+  // and ends the bag with a few punctuation magnets.
+  var CONNECTORS = 'a an the \'s is are was were am be and or but so if of to in on at by for from with as it its this that I me you we us they my your our not no all'.split(' ');
+  var PUNCTUATION = ['.', ',', '!', '?', ':', ';', '—', '…', '“', '”', '(', ')', '[', ']', '&'];
+  var PAIRS = { '(': ')', '[': ']', '“': '”' };
+  var BOARD = 'fridge-poetry:board', POEM = 'fridge-poetry:poem:', MAX_POEMS = 24, BAG_SIZE = 40;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var st = read(BOARD, null);
+  if (!st || !Array.isArray(st.placed)) st = { set: 'everyday', bag: [], placed: [] };
+  $('set').value = SETS[st.set] ? st.set : 'everyday';
+  function mix(list) { list = list.slice(); for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t; } return list; }
+  function shuffleBag() {
+    var words = mix(SETS[$('set').value].split(' ')).slice(0, BAG_SIZE - 10).concat(mix(CONNECTORS).slice(0, 10));
+    var marks = [];
+    mix(PUNCTUATION).forEach(function (m) { if (marks.length >= 6 || marks.indexOf(m) >= 0) return; var closes = Object.keys(PAIRS).filter(function (k) { return PAIRS[k] === m; })[0]; if (closes) return; marks.push(m); if (PAIRS[m]) marks.push(PAIRS[m]); });
+    st.bag = mix(words).concat(marks); st.set = $('set').value; write(BOARD, st); render();
+  }
+  function tilt() { return (Math.random() * 6 - 3).toFixed(1); }
+  function render() {
+    var bag = $('bag'), board = $('board'); bag.textContent = ''; board.textContent = '';
+    st.bag.forEach(function (w, i) { var t = tile(w, tilt()); t.style.position = 'relative'; bag.append(t); dragify(t, { from: 'bag', index: i }); });
+    st.placed.forEach(function (p, i) { var t = tile(p.w, p.r); t.classList.add('on-board'); t.style.left = p.x * 100 + '%'; t.style.top = p.y * 100 + '%'; board.append(t); dragify(t, { from: 'board', index: i }); });
+    gallery();
+  }
+  function tile(word, rot) { var t = document.createElement('div'); t.className = 'tile'; t.textContent = word; t.style.transform = 'rotate(' + rot + 'deg)'; t.setAttribute('role', 'button'); t.setAttribute('aria-label', 'Word: ' + word); t.dataset.r = rot; return t; }
+  function dragify(el, src) {
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); var rect = el.getBoundingClientRect(), ox = e.clientX - rect.left, oy = e.clientY - rect.top;
+      var ghost = el.cloneNode(true); ghost.classList.add('dragging'); ghost.style.position = 'fixed'; ghost.style.left = rect.left + 'px'; ghost.style.top = rect.top + 'px'; ghost.style.margin = 0; document.body.append(ghost);
+      el.style.visibility = 'hidden';
+      function move(ev) { ghost.style.left = ev.clientX - ox + 'px'; ghost.style.top = ev.clientY - oy + 'px'; }
+      function up(ev) {
+        document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
+        var b = $('board').getBoundingClientRect(), gx = ev.clientX - ox, gy = ev.clientY - oy, inside = ev.clientX > b.left && ev.clientX < b.right && ev.clientY > b.top && ev.clientY < b.bottom;
+        var word = el.textContent, r = el.dataset.r; ghost.remove();
+        if (src.from === 'bag') { if (inside) { st.bag.splice(src.index, 1); st.placed.push({ w: word, r: r, x: clamp((gx - b.left) / b.width), y: clamp((gy - b.top) / b.height) }); } }
+        // The magnet just moved goes to the end of the list, which draws it on top, so magnets can be layered.
+        else if (inside) { var p = st.placed.splice(src.index, 1)[0]; p.x = clamp((gx - b.left) / b.width); p.y = clamp((gy - b.top) / b.height); st.placed.push(p); }
+        else { st.placed.splice(src.index, 1); st.bag.unshift(word); }
+        write(BOARD, st); render();
+      }
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+    });
+  }
+  function clamp(v) { return Math.max(0, Math.min(0.92, v)); }
+  function poemKeys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(POEM) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out.sort(); }
+  function snapshot() {
+    var b = $('board'), c = document.createElement('canvas'), w = 600, h = Math.round(600 * b.clientHeight / b.clientWidth); c.width = w; c.height = h;
+    var x = c.getContext('2d'), css = getComputedStyle(document.documentElement);
+    x.fillStyle = css.getPropertyValue('--fridge'); x.fillRect(0, 0, w, h);
+    x.font = '26px Georgia, serif'; x.textBaseline = 'top';
+    st.placed.forEach(function (p) { var tw = x.measureText(p.w).width + 20; x.save(); x.translate(p.x * w, p.y * h); x.rotate(p.r * Math.PI / 180); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(2, 3, tw, 38); x.fillStyle = css.getPropertyValue('--tile'); x.fillRect(0, 0, tw, 38); x.fillStyle = css.getPropertyValue('--ink'); x.fillText(p.w, 10, 7); x.restore(); });
+    return c;
+  }
+  function gallery() {
+    var g = $('gallery'); g.textContent = '';
+    poemKeys().reverse().forEach(function (k) {
+      var p = read(k, null); if (!p || !Array.isArray(p.placed)) return;
+      var fig = document.createElement('figure');
+      var text = p.placed.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; }).map(function (t) { return t.w; }).join(' ');
+      var cap = document.createElement('div'); cap.className = 'acts'; var when = Object.assign(document.createElement('span'), { className: 'when', textContent: new Date(p.at).toLocaleDateString() });
+      var open = document.createElement('button'); open.type = 'button'; open.textContent = 'Open'; open.addEventListener('click', function () { st.placed = p.placed.map(function (t) { return Object.assign({}, t); }); write(BOARD, st); render(); });
+      var exp = document.createElement('button'); exp.type = 'button'; exp.textContent = 'PNG'; exp.addEventListener('click', function () { var keep = st.placed; st.placed = p.placed; var c = snapshot(); st.placed = keep; var a = document.createElement('a'); a.download = 'poem.png'; a.href = c.toDataURL('image/png'); document.body.append(a); a.click(); a.remove(); });
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete poem'); del.addEventListener('click', function () { try { localStorage.removeItem(k); } catch (e) {} gallery(); });
+      cap.append(open, exp, del);
+      var quote = document.createElement('p'); quote.style.cssText = 'margin:0;font:14px/1.35 Georgia,serif;max-height:76px;overflow:hidden;grid-column:1'; quote.textContent = text;
+      fig.append(quote, cap, when); g.append(fig);
+    });
+  }
+  $('save').addEventListener('click', function () {
+    if (!st.placed.length) return;
+    write(POEM + Date.now().toString(36), { placed: st.placed, at: Date.now() });
+    var all = poemKeys(); all.slice(0, Math.max(0, all.length - MAX_POEMS)).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    gallery();
+  });
+  $('clear').addEventListener('click', function () { st.bag = st.placed.map(function (p) { return p.w; }).concat(st.bag); st.placed = []; write(BOARD, st); render(); });
+  $('shuffle').addEventListener('click', shuffleBag);
+  // Switching sets only refills the bag: what's on the fridge stays, so sets can be mixed.
+  $('set').addEventListener('change', shuffleBag);
+  if (!st.bag.length && !st.placed.length) {
+    // A starter line so the fridge isn't bare.
+    st.placed = [{ w: 'quiet', r: '-2', x: .08, y: .15 }, { w: 'morning', r: '1.5', x: .3, y: .16 }, { w: 'rain', r: '-1', x: .14, y: .3 }, { w: 'on', r: '2', x: .34, y: .31 }, { w: 'the', r: '-1.5', x: .45, y: .3 }, { w: 'window', r: '1', x: .56, y: .31 }];
+    shuffleBag();
+  } else render();
+})();
+</script>
+</body>
+</html>

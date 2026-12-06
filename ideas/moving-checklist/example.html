@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Countdown, tasks by week, boxes by room, and addresses to update for moving house.">
+<meta name="jones:icon" content="📦">
+<title>Move Command Centre</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f3ee; --card: #ffffff; --ink: #24211c; --muted: #857d70; --line: #e7e0d4; --accent: #c2410c; --box: #c8a26b; --box2: #b08850; --good: #2f855a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #13110e; --card: #1d1a15; --ink: #f0ebe2; --muted: #a1988a; --line: #332d24; --accent: #fb923c; --box: #8a6a3e; --box2: #6f532e; --good: #68d391; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #13110e; --card: #1d1a15; --ink: #f0ebe2; --muted: #a1988a; --line: #332d24; --accent: #fb923c; --box: #8a6a3e; --box2: #6f532e; --good: #68d391; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  .top { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  h1 { margin: 0; font-size: 24px; }
+  .days { text-align: right; } .days b { display: block; font-size: 30px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; } .days small { color: var(--muted); }
+  .datebox { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  .datebox input { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 8px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
+  .tabs button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 40px; }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+  .phase { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px 8px; }
+  .phase h2 { margin: 10px 0 4px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+  .phase.now { border-color: var(--accent); } .phase.now h2 { color: var(--accent); }
+  .phase h2 span { font-variant-numeric: tabular-nums; }
+  label.task { display: flex; gap: 10px; align-items: center; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; }
+  label.task input { width: 21px; height: 21px; accent-color: var(--good); flex: none; }
+  label.task input:checked + span { color: var(--muted); text-decoration: line-through; }
+  .editbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .editbar .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 14px; }
+  .editbar .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; } .editbar .btn.quiet { background: none; border-color: transparent; color: var(--muted); font-weight: 500; }
+  .task.editrow, .task.addrow { display: flex; gap: 8px; align-items: center; min-height: 52px; border-top: 1px solid var(--line); }
+  .task.editrow input, .task.addrow input { flex: 1; min-width: 0; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; }
+  .task .rm { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted); font-size: 20px; border-radius: 10px; }
+  .task.addrow button { flex: none; font: 600 14px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 10px; min-height: 40px; padding: 0 14px; }
+  .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; } .progress i { display: block; height: 100%; background: var(--good); transition: width .3s; }
+  .boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .box { position: relative; background: linear-gradient(var(--box), var(--box2)); color: #fff; border-radius: 10px; padding: 26px 10px 10px; min-height: 120px; box-shadow: 0 3px 8px rgba(0,0,0,.15); }
+  .box::before { content: ''; position: absolute; left: 44%; right: 44%; top: 0; bottom: 0; background: rgba(255,255,255,.18); }
+  .box .no { position: absolute; top: 6px; left: 10px; font: 800 13px ui-monospace, monospace; opacity: .9; }
+  .box .room { position: absolute; top: 6px; right: 8px; font-size: 11px; font-weight: 700; background: rgba(0,0,0,.25); border-radius: 99px; padding: 1px 8px; }
+  .box .what { position: relative; font-size: 13px; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+  /* Fragile sits in the bottom-left corner, clear of the number and the room tag at the top. */
+  .box.fragile { padding-bottom: 30px; } .box.fragile::after { content: '⚠︎ Fragile'; position: absolute; left: 10px; bottom: 8px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; background: rgba(0,0,0,.25); border-radius: 99px; padding: 1px 8px; }
+  .box button { position: absolute; bottom: 4px; right: 4px; background: rgba(0,0,0,.2); color: #fff; border: 0; border-radius: 6px; font-size: 14px; min-width: 28px; min-height: 28px; }
+  form.row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; background: var(--card); border: 1px dashed var(--line); border-radius: 14px; padding: 10px; }
+  form.row input, form.row select { min-width: 0; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; }
+  form.row .full { grid-column: 1 / -1; }
+  form.row label.chk { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  .btn.ghost { background: none; color: var(--muted); border: 1px solid var(--line); }
+  .box { cursor: pointer; }
+  .box.editing { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn { font: 600 15px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 10px; min-height: 42px; padding: 0 14px; }
+  input[type=search] { width: 100%; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 12px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>📦 Moving house</h1><div class="days"><b id="days">–</b><small id="daysL">days to go</small></div></div>
+  <div class="datebox">Moving day <input type="date" id="moveDate" aria-label="Moving day"></div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="tabs" role="tablist"><button type="button" role="tab" data-t="tasks">Tasks</button><button type="button" role="tab" data-t="boxes">Boxes</button><button type="button" role="tab" data-t="addr">Addresses</button></div>
+  <section id="tasks"></section>
+  <section id="boxes" hidden><form class="row" id="boxForm"><input class="full" id="bWhat" placeholder="What’s inside? e.g. mugs, cookbooks" maxlength="120" required aria-label="Contents"><select id="bRoom" aria-label="Room"><option>Kitchen</option><option>Living room</option><option>Bedroom</option><option>Bathroom</option><option>Kids’ room</option><option>Office</option><option>Garage</option></select><label class="chk"><input type="checkbox" id="bFrag"> Fragile</label><button class="btn full" type="submit" id="bSave">Label a new box</button><button class="btn ghost full" type="button" id="bCancel" hidden>Cancel editing</button></form><p class="muted" id="boxCount" style="margin:10px 0"></p><input type="search" id="find" placeholder="Where did I pack the…?" aria-label="Search boxes"><div class="boxes" id="boxList" style="margin-top:10px"></div></section>
+  <section id="addr" hidden></section>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Keys: the move date, one per ticked list ("move:ticks"), and one per box
+  // ("move:box:<n>") so two people packing on two phones never clash.
+  var DATE = 'move:date', TICKS = 'move:ticks', BOX = 'move:box:', TAB = 'move:tab', MAX_BOXES = 220;
+  var PHASES = [
+    { name: '8 weeks before', w: 8, t: ['Get three removal quotes', 'Book the removal company', 'Give notice on the current place', 'Start a declutter: sell, donate, bin'] },
+    { name: '4 weeks before', w: 4, t: ['Order boxes and tape', 'Book time off work', 'Arrange childcare / pet sitter for the day', 'Start packing rooms you rarely use'] },
+    { name: '2 weeks before', w: 2, t: ['Set up mail forwarding', 'Book internet install at the new place', 'Tell the bank, doctor, and employer', 'Use up the freezer'] },
+    { name: 'Last week', w: 1, t: ['Pack an “open first” box', 'Defrost the fridge', 'Confirm times with the movers', 'Take meter photos at the old place'] },
+    { name: 'Moving day', w: 0, t: ['Final walk-through of every room', 'Hand over keys', 'Meter photos at the new place', 'Make the beds first — you’ll thank yourself'] }
+  ];
+  var ADDR = ['Bank', 'Employer / payroll', 'Doctor & dentist', 'Car registration', 'Driving licence', 'Insurance (home, car)', 'Phone contract', 'Electoral register', 'Subscriptions & deliveries', 'Friends & family'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var date = read(DATE, null); if (typeof date !== 'string') { var d0 = new Date(); d0.setDate(d0.getDate() + 24); date = iso(d0); write(DATE, date); }
+  var ticks = read(TICKS, {}) || {};
+  $('moveDate').value = date;
+  function daysLeft() { return Math.ceil((new Date(date + 'T00:00') - new Date(new Date().toDateString())) / 864e5); }
+  // The lists are the person's own: the built-in phases and contacts are only where they start. Built-in tasks keep
+  // their original ids ("t<phase>:<n>", "a<n>"), so ticks made before the lists became editable still count.
+  var LISTS = 'move:lists', ROOMS = 'move:rooms', editMode = false;
+  var DEFAULT_ROOMS = ['Kitchen', 'Living room', 'Bedroom', 'Bathroom', 'Kids’ room', 'Office', 'Garage'];
+  function defaults() { return { v: 1, phases: PHASES.map(function (p, pi) { return { name: p.name, w: p.w, t: p.t.map(function (t, i) { return ['t' + pi + ':' + i, t]; }) }; }), addr: ADDR.map(function (x, i) { return ['a' + i, x]; }) }; }
+  function lists() { var v = read(LISTS, null); return v && Array.isArray(v.phases) && Array.isArray(v.addr) ? v : defaults(); }
+  var L = lists();
+  function saveLists() { write(LISTS, L); }
+  function newId() { return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function header() {
+    var n = daysLeft(); $('days').textContent = n > 0 ? n : n === 0 ? '🎉' : '✓'; $('daysL').textContent = n > 1 ? 'days to go' : n === 1 ? 'day to go' : n === 0 ? 'moving day!' : 'moved in';
+    var ids = [], all = 0; L.phases.forEach(function (p) { p.t.forEach(function (t) { ids.push(t[0]); }); }); L.addr.forEach(function (t) { ids.push(t[0]); });
+    all = ids.length; var got = ids.filter(function (id) { return ticks[id]; }).length; $('bar').style.width = (all ? Math.min(100, got / all * 100) : 0) + '%';
+  }
+  function tickRow(id, text) { var l = document.createElement('label'); l.className = 'task'; var c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!ticks[id]; var s = document.createElement('span'); s.textContent = text; c.addEventListener('change', function () { if (c.checked) ticks[id] = 1; else delete ticks[id]; write(TICKS, ticks); render(); }); l.append(c, s); return l; }
+  // In edit mode a row is a text field and a remove button; the section ends with a field to add a task.
+  function editRow(list, i) {
+    var row = document.createElement('div'); row.className = 'task editrow'; var inp = document.createElement('input'); inp.value = list[i][1]; inp.maxLength = 100; inp.setAttribute('aria-label', 'Task');
+    inp.addEventListener('change', function () { var v = inp.value.trim(); if (v) { list[i][1] = v; saveLists(); } else inp.value = list[i][1]; });
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'rm'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + list[i][1]);
+    x.addEventListener('click', function () { delete ticks[list[i][0]]; write(TICKS, ticks); list.splice(i, 1); saveLists(); render(); });
+    row.append(inp, x); return row;
+  }
+  function addRow(list, label) {
+    var f = document.createElement('form'); f.className = 'task addrow'; var inp = document.createElement('input'); inp.placeholder = label; inp.maxLength = 100; inp.setAttribute('aria-label', label);
+    var b = document.createElement('button'); b.type = 'submit'; b.textContent = 'Add';
+    f.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value.trim(); if (!v || list.length >= 40) return; list.push([newId(), v]); saveLists(); render(); var again = document.querySelector('[data-add="' + label + '"]'); if (again) again.focus(); });
+    inp.dataset.add = label; f.append(inp, b); return f;
+  }
+  function editBar(where) {
+    var bar = document.createElement('div'); bar.className = 'editbar';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (editMode ? ' on' : ''); b.textContent = editMode ? 'Done' : '✏️ Edit lists';
+    b.addEventListener('click', function () { editMode = !editMode; render(); });
+    bar.append(b);
+    if (editMode) { var r = document.createElement('button'); r.type = 'button'; r.className = 'btn quiet'; r.textContent = 'Restore the original lists';
+      r.addEventListener('click', function () { ask({ text: 'Put back the original tasks and contacts? Your own tasks are removed; ticks on the original ones stay.', ok: 'Restore' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(LISTS); } catch (e) {} L = defaults(); render(); }); });
+      bar.append(r); }
+    where.append(bar);
+  }
+  function section(title, list, cls, label) {
+    var sec = document.createElement('div'); sec.className = 'phase' + (cls || ''); var h = document.createElement('h2'), done = list.filter(function (t) { return ticks[t[0]]; }).length;
+    h.innerHTML = '<span></span><span></span>'; h.firstChild.textContent = title; h.lastChild.textContent = list.length ? done + '/' + list.length : ''; sec.append(h);
+    list.forEach(function (t, i) { sec.append(editMode ? editRow(list, i) : tickRow(t[0], t[1])); });
+    if (editMode) sec.append(addRow(list, label));
+    return sec;
+  }
+  function render() {
+    header(); var weeks = daysLeft() / 7, box = $('tasks'); box.textContent = ''; box.style.display = 'grid'; box.style.gap = '10px';
+    editBar(box);
+    // The current phase is the latest one whose start has passed.
+    var current = L.phases.filter(function (p) { return p.w >= weeks; }).pop() || L.phases[0];
+    L.phases.forEach(function (p) { box.append(section(p.name + (p === current ? ' · now' : ''), p.t, p === current ? ' now' : '', 'Add a task for ' + p.name.toLowerCase())); });
+    var a = $('addr'); a.textContent = ''; a.style.display = 'grid'; a.style.gap = '10px'; editBar(a); a.append(section('Tell them you’ve moved', L.addr, '', 'Add someone to tell'));
+  }
+  // Rooms: the usual ones, any the person added, and any a box already uses.
+  function rooms() { var custom = read(ROOMS, []), seen = {}, out = []; (DEFAULT_ROOMS.concat(Array.isArray(custom) ? custom : [], boxes().map(function (b) { return b.room; }))).forEach(function (r) { if (typeof r === 'string' && r && !seen[r]) { seen[r] = 1; out.push(r); } }); return out; }
+  var lastRoom = 'Kitchen';
+  function fillRooms() {
+    var sel = $('bRoom'), cur = lastRoom; sel.textContent = '';
+    rooms().forEach(function (r) { sel.append(new Option(r, r)); }); sel.append(new Option('＋ New room…', '__new'));
+    sel.value = rooms().indexOf(cur) >= 0 ? cur : rooms()[0]; lastRoom = sel.value;
+  }
+  function boxes() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(BOX) === 0 && k.slice(-11) !== ':unreadable') { var b = read(k, null); if (b && b.what) out.push(Object.assign({ k: k }, b)); } }); } catch (e) {} return out.sort(function (a, b) { return a.no - b.no; }); }
+  function renderBoxes() {
+    var all = boxes(), q = $('find').value.trim().toLowerCase(), list = $('boxList'); list.textContent = '';
+    var rooms = {}; all.forEach(function (b) { rooms[b.room] = (rooms[b.room] || 0) + 1; });
+    $('boxCount').textContent = all.length ? all.length + ' boxes · ' + Object.keys(rooms).map(function (r) { return r + ' ' + rooms[r]; }).join(' · ') : 'No boxes yet — label one as you tape it shut.';
+    all.filter(function (b) { return !q || (b.what + ' ' + b.room).toLowerCase().indexOf(q) >= 0; }).forEach(function (b) {
+      var d = document.createElement('div'); d.className = 'box' + (b.fragile ? ' fragile' : ''); d.innerHTML = '<span class="no"></span><span class="room"></span><div class="what"></div><button type="button">×</button>';
+      d.querySelector('.no').textContent = '#' + b.no; d.querySelector('.room').textContent = b.room; d.querySelector('.what').textContent = b.what;
+      // Tapping a box loads it into the form above, which then saves changes to it.
+      if (b.k === editing) d.classList.add('editing');
+      d.tabIndex = 0; d.setAttribute('role', 'button'); d.setAttribute('aria-label', 'Edit box ' + b.no + ': ' + b.what);
+      d.addEventListener('click', function (e) { if (!e.target.closest('button')) edit(b); });
+      d.addEventListener('keydown', function (e) { if (e.target === d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edit(b); } });
+      var del = d.querySelector('button'); del.setAttribute('aria-label', 'Remove box ' + b.no); del.addEventListener('click', function () { ask({ text: 'Box #' + b.no + ' unpacked? Remove it from the list.', ok: 'Remove' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(b.k); } catch (e) {} if (editing === b.k) stopEditing(); renderBoxes(); }); });
+      list.append(d);
+    });
+  }
+  var editing = null;
+  function edit(b) {
+    editing = b.k; $('bWhat').value = b.what; fillRooms(); $('bRoom').value = b.room; lastRoom = b.room; $('bFrag').checked = !!b.fragile;
+    $('bSave').textContent = 'Save changes to box #' + b.no; $('bCancel').hidden = false;
+    renderBoxes(); $('boxForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('bWhat').focus({ preventScroll: true });
+  }
+  function stopEditing() {
+    editing = null; $('bWhat').value = ''; $('bFrag').checked = false;
+    $('bSave').textContent = 'Label a new box'; $('bCancel').hidden = true;
+  }
+  $('bCancel').addEventListener('click', function () { stopEditing(); renderBoxes(); });
+  $('boxForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (editing) {
+      var old = read(editing, null);
+      if (old) write(editing, Object.assign(old, { what: $('bWhat').value.trim().slice(0, 120), room: $('bRoom').value, fragile: $('bFrag').checked }));
+      stopEditing(); renderBoxes(); return;
+    }
+    var all = boxes(); if (all.length >= MAX_BOXES) return;
+    var no = all.reduce(function (m, b) { return Math.max(m, b.no); }, 0) + 1, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    write(BOX + id, { no: no, what: $('bWhat').value.trim().slice(0, 120), room: $('bRoom').value, fragile: $('bFrag').checked, at: Date.now() });
+    $('bWhat').value = ''; $('bFrag').checked = false; renderBoxes(); if (navigator.vibrate) navigator.vibrate(15);
+  });
+  $('find').addEventListener('input', renderBoxes);
+  $('bRoom').addEventListener('change', function () {
+    var sel = this; if (sel.value !== '__new') { lastRoom = sel.value; return; }
+    sel.value = lastRoom;
+    ask({ text: 'Name the room', value: '', ok: 'Add room' }).then(function (v) {
+      v = (v || '').trim().slice(0, 30); if (!v) return;
+      var custom = read(ROOMS, []); if (!Array.isArray(custom)) custom = []; if (custom.indexOf(v) < 0 && DEFAULT_ROOMS.indexOf(v) < 0) { custom.push(v); write(ROOMS, custom.slice(-30)); }
+      lastRoom = v; fillRooms();
+    });
+  });
+  $('moveDate').addEventListener('change', function () { if ($('moveDate').value) { date = $('moveDate').value; write(DATE, date); render(); } });
+  function tab(t) { document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.t === t); }); ['tasks', 'boxes', 'addr'].forEach(function (s) { $(s).hidden = s !== t; }); if (t === 'boxes') renderBoxes(); write(TAB, t); }
+  document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) tab(b.dataset.t); });
+  if (!boxes().length && !Object.keys(ticks).length) { [['Mugs, plates, teapot', 'Kitchen', true], ['Winter coats', 'Bedroom', false], ['Board games, fairy lights', 'Living room', false]].forEach(function (b, i) { write(BOX + 'seed' + i, { no: i + 1, what: b[0], room: b[1], fragile: b[2], at: 0 }); }); }
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('move:') !== 0 || e.key === TAB) return; ticks = read(TICKS, {}) || {}; if (!(editMode && document.activeElement && document.activeElement.tagName === 'INPUT')) L = lists(); fillRooms(); date = read(DATE, date) || date; $('moveDate').value = date; render(); renderBoxes(); });
+  fillRooms(); render(); var t = read(TAB, 'tasks'); tab(['tasks', 'boxes', 'addr'].indexOf(t) >= 0 ? t : 'tasks');
+})();
+</script>
+</body>
+</html>

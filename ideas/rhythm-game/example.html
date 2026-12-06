@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Tap the lanes in time with falling notes over a chiptune beat.">
+<meta name="jones:icon" content="🎵">
+<title>Beat Tap</title>
+<style>
+  :root { color-scheme: light dark; --bg1: #fdf2ff; --bg2: #e7f5ff; --ink: #2a1740; --muted: #7c6d93; --lane: rgba(42,23,64,.06); --line: rgba(42,23,64,.18); --panel: rgba(255,255,255,.8); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg1: #12081f; --bg2: #061423; --ink: #f1e8ff; --muted: #a092b8; --lane: rgba(241,232,255,.05); --line: rgba(241,232,255,.2); --panel: rgba(30,20,48,.85); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg1: #12081f; --bg2: #061423; --ink: #f1e8ff; --muted: #a092b8; --lane: rgba(241,232,255,.05); --line: rgba(241,232,255,.2); --panel: rgba(30,20,48,.85); }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: linear-gradient(var(--bg1), var(--bg2)); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .hud b { font-size: 28px; } .hud span { color: var(--muted); font-weight: 600; }
+  .menu { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; z-index: 5; }
+  .menu > div { width: min(100%, 360px); background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; text-align: center; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .menu h1 { margin: 0; font-size: 30px; } .menu p { color: var(--muted); margin: 6px 0 14px; }
+  .songs { display: grid; gap: 8px; }
+  .songs button { display: flex; justify-content: space-between; align-items: center; font: 600 15px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 12px; min-height: 52px; padding: 0 14px; }
+  .songs button small { color: var(--muted); font-weight: 500; }
+  .result b { display: block; font-size: 48px; } .result .grade { font-size: 64px; font-weight: 900; }
+  .menu .again { margin-top: 12px; font: 700 15px -apple-system, sans-serif; color: #fff; background: linear-gradient(90deg, #cc5de8, #4dabf7); border: 0; border-radius: 12px; min-height: 48px; width: 100%; }
+  button:focus-visible { outline: 3px solid #cc5de8; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Rhythm lanes — tap the lane as a note reaches the line"></canvas>
+<div class="hud"><b id="score">0</b><span id="combo"></span></div>
+<div class="menu" id="menu"><div><h1>🎵 Beat Tap</h1><p>Tap a lane (or press A S D F) when the note hits the glowing line.</p><div class="songs" id="songs"></div></div></div>
+<div class="menu" id="result" hidden><div class="result"><div class="grade" id="grade"></div><b id="rScore"></b><p id="rText"></p><button type="button" class="again" id="again">Back to songs</button></div></div>
+<script>
+(function () {
+  // Best score and grade per song are saved.
+  var KEY = 'beattap:best', LANES = 4, KEYS = ['a', 's', 'd', 'f'], COLORS = ['#f06595', '#cc5de8', '#4dabf7', '#38d9a9'];
+  // Songs are generated from a seed: tempo, scale, and a pattern density.
+  var SONGS = [{ id: 'sunrise', name: 'Sunrise Stroll', bpm: 92, bars: 16, dens: .45, scale: [0, 2, 4, 7, 9], root: 60 }, { id: 'neon', name: 'Neon Arcade', bpm: 118, bars: 20, dens: .6, scale: [0, 3, 5, 7, 10], root: 57 }, { id: 'rush', name: 'Midnight Rush', bpm: 140, bars: 24, dens: .72, scale: [0, 2, 3, 7, 8], root: 55 }];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var best = read(KEY, {}) || {};
+  var c = $('c'), ctx = c.getContext('2d'), W, H, dpr, ac = null, song, notes, t0, score, combo, maxCombo, hits, playing = false, flashes = [0, 0, 0, 0], judge = null;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; }
+  function rng(seed) { var s = 0; for (var i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0; return function () { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
+  function build(sg) {
+    var r = rng(sg.id), beat = 60 / sg.bpm, out = [], lastLane = 0;
+    for (var b = 2; b < sg.bars * 4; b += .5) { var onBeat = b % 1 === 0; if (r() < (onBeat ? sg.dens + .25 : sg.dens * .5)) { var lane = (lastLane + 1 + Math.floor(r() * 3)) % LANES; lastLane = lane; out.push({ t: b * beat, lane: lane, pitch: sg.root + sg.scale[Math.floor(r() * sg.scale.length)] + (lane > 1 ? 12 : 0), hit: false, miss: false }); } }
+    return out;
+  }
+  // The song, the kick and the hats meet in a limiter (out) so they cannot clip together; a silent tone keeps the output open between songs.
+  var out = null;
+  function ctxA() { if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (A) { ac = new A(); out = ac.createGain(); var lim = ac.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25; out.connect(lim); lim.connect(ac.destination); var hold = ac.createOscillator(), silent = ac.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(ac.destination); hold.start(); } } if (ac) { out.gain.cancelScheduledValues(ac.currentTime); out.gain.setValueAtTime(1, ac.currentTime); } return ac; }
+  function tone(when, midi, dur, type, vol) { if (!ac) return; var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + .01); g.gain.exponentialRampToValueAtTime(.001, when + dur); o.connect(g); g.connect(out); o.start(when); o.stop(when + dur + .02); }
+  function kick(when) { if (!ac) return; var o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, when); o.frequency.exponentialRampToValueAtTime(40, when + .15); g.gain.setValueAtTime(.0001, when); g.gain.exponentialRampToValueAtTime(.7, when + .003); g.gain.exponentialRampToValueAtTime(.001, when + .2); o.connect(g); g.connect(out); o.start(when); o.stop(when + .22); }
+  function hat(when) { if (!ac) return; var len = ac.sampleRate * .05, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) * Math.min(1, i / 64); var s = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000; g.gain.value = .18; s.buffer = buf; s.connect(hp); hp.connect(g); g.connect(out); s.start(when); }
+  var LEAD = 2.0; // seconds of look-ahead before the first beat
+  function start(sg) {
+    song = sg; notes = build(sg); score = 0; combo = 0; maxCombo = 0; hits = { perfect: 0, good: 0, miss: 0 }; judge = null;
+    $('menu').hidden = true; $('result').hidden = true;
+    // Wait (briefly) for audio to unlock. If it stays blocked, the game still
+    // runs on the page clock — silently — instead of freezing.
+    var a = ctxA(), began = false;
+    function go() { if (began) return; began = true; audioClock = !!(a && a.state === 'running'); t0 = now() + LEAD; playing = true; schedule(audioClock ? a : null); hud(); }
+    if (a && a.state !== 'running') { a.resume().then(go, go); setTimeout(go, 400); } else go();
+  }
+  function schedule(a) {
+    var sg = song;
+    if (a) { var beat = 60 / sg.bpm; for (var b = 0; b < sg.bars * 4 + 2; b++) { var w = t0 + b * beat; kick(w); hat(w + beat / 2); if (b % 4 === 0) tone(w, sg.root - 24 + sg.scale[(b / 4) % sg.scale.length], beat * 3.5, 'triangle', .25); } }
+  }
+  var audioClock = false;
+  function now() { return audioClock ? ac.currentTime : performance.now() / 1000; }
+  function hud() { $('score').textContent = score; $('combo').textContent = combo > 2 ? combo + '× combo' : song ? song.name : ''; }
+  function hit(lane) {
+    if (!playing) return; flashes[lane] = 1; var t = now() - t0, bestN = null, bestD = 1;
+    notes.forEach(function (n) { if (n.hit || n.miss || n.lane !== lane) return; var d = Math.abs(n.t - t); if (d < bestD) { bestD = d; bestN = n; } });
+    if (bestN && bestD < .16) { bestN.hit = true; var perfect = bestD < .06; combo++; maxCombo = Math.max(maxCombo, combo); score += (perfect ? 300 : 120) * (1 + Math.min(combo, 50) / 25) | 0; hits[perfect ? 'perfect' : 'good']++; judge = { text: perfect ? 'PERFECT' : 'GOOD', col: COLORS[lane], at: performance.now() }; if (audioClock) tone(Math.max(now(), t0 + bestN.t), bestN.pitch, .3, 'square', .09); if (navigator.vibrate) navigator.vibrate(8); }
+    else { combo = 0; }
+    hud();
+  }
+  function update() {
+    if (!playing) return; var t = now() - t0;
+    notes.forEach(function (n) { if (!n.hit && !n.miss && t - n.t > .18) { n.miss = true; combo = 0; hits.miss++; judge = { text: 'MISS', col: '#adb5bd', at: performance.now() }; hud(); } });
+    if (notes.length && t > notes[notes.length - 1].t + 1.2) finish();
+  }
+  function finish() {
+    playing = false; var total = notes.length, acc = (hits.perfect + hits.good * .6) / total, grade = acc > .95 ? 'S' : acc > .85 ? 'A' : acc > .7 ? 'B' : acc > .5 ? 'C' : 'D';
+    var b = best[song.id], isBest = !b || score > b.score; if (isBest) { best[song.id] = { score: score, grade: grade }; write(KEY, best); }
+    $('grade').textContent = grade; $('rScore').textContent = score.toLocaleString(); $('rText').textContent = hits.perfect + ' perfect · ' + hits.good + ' good · ' + hits.miss + ' missed · best combo ' + maxCombo + (isBest ? ' · new best!' : '');
+    $('result').hidden = false; $('again').focus();
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    var lw = Math.min(110, W / LANES), x0 = (W - lw * LANES) / 2, hitY = H - Math.max(120, H * .18), speed = H * .55, t = playing ? now() - t0 : -LEAD;
+    for (var l = 0; l < LANES; l++) { ctx.fillStyle = css('--lane'); ctx.fillRect(x0 + l * lw + 2, 0, lw - 4, H); if (flashes[l] > 0) { var g = ctx.createLinearGradient(0, hitY - 160, 0, hitY); g.addColorStop(0, 'transparent'); g.addColorStop(1, COLORS[l]); ctx.globalAlpha = flashes[l] * .45; ctx.fillStyle = g; ctx.fillRect(x0 + l * lw + 2, hitY - 160, lw - 4, 160); ctx.globalAlpha = 1; flashes[l] = Math.max(0, flashes[l] - .08); } }
+    ctx.fillStyle = css('--ink'); ctx.globalAlpha = .5; ctx.fillRect(x0, hitY - 1, lw * LANES, 3); ctx.globalAlpha = 1;
+    for (l = 0; l < LANES; l++) { ctx.strokeStyle = COLORS[l]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x0 + l * lw + lw / 2, hitY, lw * .3, 0, 7); ctx.stroke(); ctx.fillStyle = css('--muted'); ctx.font = '600 13px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(KEYS[l].toUpperCase(), x0 + l * lw + lw / 2, hitY + lw * .3 + 22); }
+    if (notes && playing) notes.forEach(function (n) { if (n.hit) return; var y = hitY - (n.t - t) * speed; if (y < -40 || y > H + 40) return; ctx.globalAlpha = n.miss ? .25 : 1; ctx.fillStyle = COLORS[n.lane]; ctx.beginPath(); ctx.arc(x0 + n.lane * lw + lw / 2, y, lw * .26, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x0 + n.lane * lw + lw / 2 - lw * .07, y - lw * .07, lw * .08, 0, 7); ctx.fill(); ctx.globalAlpha = 1; });
+    if (judge) { var age = (performance.now() - judge.at) / 600; if (age < 1) { ctx.globalAlpha = 1 - age; ctx.fillStyle = judge.col; ctx.font = '900 28px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(judge.text, W / 2, hitY - 190 - age * 20); ctx.globalAlpha = 1; } }
+  }
+  function loop() { update(); draw(); requestAnimationFrame(loop); }
+  c.addEventListener('pointerdown', function (e) { var lw = Math.min(110, W / LANES), x0 = (W - lw * LANES) / 2, l = Math.floor((e.clientX - x0) / lw); if (l >= 0 && l < LANES) hit(l); });
+  // Either home row plays the four lanes in order: A S D F, or J K L ; for the right hand (by key position, so other layouts work too).
+  var CODES = { KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3, KeyJ: 0, KeyK: 1, KeyL: 2, Semicolon: 3 };
+  addEventListener('keydown', function (e) { var l = CODES[e.code] != null ? CODES[e.code] : 'asdfjkl;'.indexOf(e.key.toLowerCase()) % 4; if (l >= 0 && !e.repeat) hit(l); if (e.key === 'Escape' && playing) { playing = false; showMenu(); } });
+  function showMenu() {
+    var box = $('songs'); box.textContent = '';
+    SONGS.forEach(function (sg) { var b = document.createElement('button'), bst = best[sg.id]; b.type = 'button'; b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = sg.name; b.lastChild.textContent = sg.bpm + ' bpm' + (bst ? ' · ' + bst.grade + ' ' + bst.score.toLocaleString() : ''); b.addEventListener('click', function () { start(sg); }); box.append(b); });
+    $('result').hidden = true; $('menu').hidden = false;
+  }
+  $('again').addEventListener('click', showMenu);
+  addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () { if (document.hidden && playing) { playing = false; if (ac) { out.gain.setTargetAtTime(0, ac.currentTime, .01); setTimeout(function () { if (document.hidden) ac.suspend(); }, 80); } showMenu(); } });
+  resize(); showMenu(); loop();
+})();
+</script>
+</body>
+</html>

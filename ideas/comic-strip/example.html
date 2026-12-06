@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Make a three-panel comic with characters, scenes, and speech bubbles, and save it as an image.">
+<meta name="jones:icon" content="💬">
+<title>Comic Strip Maker</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1efe9; --panel: #ffffff; --ink: #1c1b18; --muted: #7a756b; --line: #e0dcd2; --accent: #e03131; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0c; --panel: #1a1916; --ink: #ecE8e0; --muted: #a09a8f; --line: #2e2b27; --accent: #ff6b6b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0c; --panel: #1a1916; --ink: #ece8e0; --muted: #a09a8f; --line: #2e2b27; --accent: #ff6b6b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } h1 { margin: 0; font-size: 20px; flex: 1; }
+  /* Scene: the button steps through scenes; only the arrow opens the list (a transparent select over it). */
+  .split { position: relative; display: inline-flex; }
+  .split #shuffleBg { border-radius: 10px 0 0 10px; }
+  .split .pick { border-left: 0; border-radius: 0 10px 10px 0; display: inline-grid; place-items: center; padding: 0 10px; min-width: 38px; }
+  .split select { position: absolute; top: 0; right: 0; bottom: 0; width: 38px; opacity: 0; font-size: 16px; cursor: pointer; }
+  .split:focus-within .pick { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.15); cursor: pointer; }
+  .edit { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 10px; }
+  .tabs { display: flex; gap: 6px; } .tabs button { flex: 1; font: 700 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; } .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } @media (max-width: 520px) { .two { grid-template-columns: 1fr; } }
+  fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 0; display: grid; gap: 6px; min-width: 0; } legend { font: 600 12px -apple-system, sans-serif; color: var(--muted); padding: 0 4px; }
+  input, select { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; width: 100%; min-width: 0; }
+  .faces { display: flex; gap: 4px; flex-wrap: wrap; } .faces button { font-size: 20px; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 0; } .faces button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .muted { color: var(--muted); font-size: 12px; margin: 0; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>💬 Comic strip maker</h1><span class="split"><button type="button" class="btn" id="shuffleBg" aria-label="Next scene">🎨 Scene</button><span class="btn pick" aria-hidden="true">▾</span><select id="pickBg" aria-label="Choose a scene"><option value="plain">Plain</option><option value="city">City</option><option value="park">Park</option><option value="office">Office</option><option value="space">Space</option></select></span><button type="button" class="btn primary" id="save">Save PNG</button></header>
+  <canvas id="c" aria-label="Three-panel comic strip — tap a panel to edit it"></canvas>
+  <section class="edit"><div class="tabs" id="tabs"></div>
+    <div class="two"><fieldset><legend>Left character</legend><div class="faces" id="faceA"></div><input id="sayA" maxlength="70" placeholder="Speech (leave empty for none)" aria-label="Left character says"></fieldset><fieldset><legend>Right character</legend><div class="faces" id="faceB"></div><input id="sayB" maxlength="70" placeholder="Speech" aria-label="Right character says"></fieldset></div>
+    <div class="two"><label class="muted">Caption box<input id="cap" maxlength="50" aria-label="Caption"></label><label class="muted">Background<select id="bg" aria-label="Background"><option value="plain">Plain</option><option value="city">City</option><option value="park">Park</option><option value="office">Office</option><option value="space">Space</option></select></label></div>
+    <label class="muted">Title<input id="title" maxlength="40" aria-label="Strip title"></label></section>
+  <p class="muted">Tap a panel to edit it. Speech bubbles size themselves to the words.</p>
+</main>
+<script>
+(function () {
+  // The strip (three panels, title) is one key.
+  var KEY = 'comic:strip', W = 1200, H = 480, V = false, FACES = ['😀', '😐', '😲', '😡', '😭', '😏', '🤔', '😴', '🥳', '😱'];
+  var $ = function (id) { return document.getElementById(id); };
+  var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!s || !Array.isArray(s.panels) || s.panels.length !== 3) s = { title: 'Monday, Again', panels: [
+    { a: '😀', b: '😐', sayA: 'I’m going to be SO productive today!', sayB: '', cap: '8:59 AM', bg: 'office' },
+    { a: '🤔', b: '😏', sayA: 'Just checking one email first…', sayB: 'Famous last words.', cap: '9:01 AM', bg: 'office' },
+    { a: '😴', b: '😏', sayA: '', sayB: 'It’s 4pm, by the way.', cap: '', bg: 'office' } ] };
+  var cur = 0, c = $('c'), ctx = c.getContext('2d');
+  function save() { try { var j = JSON.stringify(s); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function wrap(t, maxW) { var words = t.split(/\s+/), out = [], line = ''; words.forEach(function (w) { var x = line ? line + ' ' + w : w; if (ctx.measureText(x).width > maxW && line) { out.push(line); line = w; } else line = x; }); if (line) out.push(line); return out; }
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function scene(bg, x, y, w, h) {
+    var dk = dark();
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    if (bg === 'city') { g.addColorStop(0, dk ? '#1b1f3b' : '#ffe8cc'); g.addColorStop(1, dk ? '#4a2b4f' : '#ffc9c9'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); for (var i = 0; i < 7; i++) { ctx.fillStyle = ['#495057', '#343a40', '#868e96'][i % 3]; var bw = w / 6, bh = h * (.3 + (i * 37 % 40) / 100); ctx.fillRect(x + i * bw - 10, y + h - bh - 40, bw - 8, bh); ctx.fillStyle = '#ffd43b'; for (var r = 0; r < 4; r++) ctx.fillRect(x + i * bw + 4, y + h - bh - 25 + r * 22, 10, 10); } }
+    else if (bg === 'park') { g.addColorStop(0, dk ? '#0f1b3d' : '#a5d8ff'); g.addColorStop(1, dk ? '#2a3a66' : '#e7f5ff'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); ctx.fillStyle = dk ? '#2b5a34' : '#8ce99a'; ctx.fillRect(x, y + h - 110, w, 110); ctx.fillStyle = '#2f9e44'; [.2, .75].forEach(function (f) { ctx.beginPath(); ctx.arc(x + w * f, y + h - 170, 55, 0, 7); ctx.fill(); ctx.fillStyle = '#8a5a2b'; ctx.fillRect(x + w * f - 8, y + h - 130, 16, 40); ctx.fillStyle = '#2f9e44'; }); }
+    else if (bg === 'office') { ctx.fillStyle = dk ? '#2a2d36' : '#f1f3f5'; ctx.fillRect(x, y, w, h); ctx.fillStyle = dk ? '#1c1e25' : '#dee2e6'; ctx.fillRect(x, y + h - 120, w, 120); ctx.fillStyle = dk ? '#1b2a4a' : '#a5d8ff'; ctx.fillRect(x + w * .55, y + 50, w * .35, 110); ctx.strokeStyle = '#868e96'; ctx.lineWidth = 4; ctx.strokeRect(x + w * .55, y + 50, w * .35, 110); ctx.beginPath(); ctx.moveTo(x + w * .725, y + 50); ctx.lineTo(x + w * .725, y + 160); ctx.stroke(); ctx.fillStyle = '#8a5a2b'; ctx.fillRect(x + 20, y + h - 150, w - 40, 14); }
+    else if (bg === 'space') { ctx.fillStyle = '#0b1026'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#fff'; for (var k = 0; k < 40; k++) ctx.fillRect(x + (k * 97) % w, y + (k * 53) % h, 2, 2); ctx.fillStyle = '#fab005'; ctx.beginPath(); ctx.arc(x + w * .8, y + 80, 36, 0, 7); ctx.fill(); }
+    else { ctx.fillStyle = dk ? '#26231c' : '#fff9db'; ctx.fillRect(x, y, w, h); for (var d = 0; d < w; d += 14) for (var e = 0; e < h; e += 14) { ctx.fillStyle = dk ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.05)'; ctx.beginPath(); ctx.arc(x + d, y + e, 2.5, 0, 7); ctx.fill(); } }
+    ctx.restore();
+  }
+  // Speech bubbles are measured first, then placed from the top of the panel so every tail can point down at its speaker.
+  function measure(text, pw) {
+    ctx.font = '700 22px "Comic Sans MS", "Chalkboard SE", "Marker Felt", sans-serif'; var lines = wrap(text.toUpperCase(), pw * .58), lh = 26;
+    return { lines: lines, lh: lh, w: Math.min(pw * .66, Math.max.apply(null, lines.map(function (l) { return ctx.measureText(l).width; })) + 36), h: lines.length * lh + 26 };
+  }
+  function bubble(m, bx, by, tailX, tailY) {
+    ctx.font = '700 22px "Comic Sans MS", "Chalkboard SE", "Marker Felt", sans-serif';
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, m.w, m.h, 22); else ctx.rect(bx, by, m.w, m.h); ctx.fill(); ctx.stroke();
+    var baseX = Math.max(bx + 26, Math.min(bx + m.w - 26, tailX)), bottom = by + m.h, tipY = Math.max(bottom + 14, tailY), tipX = baseX + Math.max(-40, Math.min(40, (tailX - baseX) * .7));
+    ctx.beginPath(); ctx.moveTo(baseX - 12, bottom - 2); ctx.lineTo(tipX, tipY); ctx.lineTo(baseX + 12, bottom - 2); ctx.fill(); ctx.stroke(); ctx.fillRect(baseX - 10, bottom - 5, 20, 5);
+    ctx.fillStyle = '#111'; ctx.textAlign = 'center'; m.lines.forEach(function (l, i) { ctx.fillText(l, bx + m.w / 2, by + 32 + i * m.lh); }); ctx.textAlign = 'left';
+  }
+  // A character: an emoji head centred on (x, y) with a torso starting at the chin, clipped to its panel.
+  function person(face, x, y, flip, col, R) {
+    ctx.save(); ctx.beginPath(); ctx.rect(R[0], R[1], R[2], R[3]); ctx.clip();
+    var top = y + 38, bottom = y + 200; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 54, bottom); ctx.lineTo(x - 54, top + 34); ctx.quadraticCurveTo(x - 54, top, x - 20, top); ctx.lineTo(x + 20, top); ctx.quadraticCurveTo(x + 54, top, x + 54, top + 34); ctx.lineTo(x + 54, bottom); ctx.closePath(); ctx.fill();
+    ctx.font = '96px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.translate(x, y); if (flip) ctx.scale(-1, 1); ctx.fillText(face, 0, 4); ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
+  // Side by side on wide screens, stacked on phones.
+  function rect(i) { var pad = 16, top = 50; if (V) { var ph2 = 400; return [pad, top + i * (ph2 + pad), W - pad * 2, ph2]; } var pw2 = (W - pad * 4) / 3; return [pad + i * (pw2 + pad), top, pw2, H - top - pad]; }
+  function layout() { V = innerWidth < 600; W = V ? 620 : 1200; H = V ? 50 + 3 * 416 : 480; c.width = W; c.height = H; }
+  function draw() {
+    var dk = dark(); ctx.fillStyle = dk ? '#17161a' : '#fff'; ctx.fillRect(0, 0, W, H); var pad = 16;
+    ctx.fillStyle = dk ? '#f1f0ec' : '#111'; ctx.font = '900 30px "Comic Sans MS", "Chalkboard SE", sans-serif'; ctx.fillText(s.title.toUpperCase(), pad, 36);
+    s.panels.forEach(function (p, i) { var R = rect(i), px = R[0], py = R[1], pw = R[2], ph = R[3]; scene(p.bg, px, py, pw, ph); var headY = py + ph - 130, ax = px + pw * .28, bxp = px + pw * .72; person(p.a, ax, headY, false, '#4dabf7', R); person(p.b, bxp, headY, true, '#ff8787', R);
+      var mA = p.sayA ? measure(p.sayA, pw) : null, mB = p.sayB ? measure(p.sayB, pw) : null, top = py + (p.cap ? 44 : 16), aim = headY - 56;
+      var yA = top, yB = mA ? top + mA.h + 10 : top;
+      // Not enough room to stack: let the reply overlap the first bubble a little, as comics do.
+      if (mB && yB + mB.h > aim - 18) yB = Math.max(top + (mA ? mA.h * .45 : 0), aim - 18 - mB.h);
+      if (mA) bubble(mA, px + 18, yA, ax, aim); if (mB) bubble(mB, px + pw - mB.w - 18, yB, bxp, aim);
+      if (p.cap) { ctx.font = '700 18px -apple-system, sans-serif'; var cw = ctx.measureText(p.cap).width + 20; ctx.fillStyle = '#fff3bf'; ctx.fillRect(px, py, cw, 30); ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.strokeRect(px, py, cw, 30); ctx.fillStyle = '#111'; ctx.fillText(p.cap, px + 10, py + 21); }
+      ctx.strokeStyle = dk ? '#000' : '#111'; ctx.lineWidth = 5; ctx.strokeRect(px, py, pw, ph); if (i === cur) { ctx.strokeStyle = '#e03131'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.strokeRect(px - 6, py - 6, pw + 12, ph + 12); ctx.setLineDash([]); } });
+  }
+  function faces(id, key) { var box = $(id); box.textContent = ''; FACES.forEach(function (f) { var b = document.createElement('button'); b.type = 'button'; b.textContent = f; b.setAttribute('aria-pressed', s.panels[cur][key] === f); b.addEventListener('click', function () { s.panels[cur][key] = f; save(); ui(); }); box.append(b); }); }
+  function ui() { var p = s.panels[cur], tabs = $('tabs'); tabs.textContent = ''; s.panels.forEach(function (_, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Panel ' + (i + 1); b.setAttribute('aria-pressed', i === cur); b.addEventListener('click', function () { cur = i; ui(); }); tabs.append(b); }); faces('faceA', 'a'); faces('faceB', 'b');
+    [['sayA', 'sayA'], ['sayB', 'sayB'], ['cap', 'cap']].forEach(function (x) { if (document.activeElement !== $(x[0])) $(x[0]).value = p[x[1]] || ''; }); $('bg').value = p.bg; if (document.activeElement !== $('title')) $('title').value = s.title; draw(); }
+  ['sayA', 'sayB', 'cap'].forEach(function (id) { $(id).addEventListener('input', function () { s.panels[cur][id] = $(id).value; save(); draw(); }); });
+  $('bg').addEventListener('change', function () { s.panels[cur].bg = $('bg').value; save(); draw(); });
+  $('title').addEventListener('input', function () { s.title = $('title').value; save(); draw(); });
+  var SCENES = ['plain', 'city', 'park', 'office', 'space'];
+  function setScene(b) { s.panels.forEach(function (p) { p.bg = b; }); save(); ui(); sceneLabel(); }
+  function sceneLabel() { var b = SCENES.indexOf(s.panels[0].bg) >= 0 ? s.panels[0].bg : 'plain'; $('shuffleBg').textContent = '🎨 ' + b.charAt(0).toUpperCase() + b.slice(1); $('pickBg').value = b; }
+  $('shuffleBg').addEventListener('click', function () { setScene(SCENES[(SCENES.indexOf(s.panels[0].bg) + 1) % SCENES.length]); });
+  $('pickBg').addEventListener('change', function () { setScene(this.value); });
+  sceneLabel();
+  c.addEventListener('click', function (e) { var r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H; for (var i = 0; i < 3; i++) { var R = rect(i); if (x >= R[0] - 8 && x <= R[0] + R[2] + 8 && y >= R[1] - 8 && y <= R[1] + R[3] + 8) { cur = i; ui(); return; } } });
+  addEventListener('resize', function () { var was = V; if ((innerWidth < 600) !== was) { layout(); draw(); } });
+  $('save').addEventListener('click', function () { var k = cur; cur = -1; draw(); var a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'comic.png'; document.body.append(a); a.click(); a.remove(); cur = k; draw(); });
+  addEventListener('storage', function (e) { if (e.key === KEY && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { try { var n = JSON.parse(e.newValue); if (n && Array.isArray(n.panels) && n.panels.length === 3) { s = n; ui(); sceneLabel(); } } catch (x) {} } });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); addEventListener('reliccolorschemechange', draw); new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  layout(); ui();
+})();
+</script>
+</body>
+</html>

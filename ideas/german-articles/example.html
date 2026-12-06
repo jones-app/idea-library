@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Sort 180 everyday German nouns into der, die, and das by tapping or swiping, with the rules that help.">
+<meta name="jones:icon" content="🇩🇪">
+<title>Der Die Das</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f2ee; --card: #ffffff; --ink: #1f1d1a; --muted: #77716a; --line: #e4dfd7; --der: #2f6fd6; --die: #d64045; --das: #2e9e5b; --chip: #ebe7e0; --accent: #1f1d1a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #121110; --card: #1e1c1a; --ink: #f1eee9; --muted: #a29a90; --line: #312d29; --der: #5b93f0; --die: #f0676b; --das: #4cc583; --chip: #2a2724; --accent: #f1eee9; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #121110; --card: #1e1c1a; --ink: #f1eee9; --muted: #a29a90; --line: #312d29; --der: #5b93f0; --die: #f0676b; --das: #4cc583; --chip: #2a2724; --accent: #f1eee9; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  header { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
+  header h1 { margin: 0; font-size: 19px; flex: 1; letter-spacing: -.01em; }
+  header h1 i { font-style: normal; } header h1 .a { color: var(--der); } header h1 .b { color: var(--die); } header h1 .c { color: var(--das); }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; min-height: 44px; min-width: 44px; padding: 0 14px; cursor: pointer; }
+  .icon { display: inline-grid; place-items: center; padding: 0; width: 44px; }
+  .icon svg { width: 22px; height: 22px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  button:focus-visible { outline: 3px solid var(--der); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; min-height: 52px; }
+  main { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; padding: 4px 14px max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+  .wrap { max-width: 520px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .hero { text-align: center; padding: 10px 0 0; }
+  .hero .big { font-size: 46px; font-weight: 900; letter-spacing: -.03em; line-height: 1; }
+  .hero p { color: var(--muted); margin: 8px 0 0; }
+  .modes { display: grid; gap: 10px; }
+  .mode { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-height: 70px; border-radius: 18px; }
+  .mode .ic { font-size: 28px; }
+  .mode b { display: block; font-size: 17px; }
+  .mode small { color: var(--muted); font-size: 13px; }
+  .label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { min-height: 38px; padding: 0 12px; border-radius: 99px; background: var(--chip); border-color: transparent; font-size: 14px; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .summary div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .summary b { display: block; font-size: 22px; }
+  .summary span { font-size: 12px; color: var(--muted); }
+  .topbar { display: flex; align-items: center; gap: 10px; }
+  .topbar .progress { flex: 1; height: 8px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+  .topbar .progress i { display: block; height: 100%; background: var(--accent); transition: width .25s; }
+  .topbar .meta { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  /* An explicit column: WebKit otherwise sizes the implicit one from the card's aspect ratio and height, pushing the card right. */
+  .stage { position: relative; flex: 1; min-height: 240px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; touch-action: none; }
+  .card { position: relative; width: min(100%, 360px); aspect-ratio: 4 / 4.2; max-height: 100%; background: var(--card); border: 2px solid var(--line); border-radius: 28px; box-shadow: 0 14px 30px rgba(0,0,0,.08); display: grid; align-content: center; justify-items: center; gap: 4px; padding: 18px; text-align: center; will-change: transform; transition: border-color .2s, background .2s; cursor: grab; }
+  .card .emoji { font-size: clamp(64px, 18vw, 96px); line-height: 1.1; }
+  .card .word { font-size: clamp(30px, 9vw, 42px); font-weight: 800; letter-spacing: -.02em; }
+  .card .word .art { font-weight: 800; }
+  .card .en { color: var(--muted); font-size: 15px; }
+  .card .plural { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .card .rule { margin-top: 10px; font-size: 14px; line-height: 1.35; background: var(--chip); border-radius: 12px; padding: 8px 10px; max-width: 100%; }
+  .card .tag { position: absolute; top: 14px; left: 14px; font-size: 12px; color: var(--muted); }
+  .card.der { border-color: var(--der); } .card.die { border-color: var(--die); } .card.das { border-color: var(--das); }
+  .card .verdict { position: absolute; top: 12px; right: 14px; font-weight: 800; font-size: 14px; }
+  .art.der { color: var(--der); } .art.die { color: var(--die); } .art.das { color: var(--das); }
+  .swipe-hint { position: absolute; inset: 0; pointer-events: none; display: flex; justify-content: space-between; align-items: center; padding: 0 2px; font-weight: 800; opacity: .0; }
+  .answers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .answers button { min-height: 74px; border: 0; border-radius: 20px; color: #fff; font-size: 24px; font-weight: 800; display: grid; align-content: center; justify-items: center; gap: 0; box-shadow: 0 5px 0 rgba(0,0,0,.18); transition: transform .08s, box-shadow .08s, opacity .2s; }
+  .answers button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+  .answers button small { font-size: 11px; font-weight: 600; opacity: .85; }
+  .answers .der { background: var(--der); } .answers .die { background: var(--die); } .answers .das { background: var(--das); }
+  .answers.locked button { opacity: .45; }
+  .answers.locked button.hit { opacity: 1; }
+  .next { min-height: 52px; font-weight: 700; }
+  .hintline { text-align: center; color: var(--muted); font-size: 13px; }
+  .bars { display: grid; gap: 8px; }
+  .bars .r { display: grid; grid-template-columns: 46px 1fr 70px; gap: 8px; align-items: center; font-weight: 700; }
+  .bars .t { height: 12px; background: var(--chip); border-radius: 99px; overflow: hidden; }
+  .bars .t i { display: block; height: 100%; border-radius: 99px; }
+  .bars .r span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .tricky { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tricky span { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px 10px; font-size: 14px; }
+  .fly { transition: transform .28s ease-in, opacity .28s ease-in; }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(6px); } }
+  @media (prefers-reduced-motion: reduce) { .fly { transition: opacity .2s; } .shake { animation: none; } .card { transition: none; } }
+</style>
+</head>
+<body>
+<header><h1><i class="a">der</i> · <i class="b">die</i> · <i class="c">das</i></h1><button type="button" id="sound" aria-label="Turn speech off">🔊</button><button type="button" id="home" class="icon" aria-label="Home" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5h4.75v-6h3.5v6h4.75V9"/></svg></button></header>
+<main id="main"></main>
+<script>
+(function () {
+  var PROG = 'german-articles:progress', STATS = 'german-articles:stats', PREFS = 'german-articles:prefs';
+  // [article, noun, plural ('' when there is none), emoji, meaning, category, hint?]
+  var W = [
+    ['der', 'Apfel', 'Äpfel', '🍎', 'apple', 'food'], ['die', 'Banane', 'Bananen', '🍌', 'banana', 'food'], ['die', 'Birne', 'Birnen', '🍐', 'pear', 'food'],
+    ['die', 'Erdbeere', 'Erdbeeren', '🍓', 'strawberry', 'food', 'Compound nouns take the article of their last part: die Beere.'],
+    ['die', 'Zitrone', 'Zitronen', '🍋', 'lemon', 'food'], ['die', 'Kartoffel', 'Kartoffeln', '🥔', 'potato', 'food'], ['die', 'Karotte', 'Karotten', '🥕', 'carrot', 'food'],
+    ['die', 'Tomate', 'Tomaten', '🍅', 'tomato', 'food'], ['das', 'Brot', 'Brote', '🍞', 'bread', 'food'], ['der', 'Käse', 'Käse', '🧀', 'cheese', 'food', 'Ends in -e but masculine – an exception worth remembering.'],
+    ['die', 'Butter', '', '🧈', 'butter', 'food'], ['das', 'Ei', 'Eier', '🥚', 'egg', 'food'], ['die', 'Milch', '', '🥛', 'milk', 'food'],
+    ['der', 'Kaffee', 'Kaffees', '☕', 'coffee', 'food'], ['der', 'Tee', 'Tees', '🍵', 'tea', 'food'], ['das', 'Wasser', 'Wasser', '💧', 'water', 'food'],
+    ['der', 'Saft', 'Säfte', '🧃', 'juice', 'food'], ['das', 'Bier', 'Biere', '🍺', 'beer', 'food', 'Most alcoholic drinks are masculine (der Wein, der Sekt) – but das Bier is the famous exception.'],
+    ['der', 'Wein', 'Weine', '🍷', 'wine', 'food', 'Most alcoholic drinks are masculine: der Wein, der Sekt, der Schnaps.'],
+    ['die', 'Suppe', 'Suppen', '🍲', 'soup', 'food'], ['der', 'Kuchen', 'Kuchen', '🍰', 'cake', 'food'], ['die', 'Torte', 'Torten', '🎂', 'layer cake', 'food'],
+    ['das', 'Eis', '', '🍦', 'ice cream', 'food'], ['die', 'Pizza', 'Pizzas', '🍕', 'pizza', 'food'], ['der', 'Reis', '', '🍚', 'rice', 'food'],
+    ['die', 'Nudel', 'Nudeln', '🍝', 'noodle', 'food'], ['das', 'Salz', 'Salze', '🧂', 'salt', 'food'], ['der', 'Honig', 'Honige', '🍯', 'honey', 'food', 'Nouns ending in -ig are masculine: der Honig, der Essig, der König.'],
+    ['die', 'Schokolade', 'Schokoladen', '🍫', 'chocolate', 'food'], ['die', 'Wurst', 'Würste', '🌭', 'sausage', 'food'],
+
+    ['das', 'Haus', 'Häuser', '🏠', 'house', 'home'], ['die', 'Tür', 'Türen', '🚪', 'door', 'home'], ['das', 'Fenster', 'Fenster', '🪟', 'window', 'home'],
+    ['der', 'Stuhl', 'Stühle', '🪑', 'chair', 'home'], ['das', 'Bett', 'Betten', '🛏️', 'bed', 'home'],
+    ['die', 'Glühbirne', 'Glühbirnen', '💡', 'light bulb', 'home', 'Compound nouns take the article of their last part: die Birne.'],
+    ['der', 'Schlüssel', 'Schlüssel', '🔑', 'key', 'home'], ['die', 'Uhr', 'Uhren', '⏰', 'clock', 'home'], ['das', 'Sofa', 'Sofas', '🛋️', 'sofa', 'home'],
+    ['die', 'Badewanne', 'Badewannen', '🛁', 'bathtub', 'home', 'Compound nouns take the article of their last part: die Wanne.'],
+    ['die', 'Dusche', 'Duschen', '🚿', 'shower', 'home'], ['der', 'Spiegel', 'Spiegel', '🪞', 'mirror', 'home'], ['das', 'Buch', 'Bücher', '📖', 'book', 'home'],
+    ['der', 'Bleistift', 'Bleistifte', '✏️', 'pencil', 'home', 'Compound nouns take the article of their last part: der Stift.'],
+    ['die', 'Kerze', 'Kerzen', '🕯️', 'candle', 'home'], ['der', 'Besen', 'Besen', '🧹', 'broom', 'home'], ['das', 'Telefon', 'Telefone', '☎️', 'telephone', 'home'],
+    ['der', 'Computer', 'Computer', '💻', 'computer', 'home', 'Machines and tools ending in -er are usually masculine: der Computer, der Drucker.'],
+    ['das', 'Handy', 'Handys', '📱', 'mobile phone', 'home'], ['die', 'Schere', 'Scheren', '✂️', 'scissors', 'home'],
+    ['der', 'Regenschirm', 'Regenschirme', '☂️', 'umbrella', 'home', 'Compound nouns take the article of their last part: der Schirm.'],
+    ['das', 'Geschenk', 'Geschenke', '🎁', 'present', 'home', 'Many nouns starting with Ge- are neuter: das Geschenk, das Gemüse, das Gebäude.'],
+    ['die', 'Brille', 'Brillen', '👓', 'glasses', 'home'], ['die', 'Kamera', 'Kameras', '📷', 'camera', 'home'], ['der', 'Brief', 'Briefe', '✉️', 'letter', 'home'],
+    ['die', 'Zeitung', 'Zeitungen', '📰', 'newspaper', 'home'], ['das', 'Bild', 'Bilder', '🖼️', 'picture', 'home'],
+
+    ['der', 'Hund', 'Hunde', '🐕', 'dog', 'animals'], ['die', 'Katze', 'Katzen', '🐈', 'cat', 'animals'], ['die', 'Maus', 'Mäuse', '🐭', 'mouse', 'animals'],
+    ['das', 'Pferd', 'Pferde', '🐎', 'horse', 'animals'], ['die', 'Kuh', 'Kühe', '🐄', 'cow', 'animals'], ['das', 'Schwein', 'Schweine', '🐖', 'pig', 'animals'],
+    ['das', 'Schaf', 'Schafe', '🐑', 'sheep', 'animals'], ['der', 'Vogel', 'Vögel', '🐦', 'bird', 'animals'], ['der', 'Fisch', 'Fische', '🐟', 'fish', 'animals'],
+    ['die', 'Ente', 'Enten', '🦆', 'duck', 'animals'], ['das', 'Huhn', 'Hühner', '🐔', 'chicken', 'animals'], ['der', 'Bär', 'Bären', '🐻', 'bear', 'animals'],
+    ['der', 'Löwe', 'Löwen', '🦁', 'lion', 'animals', 'Ends in -e but masculine: many male animals and people do this (der Löwe, der Affe, der Junge).'],
+    ['der', 'Elefant', 'Elefanten', '🐘', 'elephant', 'animals', 'Nouns ending in -ant are usually masculine: der Elefant, der Diamant.'],
+    ['die', 'Schlange', 'Schlangen', '🐍', 'snake', 'animals'], ['der', 'Frosch', 'Frösche', '🐸', 'frog', 'animals'], ['die', 'Biene', 'Bienen', '🐝', 'bee', 'animals'],
+    ['der', 'Schmetterling', 'Schmetterlinge', '🦋', 'butterfly', 'animals'], ['das', 'Kaninchen', 'Kaninchen', '🐇', 'rabbit', 'animals'],
+    ['der', 'Affe', 'Affen', '🐒', 'monkey', 'animals', 'Ends in -e but masculine, like der Löwe and der Hase.'],
+    ['die', 'Giraffe', 'Giraffen', '🦒', 'giraffe', 'animals'], ['das', 'Zebra', 'Zebras', '🦓', 'zebra', 'animals'], ['die', 'Spinne', 'Spinnen', '🕷️', 'spider', 'animals'],
+    ['der', 'Igel', 'Igel', '🦔', 'hedgehog', 'animals'], ['die', 'Eule', 'Eulen', '🦉', 'owl', 'animals'], ['der', 'Wal', 'Wale', '🐋', 'whale', 'animals'],
+    ['der', 'Hai', 'Haie', '🦈', 'shark', 'animals'], ['die', 'Schildkröte', 'Schildkröten', '🐢', 'tortoise', 'animals', 'Compound nouns take the article of their last part: die Kröte.'],
+    ['das', 'Eichhörnchen', 'Eichhörnchen', '🐿️', 'squirrel', 'animals'], ['der', 'Drache', 'Drachen', '🐉', 'dragon', 'animals'],
+
+    ['der', 'Baum', 'Bäume', '🌳', 'tree', 'nature'], ['die', 'Blume', 'Blumen', '🌸', 'flower', 'nature'], ['die', 'Sonne', 'Sonnen', '☀️', 'sun', 'nature'],
+    ['der', 'Mond', 'Monde', '🌙', 'moon', 'nature'], ['der', 'Stern', 'Sterne', '⭐', 'star', 'nature'], ['die', 'Wolke', 'Wolken', '☁️', 'cloud', 'nature'],
+    ['der', 'Regen', '', '🌧️', 'rain', 'nature', 'Weather words are usually masculine: der Regen, der Schnee, der Wind.'],
+    ['der', 'Schnee', '', '❄️', 'snow', 'nature', 'Weather words are usually masculine: der Regen, der Schnee, der Wind.'],
+    ['das', 'Feuer', 'Feuer', '🔥', 'fire', 'nature'], ['der', 'Berg', 'Berge', '⛰️', 'mountain', 'nature', 'Mountains are usually masculine: der Berg, der Brocken, der Mont Blanc.'],
+    ['das', 'Meer', 'Meere', '🌊', 'sea', 'nature'], ['der', 'Regenbogen', 'Regenbögen', '🌈', 'rainbow', 'nature', 'Compound nouns take the article of their last part: der Bogen.'],
+    ['das', 'Blatt', 'Blätter', '🍃', 'leaf', 'nature'], ['der', 'Pilz', 'Pilze', '🍄', 'mushroom', 'nature'], ['die', 'Rose', 'Rosen', '🌹', 'rose', 'nature'],
+    ['der', 'Kaktus', 'Kakteen', '🌵', 'cactus', 'nature', 'Nouns ending in -us are usually masculine: der Kaktus, der Rhythmus.'],
+    ['die', 'Insel', 'Inseln', '🏝️', 'island', 'nature'], ['der', 'Blitz', 'Blitze', '⚡', 'lightning', 'nature', 'Weather words are usually masculine: der Blitz, der Donner.'],
+    ['der', 'Wind', 'Winde', '💨', 'wind', 'nature', 'Weather words are usually masculine: der Regen, der Schnee, der Wind.'],
+
+    ['das', 'Auto', 'Autos', '🚗', 'car', 'town'], ['der', 'Bus', 'Busse', '🚌', 'bus', 'town'], ['der', 'Zug', 'Züge', '🚆', 'train', 'town'],
+    ['das', 'Fahrrad', 'Fahrräder', '🚲', 'bicycle', 'town', 'Compound nouns take the article of their last part: das Rad.'],
+    ['das', 'Flugzeug', 'Flugzeuge', '✈️', 'aeroplane', 'town', 'Compound nouns take the article of their last part: das Zeug.'],
+    ['das', 'Schiff', 'Schiffe', '🚢', 'ship', 'town'], ['die', 'Ampel', 'Ampeln', '🚦', 'traffic light', 'town'], ['die', 'Brücke', 'Brücken', '🌉', 'bridge', 'town'],
+    ['die', 'Kirche', 'Kirchen', '⛪', 'church', 'town'], ['das', 'Krankenhaus', 'Krankenhäuser', '🏥', 'hospital', 'town', 'Compound nouns take the article of their last part: das Haus.'],
+    ['die', 'Schule', 'Schulen', '🏫', 'school', 'town'], ['die', 'Bank', 'Banken', '🏦', 'bank', 'town'], ['das', 'Zelt', 'Zelte', '⛺', 'tent', 'town'],
+    ['die', 'Rakete', 'Raketen', '🚀', 'rocket', 'town'], ['der', 'Hubschrauber', 'Hubschrauber', '🚁', 'helicopter', 'town', 'Machines ending in -er are usually masculine: der Hubschrauber, der Computer.'],
+    ['das', 'Taxi', 'Taxis', '🚕', 'taxi', 'town'],
+
+    ['die', 'Hand', 'Hände', '✋', 'hand', 'body'], ['der', 'Fuß', 'Füße', '🦶', 'foot', 'body'],
+    ['das', 'Auge', 'Augen', '👁️', 'eye', 'body', 'Ends in -e but neuter – one of the few exceptions, like das Ende.'],
+    ['die', 'Nase', 'Nasen', '👃', 'nose', 'body'], ['der', 'Mund', 'Münder', '👄', 'mouth', 'body'], ['das', 'Ohr', 'Ohren', '👂', 'ear', 'body'],
+    ['der', 'Zahn', 'Zähne', '🦷', 'tooth', 'body'], ['das', 'Herz', 'Herzen', '❤️', 'heart', 'body'], ['das', 'Bein', 'Beine', '🦵', 'leg', 'body'],
+    ['der', 'Arm', 'Arme', '💪', 'arm', 'body'],
+    ['die', 'Jacke', 'Jacken', '🧥', 'jacket', 'clothes'], ['das', 'Hemd', 'Hemden', '👔', 'shirt', 'clothes'], ['das', 'Kleid', 'Kleider', '👗', 'dress', 'clothes'],
+    ['der', 'Schuh', 'Schuhe', '👟', 'shoe', 'clothes'], ['die', 'Hose', 'Hosen', '👖', 'trousers', 'clothes'], ['der', 'Hut', 'Hüte', '🎩', 'hat', 'clothes'],
+    ['die', 'Mütze', 'Mützen', '🧢', 'cap', 'clothes'], ['der', 'Schal', 'Schals', '🧣', 'scarf', 'clothes'],
+    ['der', 'Handschuh', 'Handschuhe', '🧤', 'glove', 'clothes', 'Compound nouns take the article of their last part: der Schuh.'],
+    ['die', 'Socke', 'Socken', '🧦', 'sock', 'clothes'], ['der', 'Ring', 'Ringe', '💍', 'ring', 'clothes'], ['die', 'Tasche', 'Taschen', '👜', 'bag', 'clothes'],
+    ['die', 'Krone', 'Kronen', '👑', 'crown', 'clothes'],
+
+    ['das', 'Mädchen', 'Mädchen', '👧', 'girl', 'people', 'Every noun ending in -chen is neuter – even das Mädchen.'],
+    ['der', 'Junge', 'Jungen', '👦', 'boy', 'people', 'Male people are masculine, even when the word ends in -e.'],
+    ['die', 'Frau', 'Frauen', '👩', 'woman', 'people'], ['der', 'Mann', 'Männer', '👨', 'man', 'people'],
+    ['das', 'Baby', 'Babys', '👶', 'baby', 'people', 'Babies and young beings are often neuter: das Baby, das Kind, das Kalb.'],
+    ['der', 'Koch', 'Köche', '🧑‍🍳', 'cook', 'people'], ['die', 'Gitarre', 'Gitarren', '🎸', 'guitar', 'people'], ['das', 'Klavier', 'Klaviere', '🎹', 'piano', 'people'],
+    ['die', 'Trommel', 'Trommeln', '🥁', 'drum', 'people'], ['der', 'Fußball', 'Fußbälle', '⚽', 'football', 'people', 'Compound nouns take the article of their last part: der Ball.'],
+    ['die', 'Freundschaft', 'Freundschaften', '🤝', 'friendship', 'people'], ['die', 'Zeichnung', 'Zeichnungen', '🎨', 'drawing', 'people'],
+    ['die', 'Musik', '', '🎵', 'music', 'people', 'Nouns ending in -ik are usually feminine: die Musik, die Physik.'],
+    ['die', 'Bäckerei', 'Bäckereien', '🥨', 'bakery', 'town', 'Nouns with the suffix -ei are feminine: die Bäckerei, die Polizei (but das Ei is just an egg).'],
+    ['das', 'Brötchen', 'Brötchen', '🥯', 'bread roll', 'food'], ['die', 'Gesundheit', '', '🩺', 'health', 'body'],
+    ['die', 'Information', 'Informationen', 'ℹ️', 'information', 'town'], ['die', 'Universität', 'Universitäten', '🎓', 'university', 'town'],
+    ['das', 'Spiel', 'Spiele', '🎲', 'game', 'people'], ['das', 'Instrument', 'Instrumente', '🎻', 'instrument', 'people', 'Nouns ending in -ment are usually neuter: das Instrument, das Dokument.'],
+    ['der', 'Frühling', 'Frühlinge', '🌱', 'spring', 'nature', 'Seasons are masculine, and so are nouns ending in -ling.'],
+    ['der', 'Sommer', 'Sommer', '🏖️', 'summer', 'nature', 'Seasons, months, and days are masculine: der Sommer, der Mai, der Montag.'],
+    ['der', 'Montag', 'Montage', '📅', 'Monday', 'nature', 'Days of the week are masculine: der Montag, der Freitag.'],
+    ['das', 'Gemüse', 'Gemüse', '🥦', 'vegetables', 'food', 'Many nouns starting with Ge- are neuter: das Gemüse, das Geschenk.'],
+    ['das', 'Obst', '', '🍏🍊', 'fruit', 'food'], ['die', 'Zwiebel', 'Zwiebeln', '🧅', 'onion', 'food'],
+    ['der', 'Knoblauch', '', '🧄', 'garlic', 'food'], ['die', 'Kirsche', 'Kirschen', '🍒', 'cherry', 'food'], ['die', 'Traube', 'Trauben', '🍇', 'grape', 'food'],
+    ['der', 'Pinguin', 'Pinguine', '🐧', 'penguin', 'animals'], ['der', 'Tiger', 'Tiger', '🐅', 'tiger', 'animals'], ['das', 'Kamel', 'Kamele', '🐫', 'camel', 'animals'],
+    ['die', 'Feder', 'Federn', '🪶', 'feather', 'nature'], ['der', 'Vulkan', 'Vulkane', '🌋', 'volcano', 'nature'], ['die', 'Welt', 'Welten', '🌍', 'world', 'nature']
+  ];
+  var CATS = { all: 'All', food: 'Food', home: 'Home', animals: 'Animals', nature: 'Nature', town: 'Town', body: 'Body', clothes: 'Clothes', people: 'People & fun' };
+  var WORDS = W.map(function (w) { return { a: w[0], n: w[1], p: w[2], e: w[3], m: w[4], c: w[5], h: w[6] || rule(w) }; });
+  function rule(w) {
+    var n = w[1];
+    if (/(ung|heit|keit|schaft|ion|tät)$/.test(n)) return 'Nouns ending in -' + n.match(/(ung|heit|keit|schaft|ion|tät)$/)[1] + ' are always feminine.';
+    if (/(chen|lein)$/.test(n)) return 'Nouns ending in -chen or -lein are always neuter.';
+    if (/ling$/.test(n)) return 'Nouns ending in -ling are masculine.';
+    if (w[0] === 'die' && /e$/.test(n)) return 'Most nouns ending in -e are feminine.';
+    return '';
+  }
+
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  var prefs = read(PREFS, null) || {}; if (!CATS[prefs.cat]) prefs.cat = 'all'; if (prefs.sound == null) prefs.sound = true;
+  function prog() { var p = read(PROG, null); return p && typeof p === 'object' ? p : {}; }
+  function stats() { var s = read(STATS, null); return s && typeof s === 'object' ? s : { answered: 0, correct: 0, bestStreak: 0, bestSpeed: 0 }; }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- Speech ----------
+  var voice = null;
+  function pickVoice() { if (!window.speechSynthesis) return; var vs = speechSynthesis.getVoices(); voice = vs.filter(function (v) { return /^de(-|_|$)/i.test(v.lang); })[0] || null; }
+  if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function say(text) {
+    if (!prefs.sound || !window.speechSynthesis) return;
+    try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; if (voice) u.voice = voice; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {}
+  }
+  var soundBtn = document.getElementById('sound');
+  function syncSound() { soundBtn.textContent = prefs.sound ? '🔊' : '🔇'; soundBtn.setAttribute('aria-label', prefs.sound ? 'Turn speech off' : 'Turn speech on'); }
+  soundBtn.addEventListener('click', function () { prefs.sound = !prefs.sound; write(PREFS, prefs); syncSound(); });
+  if (!window.speechSynthesis) soundBtn.hidden = true;
+  syncSound();
+
+  // ---------- Picking words (Leitner boxes 0–5) ----------
+  function pool() { return WORDS.filter(function (w) { return prefs.cat === 'all' || w.c === prefs.cat; }); }
+  function pickWord(exclude) {
+    var p = prog(), list = pool().filter(function (w) { return exclude.indexOf(w.n) < 0; });
+    if (!list.length) list = pool();
+    var total = 0, weights = list.map(function (w) { var box = p[w.n] == null ? 1.5 : p[w.n]; var wt = Math.pow(2, 5 - box); total += wt; return wt; });
+    var r = Math.random() * total;
+    for (var i = 0; i < list.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+
+  // ---------- Screens ----------
+  var main = document.getElementById('main'), homeBtn = document.getElementById('home');
+  var game = null;
+  function home() {
+    game = null; homeBtn.hidden = true; stopClock();
+    var p = prog(), s = stats(), words = pool(), mastered = WORDS.filter(function (w) { return p[w.n] >= 4; }).length, review = WORDS.filter(function (w) { return p[w.n] != null && p[w.n] <= 1; }).length;
+    main.innerHTML = '<div class="wrap">' +
+      '<div class="hero"><div class="big"><span class="art der">der</span> <span class="art die">die</span> <span class="art das">das</span></div><p>Learn the article that belongs with each noun.</p></div>' +
+      '<div class="summary"><div><b>' + mastered + '</b><span>of ' + WORDS.length + ' mastered</span></div><div><b>' + (s.answered ? Math.round(100 * s.correct / s.answered) + '%' : '–') + '</b><span>accuracy</span></div><div><b>' + (s.bestSpeed || '–') + '</b><span>best speed round</span></div></div>' +
+      '<div class="modes">' +
+      '<button type="button" class="mode" data-act="classic"><span class="ic">🎯</span><span><b>Practice round</b><small>20 nouns · words you miss come back more often</small></span></button>' +
+      '<button type="button" class="mode" data-act="speed"><span class="ic">⚡</span><span><b>Speed round</b><small>60 seconds · as many as you can</small></span></button>' +
+      '<button type="button" class="mode" data-act="review"' + (review ? '' : ' disabled') + '><span class="ic">🔁</span><span><b>Tricky words</b><small>' + (review ? review + ' words you’ve been getting wrong' : 'Words you get wrong will collect here') + '</small></span></button>' +
+      '<button type="button" class="mode" data-act="progress"><span class="ic">📊</span><span><b>Progress</b><small>Mastery by article and category</small></span></button></div>' +
+      '<div><div class="label">Topic · ' + words.length + ' nouns</div><div class="chips">' + Object.keys(CATS).map(function (k) { return '<button type="button" data-cat="' + k + '" aria-pressed="' + (prefs.cat === k) + '">' + CATS[k] + '</button>'; }).join('') + '</div></div>' +
+      '<p class="hintline">Tap der / die / das, press 1 2 3, or swipe the card ← ↑ →</p></div>';
+  }
+  function start(mode) {
+    var p = prog(), list = null;
+    if (mode === 'review') list = WORDS.filter(function (w) { return p[w.n] != null && p[w.n] <= 1; }).sort(function () { return Math.random() - 0.5; }).slice(0, 20);
+    game = { mode: mode, i: 0, n: mode === 'speed' ? Infinity : mode === 'review' ? list.length : 20, list: list, recent: [], right: 0, wrong: 0, streak: 0, best: 0, missed: [], answered: false };
+    homeBtn.hidden = false;
+    if (mode === 'speed') { game.end = performance.now() + 60000; tick(); }
+    next();
+  }
+  var clock = null;
+  function stopClock() { if (clock) { cancelAnimationFrame(clock); clock = null; } }
+  function tick() {
+    stopClock();
+    (function loop() {
+      if (!game || game.mode !== 'speed') return;
+      var left = Math.max(0, game.end - performance.now()), m = document.getElementById('meta'), bar = document.getElementById('bar');
+      if (m) m.textContent = '⏱ ' + Math.ceil(left / 1000) + 's · ' + game.right;
+      if (bar) bar.style.width = (left / 600) + '%';
+      if (left <= 0) { finish(); return; }
+      clock = requestAnimationFrame(loop);
+    })();
+  }
+  function next() {
+    if (!game) return;
+    if (game.i >= game.n) return finish();
+    var w = game.list ? game.list[game.i] : pickWord(game.recent);
+    game.word = w; game.answered = false;
+    game.recent.push(w.n); if (game.recent.length > 8) game.recent.shift();
+    var meta = game.mode === 'speed' ? '⏱ 60s · 0' : (game.i + 1) + ' / ' + game.n + (game.streak > 2 ? ' · 🔥' + game.streak : '');
+    main.innerHTML = '<div class="wrap"><div class="topbar"><div class="progress"><i id="bar" style="width:' + (game.mode === 'speed' ? 100 : 100 * game.i / game.n) + '%"></i></div><span class="meta" id="meta">' + meta + '</span></div>' +
+      '<div class="stage" id="stage"><div class="card" id="card" tabindex="-1"><span class="tag">' + CATS[w.c] + '</span><div class="emoji" aria-hidden="true">' + w.e + '</div><div class="word"><span class="art" id="art">___</span> ' + esc(w.n) + '</div><div class="en">' + esc(w.m) + '</div><div id="after"></div></div></div>' +
+      '<div class="answers" id="answers"><button type="button" class="der" data-a="der">der<small>1 · ←</small></button><button type="button" class="die" data-a="die">die<small>2 · ↑</small></button><button type="button" class="das" data-a="das">das<small>3 · →</small></button></div>' +
+      '<button type="button" class="next" id="nextBtn" hidden>Weiter →</button></div>';
+    main.scrollLeft = 0;
+    if (game.mode === 'speed') tick();
+    bindSwipe();
+  }
+  function answer(a) {
+    if (!game || game.answered) return;
+    var w = game.word, ok = a === w.a, p = prog(), s = stats();
+    game.answered = true;
+    p[w.n] = ok ? Math.min(5, (p[w.n] == null ? 1 : p[w.n]) + 1) : 0; write(PROG, p);
+    s.answered++; if (ok) s.correct++;
+    if (ok) { game.right++; game.streak++; game.best = Math.max(game.best, game.streak); } else { game.wrong++; game.streak = 0; game.missed.push(w); }
+    s.bestStreak = Math.max(s.bestStreak || 0, game.best); write(STATS, s);
+    var card = document.getElementById('card'), art = document.getElementById('art');
+    art.textContent = w.a; art.className = 'art ' + w.a; card.classList.add(w.a);
+    [].forEach.call(document.querySelectorAll('#answers button'), function (b) { if (b.dataset.a === w.a) b.classList.add('hit'); });
+    document.getElementById('answers').classList.add('locked');
+    var verdict = document.createElement('span'); verdict.className = 'verdict art ' + (ok ? w.a : 'die'); verdict.textContent = ok ? '✓ Richtig' : '✗ ' + a + ' → ' + w.a; card.appendChild(verdict);
+    document.getElementById('after').innerHTML = '<div class="plural">' + (w.p ? 'Plural: die ' + esc(w.p) : 'No plural') + '</div>' + (w.h ? '<div class="rule">💡 ' + esc(w.h) + '</div>' : '');
+    say(w.a + ' ' + w.n);
+    if (navigator.vibrate) navigator.vibrate(ok ? 12 : [40, 40, 40]);
+    game.i++;
+    if (ok) {
+      later(function () { flyAway(a, next); }, game.mode === 'speed' ? 350 : (w.h ? 1500 : 900));
+    } else {
+      card.style.transform = ''; card.classList.add('shake');
+      if (game.mode === 'speed') { game.end -= 3000; later(next, 1400); }
+      else { var nb = document.getElementById('nextBtn'); nb.hidden = false; nb.focus(); }
+    }
+  }
+  var pending = null;
+  function later(fn, ms) { clearTimeout(pending); var g = game; pending = setTimeout(function () { if (game === g) fn(); }, ms); }
+  function flyAway(a, done) {
+    var card = document.getElementById('card'); if (!card) return done();
+    var t = { der: 'translate(-140%, 0) rotate(-14deg)', die: 'translate(0, -130%)', das: 'translate(140%, 0) rotate(14deg)' }[a];
+    card.classList.add('fly'); if (!reduced) card.style.transform = t; card.style.opacity = '0';
+    setTimeout(done, 260);
+  }
+  function finish() {
+    stopClock(); clearTimeout(pending);
+    var g = game, s = stats();
+    if (g.mode === 'speed' && g.right > (s.bestSpeed || 0)) { s.bestSpeed = g.right; write(STATS, s); }
+    var total = g.right + g.wrong;
+    main.innerHTML = '<div class="wrap"><div class="hero"><div class="big">' + (g.wrong === 0 && total ? '🏆' : g.right / Math.max(1, total) >= 0.8 ? '🎉' : '💪') + '</div><p style="font-size:20px;color:var(--ink);font-weight:800">' + g.right + ' of ' + total + ' right</p><p>' + (g.mode === 'speed' ? 'Speed round' + (g.right >= (s.bestSpeed || 0) && g.right ? ' – new best!' : ' · best ' + s.bestSpeed) : 'Best streak: ' + g.best) + '</p></div>' +
+      (g.missed.length ? '<div><div class="label">To practise</div><div class="tricky">' + g.missed.filter(function (w, i, a) { return a.indexOf(w) === i; }).map(function (w) { return '<span><b class="art ' + w.a + '">' + w.a + '</b> ' + esc(w.n) + '</span>'; }).join('') + '</div></div>' : '') +
+      '<button type="button" class="primary" data-act="' + g.mode + '">Play again</button><button type="button" data-act="home">Home</button></div>';
+    game = null;
+  }
+  function progress() {
+    homeBtn.hidden = false;
+    var p = prog(), byArt = { der: [0, 0], die: [0, 0], das: [0, 0] }, byCat = {};
+    WORDS.forEach(function (w) { byArt[w.a][1]++; if (p[w.n] >= 4) byArt[w.a][0]++; byCat[w.c] = byCat[w.c] || [0, 0]; byCat[w.c][1]++; if (p[w.n] >= 4) byCat[w.c][0]++; });
+    var tricky = WORDS.filter(function (w) { return p[w.n] === 0; });
+    main.innerHTML = '<div class="wrap"><h2 style="margin:6px 0 0">Progress</h2><p class="hintline" style="text-align:left;margin:0">A noun counts as mastered after four right answers in a row.</p>' +
+      '<div class="label">By article</div><div class="bars">' + ['der', 'die', 'das'].map(function (a) { var v = byArt[a]; return '<div class="r"><span class="art ' + a + '">' + a + '</span><div class="t"><i style="width:' + (100 * v[0] / v[1]) + '%;background:var(--' + a + ')"></i></div><span>' + v[0] + ' / ' + v[1] + '</span></div>'; }).join('') + '</div>' +
+      '<div class="label">By topic</div><div class="bars">' + Object.keys(byCat).map(function (c) { var v = byCat[c]; return '<div class="r" style="grid-template-columns:110px 1fr 60px"><span style="font-weight:600">' + CATS[c] + '</span><div class="t"><i style="width:' + (100 * v[0] / v[1]) + '%;background:var(--accent)"></i></div><span>' + v[0] + ' / ' + v[1] + '</span></div>'; }).join('') + '</div>' +
+      (tricky.length ? '<div class="label">Got wrong last time</div><div class="tricky">' + tricky.map(function (w) { return '<span><b class="art ' + w.a + '">' + w.a + '</b> ' + esc(w.n) + '</span>'; }).join('') + '</div>' : '') +
+      '<button type="button" data-act="reset" style="margin-top:6px">Reset progress</button><button type="button" class="primary" data-act="home">Back</button></div>';
+  }
+
+  // ---------- Swipe ----------
+  function bindSwipe() {
+    var stage = document.getElementById('stage'), card = document.getElementById('card'), st = null;
+    stage.addEventListener('pointerdown', function (e) { if (game.answered) return; st = { x: e.clientX, y: e.clientY, id: e.pointerId }; stage.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+    stage.addEventListener('pointermove', function (e) {
+      if (!st || e.pointerId !== st.id) return;
+      var dx = e.clientX - st.x, dy = Math.min(0, e.clientY - st.y);
+      card.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + dx / 18 + 'deg)';
+      var a = pick(dx, dy); card.classList.remove('der', 'die', 'das'); if (a) card.classList.add(a);
+    });
+    function end(e) {
+      if (!st || e.pointerId !== st.id) return;
+      var dx = e.clientX - st.x, dy = Math.min(0, e.clientY - st.y), a = pick(dx, dy); st = null;
+      card.style.transition = '';
+      if (a && !game.answered) { card.classList.remove('der', 'die', 'das'); card.style.transform = ''; answer(a); }
+      else { card.style.transform = ''; card.classList.remove('der', 'die', 'das'); }
+    }
+    stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  }
+  function pick(dx, dy) { var t = 70; if (-dy > t && -dy > Math.abs(dx)) return 'die'; if (dx < -t) return 'der'; if (dx > t) return 'das'; return null; }
+
+  // ---------- Events ----------
+  main.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a) answer(b.dataset.a);
+    else if (b.id === 'nextBtn') next();
+    else if (b.dataset.cat) { prefs.cat = b.dataset.cat; write(PREFS, prefs); home(); }
+    else if (b.dataset.act === 'classic' || b.dataset.act === 'speed' || b.dataset.act === 'review') start(b.dataset.act);
+    else if (b.dataset.act === 'progress') progress();
+    else if (b.dataset.act === 'home') home();
+    else if (b.dataset.act === 'reset') { if (confirm('Reset all progress and stats?')) { write(PROG, {}); write(STATS, { answered: 0, correct: 0, bestStreak: 0, bestSpeed: 0 }); progress(); } }
+  });
+  homeBtn.addEventListener('click', home);
+  addEventListener('keydown', function (e) {
+    if (!game || e.metaKey || e.ctrlKey || e.altKey) return;
+    var a = { '1': 'der', '2': 'die', '3': 'das', ArrowLeft: 'der', ArrowUp: 'die', ArrowRight: 'das' }[e.key];
+    if (a && !game.answered) { e.preventDefault(); answer(a); }
+    else if (game.answered && (e.key === 'Enter' || e.key === ' ') && !document.getElementById('nextBtn').hidden) { e.preventDefault(); next(); }
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && window.speechSynthesis) speechSynthesis.cancel(); });
+  addEventListener('storage', function (e) { if (!game && (e.key === PROG || e.key === STATS || e.key === PREFS)) { prefs = read(PREFS, prefs) || prefs; if (!CATS[prefs.cat]) prefs.cat = 'all'; home(); } });
+  home();
+})();
+</script>
+</body>
+</html>

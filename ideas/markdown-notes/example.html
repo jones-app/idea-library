@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Quick notes with Markdown preview, pinning, and search.">
+<meta name="jones:icon" content="📝">
+<title>Notes</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f6f3; --surface: #ffffff; --fg: #1f1e1b; --muted: #75716a; --line: #e6e3dc; --accent: #c2410c; --code: #f1efe9; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #121110; --surface: #1b1a18; --fg: #ecebe6; --muted: #a09c93; --line: #2d2b27; --accent: #fb8c4b; --code: #26241f; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #121110; --surface: #1b1a18; --fg: #ecebe6; --muted: #a09c93; --line: #2d2b27; --accent: #fb8c4b; --code: #26241f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .app { max-width: 720px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); gap: 10px; }
+  .top { display: flex; gap: 8px; align-items: center; }
+  input[type="search"] { flex: 1; min-width: 0; font: inherit; color: var(--fg); min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 0 12px; }
+  .btn { font: inherit; color: var(--fg); min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .tags { display: flex; gap: 6px; overflow-x: auto; }
+  .tags button { flex: none; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; padding: 0 10px; }
+  .tags button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .note { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit; color: var(--fg); }
+  .note b { display: block; }
+  .note span { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .note .pin { float: right; }
+  .editor { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  [hidden] { display: none !important; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; }
+  .bar .spacer { flex: 1; }
+  textarea { flex: 1; min-height: 50vh; font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; resize: vertical; }
+  .preview { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; min-height: 50vh; overflow-wrap: anywhere; }
+  .preview h1, .preview h2, .preview h3 { line-height: 1.25; margin: 14px 0 6px; }
+  .preview code { background: var(--code); border-radius: 5px; padding: 1px 5px; font-size: .9em; }
+  .preview pre { background: var(--code); border-radius: 10px; padding: 10px; overflow-x: auto; }
+  .preview pre code { background: none; padding: 0; }
+  .preview blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--accent); color: var(--muted); }
+  .preview a { color: var(--accent); }
+  .preview li.task { list-style: none; margin-left: -20px; }
+  .preview li.task label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  .preview li.task input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .meta { font-size: 12px; color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #tags { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><input type="search" id="q" placeholder="Search notes" aria-label="Search notes"><button type="button" class="btn primary" id="new">＋ New</button></div>
+  <div class="tags" id="tags" role="group" aria-label="Filter by tag"></div>
+  <div class="list" id="list"></div>
+  <section class="editor" id="editor" hidden>
+    <div class="bar"><button type="button" class="btn" id="back">‹ All notes</button><span class="spacer"></span><button type="button" class="btn" id="pinBtn">Pin</button><button type="button" class="btn" id="mode">Preview</button><button type="button" class="btn" id="del">Delete</button></div>
+    <textarea id="text" aria-label="Note in Markdown"></textarea>
+    <div class="preview" id="preview" hidden></div>
+    <div class="meta" id="meta"></div>
+  </section>
+</div>
+<script>
+(function () {
+  // Each note is its own key; the list is rebuilt from the keys, so notes
+  // written on two paired phones simply both appear.
+  var NOTE = 'notes:note:', MAX = 180;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); return true; } catch (e) { return false; } }
+  function keys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(NOTE) === 0 && !/:unreadable$/.test(k)) out.push(k); } } catch (e) {} return out; }
+  if (!keys().length) {
+    write(NOTE + 'welcome', { text: '# Welcome to your notebook\n\nWrite in **Markdown**. Add #tags anywhere to filter by them.\n\n## Checklists\n- [x] Try the preview\n- [ ] Tick a box in preview mode\n- [ ] Pin a note to keep it on top\n\n> Notes save as you type and stay on this device.\n\n`code` and [links](https://example.com) work too. #welcome', pinned: true, at: Date.now() });
+    write(NOTE + 'groceries', { text: '# Groceries\n- [ ] Oat milk\n- [ ] Tomatoes\n- [ ] Basil\n- [x] Coffee beans\n\n#shopping', pinned: false, at: Date.now() - 3600000 });
+    write(NOTE + 'ideas', { text: '# Weekend ideas\n1. Bike to the lake\n2. Try the new bakery\n3. Finish the puzzle\n\n#plans', pinned: false, at: Date.now() - 86400000 });
+  }
+  var openKey = null, tag = null, previewing = false;
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // A small, safe Markdown renderer: everything is escaped before formatting.
+  function md(src) {
+    var out = [], lines = src.split('\n'), inCode = false, list = null, taskIndex = 0;
+    function inline(t) { return esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>'); }
+    function close() { if (list) { out.push('</' + list + '>'); list = null; } }
+    lines.forEach(function (l) {
+      if (/^```/.test(l)) { close(); out.push(inCode ? '</code></pre>' : '<pre><code>'); inCode = !inCode; return; }
+      if (inCode) { out.push(esc(l) + '\n'); return; }
+      var m;
+      if ((m = /^(#{1,3})\s+(.*)/.exec(l))) { close(); out.push('<h' + m[1].length + '>' + inline(m[2]) + '</h' + m[1].length + '>'); }
+      else if ((m = /^\s*[-*]\s+\[( |x)\]\s+(.*)/i.exec(l))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push('<li class="task"><label><input type="checkbox" data-task="' + (taskIndex++) + '"' + (m[1] !== ' ' ? ' checked' : '') + '>' + inline(m[2]) + '</label></li>'); }
+      else if ((m = /^\s*[-*]\s+(.*)/.exec(l))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push('<li>' + inline(m[1]) + '</li>'); }
+      else if ((m = /^\s*\d+\.\s+(.*)/.exec(l))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push('<li>' + inline(m[1]) + '</li>'); }
+      else if ((m = /^>\s?(.*)/.exec(l))) { close(); out.push('<blockquote>' + inline(m[1]) + '</blockquote>'); }
+      else if (!l.trim()) { close(); }
+      else { close(); out.push('<p>' + inline(l) + '</p>'); }
+    });
+    close(); if (inCode) out.push('</code></pre>');
+    return out.join('');
+  }
+  function title(n) { var first = (n.text.split('\n').find(function (l) { return l.trim(); }) || 'Untitled').replace(/^#+\s*/, ''); return first.slice(0, 60); }
+  function tagsOf(n) { return (n.text.match(/(^|\s)#([\w-]{2,})/g) || []).map(function (t) { return t.trim().slice(1).toLowerCase(); }); }
+  function notes() { return keys().map(function (k) { var n = read(k, null); if (n && typeof n.text === 'string') { n.key = k; return n; } return null; }).filter(Boolean).sort(function (a, b) { return (b.pinned - a.pinned) || b.at - a.at; }); }
+  function renderList() {
+    var all = notes(), q = $('q').value.toLowerCase().trim(), tagSet = {};
+    all.forEach(function (n) { tagsOf(n).forEach(function (t) { tagSet[t] = 1; }); });
+    var tb = $('tags'); tb.textContent = '';
+    Object.keys(tagSet).sort().forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.textContent = '#' + t; b.setAttribute('aria-pressed', String(tag === t)); b.addEventListener('click', function () { tag = tag === t ? null : t; renderList(); }); tb.append(b); });
+    var list = $('list'); list.textContent = '';
+    var shown = all.filter(function (n) { return (!q || n.text.toLowerCase().indexOf(q) >= 0) && (!tag || tagsOf(n).indexOf(tag) >= 0); });
+    shown.forEach(function (n) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'note';
+      if (n.pinned) b.append(Object.assign(document.createElement('span'), { className: 'pin', textContent: '📌' }));
+      b.append(Object.assign(document.createElement('b'), { textContent: title(n) }), Object.assign(document.createElement('span'), { textContent: n.text.split('\n').slice(1).join(' ').replace(/[#*>`\[\]-]/g, '').trim() || new Date(n.at).toLocaleString() }));
+      b.addEventListener('click', function () { open(n.key); }); list.append(b);
+    });
+    if (!shown.length) list.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: all.length ? 'No notes match.' : 'No notes yet — tap New.' }));
+  }
+  function open(key) {
+    openKey = key; var n = read(key, { text: '', pinned: false, at: Date.now() });
+    $('text').value = n.text; $('list').hidden = true; $('tags').hidden = true; $('editor').hidden = false;
+    setPreview(false); $('pinBtn').textContent = n.pinned ? 'Unpin' : 'Pin'; meta(n); if (!n.text) $('text').focus();
+  }
+  function meta(n) { var w = (n.text.match(/\S+/g) || []).length; $('meta').textContent = w + ' words · edited ' + new Date(n.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function setPreview(on) { previewing = on; $('text').hidden = on; $('preview').hidden = !on; $('mode').textContent = on ? 'Edit' : 'Preview'; if (on) $('preview').innerHTML = md($('text').value); }
+  var saveT; $('text').addEventListener('input', function () { clearTimeout(saveT); saveT = setTimeout(function () { var n = read(openKey, { pinned: false }); n.text = $('text').value; n.at = Date.now(); write(openKey, n); meta(n); }, 300); });
+  $('preview').addEventListener('change', function (e) {
+    var i = e.target.dataset && e.target.dataset.task; if (i == null) return;
+    var n = 0, text = $('text').value.replace(/^(\s*[-*]\s+\[)( |x)(\])/gim, function (all, a, x, b) { return n++ === Number(i) ? a + (e.target.checked ? 'x' : ' ') + b : all; });
+    $('text').value = text; var note = read(openKey, {}); note.text = text; note.at = Date.now(); write(openKey, note); meta(note);
+  });
+  $('mode').addEventListener('click', function () { setPreview(!previewing); });
+  $('back').addEventListener('click', function () { clearTimeout(saveT); var n = read(openKey, null); if (n && !$('text').value.trim()) { try { localStorage.removeItem(openKey); } catch (e) {} } else if (n) { n.text = $('text').value; write(openKey, n); } openKey = null; $('editor').hidden = true; $('list').hidden = false; $('tags').hidden = false; renderList(); });
+  $('pinBtn').addEventListener('click', function () { var n = read(openKey, {}); n.pinned = !n.pinned; write(openKey, n); this.textContent = n.pinned ? 'Unpin' : 'Pin'; });
+  $('del').addEventListener('click', function () { if (!confirm('Delete this note?')) return; try { localStorage.removeItem(openKey); } catch (e) {} $('back').click(); });
+  $('new').addEventListener('click', function () { if (keys().length >= MAX) { alert('Notebook is full.'); return; } var k = NOTE + Date.now().toString(36); write(k, { text: '', pinned: false, at: Date.now() }); open(k); });
+  $('q').addEventListener('input', renderList);
+  renderList();
+})();
+</script>
+</body>
+</html>

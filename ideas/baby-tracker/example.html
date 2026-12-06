@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Log feeds, naps, and nappies one-handed, with a night mode for 3am.">
+<meta name="jones:icon" content="👶">
+<title>Baby Log</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f3fb; --surface: #ffffff; --fg: #221d2e; --muted: #6f6782; --line: #e4def0; --feed: #f783ac; --sleep: #748ffc; --nappy: #ffd43b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0c13; --surface: #17141e; --fg: #e9e4f3; --muted: #9b93ad; --line: #28233331; --feed: #c2255c; --sleep: #4263eb; --nappy: #e0b000; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e0c13; --surface: #17141e; --fg: #e9e4f3; --muted: #9b93ad; --line: #28233331; --feed: #c2255c; --sleep: #4263eb; --nappy: #e0b000; }
+  /* Night mode: very dim, warm, and low contrast for 3am. */
+  body.night { --bg: #0a0706; --surface: #140e0b; --fg: #b8927a; --muted: #7a604e; --line: #2a1e17; --feed: #5c2436; --sleep: #252d5a; --nappy: #574600; }
+  body.night .big .nappy { color: #e0c98a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 20px; }
+  header button { min-height: 40px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 0 12px; font: inherit; font-size: 14px; }
+  .big { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .big button { min-height: 110px; border-radius: 24px; border: 0; font: 700 18px -apple-system, sans-serif; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .big button span { font-size: 34px; }
+  .big button small { font-weight: 500; font-size: 13px; opacity: .9; }
+  .big .feedL, .big .feedR { background: var(--feed); } .big .sleep { background: var(--sleep); } .big .nappy { background: var(--nappy); color: #3a2e00; }
+  .big .running { outline: 5px solid var(--fg); outline-offset: 2px; }
+  button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .timer { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px; text-align: center; }
+  .timer b { font: 700 38px ui-monospace, monospace; font-variant-numeric: tabular-nums; display: block; }
+  .timer button { margin-top: 8px; min-height: 48px; min-width: 160px; border-radius: 14px; border: 0; background: var(--fg); color: var(--bg); font: 700 16px -apple-system, sans-serif; }
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .totals div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+  .totals b { display: block; font-size: 18px; color: var(--fg); }
+  h2 { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .line { display: flex; flex-direction: column; }
+  .ev { display: grid; grid-template-columns: 58px 28px 1fr auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .ev time { color: var(--muted); font-size: 14px; }
+  .ev button { border: 0; background: none; color: var(--muted); min-width: 36px; min-height: 36px; }
+  .nappyPick { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+  .nappyPick button { min-height: 48px; min-width: 80px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title">Our baby · today</h1><button type="button" id="nightBtn">🌙 Night mode</button></header>
+  <div class="big">
+    <button type="button" class="feedL" data-kind="feed" data-side="L"><span>🍼</span>Feed left<small id="lastL"></small></button>
+    <button type="button" class="feedR" data-kind="feed" data-side="R"><span>🍼</span>Feed right<small id="lastR"></small></button>
+    <button type="button" class="sleep" data-kind="sleep"><span>😴</span>Sleep<small id="lastSleep"></small></button>
+    <button type="button" class="nappy" id="nappyBtn"><span>🧷</span>Nappy<small id="lastNappy"></small></button>
+  </div>
+  <section class="timer" id="timer" hidden><div id="timerLabel"></div><b id="timerTime">00:00</b><button type="button" id="stop">Stop &amp; save</button></section>
+  <section class="timer" id="nappyPick" hidden><div>What kind?</div><div class="nappyPick"><button type="button" data-n="wet">💧 Wet</button><button type="button" data-n="dirty">💩 Dirty</button><button type="button" data-n="both">Both</button></div></section>
+  <div class="totals"><div>Feeds<b id="tFeeds"></b></div><div>Sleep<b id="tSleep"></b></div><div>Nappies<b id="tNappy"></b></div></div>
+  <h2>Today</h2>
+  <div class="line" id="line"></div>
+</main>
+<script>
+(function () {
+  // Events are stored one key per day; a running timer in its own key, so a
+  // feed started on one parent's phone shows up on the other.
+  var DAY = 'baby:day:', RUN = 'baby:running', SET = 'baby:settings', KEEP = 60;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function remove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function dkey(t) { var d = new Date(t); return DAY + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var settings = read(SET, { name: 'Our baby', nightFrom: 21, nightTo: 7, night: 'auto' });
+  function events(t) { var v = read(dkey(t), []); return Array.isArray(v) ? v : []; }
+  function add(ev) { var k = dkey(ev.at), l = events(ev.at); l.push(ev); write(k, l); }
+  if (!read(dkey(Date.now()), null) && !read(RUN, null)) {
+    var n = Date.now(), m = 60000; [['feed', 'L', 300, 14], ['nappy', 'wet', 250], ['sleep', null, 200, 80], ['feed', 'R', 90, 12], ['nappy', 'dirty', 70]].forEach(function (e, i) { var at = n - e[2] * m; if (new Date(at).getDate() === new Date(n).getDate()) add({ id: 's' + i, kind: e[0], side: e[0] === 'feed' ? e[1] : undefined, type: e[0] === 'nappy' ? e[1] : undefined, at: at, dur: e[3] ? e[3] * m : undefined }); });
+  }
+  function fmtDur(ms) { var mins = Math.round(ms / 60000); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
+  function hm(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function ago(t) { var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm ago'; }
+  function isNight() { if (settings.night !== 'auto') return settings.night === 'on'; var h = new Date().getHours(); return h >= settings.nightFrom || h < settings.nightTo; }
+  function render() {
+    $('title').textContent = settings.name + ' · today';
+    document.body.classList.toggle('night', isNight());
+    $('nightBtn').textContent = settings.night === 'auto' ? '🌙 Auto' : settings.night === 'on' ? '🌙 On' : '☀️ Off';
+    var today = events(Date.now()).concat(events(Date.now() - 86400000).filter(function (e) { return Date.now() - e.at < 86400000; })).sort(function (a, b) { return b.at - a.at; });
+    function last(pred) { var e = today.find(pred); return e ? ago(e.at) : '—'; }
+    $('lastL').textContent = last(function (e) { return e.kind === 'feed' && e.side === 'L'; }); $('lastR').textContent = last(function (e) { return e.kind === 'feed' && e.side === 'R'; });
+    $('lastSleep').textContent = last(function (e) { return e.kind === 'sleep'; }); $('lastNappy').textContent = last(function (e) { return e.kind === 'nappy'; });
+    var mine = events(Date.now());
+    $('tFeeds').textContent = mine.filter(function (e) { return e.kind === 'feed'; }).length;
+    $('tSleep').textContent = fmtDur(mine.filter(function (e) { return e.kind === 'sleep'; }).reduce(function (s, e) { return s + (e.dur || 0); }, 0));
+    $('tNappy').textContent = mine.filter(function (e) { return e.kind === 'nappy'; }).length;
+    var line = $('line'); line.textContent = '';
+    mine.slice().sort(function (a, b) { return b.at - a.at; }).forEach(function (e) {
+      var row = document.createElement('div'); row.className = 'ev';
+      var text = e.kind === 'feed' ? 'Feed · ' + (e.side === 'L' ? 'left' : 'right') + (e.dur ? ' · ' + fmtDur(e.dur) : '') : e.kind === 'sleep' ? 'Sleep · ' + fmtDur(e.dur || 0) : 'Nappy · ' + e.type;
+      var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete ' + text);
+      del.onclick = function () { if (!confirm('Delete this entry?')) return; write(dkey(e.at), events(e.at).filter(function (x) { return x.id !== e.id; })); render(); };
+      row.append(Object.assign(document.createElement('time'), { textContent: hm(e.at) }), document.createTextNode(e.kind === 'feed' ? '🍼' : e.kind === 'sleep' ? '😴' : '🧷'), Object.assign(document.createElement('span'), { textContent: text }), del);
+      line.append(row);
+    });
+    if (!mine.length) line.append(Object.assign(document.createElement('p'), { textContent: 'Nothing logged yet today.', style: 'color:var(--muted)' }));
+    var run = read(RUN, null);
+    document.querySelectorAll('.big [data-kind]').forEach(function (b) { b.classList.toggle('running', !!run && run.kind === b.dataset.kind && (run.side || '') === (b.dataset.side || '')); });
+    $('timer').hidden = !run;
+    if (run) $('timerLabel').textContent = run.kind === 'feed' ? 'Feeding · ' + (run.side === 'L' ? 'left' : 'right') + ' side' : 'Sleeping since ' + hm(run.at);
+  }
+  function stop() { var run = read(RUN, null); if (!run) return; add({ id: Date.now().toString(36), kind: run.kind, side: run.side, at: run.at, dur: Date.now() - run.at }); remove(RUN); render(); }
+  document.querySelectorAll('.big [data-kind]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var run = read(RUN, null);
+      if (run && run.kind === b.dataset.kind && (run.side || '') === (b.dataset.side || '')) return stop();
+      if (run) stop();
+      write(RUN, { kind: b.dataset.kind, side: b.dataset.side || undefined, at: Date.now() }); if (navigator.vibrate) navigator.vibrate(30); render();
+    });
+  });
+  $('stop').onclick = stop;
+  $('nappyBtn').onclick = function () { $('nappyPick').hidden = !$('nappyPick').hidden; };
+  document.querySelectorAll('[data-n]').forEach(function (b) { b.onclick = function () { add({ id: Date.now().toString(36), kind: 'nappy', type: b.dataset.n, at: Date.now() }); $('nappyPick').hidden = true; if (navigator.vibrate) navigator.vibrate(20); render(); }; });
+  $('nightBtn').onclick = function () { settings.night = settings.night === 'auto' ? 'on' : settings.night === 'on' ? 'off' : 'auto'; write(SET, settings); render(); };
+  $('title').onclick = function () { var n = prompt('Baby’s name', settings.name); if (n) { settings.name = n.slice(0, 24); write(SET, settings); render(); } };
+  setInterval(function () { var run = read(RUN, null); if (run) { var s = Math.floor((Date.now() - run.at) / 1000); $('timerTime').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); } }, 500);
+  setInterval(render, 60000);
+  // Keep a rolling window of days so the log stays inside Jones's key budget.
+  try { var cutoff = dkey(Date.now() - KEEP * 86400000); for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(DAY) === 0 && !/:unreadable$/.test(k) && k < cutoff) localStorage.removeItem(k); } } catch (e) {}
+  render();
+})();
+</script>
+</body>
+</html>

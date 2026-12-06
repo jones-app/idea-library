@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Draw a matching set of simple SVG icons on a grid and save them all.">
+<meta name="jones:icon" content="🔣">
+<title>Icon Set Designer</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f7; --panel: #ffffff; --ink: #1b1e25; --muted: #6d7280; --line: #e1e4ea; --grid: #eef0f4; --accent: #4263eb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0f13; --panel: #171a20; --ink: #e8eaf0; --muted: #9096a4; --line: #2a2e37; --grid: #20242c; --accent: #748ffc; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0f13; --panel: #171a20; --ink: #e8eaf0; --muted: #9096a4; --line: #2a2e37; --grid: #20242c; --accent: #748ffc; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } h1 { margin: 0; font-size: 20px; flex: 1; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 12px; } @media (max-width: 640px) { .work { grid-template-columns: 1fr; } }
+  .canvas { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
+  svg.ed { width: 100%; aspect-ratio: 1; display: block; touch-action: none; cursor: crosshair; }
+  svg.ed:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Drawing tools on the first row, editing tools on the second. */
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .tools .break { flex-basis: 100%; height: 0; } .tools button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; min-width: 42px; padding: 0 10px; } .tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .side { display: grid; gap: 10px; align-content: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .set { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .set button { aspect-ratio: 1; min-width: 0; background: var(--bg); border: 2px solid transparent; border-radius: 10px; padding: 8px; color: var(--ink); } .set button[aria-pressed="true"] { border-color: var(--accent); } .set svg { width: 100%; height: 100%; display: block; }
+  .row { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); } .row input { flex: 1; accent-color: var(--accent); }
+  .sizes { display: flex; gap: 10px; align-items: end; color: var(--ink); } .sizes svg { display: block; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🔣 Icon set designer</h1><button type="button" class="btn" id="undo">Undo</button><button type="button" class="btn primary" id="export">Save SVGs</button></header>
+  <div class="work">
+    <section class="canvas"><svg class="ed" id="ed" viewBox="0 0 24 24" tabindex="0" aria-label="Icon editor on a 24 by 24 grid — tap and drag to draw; with Move, arrow keys nudge the selected shape"></svg>
+      <div class="tools" id="tools"><button type="button" data-t="line">╱ Line</button><button type="button" data-t="rect">▭ Box</button><button type="button" data-t="circle">◯ Circle</button><button type="button" data-t="dot">• Dot</button><span class="break" aria-hidden="true"></span><button type="button" data-t="move">✥ Move</button><button type="button" data-t="scale">⤡ Resize</button><button type="button" data-t="erase">⌫ Erase</button><button type="button" id="clear">Clear</button></div></section>
+    <div class="side">
+      <section class="card"><h2>Your set</h2><div class="set" id="set"></div></section>
+      <section class="card"><h2>Stroke — shared by the whole set</h2><div class="row">thin <input type="range" id="sw" min="1" max="3" step=".25" aria-label="Stroke width"> bold</div><div class="row" style="margin-top:6px">square <input type="range" id="rad" min="0" max="1" step="1" aria-label="Round caps"> round</div></section>
+      <section class="card"><h2>At real sizes</h2><div class="sizes" id="sizes"></div></section>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  // The set (up to 12 icons as lists of shapes, plus shared stroke style) is one key.
+  var KEY = 'iconset:current', N = 12;
+  var $ = function (id) { return document.getElementById(id); };
+  var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!d || !Array.isArray(d.icons) || d.icons.length !== N) { d = { sw: 2, round: 1, icons: [] }; for (var i = 0; i < N; i++) d.icons.push([]);
+    d.icons[0] = [['rect', 3, 10, 18, 11], ['line', 3, 10, 12, 3], ['line', 12, 3, 21, 10], ['rect', 10, 15, 4, 6]];
+    d.icons[1] = [['circle', 11, 11, 7], ['line', 16, 16, 21, 21]];
+    d.icons[2] = [['circle', 12, 8, 4], ['line', 4, 21, 6, 15], ['line', 6, 15, 18, 15], ['line', 18, 15, 20, 21]];
+    d.icons[3] = [['rect', 3, 5, 18, 14], ['line', 3, 6, 12, 13], ['line', 12, 13, 21, 6]];
+    d.icons[4] = [['circle', 12, 12, 9], ['line', 12, 7, 12, 12], ['line', 12, 12, 16, 14]]; }
+  var cur = 0, tool = 'line', hist = [], picked = -1;
+  function save() { try { var j = JSON.stringify(d); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function shapeSVG(s) { if (s[0] === 'line') return '<line x1="' + s[1] + '" y1="' + s[2] + '" x2="' + s[3] + '" y2="' + s[4] + '"/>'; if (s[0] === 'rect') return '<rect x="' + s[1] + '" y="' + s[2] + '" width="' + s[3] + '" height="' + s[4] + '" rx="' + (d.round ? 2 : 0) + '"/>'; if (s[0] === 'circle') return '<circle cx="' + s[1] + '" cy="' + s[2] + '" r="' + s[3] + '"/>'; if (s[0] === 'dot') return '<circle cx="' + s[1] + '" cy="' + s[2] + '" r="' + (d.sw * .6) + '" fill="currentColor" stroke="none"/>'; return ''; }
+  function iconSVG(list, size, extra) { return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="' + d.sw + '" stroke-linecap="' + (d.round ? 'round' : 'square') + '" stroke-linejoin="' + (d.round ? 'round' : 'miter') + '"' + (extra || '') + '>' + list.map(shapeSVG).join('') + '</svg>'; }
+  var drawing = null;
+  function render() {
+    var ed = $('ed'), g = ''; for (var i = 0; i <= 24; i++) g += '<line x1="' + i + '" y1="0" x2="' + i + '" y2="24" stroke="var(--grid)" stroke-width="' + (i % 4 ? .05 : .1) + '"/><line x1="0" y1="' + i + '" x2="24" y2="' + i + '" stroke="var(--grid)" stroke-width="' + (i % 4 ? .05 : .1) + '"/>';
+    g += '<rect x="2" y="2" width="20" height="20" fill="none" stroke="var(--accent)" stroke-width=".06" stroke-dasharray=".3 .3" opacity=".6"/>';
+    var list = d.icons[cur].concat(drawing ? [drawing] : []);
+    if (picked >= d.icons[cur].length || (tool !== 'move' && tool !== 'scale')) picked = -1;
+    // The shape picked with Move is traced in the accent colour on top.
+    // With Resize, the picked shape shows the handles a drag can move.
+    var hs = picked < 0 || tool !== 'scale' ? '' : handles(d.icons[cur][picked]).map(function (h) { return '<circle cx="' + h[0] + '" cy="' + h[1] + '" r=".55" fill="var(--accent)"/>'; }).join('');
+    var mark = picked >= 0 ? '<g fill="none" stroke="var(--accent)" stroke-width="' + (d.sw + .8) + '" stroke-linecap="round" stroke-linejoin="round" opacity=".45">' + shapeSVG(d.icons[cur][picked]).replace('fill="currentColor" stroke="none"', 'fill="var(--accent)" stroke="none"') + '</g>' : '';
+    ed.innerHTML = g + mark + '<g fill="none" stroke="currentColor" stroke-width="' + d.sw + '" stroke-linecap="' + (d.round ? 'round' : 'square') + '" stroke-linejoin="' + (d.round ? 'round' : 'miter') + '">' + list.map(shapeSVG).join('') + '</g>' + hs;
+    var set = $('set'); set.textContent = ''; d.icons.forEach(function (ic, i) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = iconSVG(ic, 24, ' style="width:100%;height:100%"'); b.setAttribute('aria-label', 'Icon ' + (i + 1) + (ic.length ? '' : ' (empty)')); b.setAttribute('aria-pressed', i === cur); b.addEventListener('click', function () { cur = i; hist = []; picked = -1; render(); }); set.append(b); });
+    $('sizes').innerHTML = [16, 24, 32, 48].map(function (s) { return iconSVG(d.icons[cur], s); }).join('');
+    document.querySelectorAll('[data-t]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.t === tool); }); $('sw').value = d.sw; $('rad').value = d.round; $('undo').disabled = !hist.length;
+  }
+  function pt(e) { var r = $('ed').getBoundingClientRect(); return [Math.max(0, Math.min(24, Math.round((e.clientX - r.left) / r.width * 24))), Math.max(0, Math.min(24, Math.round((e.clientY - r.top) / r.height * 24)))]; }
+  var start = null, moving = null, resizing = null;
+  // The shape nearest a grid point (within reach), or -1.
+  // Icons are strokes, so what counts is how close the point is to a shape's outline, not to its middle.
+  function seg(px, py, ax, ay, bx, by) { var vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l)) : 0; return Math.hypot(px - ax - t * vx, py - ay - t * vy); }
+  function outline(s, x, y) {
+    if (s[0] === 'line') return seg(x, y, s[1], s[2], s[3], s[4]);
+    if (s[0] === 'circle') return Math.abs(Math.hypot(x - s[1], y - s[2]) - s[3]);
+    if (s[0] === 'rect') { var x2 = s[1] + s[3], y2 = s[2] + s[4]; return Math.min(seg(x, y, s[1], s[2], x2, s[2]), seg(x, y, x2, s[2], x2, y2), seg(x, y, x2, y2, s[1], y2), seg(x, y, s[1], y2, s[1], s[2])); }
+    return Math.hypot(x - s[1], y - s[2]);
+  }
+  // The shape whose outline is nearest a grid point (within reach), or -1; later shapes win ties, as they sit on top.
+  function hit(p, reach) { var best = -1, bd = reach; d.icons[cur].forEach(function (s, i) { var dist = outline(s, p[0], p[1]); if (dist <= bd) { bd = dist; best = i; } }); return best; }
+  // Resize: a line's ends, a box's corners (the opposite corner stays put), and a circle's edge.
+  function handles(s) {
+    if (s[0] === 'line') return [[s[1], s[2]], [s[3], s[4]]];
+    if (s[0] === 'rect') return [[s[1], s[2]], [s[1] + s[3], s[2]], [s[1] + s[3], s[2] + s[4]], [s[1], s[2] + s[4]]];
+    if (s[0] === 'circle') return [[s[1] + s[3], s[2]]];
+    return [];
+  }
+  function nearest(s, p) { var best = 0, bd = Infinity; handles(s).forEach(function (h, i) { var dd = Math.hypot(h[0] - p[0], h[1] - p[1]); if (dd < bd) { bd = dd; best = i; } }); return best; }
+  function resized(s, grab, p) {
+    if (s[0] === 'line') return grab === 0 ? ['line', p[0], p[1], s[3], s[4]] : ['line', s[1], s[2], p[0], p[1]];
+    if (s[0] === 'rect') { var o = handles(s)[(grab + 2) % 4]; return ['rect', Math.min(o[0], p[0]), Math.min(o[1], p[1]), Math.max(1, Math.abs(p[0] - o[0])), Math.max(1, Math.abs(p[1] - o[1]))]; }
+    if (s[0] === 'circle') { var rr = Math.max(1, Math.round(Math.hypot(p[0] - s[1], p[1] - s[2]))); return ['circle', s[1], s[2], Math.min(rr, s[1], s[2], 24 - s[1], 24 - s[2]) || 1]; }
+    return s;
+  }
+  // Shift a shape by whole grid steps, kept on the 24×24 board.
+  function shifted(s, dx, dy) {
+    var t = s.slice(), xs = s[0] === 'line' ? [s[1], s[3]] : s[0] === 'rect' ? [s[1], s[1] + s[3]] : s[0] === 'circle' ? [s[1] - s[3], s[1] + s[3]] : [s[1], s[1]], ys = s[0] === 'line' ? [s[2], s[4]] : s[0] === 'rect' ? [s[2], s[2] + s[4]] : s[0] === 'circle' ? [s[2] - s[3], s[2] + s[3]] : [s[2], s[2]];
+    dx = Math.max(-Math.min.apply(0, xs), Math.min(24 - Math.max.apply(0, xs), dx)); dy = Math.max(-Math.min.apply(0, ys), Math.min(24 - Math.max.apply(0, ys), dy));
+    t[1] += dx; t[2] += dy; if (s[0] === 'line') { t[3] += dx; t[4] += dy; } return t;
+  }
+  $('ed').addEventListener('pointerdown', function (e) { var p = pt(e); $('ed').setPointerCapture(e.pointerId); start = p;
+    if (tool === 'erase') { var list = d.icons[cur], best = hit(p, 1.5); if (best >= 0) { hist.push(JSON.stringify(list)); list.splice(best, 1); save(); render(); } start = null; return; }
+    if (tool === 'scale') { picked = hit(p, 2); resizing = picked >= 0 ? { shape: d.icons[cur][picked].slice(), grab: nearest(d.icons[cur][picked], p), before: JSON.stringify(d.icons[cur]) } : null; render(); if (!resizing) start = null; return; }
+    if (tool === 'move') { picked = hit(p, 2); moving = picked >= 0 ? { from: p, shape: d.icons[cur][picked].slice(), before: JSON.stringify(d.icons[cur]) } : null; render(); if (!moving) start = null; return; }
+    if (tool === 'dot') { hist.push(JSON.stringify(d.icons[cur])); d.icons[cur].push(['dot', p[0], p[1]]); save(); render(); start = null; } });
+  $('ed').addEventListener('pointermove', function (e) { if (!start) return; var p = pt(e), a = start;
+    if (moving) { d.icons[cur][picked] = shifted(moving.shape, p[0] - moving.from[0], p[1] - moving.from[1]); render(); return; }
+    if (resizing) { d.icons[cur][picked] = resized(resizing.shape, resizing.grab, p); render(); return; }
+    drawing = tool === 'line' ? ['line', a[0], a[1], p[0], p[1]] : tool === 'rect' ? ['rect', Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1])] : ['circle', a[0], a[1], Math.round(Math.hypot(p[0] - a[0], p[1] - a[1]))]; render(); });
+  function end() { if (!start) return; start = null;
+    if (moving) { if (JSON.stringify(d.icons[cur]) !== moving.before) { hist.push(moving.before); save(); } moving = null; render(); return; }
+    if (resizing) { if (JSON.stringify(d.icons[cur]) !== resizing.before) { hist.push(resizing.before); save(); } resizing = null; render(); return; } if (drawing && (drawing[0] === 'line' ? drawing[1] !== drawing[3] || drawing[2] !== drawing[4] : drawing[3] > 0 && (drawing[0] === 'circle' || drawing[4] > 0))) { hist.push(JSON.stringify(d.icons[cur])); if (d.icons[cur].length < 40) d.icons[cur].push(drawing); save(); if (navigator.vibrate) navigator.vibrate(6); } drawing = null; render(); }
+  $('ed').addEventListener('pointerup', end); $('ed').addEventListener('pointercancel', function () { if (moving) { d.icons[cur] = JSON.parse(moving.before); moving = null; } if (resizing) { d.icons[cur] = JSON.parse(resizing.before); resizing = null; } start = null; drawing = null; render(); });
+  // Keyboard, with the editor focused: arrows nudge the picked shape (Shift: 4 squares), [ and ] pick the previous or
+  // next shape, Delete removes it, Escape lets go. Arrows with nothing picked pick the newest shape and switch to Move.
+  $('ed').addEventListener('keydown', function (e) {
+    var list = d.icons[cur], step = e.shiftKey ? 4 : 1, dir = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!list.length) return;
+    if (e.key === '[' || e.key === ']') { tool = 'move'; picked = picked < 0 ? list.length - 1 : (picked + (e.key === ']' ? 1 : list.length - 1)) % list.length; e.preventDefault(); render(); return; }
+    if (e.key === 'Escape' && picked >= 0) { picked = -1; e.preventDefault(); render(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && picked >= 0) { hist.push(JSON.stringify(list)); list.splice(picked, 1); picked = -1; save(); e.preventDefault(); render(); return; }
+    if (!dir) return;
+    e.preventDefault(); if (picked < 0) { tool = 'move'; picked = list.length - 1; render(); return; }
+    var moved = shifted(list[picked], dir[0], dir[1]); if (JSON.stringify(moved) === JSON.stringify(list[picked])) return;
+    hist.push(JSON.stringify(list)); list[picked] = moved; save(); render();
+  });
+  document.querySelectorAll('[data-t]').forEach(function (b) { b.addEventListener('click', function () { tool = b.dataset.t; render(); }); });
+  $('clear').addEventListener('click', function () { if (!d.icons[cur].length) return; hist.push(JSON.stringify(d.icons[cur])); d.icons[cur] = []; save(); render(); });
+  $('undo').addEventListener('click', function () { var h = hist.pop(); if (h) { d.icons[cur] = JSON.parse(h); picked = -1; save(); render(); } });
+  $('sw').addEventListener('input', function () { d.sw = +$('sw').value; save(); render(); });
+  $('rad').addEventListener('input', function () { d.round = +$('rad').value; save(); render(); });
+  $('export').addEventListener('click', function () { var n = 0; d.icons.forEach(function (ic, i) { if (!ic.length) return; setTimeout(function () { var a = document.createElement('a'); a.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSVG(ic, 24)); a.download = 'icon-' + String(i + 1).padStart(2, '0') + '.svg'; document.body.append(a); a.click(); a.remove(); }, n++ * 300); }); });
+  addEventListener('storage', function (e) { if (e.key === KEY && !start) { try { var v = JSON.parse(e.newValue); if (v && Array.isArray(v.icons) && v.icons.length === N) { d = v; render(); } } catch (x) {} } });
+  render();
+})();
+</script>
+</body>
+</html>

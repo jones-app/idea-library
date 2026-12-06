@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Heads Up–style charades: hold the phone to your forehead and guess the movie.">
+<meta name="jones:icon" content="🎭">
+<title>Heads Up Charades</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f8f0ff; --card: #ffffff; --ink: #2a1740; --muted: #8a78a3; --line: #eadcf7; --accent: #7c3aed; --good: #16a34a; --pass: #ea580c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #150d20; --card: #20162e; --ink: #f1e9fb; --muted: #a897c0; --line: #33254a; --accent: #a78bfa; --good: #4ade80; --pass: #fb923c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #150d20; --card: #20162e; --ink: #f1e9fb; --muted: #a897c0; --line: #33254a; --accent: #a78bfa; --good: #4ade80; --pass: #fb923c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  #menu { max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+  h1 { margin: 0; font: 900 34px/1 -apple-system, sans-serif; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  .muted { color: var(--muted); margin: 0; }
+  .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .deck { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; min-height: 100px; color: var(--ink); font: inherit; cursor: pointer; display: grid; align-content: space-between; }
+  .deck b { font-size: 17px; } .deck .e { font-size: 30px; } .deck small { color: var(--muted); }
+  .opts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select { font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 8px; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  textarea { width: 100%; min-height: 110px; margin-top: 8px; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
+  #game { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; background: var(--accent); color: #fff; transition: background .2s; }
+  #game.good { background: var(--good); } #game.pass { background: var(--pass); }
+  #word { font: 900 clamp(40px, 13vw, 96px)/1.05 -apple-system, sans-serif; letter-spacing: -.02em; max-width: 92vw; overflow-wrap: anywhere; }
+  #timer { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; font: 800 26px -apple-system, sans-serif; font-variant-numeric: tabular-nums; opacity: .85; }
+  #tiltHint { position: absolute; bottom: max(96px, calc(env(safe-area-inset-bottom) + 90px)); left: 0; right: 0; font-size: 14px; opacity: .8; }
+  .gbtns { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 16px; right: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #game { cursor: pointer; -webkit-user-select: none; user-select: none; }
+  .gbtns button { min-height: 64px; border: 2px solid rgba(255,255,255,.7); border-radius: 18px; background: rgba(255,255,255,.14); color: #fff; font: 800 18px -apple-system, sans-serif; }
+  #quit { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; background: none; border: 0; color: #fff; font-size: 28px; min-width: 44px; min-height: 44px; opacity: .8; }
+  #results { max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px 24px; display: grid; gap: 12px; }
+  .big { font: 900 72px/1 -apple-system, sans-serif; color: var(--accent); }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 14px; }
+  .list div { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  .list div:first-child { border-top: 0; }
+  .ok { color: var(--good); font-weight: 700; } .no { color: var(--muted); text-decoration: line-through; }
+  .btn { font: 700 16px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 14px; min-height: 52px; padding: 0 18px; }
+  .btn.ghost { background: none; color: var(--ink); border: 1px solid var(--line); }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<section id="menu">
+  <h1>Heads <span>Up!</span></h1>
+  <p class="muted">Hold the phone to your forehead. Friends act it out — tilt down if you got it, tilt up to pass. (Or tap the left side to pass and the right side when they got it.)</p>
+  <div class="opts"><label class="muted">Round <select id="len"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="90">90 s</option></select></label></div>
+  <div class="decks" id="decks"></div>
+  <details><summary>✏️ Your own deck</summary><textarea id="custom" placeholder="One word or phrase per line"></textarea></details>
+</section>
+<section id="game" hidden aria-live="assertive"><div id="timer"></div><button type="button" id="quit" aria-label="End round">×</button><div id="word"></div><div id="tiltHint"></div><div class="gbtns"><button type="button" id="passBtn">◀ Pass</button><button type="button" id="gotBtn">Got it ▶</button></div></section>
+<section id="results" hidden><div class="muted" id="rDeck"></div><div class="big" id="rScore"></div><div class="muted" id="rBest"></div><div class="list" id="rList"></div><button type="button" class="btn" id="again">Play again</button><button type="button" class="btn ghost" id="back">Choose another deck</button></section>
+<script>
+(function () {
+  // Best score per deck, the custom deck, and the round length are saved.
+  var BEST = 'headsup:best', CUSTOM = 'headsup:custom', LEN = 'headsup:len';
+  var DECKS = [
+    { id: 'animals', e: '🦁', name: 'Animals', w: 'Penguin Kangaroo Giraffe Octopus Sloth Flamingo Elephant Hedgehog Crocodile Peacock Squirrel Chameleon Dolphin Owl Gorilla Jellyfish Bat Camel Snail Koala Walrus Parrot Zebra Beaver Lobster'.split(' ') },
+    { id: 'actions', e: '🏃', name: 'Actions', w: ['Brushing teeth', 'Riding a horse', 'Juggling', 'Surfing', 'Changing a tyre', 'Walking a dog', 'Baking a cake', 'Skydiving', 'Playing the drums', 'Ice skating', 'Taking a selfie', 'Fishing', 'Knitting', 'Climbing a ladder', 'Blowing bubbles', 'Mowing the lawn', 'Doing yoga', 'Conducting an orchestra', 'Rowing a boat', 'Painting a wall'] },
+    { id: 'jobs', e: '👩‍🚒', name: 'Jobs', w: 'Firefighter Astronaut Chef Dentist Pilot Magician Librarian Plumber Lifeguard Photographer Detective Farmer Barber Beekeeper Referee Waiter Surgeon Mechanic Tailor Zookeeper'.split(' ') },
+    { id: 'things', e: '🧸', name: 'Things', w: ['Umbrella', 'Toothbrush', 'Trampoline', 'Lighthouse', 'Rollercoaster', 'Snowman', 'Hammock', 'Volcano', 'Telescope', 'Sandcastle', 'Hot-air balloon', 'Treasure chest', 'Vacuum cleaner', 'Rubber duck', 'Kite', 'Castle', 'Robot', 'Campfire', 'Windmill', 'Popcorn'] }
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var best = read(BEST, {}) || {}; $('custom').value = read(CUSTOM, '') || ''; $('len').value = String(read(LEN, 60) || 60);
+  $('custom').addEventListener('input', function () { write(CUSTOM, $('custom').value.slice(0, 8000)); renderDecks(); });
+  $('len').addEventListener('change', function () { write(LEN, +$('len').value); });
+  function allDecks() { var cw = $('custom').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); return cw.length >= 3 ? DECKS.concat([{ id: 'custom', e: '✏️', name: 'Your deck', w: cw }]) : DECKS; }
+  function renderDecks() {
+    var box = $('decks'); box.textContent = '';
+    allDecks().forEach(function (d) { var b = document.createElement('button'); b.type = 'button'; b.className = 'deck'; b.innerHTML = '<span class="e"></span><b></b><small></small>'; b.children[0].textContent = d.e; b.children[1].textContent = d.name; b.children[2].textContent = d.w.length + ' cards' + (best[d.id] ? ' · best ' + best[d.id] : ''); b.addEventListener('click', function () { play(d); }); box.append(b); });
+  }
+  var deck, cards, log, ends, tmr, locked = false, neutral = true, lastDeck;
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function show(id) { ['menu', 'game', 'results'].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function play(d) {
+    lastDeck = d; deck = d; cards = shuffle(d.w.slice()); log = []; locked = false;
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {});
+    show('game'); $('game').className = ''; var n = 3;
+    $('word').textContent = 'Ready…'; $('timer').textContent = ''; $('tiltHint').textContent = 'Place the phone on your forehead';
+    var cd = setInterval(function () { $('word').textContent = n; if (navigator.vibrate) navigator.vibrate(30); if (n-- <= 0) { clearInterval(cd); begin(); } }, 900);
+    tmr = cd;
+  }
+  function begin() {
+    ends = Date.now() + (+$('len').value) * 1000; $('tiltHint').textContent = tilts ? 'Tilt down = got it · tilt up = pass' : 'Tap the left side to pass · the right side if you got it'; next();
+    clearInterval(tmr); tmr = setInterval(function () { var left = Math.ceil((ends - Date.now()) / 1000); $('timer').textContent = left; if (left <= 5 && left > 0 && navigator.vibrate) navigator.vibrate(15); if (left <= 0) finish(); }, 250);
+  }
+  function next() { if (!cards.length) cards = shuffle(deck.w.slice()); $('word').textContent = cards.pop(); $('game').className = ''; locked = false; }
+  function mark(ok) {
+    if (locked || !ends) return; locked = true; log.push([$('word').textContent, ok]);
+    $('game').className = ok ? 'good' : 'pass'; $('word').textContent = ok ? 'Correct!' : 'Pass'; if (navigator.vibrate) navigator.vibrate(ok ? 40 : [20, 30, 20]);
+    setTimeout(function () { if (ends && Date.now() < ends) next(); }, 700);
+  }
+  function finish() {
+    clearInterval(tmr); ends = 0; var score = log.filter(function (x) { return x[1]; }).length;
+    var prev = best[deck.id] || 0; if (score > prev) { best[deck.id] = score; write(BEST, best); }
+    $('rDeck').textContent = deck.e + ' ' + deck.name; $('rScore').textContent = score; $('rBest').textContent = score > prev && prev ? 'New best! (was ' + prev + ')' : 'Best: ' + Math.max(prev, score);
+    var l = $('rList'); l.textContent = ''; if (!log.length) l.innerHTML = '<div><span class="muted">No cards played</span></div>';
+    log.forEach(function (x) { var d = document.createElement('div'), s = document.createElement('span'); s.className = x[1] ? 'ok' : 'no'; s.textContent = x[0]; var t = document.createElement('span'); t.textContent = x[1] ? '✓' : '—'; d.append(s, t); l.append(d); });
+    show('results');
+  }
+  $('gotBtn').addEventListener('click', function () { mark(true); });
+  $('passBtn').addEventListener('click', function () { mark(false); });
+  // Holding the phone up, any tap counts: the left half of the screen passes, the right half scores.
+  $('game').addEventListener('click', function (e) { if (e.target.closest('button')) return; mark(e.clientX >= innerWidth / 2); });
+  $('quit').addEventListener('click', function () { if (ends) finish(); else { clearInterval(tmr); show('menu'); } });
+  $('again').addEventListener('click', function () { play(lastDeck); });
+  $('back').addEventListener('click', function () { renderDecks(); show('menu'); });
+  // Phone held upright in landscape against the forehead reads gamma ≈ ±90.
+  // Tipping the screen up keeps gamma's sign as it falls toward 0; tipping it
+  // down past vertical flips the sign — so the sign says which way it went.
+  // The upright sign is only trusted after it has held steady for 300 ms,
+  // so the momentary flip while passing vertical doesn't confuse it.
+  var upSign = 0, candSign = 0, candSince = 0, tilts = false;
+  addEventListener('deviceorientation', function (e) {
+    if (e.gamma != null && !tilts) { tilts = true; if (ends) $('tiltHint').textContent = 'Tilt down = got it · tilt up = pass'; }
+    if (!ends || e.gamma == null) return; var g = Math.abs(e.gamma), sign = e.gamma >= 0 ? 1 : -1, now = Date.now();
+    if (g > 65) {
+      if (sign !== candSign) { candSign = sign; candSince = now; }
+      if (!neutral && now - candSince > 300) { neutral = true; upSign = sign; }
+      if (!upSign && now - candSince > 300) upSign = sign;
+      return;
+    }
+    candSign = 0;
+    if (neutral && upSign && g < 35) { neutral = false; mark(sign !== upSign); }
+  });
+  document.addEventListener('keydown', function (e) { if (!ends) return; if (e.key === 'ArrowDown' || e.key === ' ') mark(true); if (e.key === 'ArrowUp') mark(false); });
+  renderDecks(); show('menu');
+})();
+</script>
+</body>
+</html>

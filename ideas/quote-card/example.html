@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Turn a quote into a shareable image for posts, stories, or banners.">
+<meta name="jones:icon" content="❝">
+<title>Quote Cards</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f1ee; --surface: #ffffff; --fg: #1d1b18; --muted: #6d6860; --line: #e3dfd8; --accent: #9c36b5; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #100f0e; --surface: #1b1a18; --fg: #f0ede8; --muted: #a39e95; --line: #2d2b28; --accent: #da77f2; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #100f0e; --surface: #1b1a18; --fg: #f0ede8; --muted: #a39e95; --line: #2d2b28; --accent: #da77f2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.15); background: var(--surface); }
+  textarea, input, select { font: inherit; color: var(--fg); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 10px 12px; width: 100%; min-height: 44px; }
+  textarea { min-height: 90px; resize: vertical; font-family: Georgia, serif; font-size: 17px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; min-width: 0; }
+  .styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .styles button { aspect-ratio: 1; border-radius: 10px; border: 2px solid transparent; padding: 0; font: 700 20px Georgia, serif; }
+  .styles button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+  .btn { font: inherit; color: var(--fg); min-height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not(#quote) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="c" role="img" aria-label="Preview of your quote card"></canvas>
+  <textarea id="quote" aria-label="Quote"></textarea>
+  <div class="row"><input id="author" aria-label="Attribution" placeholder="Who said it"><select id="ratio" aria-label="Size"><option value="square">Square 1:1</option><option value="story">Story 9:16</option><option value="wide">Wide 16:9</option></select></div>
+  <div class="styles" role="group" aria-label="Style" id="styles"></div>
+  <div class="row"><button type="button" class="btn primary" id="export">Export PNG</button><button type="button" class="btn" id="shuffle">Surprise me</button></div>
+  <p class="muted">Line breaks are balanced and text shrinks to fit. Your last card is kept.</p>
+</main>
+<script>
+(function () {
+  var STYLES = [
+    { name: 'Editorial', bg: ['#f5efe4', '#f5efe4'], ink: '#1d1b18', accent: '#b3541e', font: 'Georgia, serif', italic: true, mark: '“' },
+    { name: 'Midnight', bg: ['#0f172a', '#312e81'], ink: '#f8fafc', accent: '#a5b4fc', font: 'Georgia, serif', italic: false, mark: '“' },
+    { name: 'Sunset', bg: ['#ff9a8b', '#ff6a88'], ink: '#ffffff', accent: '#fff3b0', font: '-apple-system, "Helvetica Neue", sans-serif', italic: false, mark: '"' },
+    { name: 'Forest', bg: ['#1b4332', '#2d6a4f'], ink: '#f1faee', accent: '#b7e4c7', font: 'Georgia, serif', italic: true, mark: '“' },
+    { name: 'Swiss', bg: ['#ffffff', '#ffffff'], ink: '#111111', accent: '#e03131', font: '"Helvetica Neue", Arial, sans-serif', italic: false, mark: '"', bold: true },
+    { name: 'Terminal', bg: ['#0b0f0b', '#0b0f0b'], ink: '#7CFC8A', accent: '#7CFC8A', font: 'ui-monospace, Menlo, monospace', italic: false, mark: '>' },
+    { name: 'Pastel', bg: ['#e0c3fc', '#8ec5fc'], ink: '#2b2d42', accent: '#ffffff', font: 'Georgia, serif', italic: false, mark: '“' },
+    { name: 'Kraft', bg: ['#c8a77a', '#b8925f'], ink: '#2c1d0e', accent: '#fff8e7', font: '"Courier New", monospace', italic: false, mark: '“' },
+  ];
+  var SAMPLES = [['Make something today that you’ll be glad to have tomorrow.', 'Jones'], ['The best time to plant a tree was twenty years ago. The second best time is now.', 'Proverb'], ['Not all those who wander are lost.', 'J. R. R. Tolkien'], ['Simplicity is the ultimate sophistication.', 'Clare Boothe Luce']];
+  var KEY = 'quote-card:state';
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { quote: SAMPLES[0][0], author: SAMPLES[0][1], style: 0, ratio: 'square' };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!STYLES[st.style]) st.style = 0;
+  function save() { try { var j = JSON.stringify(st); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  var SIZES = { square: [1080, 1080], story: [1080, 1920], wide: [1920, 1080] };
+
+  // Greedy wrap, then balance: shorten the target width until the last line
+  // would spill onto a new one, so lines come out even rather than ragged.
+  function wrap(ctx, text, width) {
+    function lines(w) { var words = text.split(/\s+/), out = [], line = ''; words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (ctx.measureText(t).width > w && line) { out.push(line); line = wd; } else line = t; }); if (line) out.push(line); return out; }
+    var base = lines(width), w = width;
+    while (w > width * .5) { var trial = lines(w - 10); if (trial.length > base.length) break; w -= 10; base = trial; }
+    return base;
+  }
+  function draw(canvas, scale) {
+    var sz = SIZES[st.ratio], W = sz[0], H = sz[1], S = STYLES[st.style];
+    canvas.width = W * scale; canvas.height = H * scale; var ctx = canvas.getContext('2d'); ctx.scale(scale, scale);
+    var g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, S.bg[0]); g.addColorStop(1, S.bg[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var pad = W * .12, maxW = W - pad * 2, maxH = H * (st.ratio === 'story' ? .55 : .6), size = Math.round(W * .085), ls;
+    var text = (st.quote || ' ').trim(), weight = S.bold ? '700 ' : '400 ', style = S.italic ? 'italic ' : '';
+    for (; size > 18; size -= 2) { ctx.font = style + weight + size + 'px ' + S.font; ls = wrap(ctx, text, maxW); if (ls.length * size * 1.3 <= maxH) break; }
+    var blockH = ls.length * size * 1.3, top = (H - blockH) / 2 - size * .2;
+    ctx.fillStyle = S.accent; ctx.globalAlpha = .9; ctx.font = '700 ' + Math.round(W * .18) + 'px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    // Curly quotes hang high, but a mark like > sits on the baseline: keep the glyph's bottom clear of the first line.
+    var markDrop = ctx.measureText(S.mark).actualBoundingBoxDescent || 0;
+    ctx.fillText(S.mark, pad - W * .02, Math.min(top + W * .02, top - size * .2 - markDrop)); ctx.globalAlpha = 1;
+    ctx.fillStyle = S.ink; ctx.font = style + weight + size + 'px ' + S.font; ctx.textAlign = S.bold ? 'left' : 'center'; ctx.textBaseline = 'top';
+    ls.forEach(function (l, i) { ctx.fillText(l, S.bold ? pad : W / 2, top + i * size * 1.3); });
+    if (st.author) { ctx.font = '600 ' + Math.round(size * .45) + 'px -apple-system, "Helvetica Neue", sans-serif'; ctx.fillStyle = S.accent; ctx.fillText('— ' + st.author, S.bold ? pad : W / 2, top + blockH + size * .6); }
+  }
+  function render() { draw($('c'), .5); document.querySelectorAll('#styles button').forEach(function (b, i) { b.setAttribute('aria-pressed', String(i === st.style)); }); }
+  STYLES.forEach(function (S, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = S.mark; b.title = S.name; b.setAttribute('aria-label', S.name + ' style'); b.style.background = 'linear-gradient(135deg,' + S.bg[0] + ',' + S.bg[1] + ')'; b.style.color = S.accent; b.addEventListener('click', function () { st.style = i; save(); render(); }); $('styles').append(b); });
+  $('quote').value = st.quote; $('author').value = st.author; $('ratio').value = st.ratio;
+  $('quote').addEventListener('input', function () { st.quote = this.value; save(); render(); });
+  $('author').addEventListener('input', function () { st.author = this.value; save(); render(); });
+  $('ratio').addEventListener('change', function () { st.ratio = this.value; save(); render(); });
+  $('shuffle').addEventListener('click', function () { var s = SAMPLES[Math.floor(Math.random() * SAMPLES.length)]; st.quote = s[0]; st.author = s[1]; st.style = Math.floor(Math.random() * STYLES.length); $('quote').value = st.quote; $('author').value = st.author; save(); render(); });
+  $('export').addEventListener('click', function () { var c = document.createElement('canvas'); draw(c, 1); var a = document.createElement('a'); a.download = 'quote.png'; a.href = c.toDataURL('image/png'); document.body.append(a); a.click(); a.remove(); });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A paper-planner week with timed tasks, stars, and roll-over to tomorrow.">
+<meta name="jones:icon" content="🗒️">
+<title>Weekly Planner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #efeae0; --paper: #fbf8f1; --ink: #2b2a27; --muted: #8a857a; --line: #e0d9ca; --rule: #ece5d6; --accent: #c2553b; --done: #9aa28c; --today: #fff1d6; --tab: #e6dfd0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #151412; --paper: #1e1d1a; --ink: #ece7dc; --muted: #9b958a; --line: #34312b; --rule: #2a2824; --accent: #f0876b; --done: #7f8773; --today: #2d271b; --tab: #2a2824; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #151412; --paper: #1e1d1a; --ink: #ece7dc; --muted: #9b958a; --line: #34312b; --rule: #2a2824; --accent: #f0876b; --done: #7f8773; --today: #2d271b; --tab: #2a2824; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 "Iowan Old Style", "Palatino", Georgia, serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 6px 12px max(24px, env(safe-area-inset-bottom)); }
+  /* The week and its arrows stay in reach while scrolling down the days. */
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: max(8px, env(safe-area-inset-top)) 0 8px; box-shadow: 0 6px 8px -8px rgba(0,0,0,.25); }
+  header h1 { flex: 1; margin: 0; font-size: 24px; font-weight: 600; font-style: italic; }
+  header h1 small { display: block; font: 12px -apple-system, sans-serif; font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .nav { font: 600 18px -apple-system, sans-serif; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; width: 42px; height: 42px; }
+  .nav.today { width: auto; padding: 0 12px; font-size: 13px; }
+  .week { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .day, .side { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 8px; box-shadow: 0 1px 0 var(--line); }
+  .day.is-today { background: linear-gradient(var(--today), var(--paper) 70px); border-color: var(--accent); }
+  .day h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+  .day h2 span { font: 12px -apple-system, sans-serif; color: var(--muted); }
+  .day.is-today h2 span { color: var(--accent); font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid var(--rule); padding: 5px 0; }
+  li input[type=checkbox] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  li .tick { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -12px; cursor: pointer; }
+  li .t { flex: 1; min-width: 0; outline: none; overflow-wrap: anywhere; min-height: 22px; }
+  li.done .t { color: var(--done); text-decoration: line-through; }
+  li .time { flex: none; font: 12px -apple-system, sans-serif; color: var(--accent); padding-top: 3px; }
+  li button { flex: none; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; opacity: .5; cursor: pointer; min-height: 24px; }
+  li.star .t { font-weight: 700; }
+  .add { width: 100%; border: 0; border-bottom: 1px dashed var(--line); background: none; color: var(--ink); font: inherit; padding: 8px 0; outline: none; }
+  .add::placeholder { color: var(--muted); font-style: italic; }
+  .side h2 { margin: 0 0 6px; font-size: 13px; font-family: -apple-system, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .side textarea { width: 100%; min-height: 120px; border: 0; background: repeating-linear-gradient(transparent 0 25px, var(--rule) 25px 26px); color: var(--ink); font: inherit; line-height: 26px; resize: vertical; outline: none; padding: 0; }
+  .progress { height: 4px; background: var(--rule); border-radius: 2px; margin: 6px 0 2px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .hint { font: 12px -apple-system, sans-serif; color: var(--muted); text-align: center; margin-top: 14px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <button type="button" class="nav" id="prev" aria-label="Previous week">‹</button>
+    <h1><small id="range"></small><span id="title">This week</span></h1>
+    <button type="button" class="nav today" id="today">Today</button>
+    <button type="button" class="nav" id="next" aria-label="Next week">›</button>
+  </header>
+  <div class="week" id="week"></div>
+  <p class="hint">Start a task with a time (“9:30 dentist”) to sort it · end with ! to star it · unfinished tasks can roll over to tomorrow</p>
+</main>
+<script>
+(function () {
+  // One key per week ("planner:week:2027-03-08"), so edits on different
+  // weeks never conflict and the history stays small and exportable.
+  var PREFIX = 'planner:week:', MAX_TASKS = 30;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function monday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  var start = monday(new Date()), data;
+  function key() { return PREFIX + iso(start); }
+  function load() {
+    data = read(key(), null);
+    if (!data || !Array.isArray(data.days) || data.days.length !== 7) data = { days: [[], [], [], [], [], [], []], priorities: '', notes: '' };
+    if (iso(start) === iso(monday(new Date())) && !localStorage.getItem(key()) && !data.days.some(function (d) { return d.length; })) {
+      data.days[0] = [{ t: '9:00 Plan the week', d: false }, { t: 'Water the plants', d: false }]; data.days[2] = [{ t: '18:30 Climbing with Sam', d: false }]; data.days[4] = [{ t: 'Send the invoice!', d: false }]; data.priorities = '1. Finish the draft\n2. Book train tickets\n3. Call Grandma';
+    }
+  }
+  function save() { var empty = !data.priorities && !data.notes && data.days.every(function (d) { return !d.length; }); try { if (empty) localStorage.removeItem(key()); else write(key(), data); } catch (e) {} }
+  function timeOf(t) { var m = /^(\d{1,2})[:.](\d{2})\b/.exec(t); return m ? +m[1] * 60 + +m[2] : null; }
+  function sortDay(list) { return list.map(function (x, i) { return [x, i]; }).sort(function (a, b) { var ta = timeOf(a[0].t), tb = timeOf(b[0].t); if (ta != null && tb != null) return ta - tb; if (ta != null) return -1; if (tb != null) return 1; return a[1] - b[1]; }).map(function (p) { return p[0]; }); }
+
+  function render() {
+    var today = iso(new Date()), end = addDays(start, 6), box = $('week'); box.textContent = '';
+    var fmt = { day: 'numeric', month: 'short' };
+    $('range').textContent = start.toLocaleDateString([], fmt) + ' – ' + end.toLocaleDateString([], fmt) + ' ' + end.getFullYear();
+    var diff = Math.round((start - monday(new Date())) / 6048e5);
+    $('title').textContent = diff === 0 ? 'This week' : diff === 1 ? 'Next week' : diff === -1 ? 'Last week' : 'Week of ' + start.toLocaleDateString([], fmt);
+    data.days.forEach(function (list, di) {
+      var date = addDays(start, di), sec = document.createElement('section'); sec.className = 'day' + (iso(date) === today ? ' is-today' : '');
+      var h = document.createElement('h2'); h.textContent = date.toLocaleDateString([], { weekday: 'long' }); var sp = document.createElement('span'); sp.textContent = iso(date) === today ? 'Today' : date.toLocaleDateString([], fmt); h.append(sp); sec.append(h);
+      var done = list.filter(function (x) { return x.d; }).length;
+      if (list.length) { var pr = document.createElement('div'); pr.className = 'progress'; var bar = document.createElement('i'); bar.style.width = (done / list.length * 100) + '%'; pr.append(bar); sec.append(pr); }
+      var ul = document.createElement('ul');
+      list.forEach(function (task, ti) {
+        var li = document.createElement('li'); li.className = (task.d ? 'done' : '') + (/!\s*$/.test(task.t) ? ' star' : '');
+        var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = task.d; cb.setAttribute('aria-label', 'Done: ' + task.t);
+        cb.addEventListener('change', function () { task.d = cb.checked; save(); render(); if (cb.checked && navigator.vibrate) navigator.vibrate(15); });
+        var m = /^(\d{1,2}[:.]\d{2})\s*(.*)$/.exec(task.t);
+        var tick = document.createElement('label'); tick.className = 'tick'; tick.append(cb); li.append(tick);
+        if (m) { var tm = document.createElement('span'); tm.className = 'time'; tm.textContent = m[1].replace('.', ':'); li.append(tm); }
+        var t = document.createElement('span'); t.className = 't'; t.contentEditable = 'plaintext-only'; if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true'; t.textContent = m ? m[2] : task.t;
+        t.addEventListener('blur', function () { var v = t.textContent.trim(); if (!v) list.splice(ti, 1); else task.t = m ? m[1] + ' ' + v : v; data.days[di] = sortDay(list); save(); render(); });
+        t.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
+        li.append(t);
+        if (!task.d && di < 6) { var roll = document.createElement('button'); roll.type = 'button'; roll.textContent = '→'; roll.title = 'Move to tomorrow'; roll.setAttribute('aria-label', 'Move to ' + addDays(start, di + 1).toLocaleDateString([], { weekday: 'long' })); roll.addEventListener('click', function () { list.splice(ti, 1); data.days[di + 1] = sortDay(data.days[di + 1].concat([task])); save(); render(); }); li.append(roll); }
+        var del = document.createElement('button'); del.type = 'button'; del.textContent = '×'; del.setAttribute('aria-label', 'Delete ' + task.t); del.addEventListener('click', function () { list.splice(ti, 1); save(); render(); }); li.append(del);
+        ul.append(li);
+      });
+      sec.append(ul);
+      var add = document.createElement('input'); add.className = 'add'; add.placeholder = list.length >= MAX_TASKS ? 'Day is full' : 'Add a task…'; add.disabled = list.length >= MAX_TASKS; add.setAttribute('aria-label', 'Add a task for ' + h.firstChild.textContent); add.enterKeyHint = 'done';
+      add.addEventListener('keydown', function (e) { if (e.key === 'Enter' && add.value.trim()) { list.push({ t: add.value.trim().slice(0, 200), d: false }); data.days[di] = sortDay(list); save(); render(); var again = box.querySelectorAll('.add')[di]; if (again) again.focus(); } });
+      sec.append(add); box.append(sec);
+    });
+    [['Priorities', 'priorities'], ['Notes', 'notes']].forEach(function (p) {
+      var sec = document.createElement('section'); sec.className = 'side'; var h = document.createElement('h2'); h.textContent = p[0];
+      var ta = document.createElement('textarea'); ta.value = data[p[1]] || ''; ta.setAttribute('aria-label', p[0]); ta.maxLength = 4000;
+      ta.addEventListener('input', function () { data[p[1]] = ta.value; save(); });
+      sec.append(h, ta); box.append(sec);
+    });
+  }
+  function go(n) { start = n == null ? monday(new Date()) : addDays(start, 7 * n); load(); render(); }
+  $('prev').addEventListener('click', function () { go(-1); });
+  $('next').addEventListener('click', function () { go(1); });
+  $('today').addEventListener('click', function () { go(null); });
+  // Only re-render for a synced change to the week on screen, and never
+  // while the user is typing into it.
+  window.addEventListener('storage', function (e) { if (e.key === key() && !document.activeElement.closest('.day, .side')) { load(); render(); } });
+  load(); render();
+})();
+</script>
+</body>
+</html>

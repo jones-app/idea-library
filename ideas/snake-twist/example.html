@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Classic Snake with a twist: race a rival snake to the food.">
+<meta name="jones:icon" content="🐍">
+<title>Snake vs. Rival</title>
+<style>
+  :root { color-scheme: light dark; --bg: #c7d18e; --screen: #9bbc0f; --ink: #0f380f; --mid: #306230; --light: #8bac0f; --fg: #0f380f; --rival: #8a2b0e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #10160a; --screen: #1d2a10; --ink: #c9e87a; --mid: #7ea33a; --light: #2c3d18; --fg: #c9e87a; --rival: #ff8a5c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #10160a; --screen: #1d2a10; --ink: #c9e87a; --mid: #7ea33a; --light: #2c3d18; --fg: #c9e87a; --rival: #ff8a5c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 700 14px/1.3 "Courier New", ui-monospace, monospace; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
+  .hud { width: 100%; max-width: 420px; display: flex; justify-content: space-between; text-transform: uppercase; letter-spacing: .08em; }
+  .hud .rival { color: var(--rival); }
+  .screen { position: relative; width: min(94vw, 420px, 62vh); aspect-ratio: 1; background: var(--screen); border: 6px solid var(--ink); border-radius: 8px; touch-action: none; }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; background: color-mix(in srgb, var(--screen) 85%, transparent); padding: 16px; }
+  .overlay[hidden] { display: none; }
+  .overlay h1 { margin: 0; font-size: 30px; letter-spacing: .1em; }
+  .overlay p { margin: 0; max-width: 28ch; font-weight: 400; }
+  button { font: inherit; color: var(--screen); background: var(--ink); border: 0; border-radius: 8px; min-height: 44px; padding: 0 18px; text-transform: uppercase; letter-spacing: .08em; }
+  button:focus-visible { outline: 3px solid var(--rival); outline-offset: 2px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; }
+  .pad button { padding: 0; font-size: 22px; min-height: 0; }
+  .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; } .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
+  .pad .mute { grid-column: 3; grid-row: 3; font-size: 16px; background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+  .pad .pause { grid-column: 1; grid-row: 3; font-size: 16px; background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+  .scores { width: 100%; max-width: 420px; font-weight: 400; }
+  .scores ol { margin: 4px 0 0; padding-left: 22px; }
+</style>
+</head>
+<body>
+<div class="hud"><span>You <b id="score">0</b></span><span>Best <b id="best">0</b></span><span class="rival">Rival <b id="rivalScore">0</b></span></div>
+<div class="screen" id="screen">
+  <canvas id="c" width="360" height="360" aria-label="Snake game board"></canvas>
+  <div class="overlay" id="overlay">
+    <h1>SNAKE</h1>
+    <p>Beat the orange rival snake to the food. Swipe, use the pad, or the arrow keys. Don’t hit walls, yourself, or the rival.</p>
+    <button type="button" id="play">Play</button>
+  </div>
+</div>
+<div class="pad" aria-label="Direction pad">
+  <button type="button" class="up" data-dir="up" aria-label="Up">▲</button>
+  <button type="button" class="left" data-dir="left" aria-label="Left">◀</button>
+  <button type="button" class="right" data-dir="right" aria-label="Right">▶</button>
+  <button type="button" class="down" data-dir="down" aria-label="Down">▼</button>
+  <button type="button" class="pause" id="pause" aria-label="Pause">II</button>
+  <button type="button" class="mute" id="mute" aria-label="Sound on">♪</button>
+</div>
+<section class="scores"><div>HIGH SCORES</div><ol id="table"></ol></section>
+<script>
+(function () {
+  var N = 18, KEY = 'snake:scores', MUTE = 'snake:muted';
+  var DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('c'), ctx = canvas.getContext('2d'), cell = canvas.width / N;
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var scores = read(KEY, []); if (!Array.isArray(scores)) scores = [];
+  var muted = !!read(MUTE, false);
+  var you, rival, food, dir, queue, score, rivalScore, running, paused, speed, last, acc;
+
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
+  // and everything fades out and pauses while the page is hidden.
+  var sfxAudio = null;
+  function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function sfx() {
+    if (!sfxAudio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
+      lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
+      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      document.addEventListener('visibilitychange', function () {
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
+      });
+      sfxAudio = { ctx: ctx, out: out };
+    }
+    if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
+    return sfxAudio;
+  }
+  function beep(freq, len) {
+    if (muted) return;
+    try {
+      var a = sfx(); if (!a) return; var audio = a.ctx;
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.02;
+      o.type = 'square'; o.frequency.value = freq; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g).connect(a.out); o.start(t); o.stop(t + len);
+    } catch (e) {}
+  }
+  function occupied(x, y) {
+    return you.some(function (p) { return p[0] === x && p[1] === y; }) || (rival.alive && rival.body.some(function (p) { return p[0] === x && p[1] === y; }));
+  }
+  function placeFood() {
+    var x, y; do { x = Math.floor(Math.random() * N); y = Math.floor(Math.random() * N); } while (occupied(x, y));
+    food = [x, y];
+  }
+  function reset() {
+    you = [[4, 9], [3, 9], [2, 9]]; dir = 'right'; queue = [];
+    rival = { body: [[13, 8], [14, 8], [15, 8]], dir: 'left', alive: true, respawn: 0 };
+    score = 0; rivalScore = 0; speed = 7; acc = 0; placeFood(); hud();
+  }
+  function hud() { $('score').textContent = score; $('rivalScore').textContent = rivalScore; $('best').textContent = scores[0] ? scores[0].score : 0; }
+
+  // The rival steers greedily toward the food, avoiding any square that would
+  // kill it, and prefers moves that leave it the most room.
+  function rivalMove() {
+    var head = rival.body[0], best = null, bestScore = -Infinity;
+    Object.keys(DIRS).forEach(function (d) {
+      var v = DIRS[d], x = head[0] + v[0], y = head[1] + v[1];
+      if (v[0] === -DIRS[rival.dir][0] && v[1] === -DIRS[rival.dir][1]) return;
+      if (x < 0 || y < 0 || x >= N || y >= N) return;
+      if (you.some(function (p) { return p[0] === x && p[1] === y; })) return;
+      if (rival.body.slice(0, -1).some(function (p) { return p[0] === x && p[1] === y; })) return;
+      var dist = Math.abs(food[0] - x) + Math.abs(food[1] - y);
+      var room = 0; Object.keys(DIRS).forEach(function (k) { var nx = x + DIRS[k][0], ny = y + DIRS[k][1]; if (nx >= 0 && ny >= 0 && nx < N && ny < N && !occupied(nx, ny)) room++; });
+      var s = -dist * 2 + room * 3 + Math.random() * 1.5;
+      if (s > bestScore) { bestScore = s; best = d; }
+    });
+    return best;
+  }
+
+  function step() {
+    if (queue.length) { var nd = queue.shift(); if (!(DIRS[nd][0] === -DIRS[dir][0] && DIRS[nd][1] === -DIRS[dir][1])) dir = nd; }
+    var h = you[0], nx = h[0] + DIRS[dir][0], ny = h[1] + DIRS[dir][1];
+    var ate = nx === food[0] && ny === food[1];
+    var hitSelf = you.slice(0, ate ? you.length : -1).some(function (p) { return p[0] === nx && p[1] === ny; });
+    var hitRival = rival.alive && rival.body.some(function (p) { return p[0] === nx && p[1] === ny; });
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N || hitSelf || hitRival) return gameOver();
+    you.unshift([nx, ny]);
+    if (ate) { score++; speed = Math.min(16, 7 + score * 0.35); beep(880, 0.08); placeFood(); } else you.pop();
+
+    if (rival.alive) {
+      var d = rivalMove();
+      if (!d) { rival.alive = false; rival.respawn = 25; beep(160, 0.2); }
+      else {
+        rival.dir = d; var rh = rival.body[0], rx = rh[0] + DIRS[d][0], ry = rh[1] + DIRS[d][1];
+        rival.body.unshift([rx, ry]);
+        if (rx === food[0] && ry === food[1]) { rivalScore++; beep(220, 0.08); placeFood(); } else rival.body.pop();
+      }
+    } else if (--rival.respawn <= 0) {
+      var spot = [N - 3, 2]; if (!occupied(spot[0], spot[1])) { rival = { body: [spot, [spot[0] + 1, 2]], dir: 'left', alive: true, respawn: 0 }; }
+    }
+    hud();
+  }
+
+  function draw() {
+    var ink = css('--ink'), mid = css('--mid'), light = css('--light'), riv = css('--rival');
+    ctx.fillStyle = css('--screen'); ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = light; for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) if ((i + j) % 2) ctx.fillRect(i * cell, j * cell, cell, cell);
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(food[0] * cell + cell / 2, food[1] * cell + cell / 2, cell * 0.32, 0, Math.PI * 2); ctx.fill();
+    you.forEach(function (p, k) { ctx.fillStyle = k ? mid : ink; ctx.fillRect(p[0] * cell + 1, p[1] * cell + 1, cell - 2, cell - 2); });
+    if (rival.alive) rival.body.forEach(function (p, k) { ctx.globalAlpha = k ? 0.75 : 1; ctx.fillStyle = riv; ctx.fillRect(p[0] * cell + 2, p[1] * cell + 2, cell - 4, cell - 4); });
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(t) {
+    if (!running) return;
+    if (!paused) {
+      acc += Math.min(200, t - (last || t)); last = t;
+      var interval = 1000 / speed;
+      while (acc >= interval && running) { acc -= interval; step(); }
+      draw();
+    } else last = t;
+    requestAnimationFrame(loop);
+  }
+
+  function start() { if (!muted) sfx(); reset(); running = true; paused = false; last = 0; $('overlay').hidden = true; draw(); requestAnimationFrame(loop); }
+  function gameOver() {
+    running = false; beep(110, 0.4);
+    var previousBest = scores[0] ? scores[0].score : 0;
+    scores.push({ score: score, rival: rivalScore, at: Date.now() });
+    scores.sort(function (a, b) { return b.score - a.score; }); scores = scores.slice(0, 10); write(KEY, scores);
+    renderTable(); hud();
+    $('overlay').hidden = false;
+    $('overlay').querySelector('h1').textContent = score > rivalScore ? 'YOU WIN' : score === rivalScore ? 'DRAW' : 'GAME OVER';
+    $('overlay').querySelector('p').textContent = 'You ' + score + ' · Rival ' + rivalScore + (score > previousBest ? ' · New best!' : '');
+    $('play').textContent = 'Again';
+  }
+  function renderTable() {
+    var t = $('table'); t.textContent = '';
+    scores.forEach(function (s) { var li = document.createElement('li'); li.textContent = s.score + ' (rival ' + s.rival + ') · ' + new Date(s.at).toLocaleDateString(); t.append(li); });
+    if (!scores.length) { var li = document.createElement('li'); li.textContent = 'No games yet'; t.append(li); }
+  }
+  function turn(d) { if (!running) return; if (queue.length < 3) queue.push(d); }
+
+  $('play').addEventListener('click', start);
+  document.querySelectorAll('.pad [data-dir]').forEach(function (b) { b.addEventListener('pointerdown', function (e) { e.preventDefault(); turn(b.dataset.dir); }); });
+  $('pause').addEventListener('click', function () { if (!running) return; paused = !paused; this.textContent = paused ? '▶' : 'II'; });
+  $('mute').addEventListener('click', function () { muted = !muted; write(MUTE, muted); this.textContent = muted ? '×' : '♪'; this.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); });
+  $('mute').textContent = muted ? '×' : '♪';
+  var keys = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+  document.addEventListener('keydown', function (e) { if (keys[e.key]) { e.preventDefault(); turn(keys[e.key]); } else if (e.key === ' ' && !running) start(); });
+  var sx, sy;
+  $('screen').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
+  $('screen').addEventListener('pointermove', function (e) {
+    if (sx == null) return; var dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')); sx = e.clientX; sy = e.clientY;
+  });
+  $('screen').addEventListener('pointerup', function () { sx = null; });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && running) { paused = true; $('pause').textContent = '▶'; } });
+  reset(); draw(); renderTable();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Memorable, strong passphrases generated on your device from a built-in word list.">
+<meta name="jones:icon" content="🔑">
+<title>Passphrase Generator</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f5f0; --surface: #ffffff; --fg: #1b1c18; --muted: #676a60; --line: #dfe0d8; --accent: #3b6b1f; --weak: #b42318; --ok: #b7791f; --strong: #2f7d32; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #111210; --surface: #1a1b18; --fg: #eeefe9; --muted: #a2a597; --line: #2b2d27; --accent: #8fcf5f; --weak: #ff7a6b; --ok: #f2b650; --strong: #7fd48a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #111210; --surface: #1a1b18; --fg: #eeefe9; --muted: #a2a597; --line: #2b2d27; --accent: #8fcf5f; --weak: #ff7a6b; --ok: #f2b650; --strong: #7fd48a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 22px; margin: 4px 0 0; }
+  .phrase { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px 16px; font: 600 clamp(20px, 6.2vw, 28px)/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; text-align: center; user-select: all; -webkit-user-select: all; min-height: 110px; display: flex; align-items: center; justify-content: center; }
+  .meter { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .meter span { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .25s; }
+  .strength { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .actions { display: flex; gap: 10px; }
+  button, select { font: inherit; color: var(--fg); }
+  .actions button { flex: 1; min-height: 52px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+  .actions .primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  fieldset { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 12px 14px; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  legend { padding: 0 6px; color: var(--muted); font-size: 13px; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+  .field select { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 8px; }
+  .field input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent); }
+  .field input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .note { color: var(--muted); font-size: 14px; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .meter span { transition: none; } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Passphrase</h1>
+  <div class="phrase" id="phrase" aria-live="polite"></div>
+  <div class="meter" aria-hidden="true"><span id="bar"></span></div>
+  <div class="strength"><span id="label"></span><span id="bits"></span></div>
+  <div class="actions">
+    <button type="button" id="copy">Copy</button>
+    <button type="button" class="primary" id="again">New phrase</button>
+  </div>
+  <span class="note" id="status" role="status"></span>
+
+  <fieldset>
+    <legend>Options</legend>
+    <label class="field">Words <span id="countOut">4</span>
+      <input type="range" id="count" min="3" max="8" value="4" aria-label="Number of words">
+    </label>
+    <label class="field">Separator
+      <select id="sep">
+        <option value="-">hyphen -</option><option value=".">dot .</option><option value=" ">space</option><option value="_">underscore _</option><option value="">none</option>
+      </select>
+    </label>
+    <label class="field">Capitalise words <input type="checkbox" id="caps" checked></label>
+    <label class="field">Add a number <input type="checkbox" id="digit" checked></label>
+  </fieldset>
+
+  <p class="note">Words are picked on this device with <code>crypto.getRandomValues</code> from a built-in list. Strength is estimated as bits of randomness, assuming an attacker knows the list and your settings. Nothing is saved except your settings.</p>
+</main>
+<script>
+(function () {
+  var WORDS = ('able acid acorn actor adapt agent alarm album alert alley alpha amber ample angle ankle apple april apron arena argue armor arrow aspen atlas attic audio aunt avoid awake badge bagel baker balmy bamboo banjo barge basil basin batch beach beard bench berry bison blade blaze blend bliss bloom blues board boast bonus boost booth brave bread brick bride brisk broom brush bubble buddy bugle bunch cabin cable cacao cadet camel canal candy canoe canon cargo carol carve cedar chalk charm chess chili chirp cider cinch civic clamp clerk cliff cloak clock cloud clover coast cobra cocoa comet coral couch cover crane crate creek crisp crown crumb curry cycle daisy dance dealt decoy delta denim depot dingo diver dizzy dodge donut dove draft drift drum dune dusty eagle early easel ebony eclair elbow elder ember emoji enjoy equal fable fairy fancy feast fence ferry fiber field finch fjord flame flask fleet flint flora flute focus foggy forge fossil frost fudge gable gecko ghost giant ginger glade glass glide globe gnome gravy grove guava guide gusto habit harbor hazel heron hippo hobby honey hotel husky icing igloo image inlet ivory jazzy jelly jewel jolly judge juice kayak kebab kettle koala label lagoon lamp lemon level lilac linen llama lobby lodge lotus lucky lunar lyric magic mango maple march marsh mason medal melon merry metro mimic minty mocha molar moose mossy motor mural nacho navel nectar noble north novel oasis ocean olive omega onion opera orbit otter oyster paddle panda paper patio peach pearl pecan pedal pepper perch piano pilot pixel plaza plum polar poppy porch prism pulse quail quartz quest quiet quilt radar radio raven relic rhino ridge river robin rocket rodeo rover ruby rustic saddle sage salsa satin sauna scarf scout shore sierra silky siren skate slate sloth smoky snail sonic spice spoon sprout squid stamp steam stone storm straw sugar sunny swamp swift syrup table taco tango tapir temple thyme tiger timber toast topaz torch tower trail tulip tundra turtle tweed ultra umber uncle unity urban valve vapor velvet venus vinyl viola vivid volt waffle wagon walnut waltz whale wheat whisk willow windy wizard woody yacht yeast yodel young zebra zesty zinc zippy').split(' ').filter(function (w, i, all) { return all.indexOf(w) === i; });
+  var KEY = 'passphrase:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var settings;
+  try { settings = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!settings || typeof settings !== 'object') settings = { count: 4, sep: '-', caps: true, digit: true };
+  $('count').value = settings.count; $('sep').value = settings.sep; $('caps').checked = settings.caps; $('digit').checked = settings.digit;
+
+  // Rejection sampling keeps every index equally likely.
+  function randomInt(n) {
+    var limit = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % n;
+  }
+
+  function generate() {
+    settings = { count: Number($('count').value), sep: $('sep').value, caps: $('caps').checked, digit: $('digit').checked };
+    try { var json = JSON.stringify(settings); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {}
+    $('countOut').textContent = settings.count;
+    var words = [];
+    for (var i = 0; i < settings.count; i++) {
+      var w = WORDS[randomInt(WORDS.length)];
+      words.push(settings.caps ? w[0].toUpperCase() + w.slice(1) : w);
+    }
+    var bits = settings.count * Math.log2(WORDS.length);
+    if (settings.digit) {
+      var at = randomInt(words.length);
+      words[at] = words[at] + randomInt(10);
+      bits += Math.log2(10) + Math.log2(words.length);
+    }
+    $('phrase').textContent = words.join(settings.sep);
+    var label = bits < 36 ? 'Weak' : bits < 48 ? 'Fair' : bits < 64 ? 'Strong' : 'Very strong';
+    var color = bits < 36 ? 'var(--weak)' : bits < 48 ? 'var(--ok)' : 'var(--strong)';
+    $('bar').style.width = Math.min(100, bits / 80 * 100) + '%';
+    $('bar').style.background = color;
+    $('label').textContent = label;
+    $('bits').textContent = '≈ ' + Math.round(bits) + ' bits';
+    $('status').textContent = '';
+  }
+
+  $('again').addEventListener('click', generate);
+  ['count', 'sep', 'caps', 'digit'].forEach(function (id) { $(id).addEventListener('input', generate); });
+  $('copy').addEventListener('click', function () {
+    var text = $('phrase').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+      function () { $('status').textContent = 'Copied. Paste it into your password manager.'; },
+      function () { $('status').textContent = 'Could not copy automatically — select the phrase above.'; }
+    );
+  });
+  generate();
+})();
+</script>
+</body>
+</html>

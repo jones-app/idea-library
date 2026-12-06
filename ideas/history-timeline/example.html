@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The Space Race from Sputnik to the handshake in orbit, on a timeline you can swipe.">
+<meta name="jones:icon" content="🏛️">
+<title>The Space Race, 1957–1975</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f6fa; --card: #ffffff; --ink: #1a1d2b; --muted: #6c7189; --line: #dfe2ec; --usa: #1c7ed6; --ussr: #e03131; --both: #7048e8; --axis: #adb5bd; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #07080f; --card: #12141f; --ink: #e8eaf5; --muted: #8f94b0; --line: #242839; --usa: #4dabf7; --ussr: #ff6b6b; --both: #9775fa; --axis: #3b4057; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #07080f; --card: #12141f; --ink: #e8eaf5; --muted: #8f94b0; --line: #242839; --usa: #4dabf7; --ussr: #ff6b6b; --both: #9775fa; --axis: #3b4057; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font: 700 26px Georgia, serif; }
+  .sub { color: var(--muted); margin: 0; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .filters button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .filters button[aria-pressed="true"] { color: #fff; border-color: transparent; }
+  .filters button i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .zoom { margin-left: auto; display: flex; gap: 4px; } .zoom button { min-width: 40px; }
+  .track { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+  .inner { position: relative; height: 250px; }
+  .axis { position: absolute; left: 0; right: 0; top: 125px; height: 2px; background: var(--axis); }
+  .yr { position: absolute; top: 131px; font-size: 11px; color: var(--muted); transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .tick { position: absolute; top: 120px; width: 1px; height: 12px; background: var(--axis); }
+  .ev { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; width: 110px; color: var(--ink); font: inherit; }
+  .ev .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 3px solid var(--card); box-shadow: 0 0 0 2px var(--c); }
+  .ev .lab { font: 600 12px/1.25 -apple-system, sans-serif; text-align: center; background: var(--card); padding: 2px 4px; border-radius: 6px; }
+  .ev.up { flex-direction: column-reverse; } .ev .stem { width: 2px; background: var(--c); opacity: .5; }
+  .ev.sel .dot { transform: scale(1.3); } .ev.sel .lab { color: var(--c); }
+  .ev.seen .dot::after { content: ''; }
+  .detail { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; border-left: 5px solid var(--c); }
+  .detail .d { font: 700 12px -apple-system, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+  .detail h2 { margin: 4px 0 6px; font: 700 22px Georgia, serif; } .detail p { margin: 0; }
+  .detail .nav { display: flex; justify-content: space-between; margin-top: 12px; } .detail .nav button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .detail a { color: inherit; text-decoration-color: var(--c); text-underline-offset: 2px; }
+  .detail .src { display: inline-block; margin-top: 10px; font: 600 13px -apple-system, sans-serif; color: var(--c); }
+  .progress { color: var(--muted); font-size: 13px; }
+  button:focus-visible { outline: 2px solid var(--both); outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #track { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>🚀 The Space Race</h1><p class="sub">From Sputnik to the handshake in orbit, 1957–1975. Tap an event; swipe the timeline.</p></div>
+  <div class="filters" id="filters"></div>
+  <div class="track" id="track"><div class="inner" id="inner"></div></div>
+  <section class="detail" id="detail" aria-live="polite"></section>
+  <p class="progress" id="prog"></p>
+</main>
+<script>
+(function () {
+  // Remembers which events you've read and where you left off.
+  var KEY = 'spacerace:state';
+  var EV = [
+    ['1957-10-04', 'ussr', 'Sputnik 1', 'The first artificial satellite, a polished metal sphere that beeped its way around Earth every 96 minutes. Amateur radio operators worldwide could hear it.', 'Sputnik_1'],
+    ['1957-11-03', 'ussr', 'Laika in orbit', '[[Sputnik 2|Sputnik_2]] carries Laika, a stray dog from Moscow’s streets — the first animal to orbit Earth.', 'Laika'],
+    ['1958-01-31', 'usa', 'Explorer 1', 'America’s first satellite. Its instruments discover the [[Van Allen radiation belts|Van_Allen_radiation_belt]].', 'Explorer_1'],
+    ['1958-07-29', 'usa', 'NASA founded', 'A new civilian agency brings America’s scattered space efforts under one roof.', 'NASA'],
+    ['1959-09-14', 'ussr', 'Luna 2 hits the Moon', 'The first human-made object to reach another world — it crashes into the Moon on purpose.', 'Luna_2'],
+    ['1961-04-12', 'ussr', 'Gagarin orbits Earth', 'Yuri Gagarin becomes the first human in space, circling the planet once in 108 minutes aboard [[Vostok 1|Vostok_1]].', 'Yuri_Gagarin'],
+    ['1961-05-05', 'usa', 'Shepard’s hop', '[[Alan Shepard|Alan_Shepard]] flies a 15-minute suborbital arc — America’s first astronaut.', 'Mercury-Redstone_3'],
+    ['1961-05-25', 'usa', 'Kennedy’s Moon pledge', 'President Kennedy asks Congress to commit to landing a man on the Moon before the decade is out.', 'Special_Message_to_the_Congress_on_Urgent_National_Needs'],
+    ['1962-02-20', 'usa', 'Glenn orbits', '[[John Glenn|John_Glenn]] circles Earth three times in Friendship 7.', 'Mercury-Atlas_6'],
+    ['1963-06-16', 'ussr', 'Tereshkova', 'Valentina Tereshkova becomes the first woman in space, spending almost three days in orbit.', 'Valentina_Tereshkova'],
+    ['1965-03-18', 'ussr', 'First spacewalk', '[[Alexei Leonov|Alexei_Leonov]] steps outside Voskhod 2 — and nearly can’t get back in when his suit balloons.', 'Voskhod_2'],
+    ['1966-02-03', 'ussr', 'Soft landing on the Moon', 'Luna 9 lands gently and sends back the first pictures from the lunar surface.', 'Luna_9'],
+    ['1967-01-27', 'usa', 'Apollo 1 fire', 'A cabin fire during a launch rehearsal kills three astronauts, forcing a redesign of the spacecraft.', 'Apollo_1'],
+    ['1968-12-24', 'usa', 'Earthrise', '[[Apollo 8|Apollo_8]] orbits the Moon on Christmas Eve; [[Bill Anders|William_Anders]] photographs Earth rising over the lunar horizon.', 'Earthrise'],
+    ['1969-07-20', 'usa', 'Apollo 11 lands', '[[Neil Armstrong|Neil_Armstrong]] and [[Buzz Aldrin|Buzz_Aldrin]] walk on the Moon while [[Michael Collins|Michael_Collins_(astronaut)]] orbits above.', 'Apollo_11'],
+    ['1970-04-13', 'usa', 'Apollo 13', '“Houston, we’ve had a problem.” An oxygen tank explodes; the crew loops around the Moon and makes it home.', 'Apollo_13'],
+    ['1971-04-19', 'ussr', 'Salyut 1', 'The world’s first space station is launched.', 'Salyut_1'],
+    ['1972-12-14', 'usa', 'Last Moon walk', 'Apollo 17’s [[Gene Cernan|Gene_Cernan]] is the last person to leave footprints on the Moon (so far).', 'Apollo_17'],
+    ['1975-07-17', 'both', 'Apollo–Soyuz handshake', 'An American Apollo and a Soviet Soyuz dock in orbit. The crews shake hands — the race ends in cooperation.', 'Apollo–Soyuz']
+  ];
+  // Links belong in the stories only: titles show on the timeline and as headings, so any link markup there is dropped.
+  EV.forEach(function (e) { e[2] = e[2].replace(/\[\[([^|\]]+)(?:\|[^\]]+)?\]\]/g, '$1'); });
+  var WHO = { usa: ['USA', '--usa'], ussr: ['USSR', '--ussr'], both: ['Together', '--both'] };
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || !Array.isArray(st.seen)) st = { seen: [], sel: 0, show: { usa: true, ussr: true, both: true }, zoom: 1 };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  var t0 = new Date('1957-01-01').getTime(), t1 = new Date('1976-01-01').getTime();
+  function x(d) { return 40 + (new Date(d).getTime() - t0) / (t1 - t0) * (width() - 80); }
+  function width() { return Math.max($('track').clientWidth, 1500 * st.zoom); }
+  function render() {
+    var inner = $('inner'); inner.textContent = ''; inner.style.width = width() + 'px';
+    var ax = document.createElement('div'); ax.className = 'axis'; inner.append(ax);
+    for (var y = 1957; y <= 1975; y++) { var px = x(y + '-01-01'), tk = document.createElement('div'); tk.className = 'tick'; tk.style.left = px + 'px'; inner.append(tk); if (st.zoom > 1 || (y - 1957) % 2 === 0) { var yl = document.createElement('div'); yl.className = 'yr'; yl.style.left = px + 'px'; yl.textContent = y; inner.append(yl); } }
+    var lanes = { up: [-999, -999, -999], down: [-999, -999, -999] };
+    EV.forEach(function (e, i) {
+      if (!st.show[e[1]]) return;
+      var px = x(e[0]), up = i % 2 === 0, L = lanes[up ? 'up' : 'down'], lane = 0; while (lane < 2 && px - L[lane] < 112) lane++; L[lane] = px; var stemH = 12 + lane * 30;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ev ' + (up ? 'up' : 'down') + (st.sel === i ? ' sel' : ''); b.style.left = px + 'px'; b.style.setProperty('--c', 'var(' + WHO[e[1]][1] + ')');
+      b.innerHTML = '<span class="dot"></span><span class="stem"></span><span class="lab"></span>'; b.querySelector('.stem').style.height = stemH + 'px'; b.querySelector('.lab').textContent = e[2] + (st.seen.indexOf(i) >= 0 ? ' ✓' : '');
+      if (up) b.style.bottom = (250 - 125) - 8 + 'px'; else b.style.top = 125 - 6 + 'px';
+      b.setAttribute('aria-label', e[2] + ', ' + new Date(e[0]).getFullYear());
+      b.addEventListener('click', function () { select(i, false); }); inner.append(b);
+    });
+    var f = $('filters'); f.textContent = '';
+    Object.keys(WHO).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<i></i>'; b.firstChild.style.background = 'var(' + WHO[k][1] + ')'; b.append(WHO[k][0]); b.setAttribute('aria-pressed', !!st.show[k]); if (st.show[k]) { b.style.background = 'var(' + WHO[k][1] + ')'; b.firstChild.style.background = '#fff'; } b.addEventListener('click', function () { st.show[k] = !st.show[k]; if (!Object.keys(st.show).some(function (x) { return st.show[x]; })) st.show[k] = true; save(); render(); }); f.append(b); });
+    var z = document.createElement('div'); z.className = 'zoom'; [['−', -1], ['+', 1]].forEach(function (zz) { var b = document.createElement('button'); b.type = 'button'; b.textContent = zz[0]; b.setAttribute('aria-label', zz[1] > 0 ? 'Zoom in' : 'Zoom out'); b.addEventListener('click', function () { var tr = $('track'), mid = (tr.scrollLeft + tr.clientWidth / 2) / width(); st.zoom = Math.max(1, Math.min(4, st.zoom * (zz[1] > 0 ? 1.6 : 1 / 1.6))); save(); render(); tr.scrollLeft = mid * width() - tr.clientWidth / 2; }); z.append(b); }); f.append(z);
+    detail();
+  }
+  function detail() {
+    var e = EV[st.sel], d = $('detail'); d.style.setProperty('--c', 'var(' + WHO[e[1]][1] + ')'); d.innerHTML = '<div class="d"></div><h2></h2><p></p><div class="nav"><button type="button">‹ Earlier</button><button type="button">Later ›</button></div>';
+    d.querySelector('.d').textContent = new Date(e[0] + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + WHO[e[1]][0]; d.querySelector('h2').textContent = e[2];
+    // The story's [[term|Article]] marks become links; the event's own article follows it.
+    var para = d.querySelector('p'), re = /\[\[([^|\]]+)(?:\|([^\]]+))?\]\]/g, last = 0, m;
+    while ((m = re.exec(e[3]))) { para.append(e[3].slice(last, m.index), wiki(m[1], m[2] || m[1])); last = re.lastIndex; }
+    para.append(e[3].slice(last));
+    if (e[4]) { var src = wiki('Read more on Wikipedia →', e[4]); src.className = 'src'; para.after(src); }
+    var bs = d.querySelectorAll('.nav button'); bs[0].disabled = st.sel === 0; bs[1].disabled = st.sel === EV.length - 1; bs[0].addEventListener('click', function () { select(st.sel - 1, true); }); bs[1].addEventListener('click', function () { select(st.sel + 1, true); });
+    $('prog').textContent = 'You’ve read ' + st.seen.length + ' of ' + EV.length + ' moments.';
+  }
+  function wiki(label, article) {
+    var a = document.createElement('a'); a.textContent = label; a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(article.replace(/ /g, '_'));
+    return a;
+  }
+  function select(i, scroll) { st.sel = i; if (st.seen.indexOf(i) < 0) st.seen.push(i); if (!st.show[EV[i][1]]) st.show[EV[i][1]] = true; save(); render(); if (scroll) { var tr = $('track'); tr.scrollTo({ left: x(EV[i][0]) - tr.clientWidth / 2, behavior: 'smooth' }); } }
+  document.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' && st.sel < EV.length - 1) select(st.sel + 1, true); if (e.key === 'ArrowLeft' && st.sel > 0) select(st.sel - 1, true); });
+  addEventListener('resize', render);
+  if (st.seen.indexOf(st.sel) < 0) st.seen.push(st.sel);
+  render(); $('track').scrollLeft = x(EV[st.sel][0]) - $('track').clientWidth / 2;
+})();
+</script>
+</body>
+</html>

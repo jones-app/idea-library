@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A cells and biology revision quiz that explains each answer and drills your weak spots.">
+<meta name="jones:icon" content="❓">
+<title>Revision Quiz · Cells &amp; Biology</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f1f5f4; --card: #ffffff; --ink: #1a2624; --muted: #6a7a77; --line: #dce5e3; --accent: #0c8599; --good: #2b8a3e; --bad: #c92a2a; --goodbg: #ebfbee; --badbg: #fff5f5; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d1413; --card: #151e1d; --ink: #e2ecea; --muted: #8fa3a0; --line: #26322f; --accent: #3bc9db; --good: #69db7c; --bad: #ff8787; --goodbg: #16301d; --badbg: #3a1c1c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d1413; --card: #151e1d; --ink: #e2ecea; --muted: #8fa3a0; --line: #26322f; --accent: #3bc9db; --good: #69db7c; --bad: #ff8787; --goodbg: #16301d; --badbg: #3a1c1c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 600px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 22px; }
+  .muted { color: var(--muted); font-size: 14px; margin: 0; }
+  .topics { display: grid; gap: 8px; }
+  .topic { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .topic b { font-size: 16px; } .topic small { color: var(--muted); }
+  .topic .bar { grid-column: 1 / -1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; } .topic .bar i { display: block; height: 100%; }
+  .topic .tag { font: 700 12px -apple-system, sans-serif; border-radius: 99px; padding: 2px 9px; }
+  .btn { font: 600 15px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 12px; min-height: 50px; padding: 0 18px; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row .btn { flex: 1; }
+  .q { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
+  .q .meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .q .meta span:first-child { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
+  .q h2 { margin: 0; font-size: 20px; line-height: 1.35; }
+  .opts { display: grid; gap: 8px; }
+  .opts button { text-align: left; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; min-height: 52px; padding: 10px 14px; }
+  .opts button.right { border-color: var(--good); background: var(--goodbg); } .opts button.wrong { border-color: var(--bad); background: var(--badbg); }
+  .opts button:disabled { cursor: default; color: var(--ink); }
+  .explain { border-radius: 12px; padding: 10px 12px; font-size: 15px; }
+  .explain.ok { background: var(--goodbg); } .explain.no { background: var(--badbg); }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; } .progress i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+  .score { text-align: center; } .score .big { font: 800 56px/1 -apple-system, sans-serif; color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="home">
+    <h1>🧬 Cells &amp; biology revision</h1>
+    <p class="muted" style="margin:4px 0 12px">Questions you get wrong come back more often. Your results per topic are saved.</p>
+    <div class="topics" id="topics"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn" id="start">Quiz me (10 questions)</button><button type="button" class="btn ghost" id="weak">Weakest topic</button></div>
+  </section>
+  <section id="quiz" hidden><div class="progress"><i id="prog"></i></div><div class="q" style="margin-top:12px"><div class="meta"><span id="topic"></span><span id="count"></span></div><h2 id="question"></h2><div class="opts" id="opts"></div><div class="explain" id="explain" hidden></div><button type="button" class="btn" id="next" hidden>Next</button></div></section>
+  <section id="done" hidden class="q score"><div class="big" id="final"></div><p class="muted" id="finalText"></p><div id="review" style="text-align:left"></div><div class="row"><button type="button" class="btn" id="again">Another round</button><button type="button" class="btn ghost" id="home2">Topics</button></div></section>
+</main>
+<script>
+(function () {
+  // Per-question history ("quiz:q:<id>" → right/wrong counts, last seen) so
+  // spaced repetition syncs across devices without one big shared key.
+  var QK = 'quiz:q:';
+  var BANK = [
+    ['cells', 'Which organelle releases energy through aerobic respiration?', ['Mitochondrion', 'Ribosome', 'Nucleus', 'Cell membrane'], 'Mitochondria carry out aerobic respiration, releasing energy the cell can use.'],
+    ['cells', 'Which structure is found in plant cells but not animal cells?', ['Cell wall', 'Cell membrane', 'Cytoplasm', 'Mitochondria'], 'Plant cells have a cellulose cell wall for support; animal cells don’t.'],
+    ['cells', 'Where are proteins made?', ['Ribosomes', 'Vacuole', 'Chloroplasts', 'Nucleus'], 'Ribosomes join amino acids together to make proteins.'],
+    ['cells', 'What does the nucleus contain?', ['Genetic material (DNA)', 'Chlorophyll', 'Cell sap', 'Starch grains'], 'The nucleus holds DNA, which controls the cell’s activities.'],
+    ['cells', 'Bacterial cells are…', ['Prokaryotic — no nucleus', 'Eukaryotic — with a nucleus', 'Always multicellular', 'Made of cellulose'], 'Bacteria are prokaryotes: their DNA floats in the cytoplasm, often as plasmids.'],
+    ['transport', 'Diffusion is the movement of particles…', ['From high to low concentration', 'From low to high concentration', 'Only through a partially permeable membrane', 'Using energy from respiration'], 'Diffusion is passive: particles spread from where they are more concentrated.'],
+    ['transport', 'Osmosis is the movement of…', ['Water across a partially permeable membrane', 'Glucose into cells', 'Any particle down a gradient', 'Ions against a gradient'], 'Osmosis is specifically water moving from a dilute to a more concentrated solution.'],
+    ['transport', 'Which process needs energy from respiration?', ['Active transport', 'Diffusion', 'Osmosis', 'Evaporation'], 'Active transport moves substances against the gradient, so it needs energy.'],
+    ['transport', 'Root hair cells are adapted by having…', ['A large surface area', 'Many chloroplasts', 'A thick cell wall', 'No vacuole'], 'Their long “hairs” give a big surface area for absorbing water and minerals.'],
+    ['division', 'How many cells are produced when one cell divides by mitosis?', ['Two identical cells', 'Four different cells', 'One larger cell', 'Two different cells'], 'Mitosis makes two genetically identical daughter cells, used for growth and repair.'],
+    ['division', 'Stem cells are special because they…', ['Can become many kinds of cell', 'Never divide', 'Only exist in plants', 'Contain no DNA'], 'Stem cells are undifferentiated and can differentiate into specialised cells.'],
+    ['division', 'In plants, where are stem cells found?', ['Meristems (root and shoot tips)', 'Leaves only', 'The xylem', 'Seeds only'], 'Meristem tissue at root and shoot tips keeps making new cells throughout life.'],
+    ['enzymes', 'Enzymes are…', ['Biological catalysts', 'Types of fat', 'Hormones', 'Minerals'], 'Enzymes speed up reactions without being used up.'],
+    ['enzymes', 'What happens to most enzymes at very high temperatures?', ['They denature', 'They work faster forever', 'They multiply', 'They turn into glucose'], 'Heat changes the active site’s shape, so the substrate no longer fits.'],
+    ['enzymes', 'Which enzyme breaks down starch?', ['Amylase', 'Protease', 'Lipase', 'Catalase'], 'Amylase breaks starch into sugars, starting in the mouth.'],
+    ['enzymes', 'The “lock and key” model says the substrate fits the enzyme’s…', ['Active site', 'Nucleus', 'Cell wall', 'Membrane'], 'Only a substrate with the matching shape binds to the active site.']
+  ];
+  var TOPICS = { cells: 'Cell structure', transport: 'Transport in cells', division: 'Cell division', enzymes: 'Enzymes' };
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function hist(i) { var h = read(QK + i, null); return h && typeof h.r === 'number' ? h : { r: 0, w: 0, at: 0 }; }
+  function topicStats(t) { var r = 0, w = 0, seen = 0, n = 0; BANK.forEach(function (q, i) { if (q[0] !== t) return; n++; var h = hist(i); r += h.r; w += h.w; if (h.r + h.w) seen++; }); return { r: r, w: w, seen: seen, n: n, pct: r + w ? r / (r + w) : null }; }
+  function show(id) { ['home', 'quiz', 'done'].forEach(function (s) { $(s).hidden = s !== id; }); scrollTo(0, 0); }
+  function home() {
+    var box = $('topics'); box.textContent = '';
+    Object.keys(TOPICS).forEach(function (t) { var s = topicStats(t), d = document.createElement('div'); d.className = 'topic'; d.innerHTML = '<div><b></b><br><small></small></div><span class="tag"></span><div class="bar"><i></i></div>'; d.querySelector('b').textContent = TOPICS[t]; d.querySelector('small').textContent = s.seen + ' of ' + s.n + ' questions tried';
+      var tag = d.querySelector('.tag'), col = s.pct == null ? 'var(--muted)' : s.pct >= .8 ? 'var(--good)' : s.pct >= .5 ? 'var(--accent)' : 'var(--bad)'; tag.textContent = s.pct == null ? 'new' : s.pct >= .8 ? 'strong' : s.pct >= .5 ? 'getting there' : 'needs work'; tag.style.color = col; tag.style.border = '1px solid ' + col;
+      d.querySelector('.bar i').style.width = (s.pct || 0) * 100 + '%'; d.querySelector('.bar i').style.background = col; box.append(d); });
+    show('home');
+  }
+  var round = [], qi = 0, score = 0, log = [];
+  // Weight: unseen and often-wrong questions first; recently right ones last.
+  function weight(i) { var h = hist(i), tries = h.r + h.w, wrongRate = tries ? h.w / tries : .6, age = (Date.now() - (h.at || 0)) / 864e5; return .2 + wrongRate * 2 + Math.min(1, age / 3) + (tries ? 0 : .8) + Math.random() * .6; }
+  function start(topic) { var pool = BANK.map(function (_, i) { return i; }).filter(function (i) { return !topic || BANK[i][0] === topic; }); round = pool.sort(function (a, b) { return weight(b) - weight(a); }).slice(0, 10); qi = 0; score = 0; log = []; ask(); show('quiz'); }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function ask() {
+    var i = round[qi], q = BANK[i]; $('topic').textContent = TOPICS[q[0]]; $('count').textContent = (qi + 1) + ' / ' + round.length; $('question').textContent = q[1]; $('prog').style.width = (qi / round.length * 100) + '%';
+    $('explain').hidden = true; $('next').hidden = true; var box = $('opts'); box.textContent = '';
+    shuffle(q[2].map(function (t, k) { return [t, k === 0]; })).forEach(function (o) { var b = document.createElement('button'); b.type = 'button'; b.textContent = o[0]; b.dataset.right = o[1] ? '1' : ''; b.addEventListener('click', function () { answer(b, o[1], i); }); box.append(b); });
+  }
+  function answer(b, ok, i) {
+    var h = hist(i); if (ok) h.r++; else h.w++; h.at = Date.now(); write(QK + i, h); if (ok) score++; log.push([i, ok]);
+    $('opts').querySelectorAll('button').forEach(function (x) { x.disabled = true; if (x.dataset.right) x.className = 'right'; }); if (!ok) b.className = 'wrong';
+    var ex = $('explain'); ex.hidden = false; ex.className = 'explain ' + (ok ? 'ok' : 'no'); ex.textContent = (ok ? '✓ Correct. ' : '✗ Not quite. ') + BANK[i][3];
+    $('next').hidden = false; $('next').textContent = qi + 1 < round.length ? 'Next' : 'See results'; $('next').focus(); if (navigator.vibrate) navigator.vibrate(ok ? 15 : [30, 30, 30]);
+  }
+  $('next').addEventListener('click', function () { qi++; if (qi < round.length) ask(); else finish(); });
+  function finish() {
+    $('final').textContent = score + '/' + round.length; var pct = score / round.length; $('finalText').textContent = pct === 1 ? 'Perfect round! 🌟' : pct >= .7 ? 'Great work — nearly there.' : pct >= .4 ? 'Good effort. The wrong ones will come back soon.' : 'Tough round — try the weakest topic next.';
+    var rv = $('review'); rv.textContent = ''; log.filter(function (l) { return !l[1]; }).forEach(function (l) { var p = document.createElement('p'); p.className = 'explain no'; p.style.margin = '8px 0'; p.textContent = BANK[l[0]][1] + ' → ' + BANK[l[0]][2][0]; rv.append(p); });
+    show('done');
+  }
+  $('start').addEventListener('click', function () { start(null); });
+  $('again').addEventListener('click', function () { start(null); });
+  $('home2').addEventListener('click', home);
+  $('weak').addEventListener('click', function () { var worst = Object.keys(TOPICS).map(function (t) { var s = topicStats(t); return [t, s.pct == null ? .5 : s.pct]; }).sort(function (a, b) { return a[1] - b[1]; })[0][0]; start(worst); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(QK) === 0 && !$('home').hidden) home(); });
+  home();
+})();
+</script>
+</body>
+</html>

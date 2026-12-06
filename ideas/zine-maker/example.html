@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Lay out an eight-page mini zine that prints and folds from a single sheet.">
+<meta name="jones:icon" content="📰">
+<title>Mini Zine Maker</title>
+<style>
+  :root { color-scheme: light dark; --bg: #efece4; --panel: #fffdf7; --ink: #1d1b16; --muted: #857f72; --line: #e0d9ca; --accent: #e8590c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #100f0c; --panel: #1b1a16; --ink: #eee9dd; --muted: #a59e8f; --line: #312d25; --accent: #ff922b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #100f0c; --panel: #1b1a16; --ink: #eee9dd; --muted: #a59e8f; --line: #312d25; --accent: #ff922b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  /* Title and Print on top; the options below. */
+  header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; } h1 { margin: 0; font-size: 20px; }
+  header .opts { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; } .tabs button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; } .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .work { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 600px) { .work { grid-template-columns: 1fr; justify-items: center; } }
+  /* One zine page: A7-ish portrait, always paper-coloured like the printed sheet. */
+  .page { width: 200px; aspect-ratio: 105 / 148.5; background: #fffdf5; color: #1d1b16; border: 1px solid #d9d2c3; box-shadow: 0 8px 20px rgba(0,0,0,.15); padding: 10%; display: flex; flex-direction: column; gap: 6%; overflow: hidden; container-type: inline-size; font-family: var(--f); }
+  .page .n { font: 600 6cqw -apple-system, sans-serif; color: #857f72; margin-top: auto; text-align: right; }
+  .page h2 { margin: 0; font-size: 13cqw; line-height: 1.05; font-weight: 900; }
+  .page p { margin: 0; font-size: 7cqw; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .page .art { font-size: 34cqw; text-align: center; line-height: 1.1; }
+  .page.cover { background: var(--pc); color: #fff; justify-content: center; text-align: center; } .page.cover .n { display: none; } .page.cover h2 { font-size: 18cqw; }
+  .page.inv { background: #1d1b16; color: #fffdf5; }
+  /* Coloured pages print their colour; with backgrounds off they print as ink on paper (coloured paper, less ink). */
+  .page.cover, .page.inv { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .plain .page.cover, .plain .page.inv { background: transparent; color: #1d1b16; }
+  .plain .page.cover h2 { color: var(--pc); }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-height: 44px; padding: 0 4px; cursor: pointer; }
+  .toggle input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .edit { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; width: 100%; }
+  .edit label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  .edit input, .edit textarea, .edit select { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; width: 100%; }
+  .edit textarea { min-height: 100px; padding: 8px 10px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sheet-preview { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; overflow-x: auto; }
+  .sheet { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; min-width: 360px; border: 1px dashed #b8b0a0; background: #fffdf5; }
+  .sheet .page { width: 100%; box-shadow: none; border: 0; border-right: 1px dashed #d0c8b8; border-bottom: 1px dashed #d0c8b8; }
+  .sheet .page.flip { transform: rotate(180deg); }
+  .muted { color: var(--muted); font-size: 12px; }
+  /* Print: exactly one landscape sheet, pages imposed for the classic one-cut fold. */
+  @media print {
+    @page { size: A4 landscape; margin: 0; }
+    html, body { margin: 0; background: #fff; }
+    main > *:not(.sheet-preview), .howto { display: none !important; }
+    main { display: block; padding: 0; max-width: none; }
+    .sheet-preview { border: 0; border-radius: 0; padding: 0; background: none; overflow: visible; }
+    /* Exactly one sheet: two rows of four pages, nothing above or below it. */
+    .sheet { width: 297mm; height: 210mm; min-width: 0; border: 0; grid-template-rows: 105mm 105mm; break-inside: avoid; overflow: hidden; }
+    .sheet .page { width: auto; height: 105mm; aspect-ratio: auto; }
+  }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #tabs { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>📰 Mini zine maker</h1><button type="button" class="btn primary" id="print">Print sheet</button><div class="opts"><select class="btn" id="font" aria-label="Font"><option value="Georgia, serif">Serif</option><option value="-apple-system, 'Helvetica Neue', sans-serif">Sans</option><option value="'American Typewriter', 'Courier New', monospace">Typewriter</option><option value="'Marker Felt', 'Comic Sans MS', cursive">Marker</option></select><label class="toggle"><input type="checkbox" id="bgs"> Colour backgrounds</label></div></header>
+  <div class="tabs" id="tabs"></div>
+  <div class="work"><div id="one"></div><section class="edit"><label>Style<select id="kind"><option value="text">Text</option><option value="art">Big emoji + caption</option><option value="inv">Inverted</option></select></label><label>Heading<input id="head" maxlength="60"></label><label id="artL">Emoji<input id="art" maxlength="8"></label><label>Text<textarea id="text" maxlength="400"></textarea></label><div class="row"><span class="muted">Cover colour</span><input type="color" id="color" aria-label="Cover colour" style="width:48px;min-height:36px;padding:2px"></div></section></div>
+  <section class="sheet-preview" id="sheetBox"><div class="muted howto" style="margin-bottom:6px">The printed sheet — fold in half lengthwise, then into eighths, cut the middle slit, and fold into a booklet.</div><div class="sheet" id="sheet"></div></section>
+</main>
+<script>
+(function () {
+  // The whole zine (eight pages + style) is one key — it's a single little book.
+  var KEY = 'zine:current';
+  // Imposition for the one-sheet fold: top row upside down.
+  var TOP = [5, 4, 3, 2], BOTTOM = [6, 7, 8, 1];
+  var $ = function (id) { return document.getElementById(id); };
+  var z = null; try { z = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!z || !Array.isArray(z.pages) || z.pages.length !== 8) z = { font: 'Georgia, serif', color: '#e8590c', pages: [
+    { kind: 'text', head: 'SMALL JOYS', art: '', text: 'a pocket guide to noticing' },
+    { kind: 'text', head: 'Hello.', art: '', text: 'This zine is about the tiny good things that happen every day and are easy to miss.\n\nKeep it in your pocket. Add to it.' },
+    { kind: 'art', head: '', art: '☕', text: 'The first sip of coffee, still too hot.' },
+    { kind: 'art', head: '', art: '🌧', text: 'Rain on a window when you don’t have to go out.' },
+    { kind: 'inv', head: 'Try this', art: '', text: 'Write down three small joys before bed tonight. Only three. Even boring ones count.' },
+    { kind: 'art', head: '', art: '🐈', text: 'A cat choosing your lap out of all the laps.' },
+    { kind: 'art', head: '', art: '🍞', text: 'The smell of a bakery at 7am.' },
+    { kind: 'text', head: 'Your turn', art: '', text: '1. ____________\n\n2. ____________\n\n3. ____________\n\nmade with love · 2027' }
+  ] };
+  // Whether the cover and inverted pages print their colour — a setting of this device's printer, so its own key.
+  var BG = 'zine:print-backgrounds', colourBgs = true;
+  try { colourBgs = localStorage.getItem(BG) !== 'off'; } catch (e) {}
+  var cur = 0;
+  function save() { try { var j = JSON.stringify(z); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
+  function pageEl(i, flip) { var p = z.pages[i], el = document.createElement('div'); el.className = 'page' + (i === 0 ? ' cover' : p.kind === 'inv' ? ' inv' : '') + (flip ? ' flip' : ''); el.style.setProperty('--f', z.font); el.style.setProperty('--pc', z.color);
+    if (p.kind === 'art' && i !== 0) { var a = document.createElement('div'); a.className = 'art'; a.textContent = p.art || '✨'; el.append(a); }
+    if (p.head) { var h = document.createElement('h2'); h.textContent = p.head; el.append(h); }
+    if (p.text) { var t = document.createElement('p'); t.textContent = p.text; el.append(t); }
+    var n = document.createElement('div'); n.className = 'n'; n.textContent = i === 7 ? 'back' : i + 1; el.append(n); return el; }
+  function render() {
+    var tabs = $('tabs'); tabs.textContent = ''; z.pages.forEach(function (_, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = i === 0 ? 'Cover' : i === 7 ? 'Back' : 'Page ' + (i + 1); b.setAttribute('aria-pressed', i === cur); b.addEventListener('click', function () { cur = i; render(); }); tabs.append(b); });
+    var one = $('one'); one.textContent = ''; one.append(pageEl(cur, false));
+    var p = z.pages[cur]; $('kind').value = cur === 0 ? 'text' : p.kind; $('kind').disabled = cur === 0; if (document.activeElement !== $('head')) $('head').value = p.head; if (document.activeElement !== $('text')) $('text').value = p.text; if (document.activeElement !== $('art')) $('art').value = p.art; $('artL').hidden = p.kind !== 'art' || cur === 0; $('color').value = z.color; $('font').value = z.font;
+    $('bgs').checked = colourBgs; $('sheetBox').classList.toggle('plain', !colourBgs);
+    var sh = $('sheet'); sh.textContent = ''; TOP.forEach(function (n) { sh.append(pageEl(n - 1, true)); }); BOTTOM.forEach(function (n) { sh.append(pageEl(n - 1, false)); });
+    save();
+  }
+  ['head', 'text', 'art'].forEach(function (id) { $(id).addEventListener('input', function () { z.pages[cur][id] = $(id).value; render(); }); });
+  $('kind').addEventListener('change', function () { z.pages[cur].kind = $('kind').value; render(); });
+  $('color').addEventListener('input', function () { z.color = $('color').value; render(); });
+  $('font').addEventListener('change', function () { z.font = $('font').value; render(); });
+  $('bgs').addEventListener('change', function () { colourBgs = $('bgs').checked; try { localStorage.setItem(BG, colourBgs ? 'on' : 'off'); } catch (e) {} render(); });
+  $('print').addEventListener('click', function () { window.print(); });
+  addEventListener('storage', function (e) { if (e.key === BG) { colourBgs = e.newValue !== 'off'; render(); return; } if (e.key === KEY && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { try { var n = JSON.parse(e.newValue); if (n && Array.isArray(n.pages) && n.pages.length === 8) { z = n; render(); } } catch (x) {} } });
+  render();
+})();
+</script>
+</body>
+</html>

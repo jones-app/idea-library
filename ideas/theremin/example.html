@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Slide a finger to bend pitch and volume, with glowing trails and scales to snap to.">
+<meta name="jones:icon" content="🎛️">
+<title>Touch Theremin</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2eff8; --panel: rgba(255,255,255,.82); --fg: #1d1a29; --muted: #676180; --line: rgba(29,26,41,.13); --accent: #7048e8; --grid: rgba(29,26,41,.07); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #07060d; --panel: rgba(16,14,26,.8); --fg: #ece9fb; --muted: #9a94b8; --line: rgba(236,233,251,.13); --accent: #a18bff; --grid: rgba(236,233,251,.06); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #07060d; --panel: rgba(16,14,26,.8); --fg: #ece9fb; --muted: #9a94b8; --line: rgba(236,233,251,.13); --accent: #a18bff; --grid: rgba(236,233,251,.06); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+  .bar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; max-width: 520px; margin: 0 auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button, select { font: inherit; color: var(--fg); min-height: 38px; border-radius: 9px; border: 1px solid var(--line); background: transparent; padding: 0 10px; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hint { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: var(--muted); font: 14px -apple-system, sans-serif; pointer-events: none; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Touch surface. Left to right changes pitch; bottom to top changes volume and brightness. Several fingers play several voices."></canvas>
+<div class="bar">
+  <select id="scale" aria-label="Scale"><option value="pentatonic">Pentatonic</option><option value="major">Major</option><option value="minor">Minor</option><option value="blues">Blues</option><option value="chromatic">Chromatic</option><option value="free">Free (no snapping)</option></select>
+  <select id="wave" aria-label="Waveform"><option value="sine">Sine</option><option value="triangle">Triangle</option><option value="sawtooth">Saw</option></select>
+  <button type="button" id="echo" aria-pressed="true">Echo</button>
+</div>
+<div class="hint" id="hint">Touch and slide · left–right = pitch · up = louder &amp; brighter</div>
+<script>
+(function () {
+  var SCALES = { pentatonic: [0, 2, 4, 7, 9], major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], blues: [0, 3, 5, 6, 7, 10], chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+  var LOW = 48, RANGE = 30; // MIDI C3 across two and a half octaves
+  var KEY = 'theremin:settings';
+  var $ = function (id) { return document.getElementById(id); };
+  var s = { scale: 'pentatonic', wave: 'sine', echo: true };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  $('scale').value = s.scale; $('wave').value = s.wave; $('echo').setAttribute('aria-pressed', String(s.echo));
+  function save() { try { var json = JSON.stringify(s); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
+  var canvas = $('c'), ctx = canvas.getContext('2d'), W, H, dpr;
+  var audio, master, wet, voices = new Map(), trails = [];
+
+  function ensure() {
+    if (audio) { if (audio.state !== 'running') audio.resume(); return; }
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    // Several fingers plus the echo meet in a limiter so they cannot clip; a silent tone keeps the output open between touches.
+    master = audio.createGain(); master.gain.value = 0.6; var lim = audio.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25; master.connect(lim); lim.connect(audio.destination);
+    var hold = audio.createOscillator(), silent = audio.createGain(); silent.gain.value = 0; hold.connect(silent); silent.connect(audio.destination); hold.start();
+    // Feedback delay plus a short convolution-free "room": two taps and a filter.
+    var delay = audio.createDelay(1), fb = audio.createGain(), lp = audio.createBiquadFilter();
+    delay.delayTime.value = 0.32; fb.gain.value = 0.38; lp.type = 'lowpass'; lp.frequency.value = 2400;
+    wet = audio.createGain(); wet.gain.value = s.echo ? 0.45 : 0;
+    delay.connect(lp).connect(fb).connect(delay); lp.connect(wet).connect(master);
+    master.delayIn = delay;
+  }
+  function midiAt(x) {
+    var m = LOW + (x / W) * RANGE;
+    if (s.scale === 'free') return m;
+    var steps = SCALES[s.scale], oct = Math.floor((m - LOW) / 12), within = m - LOW - oct * 12, best = steps[0], bd = 99;
+    steps.concat(12).forEach(function (st) { var d = Math.abs(within - st); if (d < bd) { bd = d; best = st; } });
+    return LOW + oct * 12 + best;
+  }
+  function freq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function start(id, x, y) {
+    ensure();
+    var o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain();
+    o.type = s.wave; f.type = 'lowpass'; f.Q.value = 4; g.gain.value = 0;
+    o.connect(f).connect(g); g.connect(master); g.connect(master.delayIn); o.start();
+    var v = { o: o, f: f, g: g, hue: (voices.size * 70 + 260) % 360 }; voices.set(id, v); move(id, x, y, true);
+    $('hint').style.opacity = 0;
+  }
+  function move(id, x, y, first) {
+    var v = voices.get(id); if (!v) return;
+    var t = audio.currentTime, m = midiAt(x), up = 1 - y / H;
+    v.o.frequency.setTargetAtTime(freq(m), t, first ? 0.001 : 0.03);
+    v.g.gain.setTargetAtTime(0.05 + up * 0.35, t, 0.03);
+    v.f.frequency.setTargetAtTime(300 + up * up * 5000, t, 0.04);
+    v.x = x; v.y = y; v.m = m;
+    trails.push({ x: x, y: y, hue: v.hue, life: 1 });
+  }
+  function stop(id) {
+    var v = voices.get(id); if (!v) return;
+    var t = audio.currentTime; v.g.gain.setTargetAtTime(0, t, 0.08); v.o.stop(t + 0.5); voices.delete(id);
+  }
+
+  function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  var NOTE = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // Note guides for the current scale.
+    ctx.font = '11px -apple-system, sans-serif'; ctx.textAlign = 'center';
+    for (var m = LOW; m <= LOW + RANGE; m++) {
+      var inScale = s.scale === 'free' || SCALES[s.scale].indexOf((m - LOW) % 12) >= 0; if (!inScale) continue;
+      var x = (m - LOW) / RANGE * W; ctx.fillStyle = css('--grid'); ctx.fillRect(x - 0.5, 0, 1, H);
+      if ((m - LOW) % 12 === 0 || s.scale !== 'chromatic') { ctx.fillStyle = css('--muted'); ctx.fillText(NOTE[m % 12], x, H - 44); }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    trails.forEach(function (p) { p.life -= 0.02; ctx.fillStyle = 'hsla(' + p.hue + ',90%,60%,' + Math.max(0, p.life) * 0.5 + ')'; ctx.beginPath(); ctx.arc(p.x, p.y, 6 + (1 - p.life) * 30, 0, 7); ctx.fill(); });
+    trails = trails.filter(function (p) { return p.life > 0; }).slice(-400);
+    voices.forEach(function (v) { var g = ctx.createRadialGradient(v.x, v.y, 0, v.x, v.y, 70); g.addColorStop(0, 'hsla(' + v.hue + ',95%,70%,.9)'); g.addColorStop(1, 'hsla(' + v.hue + ',95%,60%,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(v.x, v.y, 70, 0, 7); ctx.fill(); });
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(draw);
+  }
+  canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); start(e.pointerId, e.clientX, e.clientY); });
+  canvas.addEventListener('pointermove', function (e) { if (voices.has(e.pointerId)) move(e.pointerId, e.clientX, e.clientY); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { canvas.addEventListener(t, function (e) { stop(e.pointerId); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden || !audio) return; Array.from(voices.keys()).forEach(stop); setTimeout(function () { if (document.hidden) try { audio.suspend(); } catch (e) {} }, 600); });
+  $('scale').addEventListener('change', function () { s.scale = this.value; save(); });
+  $('wave').addEventListener('change', function () { s.wave = this.value; save(); });
+  $('echo').addEventListener('click', function () { s.echo = !s.echo; save(); this.setAttribute('aria-pressed', String(s.echo)); if (wet) wet.gain.setTargetAtTime(s.echo ? 0.45 : 0, audio.currentTime, 0.05); });
+  window.addEventListener('resize', resize);
+  resize(); draw();
+})();
+</script>
+</body>
+</html>

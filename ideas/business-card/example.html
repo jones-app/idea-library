@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A digital business card that flips over and saves straight to your contacts.">
+<meta name="jones:icon" content="📇">
+<title>Sam Okafor · Card</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg: #eceae5; --ink: #1a1a1a; --muted: #6f6c66; --front1: #14213d; --front2: #274472; --back: #fbfaf7; --accent: #fca311; --line: #dedbd3; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0c0f; --ink: #eceae5; --muted: #9a978f; --front1: #0f1a33; --front2: #1f3a66; --back: #1b1c20; --accent: #fcb541; --line: #2d2e33; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0c0f; --ink: #eceae5; --muted: #9a978f; --front1: #0f1a33; --front2: #1f3a66; --back: #1b1c20; --accent: #fcb541; --line: #2d2e33; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .scene { width: min(92vw, 400px); aspect-ratio: 1.75; perspective: 1200px; cursor: pointer; }
+  .card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.3,.9,.3,1); }
+  .scene.flipped .card { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; border-radius: 16px; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 20px 40px rgba(0,0,0,.22); overflow: hidden; }
+  .front { transform: rotateY(0deg) translateZ(1px); background: linear-gradient(135deg, var(--front1), var(--front2)); color: #fff; padding: 7% 8%; display: flex; flex-direction: column; justify-content: space-between; }
+  /* The ring stays in the top-right corner, clear of the name and title, and the text sits above it regardless. */
+  .front::before { content: ''; position: absolute; right: -20%; top: -62%; width: 52%; aspect-ratio: 1; border-radius: 50%; border: 18px solid var(--accent); opacity: .9; }
+  .front > * { position: relative; z-index: 1; }
+  .front .logo { font: 800 15px -apple-system, sans-serif; letter-spacing: .2em; color: var(--accent); }
+  .front h1 { margin: 0; font: 600 clamp(24px, 7.5vw, 32px)/1.1 Georgia, serif; }
+  .front p { margin: 4px 0 0; opacity: .8; font-size: 14px; }
+  .back { background: var(--back); color: var(--ink); transform: rotateY(180deg) translateZ(1px); padding: 6% 7%; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+  .back ul { list-style: none; margin: 0; padding: 0; font-size: 14px; display: grid; gap: 6px; }
+  .back li { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .back li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .back .qr { width: clamp(70px, 24vw, 100px); aspect-ratio: 1; background: #fff; border-radius: 8px; padding: 6px; }
+  .back .qr svg { width: 100%; height: 100%; display: block; }
+  [hidden] { display: none !important; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .actions a, .actions button { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--back); border: 1px solid var(--line); border-radius: 99px; min-height: 44px; padding: 0 16px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .actions .primary { background: var(--accent); border-color: var(--accent); color: #1a1a1a; }
+  .toast { color: var(--muted); font-size: 13px; min-height: 18px; }
+  button:focus-visible, a:focus-visible, .scene:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<div class="scene" id="scene" tabindex="0" role="button" aria-label="Business card — tap to flip">
+  <div class="card">
+    <div class="face front"><div class="logo">NORTHLIGHT</div><div><h1>Sam Okafor</h1><p>Product Designer · Northlight Studio</p></div></div>
+    <div class="face back"><ul><li><span>✉️</span><span>sam@northlight.example</span></li><li><span>📞</span><span>+44 20 7946 0321</span></li><li><span>🌐</span><span>northlight.example</span></li><li><span>📍</span><span>Shoreditch, London</span></li></ul><div class="qr" id="qr" aria-label="QR code of the website"></div></div>
+  </div>
+</div>
+<div class="hint" id="hint">Tap the card to flip it</div>
+<div class="actions"><button type="button" class="primary" id="vcf">⬇︎ Save contact</button><a href="mailto:sam@northlight.example">✉️ Email</a><a href="tel:+442079460321">📞 Call</a><button type="button" id="share">↗︎ Share</button></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  // Remembers whether the contact was saved and the last side shown.
+  var KEY = 'bizcard:state';
+  var C = { name: 'Sam Okafor', first: 'Sam', last: 'Okafor', org: 'Northlight Studio', title: 'Product Designer', email: 'sam@northlight.example', tel: '+442079460321', url: 'https://northlight.example', city: 'London' };
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  if (!st || typeof st !== 'object') st = { flipped: false, saved: null };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  // A real, scannable QR code of the website (falls back to nothing offline).
+  try { var qr = qrcode(0, 'M'); qr.addData(C.url); qr.make(); $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { $('qr').hidden = true; }
+  function flip(v) { st.flipped = v; $('scene').classList.toggle('flipped', v); $('hint').textContent = v ? 'Tap to see the front' : 'Tap the card to flip it'; save(); }
+  $('scene').addEventListener('click', function () { flip(!st.flipped); });
+  $('scene').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(!st.flipped); } });
+  function vcard() { return ['BEGIN:VCARD', 'VERSION:3.0', 'N:' + C.last + ';' + C.first + ';;;', 'FN:' + C.name, 'ORG:' + C.org, 'TITLE:' + C.title, 'EMAIL;TYPE=WORK:' + C.email, 'TEL;TYPE=WORK,VOICE:' + C.tel, 'URL:' + C.url, 'ADR;TYPE=WORK:;;;' + C.city + ';;;', 'END:VCARD'].join('\r\n'); }
+  $('vcf').addEventListener('click', function () { var a = document.createElement('a'); a.href = 'data:text/vcard;charset=utf-8,' + encodeURIComponent(vcard()); a.download = 'sam-okafor.vcf'; document.body.append(a); a.click(); a.remove(); st.saved = Date.now(); save(); $('toast').textContent = 'Contact file downloaded — open it to add Sam to your contacts.'; });
+  $('share').addEventListener('click', function () { var text = C.name + ' — ' + C.title + ', ' + C.org + '\n' + C.email + ' · ' + C.url; if (navigator.share) navigator.share({ title: C.name, text: text }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { $('toast').textContent = 'Details copied ✓'; }, function () {}); });
+  if (st.saved) $('toast').textContent = 'You saved this contact on ' + new Date(st.saved).toLocaleDateString() + '.';
+  if (st.flipped) flip(true);
+})();
+</script>
+</body>
+</html>

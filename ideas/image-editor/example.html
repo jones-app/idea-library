@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pick a photo and adjust exposure, contrast, and film-style filters on your phone.">
+<meta name="jones:icon" content="🎞️">
+<title>Photo Adjustments</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f2f2f4; --panel: #ffffff; --ink: #1c1c20; --muted: #707078; --line: #e2e2e7; --accent: #1c7ed6; --stage: #e6e6ea; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0c0e; --panel: #17171b; --ink: #ececf0; --muted: #96969f; --line: #2a2a31; --accent: #74c0fc; --stage: #050506; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0c0e; --panel: #17171b; --ink: #ececf0; --muted: #96969f; --line: #2a2a31; --accent: #74c0fc; --stage: #050506; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; padding: max(10px, env(safe-area-inset-top)) 12px 8px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; flex: 1; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; display: inline-flex; align-items: center; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* A flex box, not a grid: its height is definite, so the canvas's max-height really caps it and a tall photo shrinks to fit. */
+  .stage { flex: 1; min-height: 0; background: var(--stage); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 10px; position: relative; touch-action: none; }
+  .stage canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; min-height: 0; display: block; object-fit: contain; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .stage .tag { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,.55); color: #fff; font: 600 11px -apple-system, sans-serif; border-radius: 99px; padding: 3px 10px; pointer-events: none; }
+  .panel { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 12px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  .presets { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .presets button { flex: none; display: grid; gap: 3px; justify-items: center; font: 600 11px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; padding: 0; }
+  .presets canvas { width: 58px; height: 58px; border-radius: 10px; border: 2px solid transparent; }
+  .presets button[aria-pressed="true"] { color: var(--ink); } .presets button[aria-pressed="true"] canvas { border-color: var(--accent); }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
+  .sliders label { display: grid; grid-template-columns: 1fr auto; font-size: 12px; color: var(--muted); } .sliders input { grid-column: 1 / -1; accent-color: var(--accent); } .sliders output { font-variant-numeric: tabular-nums; }
+  button:focus-visible, input:focus-visible, label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #presets { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<header><h1>🎞 Photo adjustments</h1><label class="btn">📷 Pick photo<input type="file" id="file" accept="image/*" hidden></label><button type="button" class="btn" id="reset">Reset</button><button type="button" class="btn primary" id="save">Save</button></header>
+<div class="stage" id="stage"><canvas id="c" role="img" aria-label="Photo preview — press and hold to compare with the original"></canvas><span class="tag" id="tag">Hold to see the original</span></div>
+<section class="panel"><div class="presets" id="presets"></div><div class="sliders" id="sliders"></div></section>
+<script>
+(function () {
+  // Your slider settings and favourite preset are remembered (the photo
+  // itself never leaves the device and isn't stored).
+  var KEY = 'photoadj:settings';
+  var SL = [['exposure', 'Exposure', -100, 100, 0], ['contrast', 'Contrast', -100, 100, 0], ['saturation', 'Saturation', -100, 100, 0], ['warmth', 'Warmth', -100, 100, 0], ['fade', 'Fade', 0, 100, 0], ['vignette', 'Vignette', 0, 100, 0], ['grain', 'Grain', 0, 100, 0]];
+  var PRESETS = [['Original', {}], ['Warm', { warmth: 35, saturation: 10, contrast: 8 }], ['Film', { fade: 35, grain: 30, contrast: -10, warmth: 15, saturation: -15 }], ['Punch', { contrast: 35, saturation: 35, vignette: 30 }], ['Cool', { warmth: -40, exposure: 5 }], ['Mono', { saturation: -100, contrast: 25, grain: 20 }], ['Dream', { exposure: 15, fade: 25, saturation: -10, warmth: 20, vignette: 20 }]];
+  var $ = function (id) { return document.getElementById(id); };
+  var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  function blank() { var o = { preset: 'Original' }; SL.forEach(function (s) { o[s[0]] = s[4]; }); return o; }
+  if (!st || typeof st.exposure !== 'number') st = blank();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  var src = document.createElement('canvas'), c = $('c'), ctx = c.getContext('2d'), orig = null, showOrig = false;
+  // A generated sample "photo" (sunset over hills) so the tool works before you pick one.
+  function sample() { src.width = 900; src.height = 600; var g = src.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 380); sky.addColorStop(0, '#3a5ba0'); sky.addColorStop(.6, '#f4a261'); sky.addColorStop(1, '#ffd6a5'); g.fillStyle = sky; g.fillRect(0, 0, 900, 600); g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(620, 360, 60, 0, 7); g.fill(); [['#6a4c93', 380, .004], ['#43305e', 430, .006], ['#2b1f3d', 490, .008]].forEach(function (l) { g.fillStyle = l[0]; g.beginPath(); g.moveTo(0, 600); for (var x = 0; x <= 900; x += 10) g.lineTo(x, l[1] + Math.sin(x * l[2] * 3) * 30 + Math.sin(x * l[2] * 7) * 12); g.lineTo(900, 600); g.fill(); }); for (var i = 0; i < 30; i++) { g.fillStyle = '#1a1228'; var x = 40 + i * 30, h = 30 + (i * 37) % 50; g.beginPath(); g.moveTo(x, 540); g.lineTo(x + 10, 540 - h); g.lineTo(x + 20, 540); g.fill(); } }
+  function load(img) { var s = Math.min(1, 1600 / Math.max(img.width, img.height)); src.width = Math.round(img.width * s); src.height = Math.round(img.height * s); src.getContext('2d').drawImage(img, 0, 0, src.width, src.height); prep(); }
+  function prep() { c.width = src.width; c.height = src.height; orig = src.getContext('2d').getImageData(0, 0, src.width, src.height); thumbs(); render(); }
+  function apply(data, w, h, o) {
+    var d = data.data, ex = Math.pow(2, o.exposure / 100), ct = (o.contrast + 100) / 100, sat = (o.saturation + 100) / 100, wm = o.warmth / 100 * 30, fd = o.fade / 100 * 60, vg = o.vignette / 100, gr = o.grain / 100 * 40, cx = w / 2, cy = h / 2, maxr = Math.hypot(cx, cy);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4, r = d[i] * ex, g = d[i + 1] * ex, b = d[i + 2] * ex;
+      r = (r - 128) * ct + 128; g = (g - 128) * ct + 128; b = (b - 128) * ct + 128;
+      var L = r * .299 + g * .587 + b * .114; r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat;
+      r += wm; b -= wm;
+      if (fd) { r = r * (1 - fd / 255) + fd; g = g * (1 - fd / 255) + fd; b = b * (1 - fd / 255) + fd; }
+      if (vg) { var k = 1 - vg * Math.pow(Math.hypot(x - cx, y - cy) / maxr, 2) * .9; r *= k; g *= k; b *= k; }
+      if (gr) { var n = (Math.random() - .5) * gr; r += n; g += n; b += n; }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    }
+    return data;
+  }
+  var pending = 0;
+  function render() { cancelAnimationFrame(pending); pending = requestAnimationFrame(function () { if (!orig) return; if (showOrig) { ctx.putImageData(orig, 0, 0); return; } var copy = new ImageData(new Uint8ClampedArray(orig.data), orig.width, orig.height); ctx.putImageData(apply(copy, orig.width, orig.height, st), 0, 0); }); paintUI(); save(); }
+  function thumbs() { var box = $('presets'); box.textContent = ''; var t = document.createElement('canvas'); t.width = t.height = 96; var tc = t.getContext('2d'), s = Math.max(96 / src.width, 96 / src.height); tc.drawImage(src, (96 - src.width * s) / 2, (96 - src.height * s) / 2, src.width * s, src.height * s); var base = tc.getImageData(0, 0, 96, 96);
+    PRESETS.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; var cv = document.createElement('canvas'); cv.width = cv.height = 96; var o = Object.assign(blank(), p[1]); cv.getContext('2d').putImageData(apply(new ImageData(new Uint8ClampedArray(base.data), 96, 96), 96, 96, o), 0, 0); b.append(cv, p[0]); b.dataset.p = p[0]; b.addEventListener('click', function () { st = Object.assign(blank(), p[1]); st.preset = p[0]; render(); }); box.append(b); }); paintUI(); }
+  function paintUI() { $('presets').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.p === st.preset); }); SL.forEach(function (s) { var i = $('sl-' + s[0]); if (i) { i.value = st[s[0]]; $('out-' + s[0]).textContent = st[s[0]] > 0 && s[2] < 0 ? '+' + st[s[0]] : st[s[0]]; } }); }
+  SL.forEach(function (s) { var l = document.createElement('label'); l.innerHTML = '<span></span><output></output><input type="range">'; l.firstChild.textContent = s[1]; l.children[1].id = 'out-' + s[0]; var i = l.querySelector('input'); i.id = 'sl-' + s[0]; i.min = s[2]; i.max = s[3]; i.setAttribute('aria-label', s[1]); i.addEventListener('input', function () { st[s[0]] = +i.value; st.preset = 'Custom'; render(); }); l.addEventListener('dblclick', function () { st[s[0]] = s[4]; render(); }); $('sliders').append(l); });
+  $('file').addEventListener('change', function (e) { var f = e.target.files[0]; if (!f) return; var url = URL.createObjectURL(f), img = new Image(); img.onload = function () { load(img); URL.revokeObjectURL(url); $('tag').textContent = 'Hold to see the original'; }; img.onerror = function () { $('tag').textContent = 'Couldn’t open that image'; }; img.src = url; });
+  $('reset').addEventListener('click', function () { st = blank(); render(); });
+  $('save').addEventListener('click', function () { if (!orig) return; showOrig = false; var copy = new ImageData(new Uint8ClampedArray(orig.data), orig.width, orig.height); ctx.putImageData(apply(copy, orig.width, orig.height, st), 0, 0); var a = document.createElement('a'); a.href = c.toDataURL('image/jpeg', .92); a.download = 'edited-photo.jpg'; document.body.append(a); a.click(); a.remove(); });
+  function hold(on) { showOrig = on; $('tag').textContent = on ? 'Original' : 'Hold to see the original'; render(); }
+  $('stage').addEventListener('pointerdown', function () { hold(true); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('stage').addEventListener(ev, function () { if (showOrig) hold(false); }); });
+  sample(); prep();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Swipe tiles to merge archaeological eras, from the Stone Age to the Space Age.">
+<meta name="jones:icon" content="🔢">
+<title>Eras — a merge puzzle</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5efe4; --board: #cdbb9b; --cell: #e3d6bd; --fg: #2d2418; --muted: #7a6a52; --accent: #9b5d1c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16120c; --board: #3a2f22; --cell: #2a2219; --fg: #f1e6d2; --muted: #b3a283; --accent: #e0a45a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16120c; --board: #3a2f22; --cell: #2a2219; --fg: #f1e6d2; --muted: #b3a283; --accent: #e0a45a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
+  main { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; gap: 10px; }
+  h1 { margin: 0; font: 800 28px/1 Georgia, serif; flex: 1; letter-spacing: -.02em; }
+  .score { background: var(--board); border-radius: 10px; padding: 6px 12px; text-align: center; min-width: 74px; }
+  .score span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .score b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .bar { display: flex; gap: 8px; }
+  button { font: inherit; color: var(--fg); min-height: 44px; border-radius: 10px; border: 0; background: var(--board); padding: 0 14px; font-weight: 600; }
+  button:disabled { opacity: .45; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .board { position: relative; background: var(--board); border-radius: 14px; padding: 8px; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .grid, .tiles { position: absolute; inset: 8px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px; }
+  .grid div { background: var(--cell); border-radius: 10px; }
+  .tile { position: absolute; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; transition: transform .11s ease-out; will-change: transform; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .tile .glyph { font-size: min(9vw, 36px); line-height: 1.05; }
+  .tile .name { font-size: min(2.8vw, 11px); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 3px; }
+  .tile.new { animation: pop .16s ease-out; }
+  .tile.merged { animation: bump .18s ease-out; }
+  @keyframes pop { from { transform: var(--pos) scale(.3); } to { transform: var(--pos) scale(1); } }
+  @keyframes bump { 50% { transform: var(--pos) scale(1.14); } }
+  .overlay { position: absolute; inset: 0; border-radius: 14px; background: color-mix(in srgb, var(--bg) 78%, transparent); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; }
+  .overlay.show { display: flex; }
+  .overlay h2 { margin: 0; font: 800 28px Georgia, serif; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  p.help { margin: 0; color: var(--muted); font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile.new, .tile.merged { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Eras</h1>
+    <div class="score"><span>Score</span><b id="score">0</b></div>
+    <div class="score"><span>Best</span><b id="best">0</b></div>
+  </header>
+  <div class="bar">
+    <button type="button" id="newGame">New game</button>
+    <button type="button" id="undo">Undo</button>
+  </div>
+  <div class="board" id="board" aria-label="Game board. Swipe or use arrow keys to move tiles." tabindex="0">
+    <div class="grid" aria-hidden="true"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="overlay" id="overlay" role="alert"><h2 id="overTitle"></h2><p id="overText" class="help"></p><button type="button" id="again">Play again</button><button type="button" id="keepGoing" hidden>Keep going</button></div>
+  </div>
+  <p class="help">Swipe to slide every tile. Two of the same era merge into the next one. Reach the Space Age.</p>
+  <div class="legend" id="legend" aria-label="Era sequence"></div>
+</main>
+<script>
+(function () {
+  var ERAS = [
+    ['🪨', 'Stone', '#8d7b68'], ['🏺', 'Pottery', '#b3703b'], ['🥉', 'Bronze', '#a0692c'],
+    ['⚔️', 'Iron', '#6c7a86'], ['🏛️', 'Classical', '#7a6aa8'], ['🏰', 'Medieval', '#5b7c4f'], ['🎨', 'Renaissance', '#b0464f'],
+    ['⚙️', 'Industrial', '#51606d'], ['⚛️', 'Atomic', '#2f8f8a'], ['💻', 'Digital', '#2d5fa8'], ['🚀', 'Space', '#1c1c40'],
+    ['🌌', 'Beyond', '#3b0f5c'],
+  ];
+  var SIZE = 4, KEY = 'eras:game', BEST = 'eras:best';
+  var $ = function (id) { return document.getElementById(id); };
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var grid, score, won, keepGoing, history = [], nextId = 1, best = 0;
+  try { best = Number(localStorage.getItem(BEST)) || 0; } catch (e) {}
+
+  document.querySelector('.grid').innerHTML = new Array(SIZE * SIZE + 1).join('<div></div>');
+  ERAS.slice(0, 11).forEach(function (e) { var s = document.createElement('span'); s.innerHTML = '<i></i>'; s.firstChild.style.background = e[2]; s.append(e[1]); $('legend').append(s); });
+
+  function empty() { var g = []; for (var i = 0; i < SIZE; i++) g.push(new Array(SIZE).fill(null)); return g; }
+  function spawn() {
+    var free = [];
+    for (var r = 0; r < SIZE; r++) for (var c = 0; c < SIZE; c++) if (!grid[r][c]) free.push([r, c]);
+    if (!free.length) return;
+    var p = free[Math.floor(Math.random() * free.length)];
+    grid[p[0]][p[1]] = { id: nextId++, level: Math.random() < 0.9 ? 0 : 1, fresh: true };
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ grid: grid, score: score, won: won, keepGoing: keepGoing, nextId: nextId })); } catch (e) {}
+  }
+  function start() { grid = empty(); score = 0; won = false; keepGoing = false; history = []; spawn(); spawn(); save(); render(); }
+  function restore() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.grid) && s.grid.length === SIZE) {
+        grid = s.grid; score = s.score || 0; won = !!s.won; keepGoing = !!s.keepGoing; nextId = s.nextId || 1000;
+        grid.forEach(function (row) { row.forEach(function (t) { if (t) { t.fresh = false; t.merged = false; } }); });
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function lines(dir) {
+    // Each line is listed from the edge tiles move toward.
+    var out = [];
+    for (var i = 0; i < SIZE; i++) {
+      var line = [];
+      for (var j = 0; j < SIZE; j++) {
+        if (dir === 'left') line.push([i, j]);
+        if (dir === 'right') line.push([i, SIZE - 1 - j]);
+        if (dir === 'up') line.push([j, i]);
+        if (dir === 'down') line.push([SIZE - 1 - j, i]);
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function move(dir) {
+    if ($('overlay').classList.contains('show')) return;
+    var before = JSON.stringify(grid), snapshot = { grid: JSON.parse(before), score: score };
+    grid.forEach(function (row) { row.forEach(function (t) { if (t) { t.fresh = false; t.merged = false; } }); });
+    var gained = 0;
+    lines(dir).forEach(function (line) {
+      var tiles = line.map(function (p) { return grid[p[0]][p[1]]; }).filter(Boolean), out = [];
+      for (var k = 0; k < tiles.length; k++) {
+        if (k + 1 < tiles.length && tiles[k].level === tiles[k + 1].level) {
+          var level = tiles[k].level + 1;
+          out.push({ id: tiles[k + 1].id, level: level, merged: true });
+          gained += Math.pow(2, level + 1);
+          if (level >= 10 && !won) won = true;
+          k++;
+        } else out.push(tiles[k]);
+      }
+      line.forEach(function (p, idx) { grid[p[0]][p[1]] = out[idx] || null; });
+    });
+    if (JSON.stringify(grid.map(function (r) { return r.map(function (t) { return t && [t.id, t.level]; }); })) ===
+        JSON.stringify(JSON.parse(before).map(function (r) { return r.map(function (t) { return t && [t.id, t.level]; }); }))) {
+      grid = snapshot.grid; return;
+    }
+    history.push(snapshot); if (history.length > 1) history.shift();
+    score += gained;
+    if (score > best) { best = score; try { localStorage.setItem(BEST, String(best)); } catch (e) {} }
+    spawn(); save(); render();
+  }
+
+  function movesLeft() {
+    for (var r = 0; r < SIZE; r++) for (var c = 0; c < SIZE; c++) {
+      var t = grid[r][c]; if (!t) return true;
+      if (c + 1 < SIZE && grid[r][c + 1] && grid[r][c + 1].level === t.level) return true;
+      if (r + 1 < SIZE && grid[r + 1][c] && grid[r + 1][c].level === t.level) return true;
+    }
+    return false;
+  }
+
+  var tileEls = {};
+  function render() {
+    var box = $('tiles'), rect = box.getBoundingClientRect(), gap = 8;
+    var cell = (rect.width - gap * (SIZE - 1)) / SIZE, seen = {};
+    for (var r = 0; r < SIZE; r++) for (var c = 0; c < SIZE; c++) {
+      var t = grid[r][c]; if (!t) continue;
+      seen[t.id] = true;
+      var el = tileEls[t.id];
+      if (!el) { el = document.createElement('div'); el.className = 'tile'; el.innerHTML = '<span class="glyph"></span><span class="name"></span>'; box.append(el); tileEls[t.id] = el; }
+      var era = ERAS[Math.min(t.level, ERAS.length - 1)];
+      el.style.width = el.style.height = cell + 'px';
+      el.style.background = era[2];
+      el.firstChild.textContent = era[0]; el.lastChild.textContent = era[1];
+      var pos = 'translate(' + (c * (cell + gap)) + 'px,' + (r * (cell + gap)) + 'px)';
+      el.style.setProperty('--pos', pos); el.style.transform = pos;
+      el.classList.toggle('new', !!t.fresh && !reduced); el.classList.toggle('merged', !!t.merged && !reduced);
+      el.setAttribute('aria-label', era[1] + ' at row ' + (r + 1) + ', column ' + (c + 1));
+    }
+    Object.keys(tileEls).forEach(function (id) { if (!seen[id]) { tileEls[id].remove(); delete tileEls[id]; } });
+    $('score').textContent = score; $('best').textContent = best;
+    $('undo').disabled = !history.length;
+    var over = !movesLeft(), showWin = won && !keepGoing;
+    $('overlay').classList.toggle('show', over || showWin);
+    $('overTitle').textContent = showWin ? '🚀 Space Age!' : 'No moves left';
+    $('overText').textContent = showWin ? 'You carried civilisation to the stars.' : 'Your civilisation reached the ' + ERAS[Math.max.apply(null, grid.flat().filter(Boolean).map(function (t) { return t.level; }))][1] + ' era.';
+    $('keepGoing').hidden = !showWin || over;
+  }
+
+  var KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
+  document.addEventListener('keydown', function (e) { var d = KEYS[e.key]; if (d) { e.preventDefault(); move(d); } });
+  var sx, sy;
+  $('board').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
+  $('board').addEventListener('pointerup', function (e) {
+    if (sx == null) return;
+    var dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  });
+  $('newGame').addEventListener('click', start);
+  $('again').addEventListener('click', start);
+  $('keepGoing').addEventListener('click', function () { keepGoing = true; save(); render(); });
+  $('undo').addEventListener('click', function () {
+    var last = history.pop(); if (!last) return;
+    grid = last.grid; score = last.score; save(); render();
+  });
+  window.addEventListener('resize', render);
+  if (restore()) render(); else start();
+})();
+</script>
+</body>
+</html>

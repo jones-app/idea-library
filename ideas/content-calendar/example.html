@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Plan social posts by day and platform, from first idea to published.">
+<meta name="jones:icon" content="🗓️">
+<title>Content Calendar</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f6f8; --card: #ffffff; --ink: #1d1d25; --muted: #6f6f80; --line: #e4e4ec; --accent: #d6336c; --today: #fff0f6; --idea: #adb5bd; --draft: #fab005; --ready: #339af0; --live: #40c057; --danger: #e03131; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0f14; --card: #18181f; --ink: #ebebf1; --muted: #9292a3; --line: #28283a; --accent: #f06595; --today: #2a1520; --idea: #6c757d; --draft: #ffd43b; --ready: #74c0fc; --live: #69db7c; --danger: #ff6b6b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0f14; --card: #18181f; --ink: #ebebf1; --muted: #9292a3; --line: #28283a; --accent: #f06595; --today: #2a1520; --idea: #6c757d; --draft: #ffd43b; --ready: #74c0fc; --live: #69db7c; --danger: #ff6b6b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 19px; flex: 1 0 auto; white-space: nowrap; } /* the title never breaks; if the week can't fit beside it, the week moves below */
+  .nav button, .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* Delete reads as dangerous: red outline and text. */
+  .btn.danger { color: var(--danger); border: 1.5px solid var(--danger); background: transparent; }
+  /* A narrow week switcher, so it fits beside the title on a phone. */
+  .nav { display: flex; gap: 2px; align-items: center; } .nav span { font-weight: 700; font-size: 13px; padding: 0 2px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .nav button { width: 36px; min-height: 40px; padding: 0; font-size: 18px; }
+  .stats { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; } .stats span { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; } .stats i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .filters { display: flex; gap: 6px; overflow-x: auto; } .filters button { flex: none; font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 32px; padding: 0 10px; } .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  @media (max-width: 700px) { .week { grid-template-columns: 1fr; } }
+  .day { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 120px; display: flex; flex-direction: column; gap: 6px; }
+  .day.today { background: var(--today); border-color: var(--accent); }
+  .day h2 { margin: 0; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .day.today h2 { color: var(--accent); }
+  .day h2 button { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; min-width: 28px; min-height: 24px; padding: 0; }
+  .post { border-radius: 10px; padding: 6px 8px; background: var(--bg); border-left: 4px solid var(--st); cursor: pointer; font-size: 13px; }
+  .post b { display: block; font-weight: 600; overflow-wrap: anywhere; } .post small { color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+  .empty { color: var(--muted); font-size: 12px; font-style: italic; margin: auto 0; text-align: center; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; padding: 16px; z-index: 5; }
+  .sheet form { width: min(100%, 420px); background: var(--card); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
+  .sheet h3 { margin: 0; }
+  .sheet label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .sheet input, .sheet select, .sheet textarea { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; }
+  .sheet textarea { min-height: 80px; padding: 8px 10px; resize: vertical; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .status { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .status button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 10px; min-height: 36px; } .status button[aria-pressed="true"] { border-color: var(--st); background: color-mix(in srgb, var(--st) 20%, var(--bg)); }
+  .row { display: flex; gap: 8px; } .row .btn { flex: 1; min-height: 44px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #filters { padding-bottom: 12px !important; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line; border-radius: 16px; background: var(--card; color: var(--ink; box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line; border-radius: 10px; background: var(--bg; color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line; border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--ink; border-color: var(--ink; color: var(--card; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🗓 Content calendar</h1><div class="nav"><button type="button" id="prev" aria-label="Previous week">‹</button><span id="range"></span><button type="button" id="next" aria-label="Next week">›</button></div></header>
+  <div class="stats" id="stats"></div>
+  <div class="filters" id="filters"></div>
+  <div class="week" id="week"></div>
+</main>
+<div class="sheet" id="sheet" hidden><form id="form"><h3 id="fT">New post</h3><label>Title / hook<input id="fTitle" maxlength="100" required></label><div class="two"><label>Date<input type="date" id="fDate" required></label><label>Platform<select id="fPlat"></select></label></div><label>Status</label><div class="status" id="fStatus"></div><label>Caption / notes<textarea id="fNotes" maxlength="2000"></textarea></label><div class="row"><button type="button" class="btn danger" id="fDel">Delete</button><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary">Save</button></div></form></div>
+<script>
+(function () {
+  // One key per post ("content:post:<id>"), so a team planning on several
+  // phones only collides when two people edit the same post.
+  var PRE = 'content:post:', MAX = 400;
+  var PLATS = [['instagram', '📸 Instagram'], ['tiktok', '🎵 TikTok'], ['blog', '✍️ Blog'], ['newsletter', '💌 Newsletter'], ['youtube', '▶️ YouTube'], ['linkedin', '💼 LinkedIn']];
+  var STATUS = [['idea', 'Idea', '--idea'], ['draft', 'Draft', '--draft'], ['ready', 'Ready', '--ready'], ['live', 'Live', '--live']];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function monday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  function posts() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PRE) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.title && v.date) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out; }
+  if (!posts().length) { var m = monday(new Date()); [[0, 'Behind the scenes: packing orders', 'instagram', 'live'], [1, '3 ways to style the linen scarf', 'tiktok', 'live'], [2, 'Autumn collection sneak peek', 'instagram', 'ready'], [3, 'How our dyes are made', 'blog', 'draft'], [4, 'Friday favourites', 'newsletter', 'draft'], [5, 'Customer spotlight: Maya', 'instagram', 'idea'], [8, 'Studio tour video', 'youtube', 'idea'], [9, 'Why we switched to recycled packaging', 'linkedin', 'idea']].forEach(function (x, i) { write(PRE + 's' + i, { date: iso(addDays(m, x[0])), title: x[1], plat: x[2], status: x[3], notes: '', o: i }); }); }
+  var start = monday(new Date()), filter = 'all', editing = null, status = 'idea';
+  function st(k) { return STATUS.filter(function (s) { return s[0] === k; })[0] || STATUS[0]; } function plat(k) { return PLATS.filter(function (p) { return p[0] === k; })[0] || PLATS[0]; }
+  function render() {
+    var all = posts(), end = addDays(start, 6), today = iso(new Date()), fmt = { day: 'numeric', month: 'short' };
+    // "Nov 23 – 29" within a month, "Nov 30 – Dec 6" across two.
+    $('range').textContent = start.toLocaleDateString([], fmt) + '\u2009–\u2009' + (start.getMonth() === end.getMonth() ? end.toLocaleDateString([], { day: 'numeric' }) : end.toLocaleDateString([], fmt));
+    var inWeek = all.filter(function (p) { return p.date >= iso(start) && p.date <= iso(end); });
+    var sb = $('stats'); sb.textContent = ''; STATUS.forEach(function (s) { var n = inWeek.filter(function (p) { return p.status === s[0]; }).length, sp = document.createElement('span'); sp.innerHTML = '<i></i>'; sp.firstChild.style.background = 'var(' + s[2] + ')'; sp.append(s[1] + ' ' + n); sb.append(sp); });
+    var fb = $('filters'); fb.textContent = ''; [['all', 'All platforms']].concat(PLATS).forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.textContent = p[1]; b.setAttribute('aria-pressed', filter === p[0]); b.addEventListener('click', function () { filter = p[0]; render(); }); fb.append(b); });
+    var wk = $('week'); wk.textContent = '';
+    for (var i = 0; i < 7; i++) { var d = addDays(start, i), ds = iso(d), sec = document.createElement('section'); sec.className = 'day' + (ds === today ? ' today' : '');
+      var h = document.createElement('h2'), lab = document.createElement('span'); lab.textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }); var add = document.createElement('button'); add.type = 'button'; add.textContent = '+'; add.setAttribute('aria-label', 'Add a post on ' + d.toLocaleDateString([], { weekday: 'long' })); (function (ds) { add.addEventListener('click', function () { open(null, ds); }); })(ds); h.append(lab, add); sec.append(h);
+      var list = inWeek.filter(function (p) { return p.date === ds && (filter === 'all' || p.plat === filter); }).sort(function (a, b) { return (a.o || 0) - (b.o || 0); });
+      list.forEach(function (p) { var el = document.createElement('div'); el.className = 'post'; el.style.setProperty('--st', 'var(' + st(p.status)[2] + ')'); el.tabIndex = 0; el.setAttribute('role', 'button'); el.innerHTML = '<b></b><small><span></span><span></span></small>'; el.querySelector('b').textContent = p.title; el.querySelector('small span').textContent = plat(p.plat)[1]; el.querySelector('small span:last-child').textContent = st(p.status)[1]; el.addEventListener('click', function () { open(p); }); el.addEventListener('keydown', function (e) { if (e.key === 'Enter') open(p); }); sec.append(el); });
+      if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Nothing planned'; sec.append(e); }
+      wk.append(sec); }
+  }
+  function paintStatus() { var b = $('fStatus'); b.textContent = ''; STATUS.forEach(function (s) { var x = document.createElement('button'); x.type = 'button'; x.textContent = s[1]; x.style.setProperty('--st', 'var(' + s[2] + ')'); x.setAttribute('aria-pressed', status === s[0]); x.addEventListener('click', function () { status = s[0]; paintStatus(); }); b.append(x); }); }
+  // Asks inside the page: embedded browsers block confirm() and prompt(), so buttons that asked first looked dead.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  function open(p, ds) { editing = p; $('fT').textContent = p ? 'Edit post' : 'New post'; $('fDel').hidden = !p; $('fTitle').value = p ? p.title : ''; $('fDate').value = p ? p.date : ds; $('fPlat').value = p ? p.plat : (filter !== 'all' ? filter : 'instagram'); $('fNotes').value = p ? p.notes || '' : ''; status = p ? p.status : 'idea'; paintStatus(); $('sheet').hidden = false; $('fTitle').focus(); }
+  PLATS.forEach(function (p) { var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; $('fPlat').append(o); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); if (!editing && posts().length >= MAX) { ask({ cancel: false, text: 'The calendar is full.' }); return; } var k = editing ? editing.k : PRE + Date.now().toString(36); write(k, { title: $('fTitle').value.trim(), date: $('fDate').value, plat: $('fPlat').value, status: status, notes: $('fNotes').value, o: editing ? editing.o : Date.now() }); $('sheet').hidden = true; var d = new Date($('fDate').value + 'T12:00'); if (d < start || d > addDays(start, 6)) start = monday(d); render(); });
+  $('fDel').addEventListener('click', function () { var p = editing; if (!p) return; ask({ text: 'Delete this post?', ok: 'Delete' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(p.k); } catch (e) {} $('sheet').hidden = true; render(); }); });
+  $('fCancel').addEventListener('click', function () { $('sheet').hidden = true; });
+  $('sheet').addEventListener('click', function (e) { if (e.target === $('sheet')) $('sheet').hidden = true; });
+  $('prev').addEventListener('click', function () { start = addDays(start, -7); render(); });
+  $('next').addEventListener('click', function () { start = addDays(start, 7); render(); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') $('sheet').hidden = true; });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && $('sheet').hidden) render(); });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Log spending by category and watch the month’s budget chart fill in.">
+<meta name="jones:icon" content="💰">
+<title>Budget</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f6f5; --surface: #ffffff; --fg: #15201b; --muted: #61706a; --line: #dfe6e2; --accent: #0ca678; --over: #e03131; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c110f; --surface: #151c19; --fg: #e5eee9; --muted: #92a39b; --line: #25302b; --accent: #38d9a9; --over: #ff6b6b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c110f; --surface: #151c19; --fg: #e5eee9; --muted: #92a39b; --line: #25302b; --accent: #38d9a9; --over: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .month { display: flex; align-items: center; justify-content: space-between; }
+  .month h1 { margin: 0; font-size: 20px; }
+  .month button { min-width: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 18px; }
+  .donut { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; }
+  canvas { width: 150px; height: 150px; }
+  .legend { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .legend > div { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; }
+  .legend .bar { grid-column: 2 / -1; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: -2px; }
+  .legend .bar span { display: block; height: 100%; }
+  .legend .o { color: var(--over); font-weight: 700; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  form input, form select { font: inherit; color: var(--fg); min-height: 46px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 10px; min-width: 0; width: 100%; }
+  form input.amt { font-size: 22px; font-weight: 700; grid-column: 1 / -1; }
+  form button { grid-column: 1 / -1; min-height: 48px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font: 700 16px -apple-system, sans-serif; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; }
+  .bars { width: 100%; height: 140px; }
+  .tx { display: flex; flex-direction: column; }
+  .tx div { display: grid; grid-template-columns: 28px 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .tx small { color: var(--muted); display: block; }
+  .tx button { border: 0; background: none; color: var(--muted); min-width: 32px; min-height: 32px; }
+  .row { display: flex; gap: 8px; }
+  .row button { flex: 1; min-height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
+  /* Columns and fields that can shrink: iOS text fields have a wide built-in minimum that pushed the grid past the card. */
+  .budgets { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .budgets label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .budgets input { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; color: var(--fg); min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 8px; }
+  .status { color: var(--muted); font-size: 13px; min-height: 18px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea):not(#amount) { font-size: 16px !important; } }
+  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
+     below it; the gap to the content only appears when it is open. */
+  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details[open] > summary { margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="card"><div class="month"><button type="button" id="prev" aria-label="Previous month">‹</button><h1 id="title"></h1><button type="button" id="next" aria-label="Next month">›</button></div>
+    <div class="donut" style="margin-top:10px"><canvas id="donut" aria-label="Spending by category"></canvas><div class="legend" id="legend"></div></div></section>
+  <section class="card"><h2>Add an expense</h2>
+    <form id="form"><input class="amt" id="amount" inputmode="decimal" placeholder="€0.00" required aria-label="Amount"><select id="cat" aria-label="Category"></select><input id="note" placeholder="Note" maxlength="40" aria-label="Note"><button type="submit">Add</button></form></section>
+  <section class="card"><h2><span>Last six months</span><span id="avg"></span></h2><canvas class="bars" id="bars" aria-label="Bar chart of the last six months"></canvas></section>
+  <section class="card"><h2>This month</h2><div class="tx" id="tx"></div></section>
+  <details class="card"><summary style="cursor:pointer;font-weight:600;min-height:28px">Monthly budgets</summary><div class="budgets" id="budgets" style="margin-top:10px"></div></details>
+  <div class="row"><button type="button" id="csv">Export CSV</button><button type="button" id="clearSample" hidden>Remove sample data</button></div>
+  <p class="status" id="status" role="status"></p>
+</main>
+<script>
+(function () {
+  var CATS = [['groceries', '🛒', 'Groceries', '#20c997'], ['rent', '🏠', 'Rent', '#5c7cfa'], ['transport', '🚌', 'Transport', '#fab005'], ['eating', '🍜', 'Eating out', '#ff6b6b'], ['fun', '🎉', 'Fun', '#cc5de8']];
+  // Expenses are stored one key per month; budgets in their own key.
+  var MONTH = 'budget:', BUDGETS = 'budget:limits', SEEDED = 'budget:seeded';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  var eur = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' });
+  function mk(y, m) { return MONTH + y + '-' + String(m + 1).padStart(2, '0'); }
+  var now = new Date(), cur = { y: now.getFullYear(), m: now.getMonth() };
+  var limits = read(BUDGETS, null); if (!limits || typeof limits !== 'object') { limits = { groceries: 350, rent: 900, transport: 80, eating: 150, fun: 100 }; write(BUDGETS, limits); }
+  // Sample data is added once, marked, and can be removed without touching anything you logged yourself.
+  if (!read(SEEDED, false) && !read(mk(cur.y, cur.m), null)) {
+    for (var back = 5; back >= 0; back--) {
+      var d = new Date(cur.y, cur.m - back, 1), list = [], days = back ? 28 : Math.max(1, now.getDate());
+      list.push({ id: 'r' + back, cat: 'rent', amt: 900, note: 'Rent', day: 1, sample: true });
+      for (var i = 0; i < Math.round(days / 3); i++) { var c = CATS[[0, 0, 2, 3, 4, 0, 3][i % 7]][0]; list.push({ id: back + '-' + i, sample: true, cat: c, amt: Math.round((c === 'groceries' ? 25 + Math.random() * 40 : c === 'transport' ? 3 + Math.random() * 12 : 12 + Math.random() * 30) * 100) / 100, note: { groceries: 'Market', transport: 'Tram', eating: 'Lunch', fun: 'Cinema' }[c], day: Math.min(days, 2 + i * 3) }); }
+      write(mk(d.getFullYear(), d.getMonth()), list);
+    }
+  }
+  write(SEEDED, true);
+  // Earlier versions didn't mark samples; their ids (r3, 2-14) never clash with ones you add (timestamps).
+  function isSample(e) { return e.sample === true || /^(r\d|\d-\d+)$/.test(String(e.id)); }
+  function sampleMonths() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^budget:\d{4}-\d{2}$/.test(k)) { var v = read(k, []); if (Array.isArray(v) && v.some(isSample)) out.push(k); } } } catch (e) {} return out; }
+  function syncSampleButton() { $('clearSample').hidden = !sampleMonths().length; }
+  $('clearSample').addEventListener('click', function () {
+    var keys = sampleMonths(), n = keys.reduce(function (t, k) { return t + read(k, []).filter(isSample).length; }, 0);
+    if (!n || !confirm('Remove the ' + n + ' sample expenses? Anything you logged yourself stays.')) return;
+    keys.forEach(function (k) { var kept = read(k, []).filter(function (e) { return !isSample(e); }); if (kept.length) write(k, kept); else try { localStorage.removeItem(k); } catch (e) {} });
+    render();
+  });
+  function month(y, m) { var v = read(mk(y, m), []); return Array.isArray(v) ? v : []; }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function canvas(el) { var d = Math.min(2, devicePixelRatio || 1), W = el.clientWidth, H = el.clientHeight; el.width = W * d; el.height = H * d; var x = el.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, W, H]; }
+  function render() {
+    syncSampleButton();
+    var list = month(cur.y, cur.m), date = new Date(cur.y, cur.m, 1);
+    $('title').textContent = date.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    $('next').disabled = cur.y === now.getFullYear() && cur.m === now.getMonth();
+    var by = {}; CATS.forEach(function (c) { by[c[0]] = 0; }); list.forEach(function (e) { by[e.cat] = (by[e.cat] || 0) + e.amt; });
+    var total = Object.keys(by).reduce(function (s, k) { return s + by[k]; }, 0);
+    var dc = canvas($('donut')), x = dc[0], W = dc[1], H = dc[2], a = -Math.PI / 2, r = W / 2 - 4;
+    x.clearRect(0, 0, W, H);
+    CATS.forEach(function (c) { var v = by[c[0]]; if (!v) return; var sweep = v / total * Math.PI * 2; x.beginPath(); x.arc(W / 2, H / 2, r, a, a + sweep); x.arc(W / 2, H / 2, r * .62, a + sweep, a, true); x.closePath(); x.fillStyle = c[3]; x.fill(); a += sweep; });
+    x.fillStyle = css('--fg'); x.font = '700 16px -apple-system, sans-serif'; x.textAlign = 'center'; x.fillText(eur.format(total).replace(/\.\d\d$/, ''), W / 2, H / 2 + 2); x.font = '11px -apple-system, sans-serif'; x.fillStyle = css('--muted'); x.fillText('spent', W / 2, H / 2 + 18);
+    var lg = $('legend'); lg.textContent = '';
+    CATS.forEach(function (c) { var v = by[c[0]], lim = limits[c[0]] || 0, over = lim && v > lim, row = document.createElement('div'); row.append(Object.assign(document.createElement('i'), { style: 'background:' + c[3] }), c[1] + ' ' + c[2], Object.assign(document.createElement('span'), { className: over ? 'o' : '', textContent: eur.format(v).replace(/\.\d\d$/, '') + (lim ? ' / ' + lim : '') })); var bar = document.createElement('div'); bar.className = 'bar'; var sp = document.createElement('span'); sp.style.width = Math.min(100, lim ? v / lim * 100 : 0) + '%'; sp.style.background = over ? css('--over') : c[3]; bar.append(sp); row.append(bar); lg.append(row); });
+    var bc = canvas($('bars')), bx = bc[0], BW = bc[1], BH = bc[2], months = [];
+    for (var i = 5; i >= 0; i--) { var dd = new Date(cur.y, cur.m - i, 1); months.push([dd.toLocaleDateString([], { month: 'short' }), month(dd.getFullYear(), dd.getMonth()).reduce(function (s, e) { return s + e.amt; }, 0)]); }
+    var mx = Math.max.apply(null, months.map(function (m) { return m[1]; }).concat(1)), bw = BW / 6; bx.font = '11px -apple-system, sans-serif'; bx.textAlign = 'center';
+    months.forEach(function (m, i) { var h = m[1] / mx * (BH - 34); bx.fillStyle = i === 5 ? css('--accent') : css('--line'); bx.beginPath(); bx.roundRect ? bx.roundRect(i * bw + 8, BH - 18 - h, bw - 16, h, 6) : bx.rect(i * bw + 8, BH - 18 - h, bw - 16, h); bx.fill(); bx.fillStyle = css('--muted'); bx.fillText(m[0], i * bw + bw / 2, BH - 4); bx.fillStyle = css('--fg'); bx.fillText(Math.round(m[1]), i * bw + bw / 2, BH - 22 - h); });
+    $('avg').textContent = 'avg ' + eur.format(months.reduce(function (s, m) { return s + m[1]; }, 0) / 6).replace(/\.\d\d$/, '');
+    var tx = $('tx'); tx.textContent = '';
+    list.slice().sort(function (a, b) { return b.day - a.day; }).forEach(function (e) { var c = CATS.find(function (q) { return q[0] === e.cat; }) || CATS[0], row = document.createElement('div'); var mid = document.createElement('span'); mid.append(e.note || c[2], Object.assign(document.createElement('small'), { textContent: c[2] + ' · ' + new Date(cur.y, cur.m, e.day).toLocaleDateString([], { day: 'numeric', month: 'short' }) })); var del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete expense'); del.onclick = function () { write(mk(cur.y, cur.m), month(cur.y, cur.m).filter(function (x) { return x.id !== e.id; })); render(); }; row.append(Object.assign(document.createElement('span'), { textContent: c[1] }), mid, Object.assign(document.createElement('b'), { textContent: eur.format(e.amt) }), del); tx.append(row); });
+    if (!list.length) tx.append(Object.assign(document.createElement('p'), { textContent: 'No expenses this month.', style: 'color:var(--muted)' }));
+    var over = CATS.filter(function (c) { return limits[c[0]] && by[c[0]] > limits[c[0]]; }).map(function (c) { return c[2]; });
+    $('status').textContent = over.length ? 'Heads up: ' + over.join(', ') + ' ' + (over.length > 1 ? 'are' : 'is') + ' over budget this month.' : '';
+  }
+  CATS.forEach(function (c) { $('cat').append(Object.assign(document.createElement('option'), { value: c[0], textContent: c[1] + ' ' + c[2] })); });
+  CATS.forEach(function (c) { var l = document.createElement('label'); l.textContent = c[1] + ' ' + c[2]; var i = document.createElement('input'); i.inputMode = 'decimal'; i.value = limits[c[0]] || ''; i.onchange = function () { var v = parseFloat(i.value.replace(',', '.')); limits[c[0]] = v > 0 ? v : 0; write(BUDGETS, limits); render(); }; l.append(i); $('budgets').append(l); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var v = parseFloat($('amount').value.replace(',', '.')); if (!(v > 0)) return; cur = { y: now.getFullYear(), m: now.getMonth() }; var list = month(cur.y, cur.m); list.push({ id: Date.now().toString(36), cat: $('cat').value, amt: Math.round(v * 100) / 100, note: $('note').value.trim(), day: new Date().getDate() }); write(mk(cur.y, cur.m), list); $('amount').value = ''; $('note').value = ''; render(); });
+  $('prev').onclick = function () { cur.m--; if (cur.m < 0) { cur.m = 11; cur.y--; } render(); };
+  $('next').onclick = function () { cur.m++; if (cur.m > 11) { cur.m = 0; cur.y++; } render(); };
+  $('csv').onclick = function () { var rows = [['date', 'category', 'note', 'amount']]; month(cur.y, cur.m).forEach(function (e) { rows.push([cur.y + '-' + String(cur.m + 1).padStart(2, '0') + '-' + String(e.day).padStart(2, '0'), e.cat, e.note || '', e.amt.toFixed(2)]); }); var text = rows.map(function (r) { return r.map(function (c) { return /[",]/.test(c) ? '"' + String(c).replace(/"/g, '""') + '"' : c; }).join(','); }).join('\n'); var a = document.createElement('a'); a.download = 'budget-' + cur.y + '-' + (cur.m + 1) + '.csv'; a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(text); document.body.append(a); a.click(); a.remove(); $('status').textContent = 'CSV exported.'; };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render); window.addEventListener('reliccolorschemechange', render); window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>

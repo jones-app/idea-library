@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Link ideas into a zoomable concept map to study a topic or plan an essay.">
+<meta name="jones:icon" content="🌌">
+<title>Concept Map</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f3f5f9; --panel: #ffffff; --ink: #1a2030; --muted: #6a7285; --line: #dde2ec; --dot: #d3d9e5; --edge: #8d97ad; --accent: #3b5bdb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b0d14; --panel: #151925; --ink: #e6e9f2; --muted: #939bb0; --line: #282e3e; --dot: #232a3a; --edge: #5f6883; --accent: #7b93ff; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b0d14; --panel: #151925; --ink: #e6e9f2; --muted: #939bb0; --line: #282e3e; --dot: #232a3a; --edge: #5f6883; --accent: #7b93ff; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
+  h1 { margin: 0 0 2px; font-size: 18px; flex: 1 1 100%; }
+  @media (min-width: 560px) { h1 { flex-basis: auto; } }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 11px; }
+  .btn[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .wrap { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--line); display: grid; }
+  /* A map smaller than the window sits in its middle; a larger one scrolls as before. */
+  .wrap > svg { margin: auto; }
+  svg#map { display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .node rect { stroke-width: 2; } .node text { font: 600 13px -apple-system, sans-serif; pointer-events: none; }
+  .node.sel rect { stroke: var(--accent) !important; stroke-width: 3; }
+  .edge { stroke: var(--edge); stroke-width: 2; } .edge-hit { stroke: transparent; stroke-width: 18; cursor: pointer; }
+  .elabel { font: 500 11px -apple-system, sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+  .sheet { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); width: min(560px, calc(100% - 20px)); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; display: grid; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .sheet input { width: 100%; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .sw { width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; } .sw[aria-pressed="true"] { border-color: var(--ink); }
+  .hint { font-size: 12px; color: var(--muted); padding: 0 12px 6px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header><h1>🌌 Concept map</h1><button type="button" class="btn" id="add">＋ Idea</button><button type="button" class="btn" id="link" aria-pressed="false">↔ Link</button><button type="button" class="btn" id="zoom">Fit</button><button type="button" class="btn" id="outline">Outline</button></header>
+<div class="hint" id="hint">Drag ideas around, or the background to move · pinch to zoom · tap an idea to edit · ↔ Link connects two</div>
+<div class="wrap" id="wrap"><svg id="map" width="1200" height="900" viewBox="0 0 1200 900" aria-label="Concept map canvas"></svg></div>
+<section class="sheet" id="sheet" hidden>
+  <input id="txt" maxlength="60" aria-label="Idea text">
+  <div class="row" id="swatches"></div>
+  <div class="row"><button type="button" class="btn" id="child">＋ Connected idea</button><button type="button" class="btn" id="delete">Delete</button><span style="flex:1"></span><button type="button" class="btn" id="done">Done</button></div>
+</section>
+<section class="sheet" id="esheet" hidden>
+  <input id="etxt" maxlength="30" placeholder="Label this link, e.g. “causes”" aria-label="Link label">
+  <div class="row"><button type="button" class="btn" id="edel">Remove link</button><span style="flex:1"></span><button type="button" class="btn" id="edone">Done</button></div>
+</section>
+<section class="sheet" id="osheet" hidden style="max-height:70vh;overflow:auto">
+  <div class="row"><strong style="flex:1">Outline</strong><button type="button" class="btn" id="copy">Copy</button><button type="button" class="btn" id="oclose">Close</button></div>
+  <pre id="otext" style="margin:0;white-space:pre-wrap;font:14px/1.5 -apple-system,sans-serif"></pre>
+</section>
+<script>
+(function () {
+  // Each idea (map:node:<id>) and each link (map:link:<a>~<b>) is its own key, so edits on two devices merge.
+  var NODE = 'map:node:', LINK = 'map:link:', SEEDED = 'map:seeded', MAXN = 120, MAXL = 240, W = 1200, H = 900;
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { var raw = null; try { raw = localStorage.getItem(k); } catch (e) { return fb; } if (raw == null) return fb; try { return JSON.parse(raw); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  var COLORS = [['#e7f0ff', '#4c6ef5'], ['#e6fcf5', '#12b886'], ['#fff4e6', '#fd7e14'], ['#fff0f6', '#e64980'], ['#f3f0ff', '#7950f2'], ['#f8f9fa', '#868e96']];
+  var DARKC = [['#1b2550', '#748ffc'], ['#0f3a30', '#38d9a9'], ['#43290e', '#ffa94d'], ['#44162b', '#f783ac'], ['#2a1f55', '#9775fa'], ['#242830', '#adb5bd']];
+  function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function all(prefix) { var out = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(prefix) === 0 && !/:unreadable$/.test(k)) { var v = read(k, null); if (v && typeof v === 'object') out[k.slice(prefix.length)] = v; } } } catch (e) {} return out; }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function lk(a, b) { return a < b ? a + '~' + b : b + '~' + a; }
+  if (!read(SEEDED, false) && !Object.keys(all(NODE)).length) {
+    var seed = [['c', 'Why do cities flood?', 560, 360, 0], ['a', 'More rain in bursts', 300, 180, 2], ['b', 'Paved surfaces', 840, 180, 5], ['d', 'Water can’t soak in', 860, 460, 1], ['e', 'Drains overflow', 560, 600, 3], ['f', 'Rain gardens', 860, 640, 1], ['g', 'Climate change', 120, 330, 4]];
+    seed.forEach(function (s) { write(NODE + s[0], { t: s[1], x: s[2], y: s[3], c: s[4] }); });
+    [['a', 'c', 'causes'], ['b', 'd', 'means'], ['d', 'c', 'causes'], ['c', 'e', 'leads to'], ['f', 'd', 'fixes'], ['g', 'a', 'drives']].forEach(function (l) { write(LINK + lk(l[0], l[1]), { from: l[0], to: l[1], label: l[2] }); });
+    write(SEEDED, true);
+  }
+  var z = 1, nodes = {}, links = {}, sel = null, selLink = null, linking = false, linkFrom = null, drag = null;
+  function load() { nodes = all(NODE); links = all(LINK); Object.keys(nodes).forEach(function (id) { var n = nodes[id]; if (typeof n.x !== 'number' || typeof n.y !== 'number') delete nodes[id]; }); if (sel && !nodes[sel]) sel = null; if (selLink && !links[selLink]) selLink = null; }
+  function size(n) { var w = Math.min(200, Math.max(70, String(n.t || '').length * 7.4 + 26)); return [w, 40]; }
+  function ns(tag, attrs) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function edgePoint(n, tx, ty) { var s = size(n), dx = tx - n.x, dy = ty - n.y, hw = s[0] / 2 + 4, hh = s[1] / 2 + 4; if (!dx && !dy) return [n.x, n.y]; var k = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9)); return [n.x + dx * k, n.y + dy * k]; }
+  function draw() {
+    var svg = $('map'), pal = dark() ? DARKC : COLORS; svg.textContent = '';
+    var defs = ns('defs', {}), pat = ns('pattern', { id: 'dots', width: 24, height: 24, patternUnits: 'userSpaceOnUse' }); pat.append(ns('circle', { cx: 2, cy: 2, r: 1.3, fill: 'var(--dot)' })); defs.append(pat);
+    var mk = ns('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }); mk.append(ns('path', { d: 'M0 0 L10 5 L0 10 z', fill: 'var(--edge)' })); defs.append(mk); svg.append(defs);
+    svg.append(ns('rect', { width: W, height: H, fill: 'url(#dots)' }));
+    Object.keys(links).forEach(function (k) { var l = links[k], a = nodes[l.from], b = nodes[l.to]; if (!a || !b) return;
+      var p = edgePoint(a, b.x, b.y), q = edgePoint(b, a.x, a.y), g = ns('g', {});
+      g.append(ns('line', { x1: p[0], y1: p[1], x2: q[0], y2: q[1], class: 'edge', 'marker-end': 'url(#arr)', stroke: k === selLink ? 'var(--accent)' : 'var(--edge)' }));
+      var hit = ns('line', { x1: p[0], y1: p[1], x2: q[0], y2: q[1], class: 'edge-hit' }); hit.addEventListener('click', function (e) { e.stopPropagation(); selLink = k; sel = null; ui(); draw(); }); g.append(hit);
+      if (l.label) { var t = ns('text', { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 - 4, 'text-anchor': 'middle', class: 'elabel' }); t.textContent = l.label; g.append(t); }
+      svg.append(g); });
+    Object.keys(nodes).forEach(function (id) { var n = nodes[id], s = size(n), c = pal[n.c % pal.length] || pal[0];
+      var g = ns('g', { class: 'node' + (id === sel || id === linkFrom ? ' sel' : ''), transform: 'translate(' + (n.x - s[0] / 2) + ',' + (n.y - s[1] / 2) + ')', tabindex: 0, role: 'button', 'aria-label': n.t || 'Untitled idea' });
+      g.append(ns('rect', { width: s[0], height: s[1], rx: 20, fill: c[0], stroke: c[1] }));
+      var t = ns('text', { x: s[0] / 2, y: s[1] / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: 'var(--ink)' }); var label = String(n.t || 'Untitled'); t.textContent = label.length > 26 ? label.slice(0, 25) + '…' : label; g.append(t);
+      g.addEventListener('pointerdown', function (e) { e.stopPropagation(); e.preventDefault(); if (linking) return; drag = { id: id, sx: e.clientX, sy: e.clientY, x: n.x, y: n.y, moved: false }; g.setPointerCapture(e.pointerId); });
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(id); } });
+      svg.append(g); });
+  }
+  function tap(id) {
+    if (linking) { if (!linkFrom) linkFrom = id; else if (linkFrom !== id) { var k = lk(linkFrom, id); if (!links[k] && Object.keys(links).length < MAXL) write(LINK + k, { from: linkFrom, to: id, label: '' }); linkFrom = null; linking = false; load(); selLink = k; } ui(); draw(); return; }
+    sel = id; selLink = null; ui(); draw(); if (matchMedia('(hover: hover)').matches) $('txt').focus();
+  }
+  var svg = $('map');
+  svg.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy; if (!drag.moved && Math.hypot(dx, dy) < 6) return; drag.moved = true; var n = nodes[drag.id]; n.x = Math.max(40, Math.min(W - 40, drag.x + dx / z)); n.y = Math.max(24, Math.min(H - 24, drag.y + dy / z)); draw(); });
+  svg.addEventListener('pointerup', function () { if (!drag) return; var d = drag; drag = null; if (d.moved) { var n = nodes[d.id]; n.x = Math.round(n.x); n.y = Math.round(n.y); write(NODE + d.id, n); } else tap(d.id); });
+  svg.addEventListener('pointercancel', function () { drag = null; load(); draw(); });
+  // Background gestures: one pointer drags the canvas around, two pinch to zoom. Taps still deselect.
+  var pans = new Map(), pan = null;
+  function panStart() { var wr = $('wrap'), pts = Array.from(pans.values()), r = wr.getBoundingClientRect();
+    var mx = pts.reduce(function (a, p) { return a + p.x; }, 0) / pts.length, my = pts.reduce(function (a, p) { return a + p.y; }, 0) / pts.length;
+    pan = { mx: mx, my: my, sl: wr.scrollLeft, st: wr.scrollTop, z: z, dist: pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0,
+      cx: (mx - r.left + wr.scrollLeft) / z, cy: (my - r.top + wr.scrollTop) / z, moved: pan ? pan.moved : false }; }
+  svg.addEventListener('pointerdown', function (e) { if (drag || (e.target.closest && e.target.closest('.node, .edge-hit'))) return; e.preventDefault(); pans.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { svg.setPointerCapture(e.pointerId); } catch (x) {} panStart(); });
+  svg.addEventListener('pointermove', function (e) { if (!pans.has(e.pointerId) || !pan) return; pans.set(e.pointerId, { x: e.clientX, y: e.clientY }); var wr = $('wrap'), pts = Array.from(pans.values()), r = wr.getBoundingClientRect();
+    var mx = pts.reduce(function (a, p) { return a + p.x; }, 0) / pts.length, my = pts.reduce(function (a, p) { return a + p.y; }, 0) / pts.length;
+    if (Math.hypot(mx - pan.mx, my - pan.my) > 4) pan.moved = true;
+    if (pts.length > 1 && pan.dist) { pan.moved = true; zoomAt(pan.z * Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) / pan.dist, pan.cx, pan.cy, mx - r.left, my - r.top); }
+    else { wr.scrollLeft = pan.sl - (mx - pan.mx); wr.scrollTop = pan.st - (my - pan.my); } });
+  function panEnd(e) { if (!pans.has(e.pointerId)) return; pans.delete(e.pointerId); var tapped = pan && !pan.moved; if (pans.size) panStart(); else { pan = null; if (tapped && (sel || selLink)) { sel = selLink = null; ui(); draw(); } } }
+  svg.addEventListener('pointerup', panEnd); svg.addEventListener('pointercancel', panEnd);
+  // Trackpad pinch (ctrl + wheel) zooms around the cursor.
+  $('wrap').addEventListener('wheel', function (e) { if (!e.ctrlKey) return; e.preventDefault(); var wr = $('wrap'), r = wr.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; zoomAt(z * Math.exp(-e.deltaY * .01), (px + wr.scrollLeft) / z, (py + wr.scrollTop) / z, px, py); }, { passive: false });
+  function ui() {
+    $('sheet').hidden = !sel; $('esheet').hidden = !selLink || !!sel;
+    $('link').setAttribute('aria-pressed', linking);
+    $('hint').textContent = linking ? (linkFrom ? 'Now tap the idea it points to' : 'Tap the idea the link starts from') : 'Drag ideas around, or the background to move · pinch to zoom · tap an idea to edit · ↔ Link connects two';
+    if (sel) { var n = nodes[sel]; if (document.activeElement !== $('txt')) $('txt').value = n.t || ''; var sw = $('swatches'); sw.textContent = ''; (dark() ? DARKC : COLORS).forEach(function (c, i) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = c[1]; b.setAttribute('aria-label', 'Colour ' + (i + 1)); b.setAttribute('aria-pressed', n.c === i); b.addEventListener('click', function () { n.c = i; write(NODE + sel, n); ui(); draw(); }); sw.append(b); }); }
+    if (selLink && links[selLink] && document.activeElement !== $('etxt')) $('etxt').value = links[selLink].label || '';
+  }
+  function place(nearX, nearY) { for (var r = 0; r < 600; r += 30) for (var a = 0; a < 12; a++) { var x = Math.round(nearX + Math.cos(a / 12 * 6.283 + r) * r), y = Math.round(nearY + Math.sin(a / 12 * 6.283 + r) * r * .7); if (x < 80 || y < 30 || x > W - 80 || y > H - 30) continue; var ok = Object.keys(nodes).every(function (k) { return Math.abs(nodes[k].x - x) > 150 || Math.abs(nodes[k].y - y) > 56; }); if (ok) return [x, y]; } return [nearX, nearY]; }
+  function addNode(near) { if (Object.keys(nodes).length >= MAXN) return null; var wr = $('wrap'), c = near ? [near.x + 180, near.y] : [(wr.scrollLeft + wr.clientWidth / 2) / z, (wr.scrollTop + wr.clientHeight / 2) / z], p = place(c[0], c[1]), id = uid(); write(NODE + id, { t: '', x: p[0], y: p[1], c: near ? near.c : 0 }); load(); return id; }
+  $('add').addEventListener('click', function () { var id = addNode(null); if (id) { linking = false; linkFrom = null; sel = id; ui(); draw(); $('txt').focus(); } });
+  $('child').addEventListener('click', function () { var p = sel, id = addNode(nodes[sel]); if (!id) return; write(LINK + lk(p, id), { from: p, to: id, label: '' }); load(); sel = id; ui(); draw(); $('txt').focus(); });
+  $('link').addEventListener('click', function () { linking = !linking; linkFrom = linking && sel ? sel : null; sel = selLink = null; ui(); draw(); });
+  $('txt').addEventListener('input', function () { var n = nodes[sel]; if (!n) return; n.t = $('txt').value; write(NODE + sel, n); draw(); });
+  $('txt').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('done').click(); });
+  $('done').addEventListener('click', function () { sel = null; ui(); draw(); });
+  $('delete').addEventListener('click', function () { var id = sel; Object.keys(links).forEach(function (k) { if (links[k].from === id || links[k].to === id) del(LINK + k); }); del(NODE + id); sel = null; load(); ui(); draw(); });
+  $('etxt').addEventListener('input', function () { var l = links[selLink]; if (!l) return; l.label = $('etxt').value; write(LINK + selLink, l); draw(); });
+  $('edone').addEventListener('click', function () { selLink = null; ui(); draw(); });
+  $('edel').addEventListener('click', function () { del(LINK + selLink); selLink = null; load(); ui(); draw(); });
+  // Outline: start from ideas nothing points to, then follow links depth-first.
+  function outline() { var ids = Object.keys(nodes), into = {}, out = {}; Object.keys(links).forEach(function (k) { var l = links[k]; if (!nodes[l.from] || !nodes[l.to]) return; into[l.to] = (into[l.to] || 0) + 1; (out[l.from] = out[l.from] || []).push(l); });
+    var seen = {}, lines = []; function walk(id, depth, via, fromLink) { var pre = new Array(depth + 1).join('    ') + '• ' + (via ? '(' + via + ') ' : ''); if (seen[id]) { if (fromLink) lines.push(pre + '↩ ' + (nodes[id].t || 'Untitled')); return; } seen[id] = 1; lines.push(pre + (nodes[id].t || 'Untitled')); (out[id] || []).sort(function (a, b) { return nodes[a.to].y - nodes[b.to].y; }).forEach(function (l) { walk(l.to, depth + 1, l.label, true); }); }
+    ids.filter(function (id) { return !into[id]; }).sort(function (a, b) { return nodes[a].y - nodes[b].y; }).forEach(function (id) { walk(id, 0); }); ids.forEach(function (id) { walk(id, 0); }); return lines.join('\n'); }
+  $('outline').addEventListener('click', function () { sel = selLink = null; ui(); $('otext').textContent = outline() || 'Add some ideas first.'; $('osheet').hidden = false; });
+  $('oclose').addEventListener('click', function () { $('osheet').hidden = true; });
+  $('copy').addEventListener('click', function () { try { navigator.clipboard.writeText($('otext').textContent).then(function () { $('copy').textContent = 'Copied'; setTimeout(function () { $('copy').textContent = 'Copy'; }, 1200); }, function () {}); } catch (e) {} });
+  addEventListener('storage', function (e) { if (drag) return; if (e.key == null || e.key.indexOf(NODE) === 0 || e.key.indexOf(LINK) === 0) { load(); ui(); draw(); } });
+  new MutationObserver(function () { ui(); draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { ui(); draw(); });
+  load(); ui(); draw();
+  // Fit zooms out so every idea is visible; 100% is the comfortable editing size.
+  function bounds() { var ids = Object.keys(nodes); if (!ids.length) return [0, 0, W, H]; var x0 = W, y0 = H, x1 = 0, y1 = 0; ids.forEach(function (id) { var n = nodes[id], s = size(n); x0 = Math.min(x0, n.x - s[0] / 2); x1 = Math.max(x1, n.x + s[0] / 2); y0 = Math.min(y0, n.y - 20); y1 = Math.max(y1, n.y + 20); }); return [x0 - 20, y0 - 20, x1 + 20, y1 + 20]; }
+  /** Zoom so canvas point (cx, cy) stays under screen point (px, py) in the scroll area. */
+  function zoomAt(nz, cx, cy, px, py) { var wr = $('wrap'); z = Math.max(.3, Math.min(2, nz)); svg.setAttribute('width', W * z); svg.setAttribute('height', H * z); wr.scrollLeft = cx * z - px; wr.scrollTop = cy * z - py; $('zoom').textContent = z < 1 ? '100%' : 'Fit'; }
+  function setZoom(nz, cx, cy) { var wr = $('wrap'); z = nz; svg.setAttribute('width', W * z); svg.setAttribute('height', H * z); wr.scrollLeft = Math.max(0, cx * z - wr.clientWidth / 2); wr.scrollTop = Math.max(0, cy * z - wr.clientHeight / 2); $('zoom').textContent = z < 1 ? '100%' : 'Fit'; }
+  function fit() { var b = bounds(), wr = $('wrap'); return [Math.min(1, wr.clientWidth / (b[2] - b[0]), wr.clientHeight / (b[3] - b[1])), (b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
+  $('zoom').addEventListener('click', function () { var wr = $('wrap'); if (z < 1) { var b = bounds(); setZoom(1, (wr.scrollLeft + wr.clientWidth / 2) / z, (wr.scrollTop + wr.clientHeight / 2) / z); } else { var f = fit(); setZoom(Math.max(.3, f[0]), f[1], f[2]); } });
+  // Open zoomed to fit on small screens, at 100% where everything already fits.
+  var f0 = fit(); setZoom(f0[0] < 1 ? Math.max(.3, f0[0]) : 1, f0[1], f0[2]);
+  // Keep the same point of the map in the middle when the window changes size or the phone turns.
+  var wrapEl = $('wrap'), centre = null;
+  function remember() { centre = [(wrapEl.scrollLeft + wrapEl.clientWidth / 2) / z, (wrapEl.scrollTop + wrapEl.clientHeight / 2) / z, wrapEl.clientWidth, wrapEl.clientHeight]; }
+  remember(); wrapEl.addEventListener('scroll', function () { if (!resizing) remember(); }, { passive: true });
+  var resizing = false;
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    if (!centre || (centre[2] === wrapEl.clientWidth && centre[3] === wrapEl.clientHeight)) return;
+    resizing = true; setZoom(z, centre[0], centre[1]); centre[2] = wrapEl.clientWidth; centre[3] = wrapEl.clientHeight;
+    requestAnimationFrame(function () { resizing = false; });
+  }).observe(wrapEl);
+})();
+</script>
+</body>
+</html>

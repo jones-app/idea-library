@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Run a quick vote among friends and watch the results come in.">
+<meta name="jones:icon" content="🗳️">
+<title>Quick Poll</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f4fb; --card: #ffffff; --ink: #1d1b2e; --muted: #6f6c88; --line: #e3e2f0; --accent: #5f3dc4; --win: #2b8a3e; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0d16; --card: #181622; --ink: #eceaf7; --muted: #9a97b5; --line: #2b2940; --accent: #9775fa; --win: #69db7c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0e0d16; --card: #181622; --ink: #eceaf7; --muted: #9a97b5; --line: #2b2940; --accent: #9775fa; --win: #69db7c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  .q { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
+  .q small { font: 700 11px -apple-system, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+  .q h1 { margin: 6px 0 4px; font-size: 24px; line-height: 1.2; }
+  .q .meta { color: var(--muted); font-size: 14px; }
+  .opt { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 14px; min-height: 56px; padding: 0 14px; margin-top: 8px; overflow: hidden; cursor: pointer; }
+  .opt .bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); transition: width .5s cubic-bezier(.3,1.2,.5,1); }
+  .opt > span { position: relative; } .opt .label { flex: 1; font-weight: 600; } .opt .pct { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .opt.mine { border-color: var(--accent); } .opt.mine .label::after { content: ' ✓'; color: var(--accent); }
+  .opt.lead .bar { background: color-mix(in srgb, var(--win) 22%, transparent); } .opt.lead .pct { color: var(--win); font-weight: 700; }
+  .opt:disabled { cursor: default; }
+  .bar2 { display: flex; gap: 8px; flex-wrap: wrap; } .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 40px; padding: 0 14px; } .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; padding: 16px; z-index: 5; }
+  .sheet form { width: min(100%, 420px); background: var(--card); border-radius: 18px; padding: 16px; display: grid; gap: 8px; }
+  .sheet input { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 10px; }
+  .sheet label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
+  .sheet .row { display: flex; gap: 8px; } .sheet .row .btn { flex: 1; min-height: 44px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="q"><small id="status">Poll</small><h1 id="question"></h1><div class="meta" id="meta"></div><div id="opts"></div></section>
+  <div class="bar2"><button type="button" class="btn" id="change">Change my vote</button><button type="button" class="btn" id="close">Close poll</button><button type="button" class="btn primary" id="new">New poll</button></div>
+  <p class="muted">Each phone gets one vote. Share this page with sync on and everyone’s votes add up here live.</p>
+</main>
+<div class="sheet" id="sheet" hidden><form id="form"><b>New poll</b><input id="fq" placeholder="Question" maxlength="120" required aria-label="Question"><div id="fOpts" style="display:grid;gap:6px"></div><button type="button" class="btn" id="fAdd">+ Option</button><label><input type="checkbox" id="fMulti"> Allow picking more than one</label><div class="row"><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary">Start poll</button></div></form></div>
+<script>
+(function () {
+  // The poll itself is one key; each device's vote is its own key
+  // ("poll:vote:<poll>:<device>") so votes from many phones merge cleanly.
+  var POLL = 'poll:current', VOTE = 'poll:vote:', ME = 'poll:me';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  var me = read(ME, null); if (typeof me !== 'string') { me = Math.random().toString(36).slice(2, 8); write(ME, me); }
+  var poll = read(POLL, null);
+  if (!poll || !Array.isArray(poll.options)) { poll = { id: 'p1', q: 'Where should we go for Friday dinner?', options: ['🍕 Pizza place', '🍜 Ramen bar', '🌮 Taco truck', '🥗 Something healthy (lol)'], multi: false, closed: false, at: Date.now() }; write(POLL, poll); [[0], [1], [0], [2], [0], [1]].forEach(function (v, i) { write(VOTE + poll.id + ':seed' + i, v); }); }
+  var changing = false;
+  function votes() { var pre = VOTE + poll.id + ':', out = {}; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(pre) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (Array.isArray(v)) out[k.slice(pre.length)] = v; } }); } catch (e) {} return out; }
+  function render() {
+    var v = votes(), mineV = v[me], voters = Object.keys(v).length, counts = poll.options.map(function () { return 0; }); Object.keys(v).forEach(function (k) { v[k].forEach(function (i) { if (counts[i] != null) counts[i]++; }); });
+    var total = counts.reduce(function (a, b) { return a + b; }, 0), top = Math.max.apply(null, counts), show = !!mineV || poll.closed;
+    $('status').textContent = poll.closed ? 'Poll closed' : mineV && !changing ? 'You voted' : poll.multi ? 'Pick one or more' : 'Pick one';
+    $('question').textContent = poll.q; $('meta').textContent = voters + ' vote' + (voters === 1 ? '' : 's') + (show ? '' : ' · results appear after you vote');
+    var box = $('opts'); box.textContent = '';
+    poll.options.forEach(function (o, i) { var b = document.createElement('button'); b.type = 'button'; b.className = 'opt' + (mineV && mineV.indexOf(i) >= 0 ? ' mine' : '') + (show && top > 0 && counts[i] === top ? ' lead' : ''); b.innerHTML = '<span class="bar"></span><span class="label"></span><span class="pct"></span>'; b.querySelector('.label').textContent = o; if (show) { var p = total ? counts[i] / total : 0; b.querySelector('.bar').style.width = p * 100 + '%'; b.querySelector('.pct').textContent = Math.round(p * 100) + '% · ' + counts[i]; } b.disabled = poll.closed || (!!mineV && !changing); b.setAttribute('aria-label', o + (show ? ', ' + counts[i] + ' votes' : ''));
+      b.addEventListener('click', function () { if (poll.multi) { var k = (mineV || []).indexOf(i); var sel = (mineV || []).slice(); if (k >= 0) sel.splice(k, 1); else sel.push(i); write(VOTE + poll.id + ':' + me, sel); } else { write(VOTE + poll.id + ':' + me, [i]); changing = false; } if (navigator.vibrate) navigator.vibrate(15); render(); }); box.append(b); });
+    $('change').hidden = !mineV || poll.closed || poll.multi; $('change').textContent = changing ? 'Keep my vote' : 'Change my vote'; $('close').textContent = poll.closed ? 'Reopen poll' : 'Close poll';
+  }
+  $('change').addEventListener('click', function () { changing = !changing; render(); });
+  $('close').addEventListener('click', function () { poll.closed = !poll.closed; write(POLL, poll); render(); });
+  function optInput(v) { var i = document.createElement('input'); i.maxLength = 60; i.placeholder = 'Option'; i.value = v || ''; i.setAttribute('aria-label', 'Option'); $('fOpts').append(i); return i; }
+  $('new').addEventListener('click', function () { $('fq').value = ''; $('fOpts').textContent = ''; optInput(); optInput(); $('fMulti').checked = false; $('sheet').hidden = false; $('fq').focus(); });
+  $('fAdd').addEventListener('click', function () { if ($('fOpts').children.length < 10) optInput().focus(); });
+  $('fCancel').addEventListener('click', function () { $('sheet').hidden = true; });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var opts = [].map.call($('fOpts').querySelectorAll('input'), function (i) { return i.value.trim(); }).filter(Boolean); if (opts.length < 2) { alert('Add at least two options.'); return; }
+    // Clear the previous poll's votes from this device before starting a new one.
+    var old = VOTE + poll.id + ':'; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(old) === 0) localStorage.removeItem(k); }); } catch (x) {}
+    poll = { id: Date.now().toString(36), q: $('fq').value.trim(), options: opts, multi: $('fMulti').checked, closed: false, at: Date.now() }; write(POLL, poll); changing = false; $('sheet').hidden = true; render(); });
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('poll:') !== 0) return; poll = read(POLL, poll) || poll; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

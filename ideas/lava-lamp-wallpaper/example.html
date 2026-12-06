@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Slow, glowing lava-lamp blobs to leave running in the background.">
+<meta name="jones:icon" content="🫠">
+<title>Lava Lamp</title>
+<style>
+  :root { color-scheme: light dark; --ink: rgba(40,20,10,.72); }
+  @media (prefers-color-scheme: dark) { :root:not([data-relic-color-scheme="light"]) { --ink: rgba(255,240,225,.8); } }
+  :root[data-relic-color-scheme="dark"] { --ink: rgba(255,240,225,.8); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0b16; }
+  canvas { position: fixed; inset: -40px; width: calc(100vw + 80px); height: calc(100vh + 80px); display: block; filter: blur(18px) saturate(1.15); }
+  .clock { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--ink); font: 200 clamp(40px, 14vw, 84px)/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; pointer-events: none; mix-blend-mode: overlay; }
+  .clock small { display: block; font-size: 15px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; margin-top: 8px; }
+  button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; min-width: 44px; min-height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,.2); color: #fff; font: 600 13px -apple-system, sans-serif; padding: 0 14px; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="clock" id="clock" aria-live="off"></div>
+<button type="button" id="toggle">Clock</button>
+<script>
+(function () {
+  var KEY = 'lava-lamp:clock';
+  var canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+  // Blobs are drawn small and scaled up under a CSS blur, which melts
+  // neighbouring blobs together like wax (and works in every web view).
+  var S = 0.25, W, H, blobs = [], hidden = false, t = 0;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var show = true; try { show = localStorage.getItem(KEY) !== 'false'; } catch (e) {}
+  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function resize() {
+    W = Math.ceil(innerWidth * S); H = Math.ceil(innerHeight * S); canvas.width = W; canvas.height = H;
+    if (!blobs.length) for (var i = 0; i < 7; i++) blobs.push({ x: Math.random() * W, y: Math.random() * H, r: (0.05 + Math.random() * 0.07) * Math.min(W, H) * 1.6, vy: (Math.random() < .5 ? -1 : 1) * (0.05 + Math.random() * 0.1), phase: Math.random() * 6 });
+  }
+  // Colours drift through the day: dawn peach, midday coral, evening violet, night indigo.
+  function palette() {
+    var h = new Date().getHours() + new Date().getMinutes() / 60, dark = isDark();
+    var hue = (h / 24) * 360 + 300, bg = dark ? 'hsl(' + (hue + 200) % 360 + ',45%,8%)' : 'hsl(' + (hue + 200) % 360 + ',40%,88%)';
+    return { bg: bg, a: 'hsl(' + hue % 360 + ',90%,' + (dark ? 55 : 60) + '%)', b: 'hsl(' + (hue + 40) % 360 + ',95%,' + (dark ? 50 : 55) + '%)' };
+  }
+  var lastDraw = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (hidden || now - lastDraw < 33) return; // ~30 fps is plenty and saves battery
+    var dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now; if (!reduced) t += dt;
+    var p = palette();
+    ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, p.a); g.addColorStop(1, p.b);
+    ctx.fillStyle = g;
+    blobs.forEach(function (b) {
+      if (!reduced) { b.y += b.vy * 60 * dt * (1 + Math.sin(t * 0.3 + b.phase) * 0.5); if (b.y < -b.r) b.vy = Math.abs(b.vy); if (b.y > H + b.r) b.vy = -Math.abs(b.vy); }
+      var x = b.x + Math.sin(t * 0.2 + b.phase) * W * 0.08, r = b.r * (1 + Math.sin(t * 0.5 + b.phase) * 0.12);
+      ctx.beginPath(); ctx.ellipse(x, b.y, r, r * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+  function tick() {
+    var d = new Date(), el = document.getElementById('clock');
+    el.style.display = show ? '' : 'none';
+    el.innerHTML = '';
+    el.append(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    var small = document.createElement('small'); small.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); el.append(small);
+  }
+  document.getElementById('toggle').addEventListener('click', function () { show = !show; try { localStorage.setItem(KEY, String(show)); } catch (e) {} tick(); });
+  document.addEventListener('visibilitychange', function () { hidden = document.hidden; });
+  window.addEventListener('resize', resize);
+  resize(); tick(); setInterval(tick, 5000); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

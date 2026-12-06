@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Generated sudoku puzzles with notes, hints, and three difficulties.">
+<meta name="jones:icon" content="9️⃣">
+<title>Sudoku</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f1ea; --paper: #fffdf8; --ink: #1f2430; --muted: #7a7f8c; --given: #1f2430; --user: #2f5fd0; --bad: #d23c3c; --sel: #dbe5ff; --peer: #eef1f7; --same: #c6d5ff; --thick: #1f2430; --thin: #c9ccd4; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #111317; --paper: #1a1d23; --ink: #e8eaf0; --muted: #8e94a3; --given: #e8eaf0; --user: #8fb0ff; --bad: #ff7a7a; --sel: #2c3a5e; --peer: #22262e; --same: #34467a; --thick: #c3c7d1; --thin: #3a3f4a; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #111317; --paper: #1a1d23; --ink: #e8eaf0; --muted: #8e94a3; --given: #e8eaf0; --user: #8fb0ff; --bad: #ff7a7a; --sel: #2c3a5e; --peer: #22262e; --same: #34467a; --thick: #c3c7d1; --thin: #3a3f4a; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; padding: max(14px, env(safe-area-inset-top)) 10px max(16px, env(safe-area-inset-bottom)); gap: 12px; user-select: none; -webkit-user-select: none; }
+  header { width: min(96vw, 460px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { margin: 0; font: 700 22px Georgia, serif; }
+  .stat { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+  select, .small { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--thin); border-radius: 10px; min-height: 36px; padding: 0 10px; }
+  .board { width: min(96vw, 460px, calc(100vh - 290px)); min-width: 280px; aspect-ratio: 1; display: grid; grid-template-columns: repeat(9, 1fr); background: var(--paper); border: 2px solid var(--thick); border-radius: 6px; overflow: hidden; }
+  .c { position: relative; border-right: 1px solid var(--thin); border-bottom: 1px solid var(--thin); display: grid; place-items: center; font-size: clamp(18px, 5.4vw, 28px); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .c:nth-child(9n) { border-right: 0; } .c:nth-child(n+73) { border-bottom: 0; }
+  .c:nth-child(9n+3), .c:nth-child(9n+6) { border-right: 2px solid var(--thick); }
+  .c:nth-child(n+19):nth-child(-n+27), .c:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--thick); }
+  .c.peer { background: var(--peer); } .c.same { background: var(--same); } .c.sel { background: var(--sel); }
+  .c.given { font-weight: 650; color: var(--given); } .c.user { color: var(--user); } .c.bad { color: var(--bad); }
+  .c.hint { animation: glow 1s ease; }
+  .notes { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(3, 1fr); font-size: clamp(8px, 2vw, 11px); color: var(--muted); line-height: 1; }
+  .notes span { display: grid; place-items: center; }
+  .pad { width: min(96vw, 460px); display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+  .pad button { font: 600 22px -apple-system, sans-serif; color: var(--user); background: var(--paper); border: 1px solid var(--thin); border-radius: 10px; min-height: 52px; padding: 0; }
+  .pad button small { display: block; font-size: 10px; color: var(--muted); font-weight: 400; }
+  .pad button:disabled { opacity: .3; }
+  .tools { width: min(96vw, 460px); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tools button { font: 500 13px -apple-system, sans-serif; color: var(--ink); background: transparent; border: 1px solid var(--thin); border-radius: 10px; min-height: 44px; }
+  .tools button[aria-pressed="true"] { background: var(--user); color: var(--paper); border-color: var(--user); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--user); outline-offset: 2px; }
+  .win { position: fixed; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  .win > div { background: var(--paper); border: 1px solid var(--thin); border-radius: 18px; padding: 24px 28px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.2); }
+  .win h2 { margin: 0 0 6px; font: 700 26px Georgia, serif; }
+  .win button { margin-top: 14px; font: 600 15px -apple-system, sans-serif; color: var(--paper); background: var(--user); border: 0; border-radius: 12px; min-height: 46px; padding: 0 22px; }
+  @keyframes glow { 0% { background: var(--same); } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sudoku</h1>
+  <span class="stat" id="stat"></span>
+  <select id="level" aria-label="Difficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
+</header>
+<div class="board" id="board" role="grid" aria-label="Sudoku board"></div>
+<div class="tools">
+  <button type="button" id="undo">↶ Undo</button>
+  <button type="button" id="erase">⌫ Erase</button>
+  <button type="button" id="notes" aria-pressed="false">✎ Notes</button>
+  <button type="button" id="hint">💡 Hint</button>
+</div>
+<div class="pad" id="pad"></div>
+<button type="button" class="small" id="new">New puzzle</button>
+<div class="win" id="win" hidden><div><h2>Solved!</h2><div id="winText"></div><button type="button" id="again">Next puzzle</button></div></div>
+<script>
+(function () {
+  // Saves the game in progress plus lifetime stats per difficulty.
+  var GAME = 'sudoku:game', STATS = 'sudoku:stats';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+
+  // --- generator -----------------------------------------------------------
+  function peersOf(i) { var r = Math.floor(i / 9), c = i % 9, br = r - r % 3, bc = c - c % 3, s = []; for (var k = 0; k < 9; k++) { s.push(r * 9 + k, k * 9 + c, (br + Math.floor(k / 3)) * 9 + bc + k % 3); } return s.filter(function (j) { return j !== i; }); }
+  var PEERS = []; for (var i = 0; i < 81; i++) PEERS.push(peersOf(i));
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function cand(g, i) { var m = 0x3fe; PEERS[i].forEach(function (j) { if (g[j]) m &= ~(1 << g[j]); }); return m; }
+  function solve(g, limit, random) { // returns number of solutions found (up to limit); fills g with the first
+    var best = -1, bm = 0, bc = 10;
+    for (var i = 0; i < 81; i++) if (!g[i]) { var m = cand(g, i), n = 0; for (var b = m; b; b &= b - 1) n++; if (n < bc) { bc = n; best = i; bm = m; if (!n) return 0; } }
+    if (best < 0) return 1;
+    var ds = []; for (var d = 1; d <= 9; d++) if (bm & (1 << d)) ds.push(d); if (random) shuffle(ds);
+    var count = 0;
+    for (var k = 0; k < ds.length; k++) { g[best] = ds[k]; var r = solve(g, limit - count, random); if (r && count === 0 && limit === 1) return 1; count += r; if (count >= limit) { g[best] = 0; return count; } }
+    g[best] = 0; return count;
+  }
+  function generate(level) {
+    var sol = new Array(81).fill(0); solve(sol, 1, true);
+    var puz = sol.slice(), target = { easy: 40, medium: 32, hard: 26 }[level] || 32;
+    var order = shuffle(Array.from({ length: 81 }, function (_, i) { return i; })), filled = 81;
+    for (var k = 0; k < order.length && filled > target; k++) { var i = order[k], keep = puz[i]; puz[i] = 0; if (solve(puz.slice(), 2, false) !== 1) puz[i] = keep; else filled--; }
+    return { puzzle: puz, solution: sol };
+  }
+
+  // --- state ---------------------------------------------------------------
+  var g = read(GAME, null), stats = read(STATS, {}), sel = -1, noteMode = false, history = [];
+  function valid(s) { return s && Array.isArray(s.puzzle) && s.puzzle.length === 81 && Array.isArray(s.solution) && Array.isArray(s.vals) && Array.isArray(s.notes); }
+  function fresh(level) { var p = generate(level); g = { level: level, puzzle: p.puzzle, solution: p.solution, vals: p.puzzle.slice(), notes: new Array(81).fill(0), mistakes: 0, hints: 0, secs: 0, done: false }; history = []; sel = -1; write(GAME, g); }
+  if (!valid(g)) fresh('easy');
+  $('level').value = g.level;
+
+  var cells = [];
+  for (var i2 = 0; i2 < 81; i2++) { var c = document.createElement('div'); c.className = 'c'; c.setAttribute('role', 'gridcell'); c.dataset.i = i2; $('board').append(c); cells.push(c); }
+  for (var d = 1; d <= 9; d++) { var b = document.createElement('button'); b.type = 'button'; b.dataset.d = d; b.innerHTML = d + '<small></small>'; $('pad').append(b); }
+
+  function render() {
+    var sv = sel >= 0 ? g.vals[sel] : 0, counts = new Array(10).fill(0);
+    g.vals.forEach(function (v) { if (v) counts[v]++; });
+    cells.forEach(function (c, i) {
+      var v = g.vals[i], given = !!g.puzzle[i];
+      c.className = 'c' + (given ? ' given' : v ? ' user' : '') + (v && !given && v !== g.solution[i] ? ' bad' : '') + (i === sel ? ' sel' : sel >= 0 && PEERS[sel].indexOf(i) >= 0 ? ' peer' : '') + (sv && v === sv && i !== sel ? ' same' : '');
+      c.textContent = '';
+      if (v) c.textContent = v;
+      else if (g.notes[i]) { var n = document.createElement('div'); n.className = 'notes'; for (var d = 1; d <= 9; d++) { var s = document.createElement('span'); s.textContent = g.notes[i] & (1 << d) ? d : ''; n.append(s); } c.append(n); }
+      c.setAttribute('aria-label', 'Row ' + (Math.floor(i / 9) + 1) + ', column ' + (i % 9 + 1) + ': ' + (v || 'empty'));
+    });
+    $('pad').querySelectorAll('button').forEach(function (b) { var d = +b.dataset.d, left = 9 - counts[d]; b.disabled = left <= 0; b.querySelector('small').textContent = left > 0 ? left : ''; });
+    $('notes').setAttribute('aria-pressed', noteMode);
+    var st = stats[g.level] || { solved: 0, best: 0 };
+    $('stat').textContent = fmt(g.secs) + ' · ' + g.mistakes + ' ✗' + (st.best ? ' · best ' + fmt(st.best) : '');
+  }
+  function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function save() { write(GAME, g); }
+
+  function place(d) {
+    if (sel < 0 || g.puzzle[sel] || g.done) return;
+    history.push({ i: sel, v: g.vals[sel], n: g.notes[sel] }); if (history.length > 200) history.shift();
+    if (noteMode) { if (!g.vals[sel]) g.notes[sel] ^= (1 << d); }
+    else {
+      g.vals[sel] = g.vals[sel] === d ? 0 : d; g.notes[sel] = 0;
+      if (g.vals[sel] && g.vals[sel] !== g.solution[sel]) { g.mistakes++; if (navigator.vibrate) navigator.vibrate(60); }
+      else if (g.vals[sel]) PEERS[sel].forEach(function (j) { g.notes[j] &= ~(1 << d); });
+    }
+    check(); save(); render();
+  }
+  function check() {
+    if (g.done || g.vals.some(function (v, i) { return v !== g.solution[i]; })) return;
+    g.done = true; var st = stats[g.level] || { solved: 0, best: 0 }; st.solved++; if (!st.best || g.secs < st.best) st.best = g.secs; stats[g.level] = st; write(STATS, stats);
+    $('winText').textContent = g.level[0].toUpperCase() + g.level.slice(1) + ' in ' + fmt(g.secs) + ' · ' + g.mistakes + ' mistakes · ' + g.hints + ' hints. Solved ' + st.solved + ' so far.';
+    $('win').hidden = false;
+  }
+
+  $('board').addEventListener('click', function (e) { var c = e.target.closest('.c'); if (!c) return; sel = +c.dataset.i; render(); });
+  $('pad').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) place(+b.dataset.d); });
+  $('erase').addEventListener('click', function () { if (sel < 0 || g.puzzle[sel] || g.done) return; history.push({ i: sel, v: g.vals[sel], n: g.notes[sel] }); g.vals[sel] = 0; g.notes[sel] = 0; save(); render(); });
+  $('undo').addEventListener('click', function () { var h = history.pop(); if (!h || g.done) return; g.vals[h.i] = h.v; g.notes[h.i] = h.n; sel = h.i; save(); render(); });
+  $('notes').addEventListener('click', function () { noteMode = !noteMode; render(); });
+  $('hint').addEventListener('click', function () {
+    if (g.done) return;
+    var i = sel >= 0 && g.vals[sel] !== g.solution[sel] ? sel : -1;
+    if (i < 0) { var open = []; g.vals.forEach(function (v, j) { if (v !== g.solution[j]) open.push(j); }); open.sort(function (a, b) { return count(a) - count(b); }); i = open[0]; }
+    if (i == null) return;
+    g.vals[i] = g.solution[i]; g.notes[i] = 0; g.hints++; sel = i; cells[i].classList.remove('hint'); void cells[i].offsetWidth;
+    check(); save(); render(); cells[i].classList.add('hint');
+    function count(j) { var m = cand(g.vals, j), n = 0; for (; m; m &= m - 1) n++; return n; }
+  });
+  function newGame() { $('win').hidden = true; fresh($('level').value); render(); }
+  $('new').addEventListener('click', function () { if (g.done || g.vals.every(function (v, i) { return v === g.puzzle[i]; }) || confirm('Start a new puzzle? This one will be lost.')) newGame(); });
+  $('again').addEventListener('click', newGame);
+  $('level').addEventListener('change', function () { if (g.done || confirm('Start a new ' + $('level').value + ' puzzle?')) newGame(); else $('level').value = g.level; });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'SELECT') return;
+    if (/^[1-9]$/.test(e.key)) place(+e.key);
+    else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') $('erase').click();
+    else if (e.key === 'n') $('notes').click();
+    else if (e.key.indexOf('Arrow') === 0) { if (sel < 0) sel = 40; else { var r = Math.floor(sel / 9), c = sel % 9; if (e.key === 'ArrowUp') r = (r + 8) % 9; if (e.key === 'ArrowDown') r = (r + 1) % 9; if (e.key === 'ArrowLeft') c = (c + 8) % 9; if (e.key === 'ArrowRight') c = (c + 1) % 9; sel = r * 9 + c; } e.preventDefault(); render(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === 'z') $('undo').click();
+  });
+  // Timer: counts only while visible; saved every 10 seconds.
+  setInterval(function () { if (document.hidden || g.done) return; g.secs++; if (g.secs % 10 === 0) save(); render(); }, 1000);
+  document.addEventListener('visibilitychange', save);
+  // A paired device finishing or restarting the puzzle updates this one.
+  window.addEventListener('storage', function (e) { if (e.key === GAME) { var n = read(GAME, null); if (valid(n)) { g = n; render(); } } if (e.key === STATS) { stats = read(STATS, {}); render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

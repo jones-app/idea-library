@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Sketch rooms to scale, resize furniture and drag it and the door around until it fits.">
+<meta name="jones:icon" content="📐">
+<title>Room Layout Planner</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f3ef; --panel: #ffffff; --ink: #22201c; --muted: #7a746b; --line: #e3ded5; --floor: #efe6d6; --wall: #3d3934; --grid: rgba(61,57,52,.08); --accent: #0b7285; --bad: #e03131; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0c; --panel: #1b1a17; --ink: #efebe4; --muted: #a39d93; --line: #302d28; --floor: #2a251e; --wall: #d8d2c7; --grid: rgba(216,210,199,.07); --accent: #3bc9db; --bad: #ff6b6b; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0c; --panel: #1b1a17; --ink: #efebe4; --muted: #a39d93; --line: #302d28; --floor: #2a251e; --wall: #d8d2c7; --grid: rgba(216,210,199,.07); --accent: #3bc9db; --bad: #ff6b6b; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  main > * { min-width: 0; }
+  h1 { margin: 0; font-size: 20px; }
+  .rooms { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .rooms .btn { min-width: 44px; } .rooms select { flex: 1 1 120px; min-width: 0; font: 600 16px -apple-system, sans-serif; color: var(--ink); background-color: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; }
+  .dims { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .dims input { width: 80px; font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 8px; }
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
+  svg#plan { display: block; width: 100%; height: auto; max-height: 62vh; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .item text { font: 600 11px -apple-system, sans-serif; fill: #1a1814; pointer-events: none; }
+  .palette { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .palette button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 42px; padding: 0 12px; }
+  .sel { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; }
+  .sel strong { flex: 1 1 120px; } .sel .btn { min-width: 44px; }
+  .size { display: flex; align-items: center; gap: 4px; flex: 1 1 100%; color: var(--muted); font-size: 13px; }
+  .size input { width: 72px; font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 8px; }
+  .door { cursor: grab; } .door:focus { outline: none; } .door:focus-visible .hit { stroke: var(--accent); stroke-width: 3; }
+  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; }
+  .status { font-size: 13px; color: var(--muted); } .status.bad { color: var(--bad); font-weight: 600; }
+  .muted { color: var(--muted); font-size: 12px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
+  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #palette { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📐 Room layout planner</h1>
+  <div class="rooms"><select id="roomPick" aria-label="Room"></select><button type="button" class="btn" id="roomAdd">＋ Room</button><button type="button" class="btn" id="roomEdit" aria-label="Rename this room">✏️</button><button type="button" class="btn" id="roomDel" aria-label="Delete this room">🗑</button></div>
+  <div class="dims"><label>Width <input type="number" id="rw" min="150" max="1500" step="10" inputmode="numeric"> cm</label><label>Depth <input type="number" id="rd" min="150" max="1500" step="10" inputmode="numeric"> cm</label><span id="area"></span></div>
+  <div class="stage"><svg id="plan" aria-label="Room plan to scale — drag furniture to move it"></svg></div>
+  <div class="sel" id="selbar" hidden><strong id="selname"></strong><button type="button" class="btn" id="rot" aria-label="Rotate 90 degrees">⟳ 90°</button><button type="button" class="btn" id="flip" aria-label="Hinge on the other side">⇋ Flip</button><button type="button" class="btn" id="dup">Duplicate</button><button type="button" class="btn" id="rm">Remove</button><div class="size"><label>↔ <input type="number" id="sw" min="10" max="1500" step="5" inputmode="numeric" aria-label="Width across the plan, cm"></label><span id="sdx">× ↕</span><input type="number" id="sd" min="10" max="1500" step="5" inputmode="numeric" aria-label="Depth down the plan, cm"> cm</div></div>
+  <div class="status" id="status"></div>
+  <div class="palette" id="palette"></div>
+  <p class="muted">Sizes are typical — check your own furniture with a tape measure. Pieces snap to 5 cm. Tap a piece to change its size. Drag the door along any wall. Red means two pieces overlap, something sticks through a wall or blocks the door; the dashed line shows 60 cm walking space in front of beds, sofas and wardrobes.</p>
+</main>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  // Room size is one key; each piece of furniture is its own key so moves on two devices don't collide.
+  var ROOM = 'plan:room', ITEM = 'plan:item:', SEEDED = 'plan:seeded', ROOMS = 'plan:rooms', CUR = 'plan:current', MAX = 60, SNAP = 5, cur = 'main';
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { var raw = null; try { raw = localStorage.getItem(k); } catch (e) { return fb; } if (raw == null) return fb; try { return JSON.parse(raw); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  // name, width, depth (cm), colour, needs walking space in front
+  var TYPES = { bed: ['Double bed', 140, 200, '#748ffc', 1], single: ['Single bed', 90, 200, '#748ffc', 1], sofa: ['Sofa', 200, 90, '#f783ac', 1], chair: ['Armchair', 80, 80, '#f783ac', 0], table: ['Dining table', 160, 90, '#ffa94d', 0], desk: ['Desk', 120, 60, '#ffa94d', 0], wardrobe: ['Wardrobe', 100, 60, '#a9e34b', 1], drawers: ['Drawers', 80, 45, '#a9e34b', 0], shelf: ['Bookshelf', 80, 30, '#a9e34b', 0], tv: ['TV unit', 160, 40, '#adb5bd', 0], rug: ['Rug', 200, 140, '#e599f7', 0], plant: ['Plant', 40, 40, '#51cf66', 0] };
+  var room = read(ROOM, null); if (!room || !(room.w >= 150) || !(room.d >= 150)) room = { w: 360, d: 420 };
+  if (!read(SEEDED, false)) { [['bed', 110, 0, 0], ['wardrobe', 0, 180, 270], ['desk', 240, 360, 0], ['drawers', 280, 0, 0], ['plant', 320, 170, 0]].forEach(function (s, i) { if (localStorage.getItem(ITEM + 's' + i) == null) write(ITEM + 's' + i, { t: s[0], x: s[1], y: s[2], r: s[3] }); }); write(SEEDED, true); }
+  var items = {}, sel = null, drag = null;
+  function load() { items = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf(ITEM) === 0 && !/:unreadable$/.test(k)) { var v = read(k, null); if (v && TYPES[v.t] && typeof v.x === 'number') items[k.slice(ITEM.length)] = v; } } } catch (e) {} if (sel && sel !== 'door' && !items[sel]) sel = null; }
+  function dims(it) { var T = TYPES[it.t], w = it.w || T[1], d = it.d || T[2]; return it.r % 180 ? [d, w] : [w, d]; }
+  function ns(tag, a) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (var k in a) e.setAttribute(k, a[k]); return e; }
+  // The door sits on a wall ('b', 't', 'l', 'r') at a distance along it, and swings into the room.
+  function door() { var d = room.door && typeof room.door === 'object' ? room.door : {}, w = Math.max(60, Math.min(200, +d.w || 80)), wall = 'btlr'.indexOf(d.wall) >= 0 ? d.wall : 'b', len = wall === 'b' || wall === 't' ? room.w : room.d;
+    return { wall: wall, w: w, at: Math.max(0, Math.min(len - w, +d.at >= 0 ? +d.at : 20)), flip: !!d.flip }; }
+  function swing(dr) { var w = dr.w; return dr.wall === 'b' ? [dr.at, room.d - w, w, w] : dr.wall === 't' ? [dr.at, 0, w, w] : dr.wall === 'l' ? [0, dr.at, w, w] : [room.w - w, dr.at, w, w]; }
+  function problems() { var bad = {}, ids = Object.keys(items), sw = swing(door()); ids.forEach(function (a, i) { var A = items[a], da = dims(A); if (A.x < 0 || A.y < 0 || A.x + da[0] > room.w || A.y + da[1] > room.d) bad[a] = 'wall';
+      else if (A.t !== 'rug' && A.x < sw[0] + sw[2] && sw[0] < A.x + da[0] && A.y < sw[1] + sw[3] && sw[1] < A.y + da[1]) bad[a] = 'door';
+      if (A.t === 'rug') return; ids.slice(i + 1).forEach(function (b) { var B = items[b], db = dims(B); if (B.t === 'rug') return; if (A.x < B.x + db[0] && B.x < A.x + da[0] && A.y < B.y + db[1] && B.y < A.y + da[1]) { bad[a] = bad[a] || 'overlap'; bad[b] = bad[b] || 'overlap'; } }); }); return bad; }
+  var PAD = 30;
+  function draw() {
+    var svg = $('plan'); svg.setAttribute('viewBox', (-PAD) + ' ' + (-PAD) + ' ' + (room.w + PAD * 2) + ' ' + (room.d + PAD * 2)); svg.textContent = '';
+    svg.append(ns('rect', { x: 0, y: 0, width: room.w, height: room.d, fill: 'var(--floor)' }));
+    for (var x = 50; x < room.w; x += 50) svg.append(ns('line', { x1: x, y1: 0, x2: x, y2: room.d, stroke: 'var(--grid)', 'stroke-width': x % 100 ? 1 : 2 }));
+    for (var y = 50; y < room.d; y += 50) svg.append(ns('line', { x1: 0, y1: y, x2: room.w, y2: y, stroke: 'var(--grid)', 'stroke-width': y % 100 ? 1 : 2 }));
+    svg.append(ns('rect', { x: -6, y: -6, width: room.w + 12, height: room.d + 12, fill: 'none', stroke: 'var(--wall)', 'stroke-width': 12 }));
+    // The door is drawn along the bottom wall in its own frame (x along the wall, the room at y < 0), then turned onto its wall.
+    var dr = door(), dw = dr.w, tf = dr.wall === 'b' ? 'translate(' + dr.at + ',' + room.d + ')' : dr.wall === 't' ? 'translate(' + (dr.at + dw) + ',0) rotate(180)' : dr.wall === 'l' ? 'translate(0,' + dr.at + ') rotate(90)' : 'translate(' + room.w + ',' + (dr.at + dw) + ') rotate(-90)';
+    var dg = ns('g', { class: 'door', transform: tf, tabindex: 0, role: 'button', 'aria-label': 'Door, ' + dw + ' cm — drag along a wall to move it' });
+    var leaf = ns('g', dr.flip ? { transform: 'translate(' + dw + ',0) scale(-1,1)' } : {});
+    dg.append(ns('rect', { class: 'hit', x: -6, y: -dw - 6, width: dw + 12, height: dw + 22, fill: 'transparent', stroke: sel === 'door' ? 'var(--accent)' : 'none', 'stroke-width': 3, rx: 6 }));
+    dg.append(ns('rect', { x: 0, y: -2, width: dw, height: 15, fill: 'var(--floor)' }));
+    leaf.append(ns('path', { d: 'M0 0 H' + dw + ' A' + dw + ' ' + dw + ' 0 0 0 0 ' + (-dw) + ' Z', fill: 'var(--grid)', stroke: 'var(--muted)', 'stroke-dasharray': '4 4' }));
+    leaf.append(ns('line', { x1: 0, y1: 0, x2: 0, y2: -dw, stroke: 'var(--wall)', 'stroke-width': 4, 'stroke-linecap': 'round' }));
+    dg.append(leaf);
+    dg.addEventListener('pointerdown', function (e) { e.stopPropagation(); drag = { door: true, moved: false, sx: e.clientX, sy: e.clientY }; sel = 'door'; ui(); draw(); svg.setPointerCapture(e.pointerId); });
+    dg.addEventListener('keydown', function (e) { var k = { ArrowLeft: -SNAP, ArrowUp: -SNAP, ArrowRight: SNAP, ArrowDown: SNAP }[e.key]; if (k) { e.preventDefault(); var d0 = door(); d0.at += k; room.door = d0; room.door = door(); write(ROOM, room); sel = 'door'; ui(); draw(); focusDoor(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = 'door'; ui(); draw(); focusDoor(); } });
+    svg.append(dg);
+    var lbl = ns('text', { x: room.w / 2, y: -14, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 14, 'font-family': '-apple-system, sans-serif' }); lbl.textContent = room.w + ' cm'; svg.append(lbl);
+    var bad = problems(), order = Object.keys(items).sort(function (a, b) { return (items[a].t === 'rug' ? 0 : 1) - (items[b].t === 'rug' ? 0 : 1); });
+    order.forEach(function (id) { var it = items[id], T = TYPES[it.t], dm = dims(it), g = ns('g', { class: 'item', transform: 'translate(' + it.x + ',' + it.y + ')', tabindex: 0, role: 'button', 'aria-label': T[0] + (bad[id] ? ' — ' + (bad[id] === 'wall' ? 'through a wall' : bad[id] === 'door' ? 'blocking the door' : 'overlapping') : '') });
+      if (T[4]) { var r = it.r % 360, cl = r === 0 ? [0, dm[1], dm[0], 60] : r === 90 ? [-60, 0, 60, dm[1]] : r === 180 ? [0, -60, dm[0], 60] : [dm[0], 0, 60, dm[1]]; g.append(ns('rect', { x: cl[0], y: cl[1], width: cl[2], height: cl[3], fill: 'none', stroke: T[3], 'stroke-dasharray': '5 5', opacity: .7 })); }
+      g.append(ns('rect', { width: dm[0], height: dm[1], rx: it.t === 'plant' ? dm[0] / 2 : 6, fill: T[3], 'fill-opacity': it.t === 'rug' ? .3 : .9, stroke: bad[id] ? 'var(--bad)' : id === sel ? 'var(--accent)' : 'var(--wall)', 'stroke-width': bad[id] || id === sel ? 4 : 1.5 }));
+      if (it.t === 'bed' || it.t === 'single') { var r2 = it.r % 360, pw = r2 % 180 ? [14, dm[1] - 16] : [dm[0] - 16, 14], px = r2 === 90 ? dm[0] - 24 : 8, py = r2 === 180 ? dm[1] - 24 : 8; if (r2 === 270) px = 10; g.append(ns('rect', { x: px, y: py, width: pw[0], height: pw[1], rx: 5, fill: '#fff', opacity: .7 })); }
+      var t = ns('text', { x: dm[0] / 2, y: dm[1] / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': Math.max(10, Math.min(15, dm[0] / 7)) }); t.textContent = dm[0] < 60 ? '' : T[0]; if (it.t === 'rug') t.style.fill = 'var(--ink)'; g.append(t);
+      g.addEventListener('pointerdown', function (e) { e.stopPropagation(); var p = pt(e); drag = { id: id, dx: p[0] - it.x, dy: p[1] - it.y, moved: false, sx: e.clientX, sy: e.clientY }; sel = id; ui(); draw(); svg.setPointerCapture(e.pointerId); });
+      g.addEventListener('keydown', function (e) { var m = { ArrowLeft: [-SNAP, 0], ArrowRight: [SNAP, 0], ArrowUp: [0, -SNAP], ArrowDown: [0, SNAP] }[e.key]; if (m) { e.preventDefault(); it.x += m[0]; it.y += m[1]; write(ITEM + id, it); sel = id; ui(); draw(); focusSel(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel = id; ui(); draw(); focusSel(); } });
+      svg.append(g); });
+    var n = Object.keys(bad).length; $('status').textContent = n ? '⚠️ ' + n + ' piece' + (n > 1 ? 's' : '') + ' overlapping, through a wall or blocking the door' : Object.keys(items).length ? '✓ Everything fits' : 'Add furniture from the list below.'; $('status').className = 'status' + (n ? ' bad' : '');
+  }
+  function focusDoor() { var g = document.querySelector('.door'); if (g) g.focus(); }
+  function focusSel() { var g = [].slice.call(document.querySelectorAll('.item')).filter(function (g) { return g.getAttribute('transform').indexOf('translate(' + items[sel].x + ',' + items[sel].y + ')') === 0; })[0]; if (g) g.focus(); }
+  function pt(e) { var svg = $('plan'), m = svg.getScreenCTM(); if (!m) return [0, 0]; var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(m.inverse()); return [p.x, p.y]; }
+  var svg = $('plan');
+  svg.addEventListener('pointermove', function (e) { if (!drag) return; if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return; drag.moved = true; var p = pt(e);
+    if (drag.door) {
+      // The door follows the finger to the nearest wall.
+      var d0 = door(), dist = { b: Math.abs(p[1] - room.d), t: Math.abs(p[1]), l: Math.abs(p[0]), r: Math.abs(p[0] - room.w) }, wall = 'btlr'.split('').sort(function (a, b) { return dist[a] - dist[b]; })[0];
+      d0.wall = wall; d0.at = Math.round(((wall === 'b' || wall === 't' ? p[0] : p[1]) - d0.w / 2) / SNAP) * SNAP; room.door = d0; room.door = door(); draw(); return;
+    }
+    var it = items[drag.id], dm = dims(it);
+    it.x = Math.round(Math.max(-dm[0] / 2, Math.min(room.w - dm[0] / 2, p[0] - drag.dx)) / SNAP) * SNAP; it.y = Math.round(Math.max(-dm[1] / 2, Math.min(room.d - dm[1] / 2, p[1] - drag.dy)) / SNAP) * SNAP;
+    // Snap flush to walls when within 10 cm.
+    if (Math.abs(it.x) < 10) it.x = 0; if (Math.abs(it.y) < 10) it.y = 0; if (Math.abs(it.x + dm[0] - room.w) < 10) it.x = room.w - dm[0]; if (Math.abs(it.y + dm[1] - room.d) < 10) it.y = room.d - dm[1]; draw(); });
+  function end() { if (!drag) return; var d = drag; drag = null; if (d.moved && d.door) write(ROOM, room); else if (d.moved) { write(ITEM + d.id, items[d.id]); if (navigator.vibrate) navigator.vibrate(6); } }
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', function () { drag = null; load(); draw(); });
+  svg.addEventListener('pointerdown', function () { if (sel) { sel = null; ui(); draw(); } });
+  function ui() { $('selbar').hidden = !sel; var isDoor = sel === 'door';
+    $('rot').hidden = $('dup').hidden = $('rm').hidden = isDoor; $('flip').hidden = !isDoor; $('sdx').hidden = $('sd').hidden = isDoor;
+    if (isDoor) { $('selname').textContent = 'Door'; if (document.activeElement !== $('sw')) $('sw').value = door().w; $('sw').min = 60; $('sw').max = 200; $('sw').setAttribute('aria-label', 'Door width, cm'); }
+    else if (sel) { var it = items[sel], dm = dims(it); $('selname').textContent = TYPES[it.t][0]; $('sw').min = 10; $('sw').max = 1500; $('sw').setAttribute('aria-label', 'Width across the plan, cm'); if (document.activeElement !== $('sw')) $('sw').value = dm[0]; if (document.activeElement !== $('sd')) $('sd').value = dm[1]; } if (document.activeElement !== $('rw')) $('rw').value = room.w; if (document.activeElement !== $('rd')) $('rd').value = room.d; $('area').textContent = '= ' + (room.w * room.d / 10000).toFixed(1) + ' m²'; }
+  function add(t) { if (Object.keys(items).length >= MAX) return; var T = TYPES[t], id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); var it = { t: t, x: Math.round((room.w - T[1]) / 2 / SNAP) * SNAP, y: Math.round((room.d - T[2]) / 2 / SNAP) * SNAP, r: 0 }; write(ITEM + id, it); load(); sel = id; ui(); draw(); }
+  var pal = $('palette'); Object.keys(TYPES).forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.textContent = '＋ ' + TYPES[t][0]; b.addEventListener('click', function () { add(t); }); pal.append(b); });
+  $('rot').addEventListener('click', function () { var it = items[sel], a = dims(it); it.r = (it.r + 90) % 360; var b = dims(it); it.x = Math.round((it.x + (a[0] - b[0]) / 2) / SNAP) * SNAP; it.y = Math.round((it.y + (a[1] - b[1]) / 2) / SNAP) * SNAP; write(ITEM + sel, it); ui(); draw(); });
+  $('dup').addEventListener('click', function () { if (Object.keys(items).length >= MAX) return; var it = items[sel], id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); write(ITEM + id, { t: it.t, x: it.x + 20, y: it.y + 20, r: it.r, w: it.w, d: it.d }); load(); sel = id; ui(); draw(); });
+  $('rm').addEventListener('click', function () { del(ITEM + sel); sel = null; load(); ui(); draw(); });
+  // Sizes are typed as they look on the plan (↔ across, ↕ down); a turned piece stores them swapped.
+  ['sw', 'sd'].forEach(function (f) { $(f).addEventListener('change', function () {
+    if (sel === 'door') { var d0 = door(); d0.w = Math.max(60, Math.min(200, Math.round((+$('sw').value || 80) / SNAP) * SNAP)); room.door = d0; room.door = door(); write(ROOM, room); ui(); draw(); return; }
+    var it = items[sel]; if (!it) return; var v = Math.max(10, Math.min(1500, Math.round((+$(f).value || 0) / SNAP) * SNAP));
+    if (across(f) !== !!(it.r % 180)) it.w = v; else it.d = v;
+    write(ITEM + sel, it); ui(); draw(); }); });
+  function across(f) { return f === 'sw'; }
+  $('flip').addEventListener('click', function () { var d0 = door(); d0.flip = !d0.flip; room.door = d0; write(ROOM, room); draw(); });
+  ['rw', 'rd'].forEach(function (f) { $(f).addEventListener('change', function () { var v = Math.max(150, Math.min(1500, Math.round(+$(f).value || 0))); room[f === 'rw' ? 'w' : 'd'] = v; write(ROOM, room); ui(); draw(); }); });
+  // ---------- Rooms ----------
+  // Each room has its own size and furniture keys. The first room keeps the original keys ("plan:room",
+  // "plan:item:<id>"), so plans made before rooms existed carry over; others live under "plan:r:<room>:".
+  function keysFor(id) { return id === 'main' ? ['plan:room', 'plan:item:'] : ['plan:r:' + id + ':size', 'plan:r:' + id + ':item:']; }
+  function roomList() { var v = read(ROOMS, null); return Array.isArray(v) && v.length ? v.filter(function (r) { return r && typeof r.id === 'string' && typeof r.name === 'string'; }) : [{ id: 'main', name: 'Bedroom' }]; }
+  function useRoom(id) {
+    var list = roomList(); if (!list.some(function (r) { return r.id === id; })) id = list[0].id;
+    cur = id; var k = keysFor(id); ROOM = k[0]; ITEM = k[1]; write(CUR, id);
+    room = read(ROOM, null); if (!room || !(room.w >= 150) || !(room.d >= 150)) room = { w: 360, d: 420 };
+    sel = null; load(); roomPicker(); ui(); draw();
+  }
+  function roomPicker() { var p = $('roomPick'), list = roomList(); p.textContent = ''; list.forEach(function (r) { p.append(new Option(r.name, r.id)); }); p.value = cur; $('roomDel').disabled = list.length < 2; }
+  $('roomPick').addEventListener('change', function () { useRoom(this.value); });
+  $('roomAdd').addEventListener('click', function () {
+    var list = roomList(); if (list.length >= 12) { ask({ cancel: false, text: 'That’s 12 rooms — delete one to add another.' }); return; }
+    ask({ text: 'Name the new room', value: '', ok: 'Add room' }).then(function (n) {
+      n = (n || '').trim().slice(0, 30); if (!n) return; var id = Date.now().toString(36);
+      list.push({ id: id, name: n }); write(ROOMS, list); write(keysFor(id)[0], { w: 360, d: 420 }); useRoom(id);
+    });
+  });
+  $('roomEdit').addEventListener('click', function () {
+    var list = roomList(), r = list.filter(function (x) { return x.id === cur; })[0]; if (!r) return;
+    ask({ text: 'Rename the room', value: r.name, ok: 'Rename' }).then(function (n) { n = (n || '').trim().slice(0, 30); if (!n) return; r.name = n; write(ROOMS, list); roomPicker(); });
+  });
+  $('roomDel').addEventListener('click', function () {
+    var list = roomList(), r = list.filter(function (x) { return x.id === cur; })[0]; if (!r || list.length < 2) return;
+    ask({ text: 'Delete “' + r.name + '” and its furniture?', ok: 'Delete' }).then(function (yes) {
+      if (!yes) return; var k = keysFor(r.id), gone = [];
+      try { for (var i = 0; i < localStorage.length; i++) { var key = localStorage.key(i); if (key === k[0] || key.indexOf(k[1]) === 0) gone.push(key); } } catch (e) {}
+      gone.forEach(del); write(ROOMS, list.filter(function (x) { return x.id !== r.id; })); useRoom(roomList()[0].id);
+    });
+  });
+  addEventListener('storage', function (e) { if (drag) return; if (e.key === ROOMS) { roomPicker(); if (!roomList().some(function (r) { return r.id === cur; })) { useRoom(roomList()[0].id); return; } } if (e.key === ROOM) { var r = read(ROOM, null); if (r && r.w >= 150 && r.d >= 150) room = r; } if (e.key == null || e.key === ROOM || e.key.indexOf(ITEM) === 0) { load(); ui(); draw(); } });
+  useRoom(read(CUR, 'main'));
+})();
+</script>
+</body>
+</html>

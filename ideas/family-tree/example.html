@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A four-generation family tree laid out automatically, saying how each person is related to you; imports GEDCOM.">
+<meta name="jones:icon" content="🌳">
+<title>Family Tree</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f5f3ee; --panel: #ffffff; --ink: #24211c; --muted: #7a7266; --line: #e2ddd2; --accent: #2f7a68; --link: #b5ab98; --card: #ffffff; --me: #e9a23b; --hit: #2f7a68; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #131210; --panel: #1d1b18; --ink: #efe9df; --muted: #a39b8e; --line: #33302a; --accent: #6cc7b0; --link: #5d574d; --card: #24221e; --me: #f0b55a; --hit: #6cc7b0; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #131210; --panel: #1d1b18; --ink: #efe9df; --muted: #a39b8e; --line: #33302a; --accent: #6cc7b0; --link: #5d574d; --card: #24221e; --me: #f0b55a; --hit: #6cc7b0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
+  html { touch-action: manipulation; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  header { display: flex; gap: 8px; align-items: center; padding: max(10px, env(safe-area-inset-top)) 12px 8px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; flex: 1 1 auto; white-space: nowrap; }
+  .search { flex: 1 1 160px; min-width: 0; position: relative; }
+  .search input { width: 100%; }
+  input, select, textarea { font: inherit; font-size: 16px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 11px; min-height: 42px; padding: 8px 11px; }
+  textarea { resize: vertical; min-height: 70px; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 11px; min-height: 42px; min-width: 42px; padding: 0 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { color: #c0392b; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .person:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stage { position: relative; flex: 1; min-height: 0; touch-action: none; overflow: hidden; }
+  svg#tree { width: 100%; height: 100%; display: block; cursor: grab; }
+  .link { fill: none; stroke: var(--link); stroke-width: 2; }
+  .partner { stroke: var(--link); stroke-width: 2; stroke-dasharray: 0; }
+  .person rect.bg { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .person.me rect.bg { stroke: var(--me); stroke-width: 3; }
+  .person.hit rect.bg { stroke: var(--hit); stroke-width: 3; }
+  .person.sel rect.bg { stroke: var(--accent); stroke-width: 3; }
+  .person text { fill: var(--ink); font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .person text.sub { fill: var(--muted); font-weight: 400; font-size: 11px; }
+  .person text.rel { fill: var(--accent); font-weight: 600; font-size: 11px; }
+  .person text.ini { fill: #fff; font-size: 13px; font-weight: 700; }
+  .person { cursor: pointer; }
+  .zoom { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 78%; overflow: auto; background: var(--panel); border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.15); padding: 14px 16px max(16px, env(safe-area-inset-bottom)); z-index: 3; }
+  @media (min-width: 760px) { .sheet { left: auto; top: 12px; bottom: 12px; right: 12px; width: 360px; max-height: none; border-radius: 18px; border: 1px solid var(--line); } }
+  .sheet .top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .sheet h2 { margin: 0; font-size: 20px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rel-line { color: var(--accent); font-weight: 600; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .grid label, .full { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }
+  .grid input, .grid select, .full input, .full select, .full textarea { width: 100%; min-width: 0; }
+  .full { margin-top: 8px; }
+  .adds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; min-height: 40px; }
+  .check input { min-height: 0; width: 20px; height: 20px; accent-color: var(--accent); }
+  .menu { position: absolute; right: 12px; top: 4px; z-index: 4; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; display: grid; gap: 2px; min-width: 220px; box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+  .menu button { border: 0; text-align: left; background: none; }
+  .hint { position: absolute; left: 12px; bottom: 12px; right: 70px; color: var(--muted); font-size: 12.5px; pointer-events: none; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* In-page dialogs (see ask() in the script). */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
+  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌳 Family Tree</h1>
+  <div class="search"><input id="search" type="search" placeholder="Find a person" aria-label="Find a person" list="names" autocomplete="off"><datalist id="names"></datalist></div>
+  <button type="button" id="menuBtn" aria-label="More" aria-expanded="false">⋯</button>
+</header>
+<div class="stage" id="stage">
+  <svg id="tree" aria-label="Family tree"><g id="view"></g></svg>
+  <div class="menu" id="menu" hidden>
+    <button type="button" id="addPerson">＋ Add an unconnected person</button>
+    <button type="button" id="exportJson">Download backup (.json)</button>
+    <button type="button" id="importJson">Open backup or GEDCOM file…</button>
+    <button type="button" id="exportSvg">Download tree image (.svg)</button>
+    <button type="button" id="sample">Load sample family</button>
+  </div>
+  <input type="file" id="file" hidden>
+  <div class="hint" id="hint">Tap a person to edit or add relatives · drag to move · pinch to zoom</div>
+  <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">＋</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="fit" aria-label="Fit tree">⤢</button></div>
+  <div class="sheet" id="sheet" hidden role="dialog" aria-label="Person details"></div>
+</div>
+<script>
+(function () {
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  // and a blocked confirm returns false, which made buttons that ask first look dead.
+  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // value is given; cancel: false shows a single button.
+  function ask(o) {
+    return new Promise(function (done) {
+      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
+      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
+      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      f.append(row); d.append(f);
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+    });
+  }
+  var PREFIX = 'family-tree:person:', SEEDED = 'family-tree:seeded', ME_KEY = 'family-tree:me';
+  var CW = 152, CH = 70, PGAP = 16, HGAP = 26, VGAP = 78;
+
+  function read(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch (e) { try { localStorage.setItem(key + ':unreadable', localStorage.getItem(key)); } catch (e2) {} return fallback; }
+  }
+  function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+  function remove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  // ---------- Data ----------
+  var people = {}, me = read(ME_KEY, null);
+  function clean(p) {
+    if (!p || typeof p !== 'object' || !p.id) return null;
+    return { id: String(p.id), name: String(p.name || 'Unnamed'), gender: p.gender === 'f' || p.gender === 'm' ? p.gender : '', born: p.born || '', died: p.died || '', place: p.place || '', notes: p.notes || '', parents: Array.isArray(p.parents) ? p.parents.slice(0, 2) : [], partners: Array.isArray(p.partners) ? p.partners : [], order: p.order || 0 };
+  }
+  function loadAll() {
+    people = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(PREFIX) === 0 && !/:unreadable$/.test(k)) { var p = clean(read(k, null)); if (p) people[p.id] = p; }
+      }
+    } catch (e) {}
+    // Drop links to people who no longer exist.
+    Object.keys(people).forEach(function (id) { var p = people[id]; p.parents = p.parents.filter(function (x) { return people[x]; }); p.partners = p.partners.filter(function (x) { return people[x] && x !== id; }); });
+    me = read(ME_KEY, null); if (me && !people[me]) me = null;
+  }
+  function save(p) { write(PREFIX + p.id, p); }
+  function seed() {
+    var list = [
+      ['g1', 'Giuseppe Rossi', 'm', '1931', '2009', 'Turin', [], ['g2']], ['g2', 'Maria Rossi (Conti)', 'f', '1934', '2019', 'Turin', [], ['g1']],
+      ['g3', 'Hans Becker', 'm', '1938', '2015', 'Freiburg', [], ['g4']], ['g4', 'Ilse Becker', 'f', '1940', '', 'Freiburg', [], ['g3']],
+      ['p1', 'Sofia Moretti (Rossi)', 'f', '1958', '', 'Milan', ['g1', 'g2'], ['p2']], ['p2', 'Paolo Moretti', 'm', '1956', '', 'Milan', [], ['p1']],
+      ['p3', 'Luca Rossi', 'm', '1960', '', 'Turin', ['g1', 'g2'], ['p4']], ['p4', 'Anna Rossi (Becker)', 'f', '1963', '', 'Freiburg', ['g3', 'g4'], ['p3']],
+      ['p5', 'Klaus Becker', 'm', '1966', '', 'Basel', ['g3', 'g4'], []],
+      ['c1', 'Giulia Moretti', 'f', '1985', '', 'Milan', ['p1', 'p2'], []],
+      ['c2', 'Elena Rossi', 'f', '1990', '', 'Zurich', ['p3', 'p4'], ['c3']], ['c3', 'Sam Carter', 'm', '1989', '', 'Leeds', [], ['c2']],
+      ['c4', 'Marco Rossi', 'm', '1993', '', 'Berlin', ['p3', 'p4'], []],
+      ['k1', 'Nina Moretti', 'f', '2016', '', 'Milan', ['c1'], []], ['k2', 'Leo Carter', 'm', '2019', '', 'Zurich', ['c2', 'c3'], []]
+    ];
+    list.forEach(function (r, i) { save({ id: r[0], name: r[1], gender: r[2], born: r[3], died: r[4], place: r[5], notes: '', parents: r[6], partners: r[7], order: i }); });
+    write(ME_KEY, 'c2'); write(SEEDED, true);
+  }
+  function partnersOf(id) { return people[id] ? people[id].partners.filter(function (x) { return people[x]; }) : []; }
+  function childrenOf(id) { return Object.keys(people).filter(function (k) { return people[k].parents.indexOf(id) >= 0; }); }
+  function link(a, b) { if (a === b) return; if (people[a].partners.indexOf(b) < 0) people[a].partners.push(b); if (people[b].partners.indexOf(a) < 0) people[b].partners.push(a); save(people[a]); save(people[b]); }
+
+  // ---------- Relationships ----------
+  function ancestors(id) {
+    var dist = {}; dist[id] = 0; var q = [id];
+    while (q.length) { var x = q.shift(); (people[x] ? people[x].parents : []).forEach(function (p) { if (dist[p] == null) { dist[p] = dist[x] + 1; q.push(p); } }); }
+    return dist;
+  }
+  var WORDS = { parent: ['mother', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandparent: ['grandmother', 'grandfather'], grandchild: ['granddaughter', 'grandson'], 'aunt or uncle': ['aunt', 'uncle'], 'niece or nephew': ['niece', 'nephew'], partner: ['partner', 'partner'], 'parent-in-law': ['mother-in-law', 'father-in-law'], 'sibling-in-law': ['sister-in-law', 'brother-in-law'], 'child-in-law': ['daughter-in-law', 'son-in-law'], stepchild: ['stepdaughter', 'stepson'], 'step-parent': ['stepmother', 'stepfather'] };
+  function word(base, g) { var w = WORDS[base]; return w && g ? w[g === 'f' ? 0 : 1] : base; }
+  function greats(n) { return n > 0 ? new Array(n + 1).join('great-') : ''; }
+  function ordinal(n) { return ['', 'first', 'second', 'third', 'fourth', 'fifth'][n] || n + 'th'; }
+  function blood(a, b) {
+    if (a === b) return { base: 'you' };
+    var A = ancestors(a), B = ancestors(b), best = null;
+    Object.keys(A).forEach(function (c) { if (B[c] != null && (!best || A[c] + B[c] < best.s)) best = { c: c, s: A[c] + B[c], up: A[c], down: B[c] }; });
+    if (!best) return null;
+    var u = best.up, d = best.down;
+    if (d === 0) return { base: u === 1 ? 'parent' : u === 2 ? 'grandparent' : 'grandparent', prefix: greats(u - 2) };
+    if (u === 0) return { base: d === 1 ? 'child' : 'grandchild', prefix: greats(d - 2) };
+    if (u === 1 && d === 1) {
+      var shared = people[a].parents.filter(function (p) { return people[b].parents.indexOf(p) >= 0; }).length;
+      return { base: 'sibling', prefix: shared === 1 && people[a].parents.length === 2 && people[b].parents.length === 2 ? 'half-' : '' };
+    }
+    if (u === 1) return { base: 'niece or nephew', prefix: d === 3 ? 'grand-' : d > 3 ? greats(d - 3) + 'grand-' : '' };
+    if (d === 1) return { base: 'aunt or uncle', prefix: greats(u - 2) };
+    var deg = Math.min(u, d) - 1, rem = Math.abs(u - d);
+    return { text: ordinal(deg) + ' cousin' + (rem ? ' ' + (rem === 1 ? 'once' : rem === 2 ? 'twice' : rem + ' times') + ' removed' : '') };
+  }
+  function phrase(r, g) { return r.text || (r.prefix || '') + word(r.base, g); }
+  function relation(target) {
+    if (!me || !people[me] || !people[target]) return '';
+    var g = people[target].gender, r = blood(me, target);
+    if (r) return r.base === 'you' ? 'You' : 'Your ' + phrase(r, g);
+    var mine = partnersOf(me);
+    if (mine.indexOf(target) >= 0) return 'Your ' + word('partner', g);
+    for (var i = 0; i < mine.length; i++) {
+      var rp = blood(mine[i], target);
+      if (rp && rp.base !== 'you') {
+        if (rp.base === 'parent' && !rp.prefix) return 'Your ' + word('parent-in-law', g);
+        if (rp.base === 'sibling') return 'Your ' + word('sibling-in-law', g);
+        if (rp.base === 'child' && !rp.prefix) return 'Your ' + word('stepchild', g);
+        return 'Your partner’s ' + phrase(rp, g);
+      }
+    }
+    var theirs = partnersOf(target);
+    for (var j = 0; j < theirs.length; j++) {
+      var rq = blood(me, theirs[j]);
+      if (rq && rq.base !== 'you') {
+        if (rq.base === 'child' && !rq.prefix) return 'Your ' + word('child-in-law', g);
+        if (rq.base === 'sibling') return 'Your ' + word('sibling-in-law', g);
+        if (rq.base === 'parent' && !rq.prefix) return 'Your ' + word('step-parent', g);
+        if (rq.base === 'aunt or uncle') return 'Your ' + (rq.prefix || '') + word('aunt or uncle', g);
+        return 'Your ' + phrase(rq, people[theirs[j]].gender) + '’s partner';
+      }
+    }
+    return '';
+  }
+
+  // ---------- Layout ----------
+  var pos = {}, rows = [], looseIds = {};
+  function layout() {
+    var ids = Object.keys(people).sort(function (a, b) { return (people[a].order - people[b].order) || (+people[a].born || 0) - (+people[b].born || 0); });
+    // People with no relatives yet get their own row under the tree: at the end of the top row they landed far off to the
+    // side of a big imported tree, and opening them panned the tree out of sight.
+    var hasKids = {}; ids.forEach(function (id) { people[id].parents.forEach(function (p) { hasKids[p] = 1; }); });
+    var loose = ids.filter(function (id) { return !people[id].parents.length && !partnersOf(id).length && !hasKids[id]; });
+    looseIds = {}; loose.forEach(function (id) { looseIds[id] = 1; });
+    ids = ids.filter(function (id) { return !looseIds[id]; });
+    var gen = {}; ids.forEach(function (id) { gen[id] = 0; });
+    for (var it = 0; it < ids.length + 2; it++) {
+      var changed = false;
+      ids.forEach(function (id) {
+        people[id].parents.forEach(function (p) { if (gen[id] < gen[p] + 1) { gen[id] = gen[p] + 1; changed = true; } });
+        partnersOf(id).forEach(function (q) { var m = Math.max(gen[id], gen[q]); if (gen[id] !== m) { gen[id] = m; changed = true; } });
+      });
+      // Pull parents down next to their children when they would float too high.
+      ids.forEach(function (id) {
+        var kids = childrenOf(id); if (!kids.length || people[id].parents.length) return;
+        var m = Math.min.apply(null, kids.map(function (k) { return gen[k]; })) - 1;
+        var hasParentedPartner = partnersOf(id).some(function (q) { return people[q].parents.length; });
+        if (!hasParentedPartner && m > gen[id]) { gen[id] = m; changed = true; }
+      });
+      if (!changed) break;
+    }
+    var maxG = 0; ids.forEach(function (id) { maxG = Math.max(maxG, gen[id]); });
+    // Units: people joined by partnership on the same row.
+    var unitOf = {}; rows = [];
+    for (var g = 0; g <= maxG; g++) rows.push([]);
+    ids.forEach(function (id) {
+      if (unitOf[id]) return;
+      var unit = { members: [], x: 0, g: gen[id] }, stack = [id];
+      while (stack.length) { var x = stack.pop(); if (unitOf[x] || gen[x] !== gen[id]) continue; unitOf[x] = unit; unit.members.push(x); partnersOf(x).forEach(function (q) { stack.push(q); }); }
+      // A person with several partners sits between them.
+      if (unit.members.length > 2) { var hub = unit.members.slice().sort(function (a, b) { return partnersOf(b).length - partnersOf(a).length; })[0]; var rest = unit.members.filter(function (m) { return m !== hub; }); unit.members = [rest[0], hub].concat(rest.slice(1)); }
+      rows[unit.g].push(unit);
+    });
+    function width(u) { return u.members.length * CW + (u.members.length - 1) * PGAP; }
+    function memberX(u, i) { return u.x - width(u) / 2 + i * (CW + PGAP) + CW / 2; }
+    function px(id) { var u = unitOf[id]; return memberX(u, u.members.indexOf(id)); }
+    function parentCentre(u) {
+      var xs = []; u.members.forEach(function (m) { var ps = people[m].parents; if (ps.length) xs.push(ps.reduce(function (s, p) { return s + px(p); }, 0) / ps.length); });
+      return xs.length ? xs.reduce(function (a, b) { return a + b; }, 0) / xs.length : null;
+    }
+    function childCentre(u) {
+      var xs = []; rows[u.g + 1] && rows[u.g + 1].forEach(function (cu) { cu.members.forEach(function (c) { if (people[c].parents.some(function (p) { return u.members.indexOf(p) >= 0; })) xs.push(px(c)); }); });
+      return xs.length ? xs.reduce(function (a, b) { return a + b; }, 0) / xs.length : null;
+    }
+    function resolve(row) {
+      for (var i = 1; i < row.length; i++) { var min = row[i - 1].x + width(row[i - 1]) / 2 + HGAP + width(row[i]) / 2; if (row[i].x < min) row[i].x = min; }
+    }
+    function orderMembers(u) {
+      if (u.members.length !== 2) return;
+      var a = u.members[0], b = u.members[1];
+      var xa = people[a].parents.length ? people[a].parents.reduce(function (s, p) { return s + px(p); }, 0) / people[a].parents.length : null;
+      var xb = people[b].parents.length ? people[b].parents.reduce(function (s, p) { return s + px(p); }, 0) / people[b].parents.length : null;
+      if (xa != null && xb != null ? xa > xb : xb != null ? xb < u.x : xa != null ? xa > u.x : false) u.members = [b, a];
+    }
+    rows.forEach(function (row) { var x = 0; row.forEach(function (u) { u.x = x + width(u) / 2; x += width(u) + HGAP; }); });
+    for (var pass = 0; pass < 24; pass++) {
+      for (var gd = 1; gd <= maxG; gd++) {
+        rows[gd].forEach(function (u) { var c = parentCentre(u); u.want = c == null ? u.x : c; });
+        rows[gd].sort(function (a, b) { return a.want - b.want; });
+        rows[gd].forEach(function (u) { u.x = u.want; orderMembers(u); });
+        resolve(rows[gd]);
+      }
+      for (var gu = maxG - 1; gu >= 0; gu--) {
+        rows[gu].forEach(function (u) { var c = childCentre(u); u.want = c == null ? u.x : c; });
+        if (pass < 12) rows[gu].sort(function (a, b) { return a.want - b.want; });
+        rows[gu].forEach(function (u) { u.x = u.want; });
+        resolve(rows[gu]);
+      }
+    }
+    for (var gf = 1; gf <= maxG; gf++) { rows[gf].forEach(function (u) { var c = parentCentre(u); if (c != null) u.x = c; }); resolve(rows[gf]); }
+    pos = {};
+    rows.forEach(function (row, gi) { row.forEach(function (u) { u.members.forEach(function (m, i) { pos[m] = { x: memberX(u, i) - CW / 2, y: gi * (CH + VGAP) }; }); }); });
+    if (loose.length) {
+      var x0 = Infinity, x1 = -Infinity; Object.keys(pos).forEach(function (id) { x0 = Math.min(x0, pos[id].x); x1 = Math.max(x1, pos[id].x + CW); });
+      if (!isFinite(x0)) { x0 = 0; x1 = 0; }
+      var per = Math.max(3, Math.floor((x1 - x0 + HGAP) / (CW + HGAP))), top = ids.length ? rows.length * (CH + VGAP) : 0;
+      loose.forEach(function (id, i) { pos[id] = { x: x0 + (i % per) * (CW + HGAP), y: top + Math.floor(i / per) * (CH + VGAP) }; });
+    }
+  }
+
+  // ---------- Render ----------
+  var NS = 'http://www.w3.org/2000/svg', view = document.getElementById('view'), svg = document.getElementById('tree');
+  var selected = null, hits = {};
+  function el(name, attrs, parent) { var e = document.createElementNS(NS, name); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  var HUES = [12, 38, 160, 200, 260, 320, 95, 0];
+  function hue(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return HUES[h % HUES.length]; }
+  function initials(n) { return n.replace(/\(.*?\)/g, '').trim().split(/\s+/).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase(); }
+  function years(p) { return p.born || p.died ? (p.born || '?') + (p.died ? '–' + p.died : '') : ''; }
+  function clip(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+  // Sets a label and shortens it with an ellipsis until it fits the card; letter counts alone let wide words spill over.
+  function fitLabel(node, t, max, chars) {
+    node.textContent = t;
+    var n = t.length, w = 0; try { w = node.getComputedTextLength(); } catch (e) {}
+    if (!w) { node.textContent = clip(t, chars); return; } // not laid out (hidden): fall back to a letter count
+    while (n > 4 && node.getComputedTextLength() > max) node.textContent = t.slice(0, --n).replace(/[\s,·-]+$/, '') + '…';
+  }
+  function render() {
+    layout();
+    view.innerHTML = '';
+    var links = el('g', {}, view);
+    // Partner lines.
+    Object.keys(people).forEach(function (id) {
+      partnersOf(id).forEach(function (q) {
+        if (id > q || !pos[id] || !pos[q] || pos[id].y !== pos[q].y) return;
+        var a = pos[id], b = pos[q], l = Math.min(a.x, b.x) + CW, r = Math.max(a.x, b.x);
+        el('line', { x1: l, y1: a.y + CH / 2, x2: r, y2: a.y + CH / 2, class: 'partner' }, links);
+      });
+    });
+    // Parent → child connectors, grouped by the pair of parents.
+    var groups = {};
+    Object.keys(people).forEach(function (id) { var ps = people[id].parents.slice().sort(); if (!ps.length) return; var k = ps.join('|'); (groups[k] = groups[k] || []).push(id); });
+    Object.keys(groups).forEach(function (k) {
+      var ps = k.split('|').filter(function (p) { return pos[p]; }), kids = groups[k].filter(function (c) { return pos[c]; });
+      if (!ps.length || !kids.length) return;
+      var fromX = ps.reduce(function (s, p) { return s + pos[p].x + CW / 2; }, 0) / ps.length;
+      var fromY = ps.length === 2 && pos[ps[0]].y === pos[ps[1]].y ? pos[ps[0]].y + CH / 2 : Math.max.apply(null, ps.map(function (p) { return pos[p].y + CH; }));
+      var childTop = Math.min.apply(null, kids.map(function (c) { return pos[c].y; }));
+      var busY = childTop - VGAP / 2;
+      var xs = kids.map(function (c) { return pos[c].x + CW / 2; }).concat([fromX]);
+      var d = 'M' + fromX + ' ' + fromY + 'V' + busY + 'M' + Math.min.apply(null, xs) + ' ' + busY + 'H' + Math.max.apply(null, xs);
+      kids.forEach(function (c) { d += 'M' + (pos[c].x + CW / 2) + ' ' + busY + 'V' + pos[c].y; });
+      el('path', { d: d, class: 'link' }, links);
+    });
+    Object.keys(people).forEach(function (id) {
+      var p = people[id], at = pos[id]; if (!at) return;
+      var g = el('g', { class: 'person' + (id === me ? ' me' : '') + (hits[id] ? ' hit' : '') + (id === selected ? ' sel' : ''), transform: 'translate(' + at.x + ',' + at.y + ')', tabindex: '0', role: 'button', 'aria-label': p.name + (years(p) ? ', ' + years(p) : ''), 'data-id': id }, view);
+      el('rect', { class: 'bg', width: CW, height: CH, rx: 12 }, g);
+      var c = el('circle', { cx: 24, cy: 26, r: 15 }, g); c.style.fill = 'hsl(' + hue(p.name) + ' 55% ' + (p.died ? '58%' : '46%') + ')';
+      el('text', { x: 24, y: 30.5, 'text-anchor': 'middle', class: 'ini' }, g).textContent = initials(p.name);
+      fitLabel(el('text', { x: 46, y: 22 }, g), p.name.replace(/\s*\(.*?\)/, ''), CW - 54, 14);
+      fitLabel(el('text', { x: 46, y: 38, class: 'sub' }, g), [years(p), p.place].filter(Boolean).join(' · '), CW - 54, 17);
+      var rel = relation(id).replace(/^Your /, '').replace(/^first /, '1st ').replace(/^second /, '2nd ').replace(/^third /, '3rd ')
+        .replace(/((?:great-){2,})/, function (m) { var n = m.length / 6; return n + (n === 2 ? 'nd' : n === 3 ? 'rd' : 'th') + ' great-'; }); // 2nd great-grandmother
+      fitLabel(el('text', { x: 12, y: 60, class: 'rel' }, g), id === me ? '★ You' : rel, CW - 22, 22);
+    });
+    updateNames();
+  }
+
+  // ---------- Pan & zoom ----------
+  var cam = { x: 0, y: 0, k: 1 }, stage = document.getElementById('stage');
+  function apply() { view.setAttribute('transform', 'translate(' + cam.x + ',' + cam.y + ') scale(' + cam.k + ')'); }
+  function bounds() { var b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; Object.keys(pos).forEach(function (id) { var p = pos[id]; b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, p.x + CW); b.y1 = Math.max(b.y1, p.y + CH); }); return b; }
+  function fit() {
+    var b = bounds(), w = stage.clientWidth, h = stage.clientHeight; if (!isFinite(b.x0)) return;
+    var pad = 30, sheetH = sheet.hidden || w >= 760 ? 0 : sheet.offsetHeight;
+    cam.k = Math.max(0.25, Math.min(1.2, Math.min((w - pad * 2) / (b.x1 - b.x0), (h - sheetH - pad * 2) / (b.y1 - b.y0))));
+    cam.x = (w - (b.x1 - b.x0) * cam.k) / 2 - b.x0 * cam.k; cam.y = (h - sheetH - (b.y1 - b.y0) * cam.k) / 2 - b.y0 * cam.k; apply();
+  }
+  function centreOn(id) {
+    var p = pos[id]; if (!p) return;
+    var w = stage.clientWidth, h = stage.clientHeight, sheetH = sheet.hidden || w >= 760 ? 0 : sheet.offsetHeight, side = w >= 760 && !sheet.hidden ? 372 : 0;
+    cam.k = Math.max(cam.k, 0.8);
+    cam.x = (w - side) / 2 - (p.x + CW / 2) * cam.k; cam.y = (h - sheetH) / 2 - (p.y + CH / 2) * cam.k;
+    // Someone not linked yet sits under the tree: show them low in the view so the tree stays in sight above.
+    if (looseIds[id] && Object.keys(pos).length > 1) cam.y = Math.max(cam.y, h - sheetH - 24 - (p.y + CH) * cam.k);
+    apply();
+  }
+  function zoomAt(f, cx, cy) { var k = Math.max(0.2, Math.min(2.5, cam.k * f)); cam.x = cx - (cx - cam.x) * k / cam.k; cam.y = cy - (cy - cam.y) * k / cam.k; cam.k = k; apply(); }
+  var pts = new Map(), gest = null;
+  svg.addEventListener('pointerdown', function (e) {
+    svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) gest = { moved: false, sx: e.clientX, sy: e.clientY, target: e.target.closest && e.target.closest('.person') };
+    else if (gest) { gest.moved = true; gest.pinch = dist(); }
+  });
+  function dist() { var a = Array.from(pts.values()); return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+  svg.addEventListener('pointermove', function (e) {
+    var p = pts.get(e.pointerId); if (!p || !gest) return;
+    var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (pts.size >= 2) { var d = dist(), r = svg.getBoundingClientRect(), a = Array.from(pts.values()); if (gest.pinch) zoomAt(d / gest.pinch, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top); gest.pinch = d; return; }
+    if (!gest.moved && Math.hypot(e.clientX - gest.sx, e.clientY - gest.sy) > 6) gest.moved = true;
+    if (gest.moved) { cam.x += dx; cam.y += dy; apply(); }
+  });
+  function up(e) {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (!pts.size && gest) { if (!gest.moved && e.type === 'pointerup') { if (gest.target) open(gest.target.dataset.id); else closeSheet(); } gest = null; }
+  }
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('wheel', function (e) { e.preventDefault(); var r = svg.getBoundingClientRect(); if (e.ctrlKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top); else { cam.x -= e.deltaX; cam.y -= e.deltaY; apply(); } }, { passive: false });
+  svg.addEventListener('keydown', function (e) { var t = e.target.closest && e.target.closest('.person'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(t.dataset.id); } });
+  document.getElementById('zin').addEventListener('click', function () { zoomAt(1.25, stage.clientWidth / 2, stage.clientHeight / 2); });
+  document.getElementById('zout').addEventListener('click', function () { zoomAt(0.8, stage.clientWidth / 2, stage.clientHeight / 2); });
+  document.getElementById('fit').addEventListener('click', fit);
+
+  // ---------- Person sheet ----------
+  var sheet = document.getElementById('sheet');
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function open(id, focusName) {
+    var p = people[id]; if (!p) return;
+    selected = id; document.getElementById('hint').hidden = true;
+    var partners = partnersOf(id), parents = p.parents, rel = relation(id);
+    sheet.innerHTML =
+      '<div class="top"><h2>' + esc(p.name) + '</h2><button type="button" data-a="close" aria-label="Close">✕</button></div>' +
+      '<p class="rel-line">' + esc(rel || (me ? 'Not related to you by blood or marriage (yet)' : 'Mark someone as “me” to see relationships')) + '</p>' +
+      '<label class="full">Name<input data-f="name" value="' + esc(p.name) + '"></label>' +
+      '<div class="grid" style="margin-top:8px"><label>Born<input data-f="born" inputmode="numeric" placeholder="Year" value="' + esc(p.born) + '"></label><label>Died<input data-f="died" inputmode="numeric" placeholder="Year" value="' + esc(p.died) + '"></label>' +
+      '<label>Place<input data-f="place" value="' + esc(p.place) + '"></label><label>Shown as<select data-f="gender"><option value="">Neutral</option><option value="f"' + (p.gender === 'f' ? ' selected' : '') + '>Female</option><option value="m"' + (p.gender === 'm' ? ' selected' : '') + '>Male</option></select></label></div>' +
+      '<label class="full">Notes<textarea data-f="notes" placeholder="Stories, jobs, where they lived…">' + esc(p.notes) + '</textarea></label>' +
+      '<label class="check"><input type="checkbox" data-a="me"' + (id === me ? ' checked' : '') + '> This is me</label>' +
+      '<div class="adds">' +
+      '<button type="button" data-a="parent"' + (parents.length >= 2 ? ' disabled' : '') + '>＋ Parent</button>' +
+      '<button type="button" data-a="partner">＋ Partner</button>' +
+      '<button type="button" data-a="child">＋ Child' + (partners.length ? ' with ' + esc(people[partners[0]].name.split(' ')[0]) : '') + '</button>' +
+      '<button type="button" data-a="sibling"' + (parents.length ? '' : ' disabled title="Add a parent first"') + '>＋ Sibling</button>' +
+      (partners.length > 1 ? partners.slice(1).map(function (q) { return '<button type="button" data-a="child" data-with="' + q + '">＋ Child with ' + esc(people[q].name.split(' ')[0]) + '</button>'; }).join('') : '') +
+      '<button type="button" data-a="solo">＋ Child (other parent unknown)</button>' +
+      '<button type="button" data-a="delete" class="danger">Delete</button></div>';
+    sheet.hidden = false; render();
+    if (focusName) { var n = sheet.querySelector('[data-f="name"]'); n.focus(); n.select(); }
+    requestAnimationFrame(function () { centreOn(id); });
+  }
+  function closeSheet() { var wasLoose = selected && looseIds[selected]; sheet.hidden = true; selected = null; render(); if (wasLoose) fit(); }
+  sheet.addEventListener('input', function (e) {
+    var f = e.target.dataset.f, p = people[selected]; if (!f || !p) return;
+    p[f] = e.target.value; save(p);
+    if (f === 'name') sheet.querySelector('h2').textContent = p.value || p.name;
+    clearTimeout(sheet.t); sheet.t = setTimeout(render, 250);
+  });
+  sheet.addEventListener('change', function (e) {
+    if (e.target.dataset.a === 'me') { me = e.target.checked ? selected : null; write(ME_KEY, me); open(selected); }
+    else if (e.target.dataset.f) render();
+  });
+  function create(fields) { var p = clean(Object.assign({ id: uid(), name: 'New person', order: Object.keys(people).length }, fields)); people[p.id] = p; save(p); return p; }
+  sheet.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a]'); if (!b || b.tagName === 'INPUT') return;
+    var a = b.dataset.a, p = people[selected]; if (!p) return;
+    if (a === 'close') return closeSheet();
+    var n;
+    if (a === 'parent') {
+      n = create({ name: 'Parent of ' + p.name.split(' ')[0] });
+      if (p.parents.length === 1) link(p.parents[0], n.id);
+      p.parents.push(n.id); save(p);
+    } else if (a === 'partner') { n = create({ name: 'Partner of ' + p.name.split(' ')[0] }); link(p.id, n.id); }
+    else if (a === 'child') { var other = b.dataset.with || partnersOf(p.id)[0]; n = create({ name: 'Child of ' + p.name.split(' ')[0], parents: other ? [p.id, other] : [p.id] }); }
+    else if (a === 'solo') { n = create({ name: 'Child of ' + p.name.split(' ')[0], parents: [p.id] }); }
+    else if (a === 'sibling') { n = create({ name: 'Sibling of ' + p.name.split(' ')[0], parents: p.parents.slice() }); }
+    else if (a === 'delete') {
+      ask({ text: 'Delete ' + p.name + '? Their links to others will be removed too.', ok: 'Delete' }).then(function (yes) {
+      if (!yes || !people[p.id]) return;
+      Object.keys(people).forEach(function (k) { var q = people[k], ch = false; if (q.parents.indexOf(p.id) >= 0) { q.parents = q.parents.filter(function (x) { return x !== p.id; }); ch = true; } if (q.partners.indexOf(p.id) >= 0) { q.partners = q.partners.filter(function (x) { return x !== p.id; }); ch = true; } if (ch) save(q); });
+      delete people[p.id]; remove(PREFIX + p.id); if (me === p.id) { me = null; write(ME_KEY, null); }
+      closeSheet();
+      });
+      return;
+    }
+    if (n) { if (navigator.vibrate) navigator.vibrate(8); open(n.id, true); }
+  });
+
+  // ---------- Search ----------
+  var search = document.getElementById('search');
+  function updateNames() { var dl = document.getElementById('names'); dl.innerHTML = Object.keys(people).map(function (id) { return '<option value="' + esc(people[id].name) + '">'; }).join(''); }
+  search.addEventListener('input', function () {
+    var q = search.value.trim().toLowerCase(); hits = {};
+    if (q) Object.keys(people).forEach(function (id) { if (people[id].name.toLowerCase().indexOf(q) >= 0) hits[id] = 1; });
+    render(); var first = Object.keys(hits)[0]; if (first) centreOn(first);
+  });
+  search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var first = Object.keys(hits)[0]; if (first) { open(first); search.blur(); } } });
+
+  // ---------- Menu, import & export ----------
+  var menu = document.getElementById('menu'), menuBtn = document.getElementById('menuBtn');
+  function closeMenu() { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); }
+  menuBtn.addEventListener('click', function () { menu.hidden = !menu.hidden; menuBtn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('pointerdown', function (e) { if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) closeMenu(); });
+  function download(name, text, type) { var url = URL.createObjectURL(new Blob([text], { type: type })), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
+  document.getElementById('addPerson').addEventListener('click', function () { closeMenu(); var n = create({}); open(n.id, true); });
+  document.getElementById('exportJson').addEventListener('click', function () { closeMenu(); download('family-tree.json', JSON.stringify({ version: 1, me: me, people: Object.keys(people).map(function (k) { return people[k]; }) }, null, 2), 'application/json'); });
+  // ---------- GEDCOM import ----------
+  // Reads the common records of GEDCOM 5.5 / 7 files: people (INDI with NAME, SEX, BIRT and DEAT with DATE and PLAC, NOTE)
+  // and families (FAM with HUSB, WIFE, CHIL). Everything else (sources, media, other events, full dates) is skipped.
+  var GED_MAX = 1500;
+  function isGedcom(text) { return /^﻿?\s*0\s+HEAD\b/.test(text); }
+  function parseGedcom(text) {
+    var recs = {}, order = [], rec = null, path = [];
+    text.replace(/^﻿/, '').split(/\r\n|\r|\n/).forEach(function (raw) {
+      var m = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/.exec(raw);
+      if (!m) return;
+      var lvl = +m[1], tag = m[3].toUpperCase(), val = tag === 'CONC' || tag === 'CONT' ? m[4] || '' : (m[4] || '').trim();
+      if (lvl === 0) {
+        rec = m[2] && (tag === 'INDI' || tag === 'FAM' || tag === 'NOTE') ? { id: m[2], type: tag, text: tag === 'NOTE' ? val : '', lines: [] } : null;
+        if (rec) { recs[rec.id] = rec; order.push(rec.id); }
+        path = [tag]; return;
+      }
+      if (!rec) return;
+      path.length = lvl; path[lvl] = tag;
+      rec.lines.push({ lvl: lvl, tag: tag, val: val, parent: path[lvl - 1] || '', top: path[1] || '' });
+    });
+    function joined(lines, i) { // a value plus its CONT/CONC continuation lines
+      var t = lines[i].val, lvl = lines[i].lvl;
+      for (var j = i + 1; j < lines.length && lines[j].lvl > lvl; j++) {
+        if (lines[j].lvl !== lvl + 1) continue;
+        if (lines[j].tag === 'CONT') t += '\n' + lines[j].val; else if (lines[j].tag === 'CONC') t += lines[j].val;
+      }
+      return t;
+    }
+    Object.keys(recs).forEach(function (k) { var r = recs[k]; if (r.type === 'NOTE') { r.lines.unshift({ lvl: 0, tag: 'NOTE', val: r.text }); r.text = joined(r.lines, 0); } });
+    function year(d) { var m = /\b(\d{3,4})\b/.exec(d || ''); return m ? m[1] : ''; }
+    var out = {}, ids = {}, n = 0;
+    order.forEach(function (x) {
+      var r = recs[x]; if (r.type !== 'INDI') return;
+      var p = { id: 'ged' + (++n) + '-' + x.replace(/[^A-Za-z0-9]/g, ''), name: '', given: '', surname: '', gender: '', born: '', died: '', place: '', notes: [], parents: [], partners: [], order: n };
+      var deathPlace = '';
+      r.lines.forEach(function (l, i) {
+        if (l.lvl === 1 && l.tag === 'NAME' && !p.name) p.name = l.val.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+        else if (l.lvl === 2 && l.top === 'NAME' && l.tag === 'GIVN' && !p.given) p.given = l.val;
+        else if (l.lvl === 2 && l.top === 'NAME' && l.tag === 'SURN' && !p.surname) p.surname = l.val;
+        else if (l.lvl === 1 && l.tag === 'SEX') p.gender = /^F/i.test(l.val) ? 'f' : /^M/i.test(l.val) ? 'm' : '';
+        else if (l.lvl === 2 && l.tag === 'DATE' && (l.top === 'BIRT' || l.top === 'CHR' || l.top === 'BAPM') && !p.born) p.born = year(l.val);
+        else if (l.lvl === 2 && l.tag === 'DATE' && (l.top === 'DEAT' || l.top === 'BURI') && !p.died) p.died = year(l.val);
+        else if (l.lvl === 2 && l.tag === 'PLAC' && l.top === 'BIRT' && !p.place) p.place = l.val;
+        else if (l.lvl === 2 && l.tag === 'PLAC' && l.top === 'DEAT' && !deathPlace) deathPlace = l.val;
+        else if (l.lvl === 1 && l.tag === 'NOTE') { var ref = recs[l.val]; p.notes.push(ref ? ref.text : joined(r.lines, i)); }
+      });
+      if (!p.name) p.name = (p.given + ' ' + p.surname).trim() || 'Unnamed';
+      if (!p.place) p.place = deathPlace;
+      p.place = p.place.split(',').map(function (t) { return t.trim(); }).filter(Boolean).slice(0, 2).join(', ');
+      p.notes = p.notes.join('\n\n').slice(0, 4000);
+      delete p.given; delete p.surname;
+      out[p.id] = p; ids[x] = p.id;
+    });
+    function pair(a, b) { if (!a || !b || a === b) return; if (out[a].partners.indexOf(b) < 0) out[a].partners.push(b); if (out[b].partners.indexOf(a) < 0) out[b].partners.push(a); }
+    order.forEach(function (x) {
+      var r = recs[x]; if (r.type !== 'FAM') return;
+      var spouses = [], kids = [];
+      r.lines.forEach(function (l) { if (l.lvl !== 1) return; var id = ids[l.val]; if (!id) return; if (l.tag === 'HUSB' || l.tag === 'WIFE') spouses.push(id); else if (l.tag === 'CHIL') kids.push(id); });
+      pair(spouses[0], spouses[1]);
+      // A child keeps the first family that lists it (usually the birth family); the model allows two parents.
+      kids.forEach(function (c) { if (!out[c].parents.length) out[c].parents = spouses.filter(function (s) { return s !== c; }).slice(0, 2); });
+    });
+    var list = Object.keys(out).map(function (k) { return out[k]; });
+    return { people: list, me: list.length ? list[0].id : null };
+  }
+
+  var file = document.getElementById('file');
+  document.getElementById('importJson').addEventListener('click', function () { closeMenu(); file.click(); });
+  file.addEventListener('change', function () {
+    var f = file.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var text = String(r.result), ged = isGedcom(text), data = ged ? parseGedcom(text) : JSON.parse(text), list = (data.people || []).map(clean).filter(Boolean);
+        if (!list.length) throw new Error('empty');
+        if (ged && list.length > GED_MAX) { file.value = ''; ask({ cancel: false, text: 'This GEDCOM file has ' + list.length + ' people. The tree here works up to ' + GED_MAX + ' – export a smaller branch from your genealogy app and try again.' }); return; }
+        file.value = '';
+        ask({ text: 'Replace the current tree with ' + list.length + ' people from this ' + (ged ? 'GEDCOM file? Names, birth and death years, places, notes, partners and parents come across; sources, photos and other events are left out.' : 'backup?'), ok: 'Replace' }).then(function (yes) {
+          if (!yes) return;
+          Object.keys(people).forEach(function (k) { remove(PREFIX + k); });
+          list.forEach(save); write(ME_KEY, data.me || null); write(SEEDED, true);
+          loadAll(); closeSheet(); fit();
+        });
+      } catch (e) { ask({ cancel: false, text: 'That file doesn’t look like a family tree backup or a GEDCOM file.' }); }
+      file.value = '';
+    };
+    r.readAsText(f);
+  });
+  document.getElementById('exportSvg').addEventListener('click', function () {
+    closeMenu();
+    var b = bounds(), pad = 24, cs = getComputedStyle(document.documentElement);
+    function v(n) { return cs.getPropertyValue(n).trim(); }
+    var clone = view.cloneNode(true); clone.removeAttribute('transform');
+    var css = '.link,.partner{fill:none;stroke:' + v('--link') + ';stroke-width:2}.person rect.bg{fill:' + v('--card') + ';stroke:' + v('--line') + ';stroke-width:1.5}.person.me rect.bg{stroke:' + v('--me') + ';stroke-width:3}' +
+      'text{font:600 13px -apple-system,Segoe UI,sans-serif;fill:' + v('--ink') + '}text.sub{fill:' + v('--muted') + ';font-weight:400;font-size:11.5px}text.rel{fill:' + v('--accent') + ';font-size:11px}text.ini{fill:#fff}';
+    var out = '<svg xmlns="' + NS + '" viewBox="' + (b.x0 - pad) + ' ' + (b.y0 - pad) + ' ' + (b.x1 - b.x0 + 2 * pad) + ' ' + (b.y1 - b.y0 + 2 * pad) + '" width="' + (b.x1 - b.x0 + 2 * pad) + '" height="' + (b.y1 - b.y0 + 2 * pad) + '"><style>' + css + '</style><rect x="' + (b.x0 - pad) + '" y="' + (b.y0 - pad) + '" width="100%" height="100%" fill="' + v('--bg') + '"/>' + clone.innerHTML + '</svg>';
+    download('family-tree.svg', out, 'image/svg+xml');
+  });
+  document.getElementById('sample').addEventListener('click', function () {
+    closeMenu();
+    (Object.keys(people).length ? ask({ text: 'Replace your tree with the sample family?', ok: 'Replace' }) : Promise.resolve(true)).then(function (yes) {
+      if (!yes) return;
+      Object.keys(people).forEach(function (k) { remove(PREFIX + k); });
+      seed(); loadAll(); closeSheet(); fit();
+    });
+  });
+
+  // ---------- Sync & start ----------
+  addEventListener('storage', function (e) {
+    if (!e.key || e.key.indexOf(PREFIX) === 0 || e.key === ME_KEY) {
+      loadAll();
+      if (selected && !people[selected]) closeSheet();
+      else if (selected && !(document.activeElement && sheet.contains(document.activeElement))) open(selected); else render();
+    }
+  });
+  addEventListener('resize', function () { apply(); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!menu.hidden) closeMenu(); else if (!sheet.hidden) closeSheet(); } });
+
+  if (!read(SEEDED, false)) seed();
+  loadAll();
+  render();
+  if (stage.clientWidth < 600 && me && pos[me]) { cam.k = 0.8; centreOn(me); } else fit();
+})();
+</script>
+</body>
+</html>

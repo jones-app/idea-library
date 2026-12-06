@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Fling planets into a solar system or binary stars and watch the orbits play out.">
+<meta name="jones:icon" content="🪐">
+<title>Gravity Sandbox</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eef1f7; --ink: #1d2233; --muted: #6b7390; --panel: rgba(255,255,255,.8); --line: #d6dbe8; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #05060d; --ink: #e6e9f5; --muted: #8a91ad; --panel: rgba(20,24,40,.8); --line: #262b44; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #05060d; --ink: #e6e9f5; --muted: #8a91ad; --panel: rgba(20,24,40,.8); --line: #262b44; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .info { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; pointer-events: none; }
+  .info b { color: var(--ink); }
+  button:focus-visible { outline: 2px solid #748ffc; outline-offset: 2px; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Gravity sandbox — drag to fling a planet"></canvas>
+<div class="info"><span><b>Drag</b> to fling a planet · longer drag = faster</span><span id="count"></span></div>
+<div class="bar" role="toolbar" aria-label="Controls">
+  <button type="button" data-size="4" aria-pressed="true">Moon</button><button type="button" data-size="9" aria-pressed="false">Planet</button><button type="button" data-size="22" aria-pressed="false">Star</button>
+  <button type="button" id="trails" aria-pressed="true">Trails</button><button type="button" id="pause" aria-pressed="false">Pause</button>
+  <button type="button" id="preset">Solar system</button><button type="button" id="binary">Binary stars</button><button type="button" id="clear">Clear</button>
+</div>
+<script>
+(function () {
+  // The bodies on screen and your tool choices are saved (throttled), so a
+  // system you built is still orbiting when you come back.
+  var KEY = 'gravity:state', G = 0.6, MAX = 120, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var c = document.getElementById('c'), ctx = c.getContext('2d'), W, H, dpr;
+  var bodies = [], size = 4, trails = true, paused = false, drag = null, lastSave = 0;
+  var PALETTE = ['#ffb703', '#4cc9f0', '#f72585', '#80ed99', '#b8c0ff', '#ff8fab', '#90e0ef', '#ffd6a5'];
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function body(x, y, vx, vy, r, col) { return { x: x, y: y, vx: vx, vy: vy, r: r, m: r * r * r * .08, col: col || PALETTE[Math.floor(Math.random() * PALETTE.length)], trail: [] }; }
+  function solar() { var cx = W / 2, cy = H / 2, s = body(cx, cy, 0, 0, 24, '#ffb703'); bodies = [s]; [[70, 4], [120, 6], [175, 7], [240, 5]].forEach(function (o, i) { var r = Math.min(o[0], Math.min(W, H) * .45 * (i + 1) / 4), v = Math.sqrt(G * s.m / r); bodies.push(body(cx + r, cy, 0, -v, o[1], PALETTE[(i + 1) % PALETTE.length])); }); }
+  function binary() { var cx = W / 2, cy = H / 2, a = body(cx - 60, cy, 0, 0, 16, '#ffd6a5'), b = body(cx + 60, cy, 0, 0, 16, '#90e0ef'); var v = Math.sqrt(G * a.m / 240); a.vy = v; b.vy = -v; bodies = [a, b, body(cx + 230, cy, 0, -Math.sqrt(G * 2 * a.m / 230), 4, '#ff8fab')]; }
+  function save(force) { if (!force && Date.now() - lastSave < 3000) return; lastSave = Date.now(); try { localStorage.setItem(KEY, JSON.stringify({ size: size, trails: trails, w: W, h: H, b: bodies.slice(0, MAX).map(function (b) { return [Math.round(b.x), Math.round(b.y), +b.vx.toFixed(3), +b.vy.toFixed(3), b.r, b.col]; }) })); } catch (e) {} }
+  function load() { var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} } if (!s || !Array.isArray(s.b)) return false; size = s.size || 4; trails = s.trails !== false; var sx = W / (s.w || W), sy = H / (s.h || H); bodies = s.b.filter(function (b) { return Array.isArray(b) && b.length >= 5; }).map(function (b) { return body(b[0] * sx, b[1] * sy, b[2], b[3], b[4], b[5]); }); return true; }
+  function step(dt) {
+    for (var i = 0; i < bodies.length; i++) { var a = bodies[i]; for (var j = i + 1; j < bodies.length; j++) { var b = bodies[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 25, d = Math.sqrt(d2), f = G / d2, fx = f * dx / d, fy = f * dy / d; a.vx += fx * b.m * dt; a.vy += fy * b.m * dt; b.vx -= fx * a.m * dt; b.vy -= fy * a.m * dt; } }
+    bodies.forEach(function (b) { b.x += b.vx * dt; b.y += b.vy * dt; if (trails) { b.trail.push(b.x, b.y); if (b.trail.length > 240) b.trail.splice(0, 2); } });
+    // Collisions merge bodies, conserving momentum.
+    for (i = 0; i < bodies.length; i++) for (j = i + 1; j < bodies.length; j++) { a = bodies[i]; b = bodies[j]; if (!a || !b) continue; var dist = Math.hypot(b.x - a.x, b.y - a.y); if (dist < (a.r + b.r) * .8) { var big = a.m >= b.m ? a : b, small = big === a ? b : a, m = a.m + b.m; big.vx = (a.vx * a.m + b.vx * b.m) / m; big.vy = (a.vy * a.m + b.vy * b.m) / m; big.x = (a.x * a.m + b.x * b.m) / m; big.y = (a.y * a.m + b.y * b.m) / m; big.m = m; big.r = Math.cbrt(m / .08); bodies.splice(bodies.indexOf(small), 1); if (navigator.vibrate) navigator.vibrate(10); } }
+    bodies = bodies.filter(function (b) { return Math.abs(b.x - W / 2) < W * 3 && Math.abs(b.y - H / 2) < H * 3; });
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    bodies.forEach(function (b) {
+      if (trails && b.trail.length > 4) { ctx.strokeStyle = b.col; ctx.globalAlpha = .35; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(b.trail[0], b.trail[1]); for (var k = 2; k < b.trail.length; k += 2) ctx.lineTo(b.trail[k], b.trail[k + 1]); ctx.stroke(); ctx.globalAlpha = 1; }
+      if (b.r > 14) { var g = ctx.createRadialGradient(b.x, b.y, b.r * .3, b.x, b.y, b.r * 2.6); g.addColorStop(0, b.col); g.addColorStop(1, 'transparent'); ctx.fillStyle = g; ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.6, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+    });
+    if (drag) { ctx.strokeStyle = css('--ink'); ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(drag.x, drag.y); ctx.lineTo(drag.cx, drag.cy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = PALETTE[drag.col]; ctx.globalAlpha = .7; ctx.beginPath(); ctx.arc(drag.x, drag.y, size, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      // Predicted path for the first second or so.
+      var px = drag.x, py = drag.y, vx = (drag.x - drag.cx) * .05, vy = (drag.y - drag.cy) * .05; ctx.fillStyle = css('--muted'); for (var s = 0; s < 90; s++) { bodies.forEach(function (b) { var dx = b.x - px, dy = b.y - py, d2 = dx * dx + dy * dy + 25, d = Math.sqrt(d2); vx += G * b.m / d2 * dx / d; vy += G * b.m / d2 * dy / d; }); px += vx; py += vy; if (s % 4 === 0) ctx.fillRect(px - 1, py - 1, 2, 2); } }
+    document.getElementById('count').textContent = bodies.length + ' bod' + (bodies.length === 1 ? 'y' : 'ies');
+  }
+  function loop() { if (!paused) { for (var k = 0; k < 2; k++) step(.5); save(); } draw(); requestAnimationFrame(loop); }
+  c.addEventListener('pointerdown', function (e) { c.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, col: Math.floor(Math.random() * PALETTE.length) }; });
+  c.addEventListener('pointermove', function (e) { if (drag) { drag.cx = e.clientX; drag.cy = e.clientY; } });
+  c.addEventListener('pointerup', function () { if (!drag) return; if (bodies.length >= MAX) bodies.shift(); bodies.push(body(drag.x, drag.y, (drag.x - drag.cx) * .05, (drag.y - drag.cy) * .05, size, PALETTE[drag.col])); drag = null; save(true); });
+  c.addEventListener('pointercancel', function () { drag = null; });
+  document.querySelectorAll('[data-size]').forEach(function (b) { b.addEventListener('click', function () { size = +b.dataset.size; paint(); save(true); }); });
+  function paint() { document.querySelectorAll('[data-size]').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.size === size); }); document.getElementById('trails').setAttribute('aria-pressed', trails); document.getElementById('pause').setAttribute('aria-pressed', paused); document.getElementById('pause').textContent = paused ? 'Play' : 'Pause'; }
+  document.getElementById('trails').addEventListener('click', function () { trails = !trails; bodies.forEach(function (b) { b.trail = []; }); paint(); save(true); });
+  document.getElementById('pause').addEventListener('click', function () { paused = !paused; paint(); });
+  document.getElementById('preset').addEventListener('click', function () { solar(); save(true); });
+  document.getElementById('binary').addEventListener('click', function () { binary(); save(true); });
+  document.getElementById('clear').addEventListener('click', function () { bodies = []; save(true); });
+  addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) save(true); });
+  resize(); if (!load() || !bodies.length) solar(); if (reduced) { paused = true; } paint(); loop();
+})();
+</script>
+</body>
+</html>

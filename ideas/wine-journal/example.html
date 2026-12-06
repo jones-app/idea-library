@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Note and rate the wines you taste so you remember the ones you loved.">
+<meta name="jones:icon" content="🍷">
+<title>Tasting Journal</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f2ef; --card: #fffcfa; --ink: #2d1f22; --muted: #8c7a7d; --line: #ecdfdb; --accent: #9c2c4f; --star: #e8a33d; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #150e10; --card: #1f1618; --ink: #f3e7e9; --muted: #b19ca0; --line: #36282b; --accent: #f06595; --star: #ffc55c; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #150e10; --card: #1f1618; --ink: #f3e7e9; --muted: #b19ca0; --line: #36282b; --accent: #f06595; --star: #ffc55c; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h1 { margin: 0; font: 600 italic 26px Georgia, serif; flex: 1; }
+  .btn { font: 600 14px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 99px; min-height: 42px; padding: 0 16px; }
+  .btn.ghost { color: var(--ink); background: var(--card); border: 1px solid var(--line); }
+  .filters { display: flex; gap: 6px; overflow-x: auto; }
+  .filters button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
+  .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  input[type=search] { width: 100%; font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 12px; }
+  .entry { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: grid; grid-template-columns: 46px 1fr auto; gap: 4px 12px; cursor: pointer; }
+  .entry .glass { grid-row: span 2; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 24px; }
+  .entry b { font: 600 17px Georgia, serif; } .entry small { color: var(--muted); } .entry .stars { color: var(--star); letter-spacing: 1px; white-space: nowrap; }
+  .entry .notes { grid-column: 2 / -1; color: var(--muted); font-size: 14px; }
+  .entry .tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px; } .entry .tags span { font-size: 12px; background: var(--bg); border-radius: 99px; padding: 1px 8px; }
+  .again { color: var(--accent); font-weight: 700; font-size: 12px; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; align-items: end; justify-items: center; z-index: 5; }
+  .sheet form { width: min(100%, 560px); max-height: 92vh; overflow-y: auto; background: var(--card); border-radius: 20px 20px 0 0; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sheet h2 { grid-column: 1 / -1; margin: 0; font: 600 20px Georgia, serif; }
+  .sheet label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; } .sheet .full { grid-column: 1 / -1; }
+  .sheet input, .sheet select, .sheet textarea { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 10px; width: 100%; }
+  .sheet textarea { min-height: 70px; padding: 8px 10px; resize: vertical; }
+  .rate { display: flex; gap: 2px; } .rate button { font-size: 30px; background: none; border: 0; color: var(--line); min-width: 42px; min-height: 42px; padding: 0; } .rate button.on { color: var(--star); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips button { font: 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 32px; padding: 0 10px; } .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .row { grid-column: 1 / -1; display: flex; gap: 8px; } .row .btn { flex: 1; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
+     before the button would spill out of a narrow field. */
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  /* Sideways scrollers keep room below for the scroll bar (sideways). */
+  #filters { padding-bottom: 12px !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🍷 Tasting journal</h1><button type="button" class="btn" id="add">+ New tasting</button></header>
+  <input type="search" id="q" placeholder="Search names, notes, places…" aria-label="Search">
+  <div class="filters" id="filters"></div>
+  <div id="list" style="display:grid;gap:10px"></div>
+</main>
+<div class="sheet" id="sheet" hidden><form id="form"><h2 id="formT">New tasting</h2>
+  <label class="full">Name<input id="name" required maxlength="80" placeholder="e.g. Quinta do Crasto Douro 2019"></label>
+  <label>Type<select id="type"></select></label><label>Where / from<input id="where" maxlength="60" placeholder="Region, shop, friend…"></label>
+  <label>Price<input id="price" type="number" min="0" step="0.5" inputmode="decimal"></label><label>Date<input id="date" type="date"></label>
+  <div class="full"><label>Rating</label><div class="rate" id="rate" role="radiogroup" aria-label="Rating"></div></div>
+  <div class="full"><label>Notes it had</label><div class="chips" id="tags"></div></div>
+  <label class="full">Your words<textarea id="notes" maxlength="600" placeholder="What stood out? Would you buy it again?"></textarea></label>
+  <label class="full" style="display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--ink);cursor:pointer"><input type="checkbox" id="again" style="width:22px;height:22px;min-height:0;margin:0"> I’d buy this again</label>
+  <div class="row"><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="button" class="btn ghost" id="del">Delete</button><button type="submit" class="btn">Save</button></div>
+</form></div>
+<script>
+(function () {
+  // One key per tasting ("taste:<id>").
+  var PRE = 'taste:', MAX = 300;
+  var TYPES = [['red', '🍷', '#9c2c4f'], ['white', '🥂', '#e8c76a'], ['rosé', '🌸', '#f4a7b9'], ['sparkling', '🍾', '#d8c9a3'], ['beer', '🍺', '#e0a336'], ['coffee', '☕', '#8b5a3c'], ['tea', '🍵', '#86b36b'], ['cheese', '🧀', '#f2c14e'], ['other', '✨', '#adb5bd']];
+  var TAGS = ['fruity', 'berry', 'citrus', 'floral', 'spicy', 'oaky', 'earthy', 'nutty', 'chocolate', 'smoky', 'crisp', 'creamy', 'bold', 'light', 'sweet', 'dry', 'bitter'];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function all() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PRE) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.name) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); }); }
+  if (!all().length) { var d0 = function (n) { var d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+    [['Douro red, 2019', 'red', 'Porto trip', 14, 5, ['berry', 'spicy', 'bold'], 'Dark cherry and pepper. Perfect with the grilled lamb.', true, 3], ['Albariño', 'white', 'Galicia', 11, 4, ['citrus', 'crisp'], 'Salty, lemony, made for seafood.', true, 12], ['Hazy IPA from the corner brewery', 'beer', 'Local', 5, 3, ['fruity', 'bitter'], 'Mango on the nose, a bit too bitter at the end.', false, 20], ['Ethiopian Yirgacheffe', 'coffee', 'Market roaster', 12, 5, ['floral', 'citrus', 'light'], 'Like jasmine tea. Best as pour-over.', true, 30], ['Aged Comté', 'cheese', 'Cheese shop', 8, 4, ['nutty', 'sweet'], 'Crystals! Caramel and hazelnut.', true, 44]].forEach(function (x, i) { write(PRE + 's' + i, { name: x[0], type: x[1], where: x[2], price: x[3], rating: x[4], tags: x[5], notes: x[6], again: x[7], date: d0(x[8]) }); }); }
+  var filter = 'all', editing = null, rating = 0, tags = [];
+  TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t[0]; o.textContent = t[1] + ' ' + t[0]; $('type').append(o); });
+  function type(k) { return TYPES.filter(function (t) { return t[0] === k; })[0] || TYPES[TYPES.length - 1]; }
+  function render() {
+    var list = all(), q = $('q').value.trim().toLowerCase(), f = $('filters'); f.textContent = '';
+    var counts = {}; list.forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
+    [['all', 'All ' + list.length], ['fav', '★ 4+'], ['again', '↻ Buy again']].concat(TYPES.filter(function (t) { return counts[t[0]]; }).map(function (t) { return [t[0], t[1] + ' ' + counts[t[0]]]; })).forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.setAttribute('aria-pressed', filter === x[0]); b.addEventListener('click', function () { filter = x[0]; render(); }); f.append(b); });
+    var shown = list.filter(function (e) { if (filter === 'fav' && !(e.rating >= 4)) return false; if (filter === 'again' && !e.again) return false; if (['all', 'fav', 'again'].indexOf(filter) < 0 && e.type !== filter) return false; return !q || [e.name, e.where, e.notes, (e.tags || []).join(' ')].join(' ').toLowerCase().indexOf(q) >= 0; });
+    var box = $('list'); box.textContent = '';
+    shown.forEach(function (e) {
+      var t = type(e.type), el = document.createElement('article'); el.className = 'entry'; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.innerHTML = '<span class="glass"></span><span><b></b><br><small></small></span><span class="stars"></span><span class="tags"></span><span class="notes"></span>';
+      el.querySelector('.glass').textContent = t[1]; el.querySelector('.glass').style.background = t[2] + '33'; el.querySelector('b').textContent = e.name;
+      el.querySelector('small').textContent = [e.where, e.price ? e.price : '', e.date ? new Date(e.date + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' · ');
+      el.querySelector('.stars').textContent = '★'.repeat(e.rating || 0) + '☆'.repeat(5 - (e.rating || 0));
+      var tg = el.querySelector('.tags'); (e.tags || []).forEach(function (x) { var s = document.createElement('span'); s.textContent = x; tg.append(s); }); if (e.again) { var a = document.createElement('span'); a.className = 'again'; a.textContent = '↻ buy again'; tg.append(a); }
+      el.querySelector('.notes').textContent = e.notes || '';
+      el.addEventListener('click', function () { open(e); }); el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') open(e); });
+      box.append(el);
+    });
+    if (!shown.length) box.innerHTML = '<p class="empty">Nothing here yet.</p>';
+  }
+  function paintRate() { var r = $('rate'); r.textContent = ''; for (var i = 1; i <= 5; i++) (function (i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = '★'; b.className = i <= rating ? 'on' : ''; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === rating); b.setAttribute('aria-label', i + ' stars'); b.addEventListener('click', function () { rating = rating === i ? 0 : i; paintRate(); }); r.append(b); })(i); }
+  function paintTags() { var t = $('tags'); t.textContent = ''; TAGS.forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.setAttribute('aria-pressed', tags.indexOf(x) >= 0); b.addEventListener('click', function () { var i = tags.indexOf(x); if (i >= 0) tags.splice(i, 1); else tags.push(x); paintTags(); }); t.append(b); }); }
+  function open(e) {
+    editing = e || null; $('formT').textContent = e ? 'Edit tasting' : 'New tasting'; $('del').hidden = !e;
+    $('name').value = e ? e.name : ''; $('type').value = e ? e.type : 'red'; $('where').value = e ? e.where || '' : ''; $('price').value = e && e.price ? e.price : ''; $('date').value = e ? e.date || '' : iso(new Date()); $('notes').value = e ? e.notes || '' : ''; $('again').checked = !!(e && e.again);
+    rating = e ? e.rating || 0 : 0; tags = e ? (e.tags || []).slice() : []; paintRate(); paintTags(); $('sheet').hidden = false; $('name').focus();
+  }
+  $('add').addEventListener('click', function () { if (all().length >= MAX) { alert('The journal is full.'); return; } open(null); });
+  $('cancel').addEventListener('click', function () { $('sheet').hidden = true; });
+  $('del').addEventListener('click', function () { if (editing && confirm('Delete “' + editing.name + '”?')) { try { localStorage.removeItem(editing.k); } catch (e) {} $('sheet').hidden = true; render(); } });
+  $('sheet').addEventListener('click', function (e) { if (e.target === $('sheet')) $('sheet').hidden = true; });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); var k = editing ? editing.k : PRE + Date.now().toString(36); write(k, { name: $('name').value.trim(), type: $('type').value, where: $('where').value.trim(), price: +$('price').value || 0, date: $('date').value, rating: rating, tags: tags, notes: $('notes').value.trim(), again: $('again').checked }); $('sheet').hidden = true; render(); });
+  $('q').addEventListener('input', render);
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') $('sheet').hidden = true; });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && $('sheet').hidden) render(); });
+  render();
+})();
+</script>
+</body>
+</html>
