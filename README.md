@@ -4,7 +4,7 @@ Prompts for small, interactive pages you can ask an AI to build, like a recipe
 box, a habit tracker or a tiny game, and then keep and use offline in
 [Jones](https://jones.expo.app/).
 
-**Browse them at [jones-app.github.io/library](https://jones-app.github.io/library/).**
+**Browse them at [library.artifacts.locker](https://library.artifacts.locker/).**
 Every idea opens straight in Claude with its prompt filled in, and most have an
 example page made from that prompt.
 
@@ -35,7 +35,7 @@ scripts/from-issue.mjs   turns an issue form into an idea (run by a workflow)
 
 `idea.json` uses the same format as the Idea Atlas in the Jones app, and the
 gallery publishes the full set as
-[`ideas.json`](https://jones-app.github.io/library/ideas.json). New ideas reach
+[`ideas.json`](https://library.artifacts.locker/ideas.json). New ideas reach
 the app through its regular releases. The app doesn't download them live.
 
 Everything runs on Node 20 or later with no dependencies:
