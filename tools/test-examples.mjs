@@ -109,9 +109,23 @@ async function check(browser, id) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scenario.media, deviceScaleFactor: 1 });
       if (scenario.marker) {
         // The same marker Jones's viewer sets before an artifact's scripts run.
+        // <html> doesn't exist yet when this runs, so set it the moment the
+        // parser creates it (before any inline script), and announce it the
+        // way Jones does. Waiting for readystatechange came after the page's
+        // scripts and raced their first requestAnimationFrame on slow runners.
         await context.addInitScript((value) => {
-          const apply = () => { if (document.documentElement) document.documentElement.setAttribute('data-relic-color-scheme', value); };
-          apply(); document.addEventListener('readystatechange', apply);
+          const apply = () => {
+            const root = document.documentElement;
+            if (!root || root.getAttribute('data-relic-color-scheme') === value) return;
+            root.setAttribute('data-relic-color-scheme', value);
+            window.dispatchEvent(new CustomEvent('reliccolorschemechange', { detail: { colorScheme: value } }));
+          };
+          apply();
+          if (!document.documentElement) {
+            const watch = new MutationObserver(() => { if (document.documentElement) { watch.disconnect(); apply(); } });
+            watch.observe(document, { childList: true });
+          }
+          document.addEventListener('readystatechange', apply);
         }, scenario.marker);
       }
       // Remember window's own properties before any artifact script runs.
