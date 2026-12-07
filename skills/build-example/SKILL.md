@@ -19,6 +19,30 @@ the way the prompt asks, not a fancier version of it.
 4. Take at most 5 per run, oldest first by `git log --diff-filter=A
    --format=%cs -- ideas/<id>/idea.json`. Leave the rest for the next run.
 
+## 1b. Look for a near-twin first
+
+Building from scratch is the expensive part, so check before each one:
+
+1. `npm run similar -- <id>` lists the closest ideas in the library (word
+   overlap, free and offline) with their scores and shared words. Only
+   look further at a match scoring about 0.3 or more; below that it is a
+   different idea.
+2. For each such match, read both `idea.json` files and skim the
+   match's `example.html`. It is a near-twin when the new idea is the old
+   one plus one or two features that fit its design. Examples: a habit
+   tracker that also keeps notes, or a timer with a different theme. It is
+   not a twin when only the topic, the look, or the library is shared, or
+   when the extension would rework most of the page.
+3. For a near-twin, don't build a new page. Add the missing feature to
+   the existing example and, when its prompt doesn't ask for it, add it
+   to that idea's prompt (or a blank option). Run
+   `npm run changed -- <existing-id> "Added <feature> (from <new-id>)"`.
+   Leave the new idea without an example and don't delete it. In the pull
+   request, say it looks like a twin of `<existing-id>` and suggest
+   merging the ideas; that decision is the maintainer's.
+4. Otherwise build it as below. If a match came close, name it in the
+   pull request so the maintainer can judge.
+
 ## 2. Build each one
 
 1. Read `ideas/<id>/idea.json` and fill every `{{blank}}` with its `fallback`.
@@ -52,8 +76,11 @@ reviews, and a good review is what shows as Verified.
 
 ## 4. Pull request
 
-Commit the new `example.html` files, `examples.json` and `changes.json` on a
-new branch `examples/<date>`, and open one pull request against the default
-branch titled "Add examples for …" with, for each example, one line on what
-it does and what to try when reviewing it. Ask the maintainer to try them on
+Commit the new `example.html` files, any extended examples and prompts,
+`examples.json` and `changes.json` on a new branch `examples/<date>`, and
+open one pull request against the default branch titled "Add examples for …".
+For each example, give one line on what it does and what to try when
+reviewing it. For each near-twin, give the existing idea you extended and
+what you added. List each idea's top `npm run similar` match with its score,
+so the maintainer can see the check ran. Ask the maintainer to try them on
 the review page (`npm run review`) and mark them.

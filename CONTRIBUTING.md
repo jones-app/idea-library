@@ -3,7 +3,9 @@
 The easiest way is through the issue forms. They need no git and no setup:
 [suggest an idea](../../issues/new?template=idea.yml) or
 [improve a prompt](../../issues/new?template=improve.yml). A bot turns each one
-into a pull request, and a maintainer reviews and merges it.
+into a pull request, and a maintainer reviews and merges it. A new idea's pull request
+also lists the library's closest ideas: if one already does most of what you
+have in mind, improving its prompt is often the better change.
 
 By contributing an idea, a prompt change or an example page, you agree to
 release it under [CC0 1.0](LICENSE): into the public domain, so anyone can

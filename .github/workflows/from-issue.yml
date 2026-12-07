@@ -73,7 +73,27 @@ jobs:
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPO/pulls/$existing" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
             echo "Updated #$existing"
+            prn="$existing"
           else
             pr=$(gh api "repos/$REPO/pulls" -f title="$title" -f head="$branch" -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url)
             gh api "repos/$REPO/issues/$NUMBER/comments" -f body="Thanks! It's ready for review in $pr. Edit this issue to change it." > /dev/null
+            prn="${pr##*/}"
+          fi
+
+          # A new idea gets a list of the library's closest ideas (word overlap,
+          # no AI), so a near-twin can be extended instead of added again.
+          if [ "$(jq -r .kind "$result")" = "idea" ]; then
+            marker='<!-- similar-ideas -->'
+            similar=$(node tools/similar.mjs "$(jq -r .id "$result")" --markdown --min 0.25)
+            comment=$(gh api "repos/$REPO/issues/$prn/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
+            if [ -n "$similar" ]; then
+              printf '%s\n%s\n' "$marker" "$similar" > "$RUNNER_TEMP/similar.md"
+            else
+              printf '%s\nNo similar ideas in the library.\n' "$marker" > "$RUNNER_TEMP/similar.md"
+            fi
+            if [ -n "$comment" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$comment" -F body=@"$RUNNER_TEMP/similar.md" > /dev/null
+            elif [ -n "$similar" ]; then
+              gh api "repos/$REPO/issues/$prn/comments" -F body=@"$RUNNER_TEMP/similar.md" > /dev/null
+            fi
           fi
