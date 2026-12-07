@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="1.2">
+<meta name="jones:version" content="1.3">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -299,6 +299,7 @@
   const geos = {
     rib: new THREE.BoxGeometry(W + 0.6, 0.45, 0.46),
     pillar: new THREE.BoxGeometry(0.55, H, 0.66),
+    post: new THREE.BoxGeometry(0.7, H, 0.7),
     spike: new THREE.ConeGeometry(0.17, 0.95, 5),
     stalactite: new THREE.ConeGeometry(0.35, 1.6, 5),
     slab: new THREE.BoxGeometry(1.5, 0.3, 1.1),
@@ -394,8 +395,17 @@
   const clash = (fp, skip) => history.some((h, i) => i < history.length - skip && overlaps(fp, h));
 
   function jitter(geo, amount, axis) {
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) p.array[i * 3 + axis] += (rand() - 0.5) * amount;
+    // Roughen the inside of a plane but keep its border straight, so it meets
+    // its neighbours along exactly the same line and no gaps open up.
+    const p = geo.attributes.position, a = p.array;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < p.count; i++) { minX = Math.min(minX, a[i * 3]); maxX = Math.max(maxX, a[i * 3]); minY = Math.min(minY, a[i * 3 + 1]); maxY = Math.max(maxY, a[i * 3 + 1]); }
+    const e = 1e-4;
+    for (let i = 0; i < p.count; i++) {
+      const x = a[i * 3], y = a[i * 3 + 1];
+      if (x < minX + e || x > maxX - e || y < minY + e || y > maxY - e) continue;
+      a[i * 3 + axis] += (rand() - 0.5) * amount;
+    }
     geo.computeVertexNormals();
     return geo;
   }
@@ -407,9 +417,9 @@
   function wall(group, side, z0, z1) {
     // A rough rock wall along local z from z0 to z1 (z0 > z1), at lateral side * W/2.
     const len = z0 - z1; if (len <= 0.01) return;
-    const g = new THREE.PlaneGeometry(len, H + 0.6, Math.max(1, Math.round(len / 2)), 3);
-    jitter(g, 0.45, 2);
-    const m = addMesh(group, g, mats.rock, side * W / 2, H / 2 - 0.1, (z0 + z1) / 2, true);
+    const g = new THREE.PlaneGeometry(len, H, Math.max(1, Math.round(len / 2)), 3);
+    jitter(g, 0.55, 2);
+    const m = addMesh(group, g, mats.rock, side * W / 2, H / 2, (z0 + z1) / 2, true);
     m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
   }
 
@@ -453,32 +463,31 @@
     // Floor: corridor plus the corner square (and the spike pit beyond it).
     const zFloorEnd = endType === 'spikes' ? zBack : zCornerFar;
     const fl = new THREE.PlaneGeometry(W, zStart - zFloorEnd, 4, Math.max(1, Math.round((zStart - zFloorEnd) / 2)));
-    jitter(fl, 0.08, 2);
     const floor = addMesh(g, fl, mats.floor, 0, 0, (zStart + zFloorEnd) / 2, true); floor.rotation.x = -Math.PI / 2;
     // Lane grooves.
     for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) {
       addMesh(g, new THREE.BoxGeometry(0.08, 0.04, zStart - zCornerNear), mats.rib, lx, 0.02, (zStart + zCornerNear) / 2, true);
     }
     // Ceiling.
-    const ce = new THREE.PlaneGeometry(W + 1, zStart - zEnd, 3, Math.max(1, Math.round((zStart - zEnd) / 3)));
+    const ce = new THREE.PlaneGeometry(W, zStart - zEnd, 3, Math.max(1, Math.round((zStart - zEnd) / 3)));
     jitter(ce, 0.5, 2);
     const ceil = addMesh(g, ce, mats.rock, 0, H, (zStart + zEnd) / 2, true); ceil.rotation.x = Math.PI / 2;
     // Walls: the turn side opens into the corner.
     wall(g, -ts, zStart, zEnd);
     wall(g, ts, zStart, zCornerNear);
     if (zEnd < zCornerFar) wall(g, ts, zCornerFar, zEnd);
-    if (first) { const bw = new THREE.PlaneGeometry(W + 1, H + 1, 4, 3); jitter(bw, 0.4, 2); const m = addMesh(g, bw, mats.rock, 0, H / 2, zStart, true); m.rotation.y = Math.PI; }
+    if (first) { const bw = new THREE.PlaneGeometry(W, H, 4, 3); jitter(bw, 0.4, 2); const m = addMesh(g, bw, mats.rock, 0, H / 2, zStart, true); m.rotation.y = Math.PI; }
 
     if (endType === 'chasm') {
       // A deep shaft: rock walls going down, a dim glow far below, a broken edge.
-      const back = new THREE.PlaneGeometry(W + 1, H + 16, 4, 8); jitter(back, 0.5, 2);
-      addMesh(g, back, mats.rock, 0, H / 2 - 8, zBack, true);
+      const back = new THREE.PlaneGeometry(W, H + 16, 4, 8); jitter(back, 0.5, 2);
+      addMesh(g, back, mats.rock, 0, (H - 16) / 2, zBack, true);
       for (const side of [-1, 1]) {
-        const pg = new THREE.PlaneGeometry(PIT + 0.4, 16, 4, 6); jitter(pg, 0.7, 2);
+        const pg = new THREE.PlaneGeometry(PIT, 16, 4, 6); jitter(pg, 0.7, 2);
         const m = addMesh(g, pg, mats.rock, side * W / 2, -8, (zCornerFar + zBack) / 2, true);
         m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       }
-      const lip = new THREE.PlaneGeometry(W + 1, 16, 5, 6); jitter(lip, 0.6, 2);
+      const lip = new THREE.PlaneGeometry(W, 16, 5, 6); jitter(lip, 0.6, 2);
       const lm = addMesh(g, lip, mats.rock, 0, -8, zCornerFar, true); lm.rotation.y = Math.PI;
       const glow = addMesh(g, new THREE.PlaneGeometry(W, PIT), mats.abyss, 0, -15.5, (zCornerFar + zBack) / 2, true);
       glow.rotation.x = -Math.PI / 2;
@@ -500,7 +509,7 @@
       }
     } else if (endType === 'spikes') {
       // A pit of spikes straight on, behind a low warning lip.
-      const back = new THREE.PlaneGeometry(W + 1, H + 1, 4, 3); jitter(back, 0.5, 2);
+      const back = new THREE.PlaneGeometry(W, H, 4, 3); jitter(back, 0.5, 2);
       addMesh(g, back, mats.rock, 0, H / 2, zBack, true);
       addMesh(g, new THREE.BoxGeometry(W, 0.18, 0.35), mats.stone, 0, 0.09, zCornerFar, true);
       for (let z = zCornerFar - 0.6; z > zBack + 0.3; z -= 0.72) {
@@ -512,13 +521,15 @@
       }
     } else {
       // A plain dead-end wall with some rubble at its foot.
-      const back = new THREE.PlaneGeometry(W + 1, H + 1, 5, 4); jitter(back, 0.55, 2);
+      const back = new THREE.PlaneGeometry(W, H, 5, 4); jitter(back, 0.55, 2);
       addMesh(g, back, mats.rock, 0, H / 2, zEnd, true);
       for (let i = 0; i < 4; i++) {
         const r = addMesh(g, geos.rubble, mats.rubble, (rand() - 0.5) * (W - 1.5), 0.15, zEnd + 0.5 + rand() * 0.4);
         r.scale.setScalar(0.35 + rand() * 0.3); r.rotation.set(rand() * 3, rand() * 3, 0);
       }
     }
+    // Stone posts framing the turn.
+    for (const zp of [zCornerNear, zCornerFar]) addMesh(g, geos.post, mats.stone, ts * W / 2, H / 2, zp).rotation.y = (rand() - 0.5) * 0.12;
     // Arrow sign on the far wall pointing the way.
     const arrow = addMesh(g, arrowGeo, mats.sign, 0, 2.6, zEnd + 0.4);
     arrow.scale.set(ts * 0.9, 0.9, 0.9);
