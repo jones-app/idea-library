@@ -444,7 +444,10 @@
 
   function toast(t) { var x = $('toast'); x.textContent = t; x.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { x.classList.remove('on'); }, 1600); }
   /** Another device writes only with the review code; this computer never needs it. */
-  function locked() { return !!(S && S.needsCode && !stored('code')); }
+  function locked() { return STATIC || !!(S && S.needsCode && !stored('code')); }
+  /** The read-only copy on the library site (built by build-review.mjs): static files next to the page, no writes. */
+  var STATIC = !!window.REVIEW_STATIC, ROOT = STATIC ? '' : '/';
+  function exampleUrl(id) { return ROOT + 'examples/' + id + '.html'; }
 
   // ---------- Filters ----------
   // Every word must appear in the example's own text. Capabilities count only when a word names one exactly:
@@ -539,7 +542,7 @@
   // "#/<id>" is one example (plain "#<id>" from older links works too), anything else the overview, "#code=…" unlocks.
   function route() {
     var h = location.hash, code = /^#code=([a-z2-9]{8})$/i.exec(h);
-    if (code) { history.replaceState(null, '', location.pathname); unlock(code[1]); h = ''; }
+    if (code && !STATIC) { history.replaceState(null, '', location.pathname); unlock(code[1]); h = ''; }
     var m = /^#\/?([a-z0-9-]+)$/.exec(h), e = m && byId(m[1]);
     if (e) showReview(e.id); else showOverview();
   }
@@ -573,9 +576,9 @@
     cur = byId(id); if (!cur) return;
     if (location.hash !== '#/' + id) history.replaceState(null, '', '#/' + id);
     if (!keepFrame || !$('frame')) makeFrame();
-    if (!cur.page && !(cur.id in prompts)) fetch('/api/prompt?id=' + encodeURIComponent(cur.id)).then(function (r) { return r.json(); }).then(function (j) { prompts[id] = j.prompt || ''; if (cur && cur.id === id) $('full').textContent = prompts[id]; }).catch(function () {});
+    if (!cur.page && !(cur.id in prompts)) (STATIC ? allPrompts().then(function (all) { return { prompt: all[id] }; }) : fetch('/api/prompt?id=' + encodeURIComponent(cur.id)).then(function (r) { return r.json(); })).then(function (j) { prompts[id] = j.prompt || ''; if (cur && cur.id === id) $('full').textContent = prompts[id]; }).catch(function () {});
     render(); renderMeta();
-    var st = state(cur); $('vTitle').textContent = cur.title; $('vStatus').className = 'dot ' + st; $('vStatus').title = label(st); $('vOpen').href = '/examples/' + cur.id + '.html';
+    var st = state(cur); $('vTitle').textContent = cur.title; $('vStatus').className = 'dot ' + st; $('vStatus').title = label(st); $('vOpen').href = exampleUrl(cur.id);
     var btn = document.querySelector('li button[aria-current="true"]'); if (btn) btn.scrollIntoView({ block: 'nearest' });
   }
   // A new frame for every example and reload: loading another page into the same frame adds browser-history
@@ -586,7 +589,7 @@
     f.id = 'frame'; f.title = 'Example preview';
     f.setAttribute('allow', 'accelerometer; gyroscope; magnetometer; camera; microphone; geolocation; fullscreen; clipboard-write; autoplay; screen-wake-lock');
     f.addEventListener('load', frameLoaded);
-    f.src = '/examples/' + cur.id + '.html?v=' + cur.version + '-' + cur.hash + (fresh ? '&t=' + Date.now() : '');
+    f.src = exampleUrl(cur.id) + '?v=' + cur.version + '-' + cur.hash + (fresh ? '&t=' + Date.now() : '');
     if (old) old.replaceWith(f); else $('phone').append(f);
   }
   function dropFrame() { stopPick('quiet'); var f = $('frame'); if (f) f.remove(); }
@@ -738,10 +741,11 @@
   function renderMeta() {
     // The phone keeps the example's facts in the About fold (placeAbout), so that is emptied along with the review.
     var e = cur, m = $('metaBody'); m.textContent = ''; $('aboutBody').textContent = ''; renderPrompt();
-    var head = el('div', 'head'), open = el('a', 'btn icon'); open.href = '/examples/' + e.id + '.html'; open.target = '_blank'; open.rel = 'noreferrer'; open.title = 'Open in a new tab'; open.setAttribute('aria-label', 'Open in a new tab'); open.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+    var head = el('div', 'head'), open = el('a', 'btn icon'); open.href = exampleUrl(e.id); open.target = '_blank'; open.rel = 'noreferrer'; open.title = 'Open in a new tab'; open.setAttribute('aria-label', 'Open in a new tab'); open.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
     var hide = el('button', 'btn icon collapse'); hide.type = 'button'; hide.dataset.collapse = 'meta'; hide.title = 'Hide the details ( ] )'; hide.setAttribute('aria-label', 'Hide the details'); hide.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path d="m8 10 2 2-2 2"/></svg>';
     var info = el('div', 'info'); head.append(el('h1', '', e.title), open, hide); info.append(head, el('div', 'muted', e.region + ' · ' + e.id), el('div', '', e.summary));
     if (e.caveat) info.append(el('div', 'caveat', '⚠︎ ' + e.caveat));
+    if (e.proposal) { var pr = el('a', 'src', 'Pull request #' + e.proposal.number + ' ↗'); pr.href = e.proposal.url; pr.target = '_blank'; pr.rel = 'noreferrer'; info.append(pr); }
     m.append(info);
     // The review is its own block: after the facts on a computer, first in the phone's sheet (see the stylesheet), so it
     // is what shows at the sheet's resting height.
@@ -794,6 +798,12 @@
   }
   function unlockBox() {
     var box = el('div', 'unlock');
+    if (STATIC) {
+      // Nothing is written from here: proposals are approved (or sent back) on their pull request.
+      box.append(el('div', '', cur && cur.proposal ? 'Read-only copy. Approve this example on its pull request, or leave a comment there.' : 'Read-only copy. Verdicts are written with npm run review in a checkout of the library.'));
+      if (cur && cur.proposal) { var go = el('a', 'btn', 'Review #' + cur.proposal.number + ' on GitHub ↗'); go.href = cur.proposal.url + '/files'; go.target = '_blank'; go.rel = 'noreferrer'; box.append(go); }
+      return box;
+    }
     box.append(el('div', '', S.reviewsOpen ? 'To review from this device, enter the review code printed in the terminal running the review server. You only need to do this once.' : 'Too many wrong codes: restart the review server to try again.'));
     if (!S.reviewsOpen) return box;
     var row = el('div', 'row'), inp = el('input'), b = el('button', 'btn', 'Unlock');
@@ -1466,8 +1476,10 @@
   });
   applySizes();
 
+  var promptsOnce = null;
+  function allPrompts() { return promptsOnce || (promptsOnce = fetch('prompts.json').then(function (r) { return r.json(); })); }
   function load() {
-    return fetch('/api/state').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+    return fetch(STATIC ? 'state.json' : '/api/state', STATIC ? { cache: 'no-cache' } : undefined).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
       S = j; fillSelects();
       if (cur) cur = byId(cur.id) || cur;
       if (view === 'review' && cur) select(cur.id, true); else render();

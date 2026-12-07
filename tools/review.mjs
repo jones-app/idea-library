@@ -129,7 +129,7 @@ async function storageScript(id) {
 }
 
 /** The example's HTML with the storage script ahead of everything else. */
-async function examplePage(id) {
+export async function examplePage(id) {
   const proposed = proposal(id);
   const html = proposed ? proposed.html : readFileSync(reviewFile(id), 'utf8');
   const script = await storageScript(id);
@@ -187,9 +187,10 @@ function changedTimes(ids) {
 
 /** The full prompt of each idea, kept from the last state() so /api/prompt need not rebuild the catalogue. */
 let fullPrompts = {};
+export const prompts = () => fullPrompts;
 
 /** Bring versions and capabilities up to date with the files, then describe everything. */
-async function state(req) {
+export async function state(req) {
   const current = readManifest();
   const next = buildManifest(current);
   if (JSON.stringify(current) !== JSON.stringify(next)) writeManifest(next);
@@ -375,7 +376,8 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
+// Imported (by build-review.mjs, for the read-only copy on the library site), it only lends state() and examplePage().
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) server.listen(PORT, HOST, () => {
   console.log(`Example review on http://127.0.0.1:${PORT}  (Ctrl+C to stop)`);
   if (!PHONE) return;
   const lan = lanAddresses();

@@ -2,6 +2,13 @@
 # every change to main, through the jones-library Worker (wrangler.jsonc). The
 # front page forwards to the idea atlas on the Jones website.
 #
+# It also publishes a read-only review page at /review/ (tools/build-review.mjs):
+# every example with its review state, plus the examples proposed in open pull
+# requests, each linking to its pull request. So it runs again whenever a pull
+# request opens, changes or closes. That run checks out main, never the pull
+# request's code; the proposals are read through the GitHub API, and only from
+# branches of this repository (not forks).
+#
 # Needs one repository secret, and does nothing until it is set:
 #   CLOUDFLARE_API_TOKEN  a token for the Jones Cloudflare account with
 #                         "Workers Scripts: Edit" on the account and
@@ -12,10 +19,14 @@ name: Publish library
 on:
   push:
     branches: [main]
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
+    paths: ['ideas/**']
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: deploy
@@ -39,6 +50,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.credentials.outputs.ready == 'true'
         with:
+          ref: main
+          fetch-depth: 0 # when each example last changed, for the review page
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: steps.credentials.outputs.ready == 'true'
@@ -46,7 +59,12 @@ jobs:
           node-version: 22
       - name: Build
         if: steps.credentials.outputs.ready == 'true'
-        run: node scripts/build.mjs
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/build.mjs
+          node tools/build-review.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Deploy
         if: steps.credentials.outputs.ready == 'true'
         run: npx --yes wrangler@4 deploy

@@ -68,6 +68,8 @@ export function proposals() {
         } catch {}
         list.push({
           id: proposalId(pr.number, ideaId), ideaId, number: pr.number, url: pr.html_url, prTitle: pr.title, sha, html, idea,
+          // A branch of this repository, so pushed by someone with write access (not a fork).
+          fromRepo: pr.head.repo?.full_name === REPO_NAME,
           info: { version: 1, hash: hashOf(html), updated: pr.updated_at.slice(0, 10), description: descriptionOf(html), capabilities: detectCapabilities(html) },
         });
       }
