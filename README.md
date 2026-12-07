@@ -4,9 +4,11 @@ Prompts for small, interactive pages you can ask an AI to build, like a recipe
 box, a habit tracker or a tiny game, and then keep and use offline in
 [Jones](https://jones.expo.app/).
 
-**Browse them at [library.artifacts.locker](https://library.artifacts.locker/).**
-Every idea opens straight in Claude with its prompt filled in, and most have an
-example page made from that prompt.
+**Browse them in the [idea atlas](https://jones.expo.app/ideas) on the Jones
+website.** Every idea opens straight in Claude with its prompt filled in, most
+have an example page made from that prompt, and the **Approved** filter shows
+the ones whose example was tested by hand. (library.artifacts.locker forwards
+there.)
 
 ## Contribute
 
@@ -29,14 +31,15 @@ ideas/<id>/idea.json     one idea: title, summary, prompt with {{blanks}}, blank
 ideas/<id>/example.html  an example page made from the prompt (optional)
 regions.json             the categories, the same ones the app uses
 scripts/validate.mjs     checks every idea (runs on every pull request)
-scripts/build.mjs        builds the gallery and ideas.json into site/
+scripts/build.mjs        builds ideas.json, the examples and the redirect into site/
 scripts/from-issue.mjs   turns an issue form into an idea (run by a workflow)
 ```
 
 `idea.json` uses the same format as the Idea Atlas in the Jones app, and the
-gallery publishes the full set as
-[`ideas.json`](https://library.artifacts.locker/ideas.json). New ideas reach
-the app through its regular releases. The app doesn't download them live.
+full set is published as
+[`ideas.json`](https://library.artifacts.locker/ideas.json). Merged ideas and
+prompt changes are brought into the atlas on the website, and into the app
+with its regular releases. The app doesn't download them live.
 
 Everything runs on Node 20 or later with no dependencies:
 
@@ -50,5 +53,5 @@ node scripts/build.mjs   # then open site/index.html
 The ideas, prompts and example pages (everything under `ideas/`, and
 `regions.json`) are dedicated to the public domain under
 [CC0 1.0](LICENSE). Anyone can use, change and share them, in apps or
-anywhere else, with no attribution required. The gallery and workflow code
+anywhere else, with no attribution required. The build and workflow code
 (`scripts/` and `.github/`) is under the [MIT License](LICENSE-CODE).

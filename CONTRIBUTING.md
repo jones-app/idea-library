@@ -53,13 +53,13 @@ to `scripts/` and `.github/` are under the [MIT License](LICENSE-CODE).
 
 `ideas/<id>/example.html` is optional: a page an AI made from the prompt, as one
 self-contained HTML file under 1 MB. Maintainers review examples before
-merging, because they run as ordinary web pages on the gallery site.
+merging, because they run as ordinary web pages on library.artifacts.locker.
 
 ## With git
 
 ```sh
 node scripts/validate.mjs   # lists anything that needs fixing
-node scripts/build.mjs      # builds the gallery into site/
+node scripts/build.mjs      # builds ideas.json and the examples into site/
 ```
 
 Open a pull request against `main`. The same checks run on it automatically.
