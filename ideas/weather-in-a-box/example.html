@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A tiny landscape in a glass box: drag clouds, squeeze out rain or snow, blow wind and turn the seasons.">
+<meta name="jones:icon" content="⛅">
+<title>Weather in a Box</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root { color-scheme: light dark; --bg: #e6edf2; --bg2: #cfdbe4; --surface: rgba(255,255,255,.78); --fg: #1b2833; --muted: #52616d; --accent: #2f7fb8; --on-accent: #fff; --border: rgba(27,40,51,.14); --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --radius: 14px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); }
+  :root[data-jones-look] { --bg: var(--j-ink); --bg2: var(--j-soil); --surface: var(--j-crate); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --font: var(--j-font-body); --radius: var(--j-radius); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: radial-gradient(120% 80% at 50% 35%, var(--bg) 0%, var(--bg2) 100%) fixed; background-color: var(--bg); color: var(--fg); font: 14px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  .top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
+  .chip { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-weight: 600; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 100%; overflow-wrap: anywhere; }
+  .hint { margin: 0; font-size: 12px; color: var(--muted); max-width: 340px; transition: opacity .4s; }
+  .bar { position: fixed; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 560px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .bar button { flex: none; min-height: 42px; min-width: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: transparent; color: var(--fg); font: 600 14px var(--font); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .bar button:active { transform: scale(.96); }
+  .bar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .fog { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 6px 0 10px; border: 1px solid var(--border); border-radius: 11px; font-weight: 600; flex: 1 1 150px; max-width: 230px; }
+  .fog input { flex: 1; min-width: 0; accent-color: var(--accent); height: 32px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .msg { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 120px); transform: translate(-50%, 12px); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; display: flex; align-items: center; gap: 12px; background: var(--fg); color: var(--bg); border-radius: 12px; padding: 6px 6px 6px 14px; pointer-events: none; max-width: calc(100% - 24px); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .toast button { min-height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 600 14px var(--font); }
+  @media (prefers-reduced-motion: reduce) { .toast, .hint { transition: opacity .15s; } .toast, .toast.on { transform: translate(-50%, 0); } .bar button:active { transform: none; } }
+</style>
+</head>
+<body>
+<div class="top"><div class="chip" id="status" aria-live="polite">🌸 Spring · 12°</div><p class="hint" id="hint">Drag a cloud · hold it to squeeze out rain · swipe the grass for wind · drag the sun · drag the sky to turn</p></div>
+<div class="bar">
+  <button type="button" id="season" aria-label="Next season">🌸 Spring</button>
+  <button type="button" id="addCloud">☁️ Cloud</button>
+  <button type="button" id="storm">⛈️ Storm</button>
+  <button type="button" id="reset" aria-label="Reset the scene">↺</button>
+  <label class="fog">🌫️ <span>Fog</span><input type="range" id="fog" min="0" max="100" aria-label="Fog"></label>
+  <button type="button" id="sound" aria-pressed="false" aria-label="Sound">🔈</button>
+  <button type="button" id="pause" aria-pressed="false" aria-label="Pause">⏸</button>
+</div>
+<div class="toast" id="toast" role="status"><span id="toastText">Scene reset</span><button type="button" id="undo">Undo</button></div>
+<script>
+(function () {
+  'use strict';
+  // Saved data (all in this artifact's localStorage):
+  //   weatherbox:scene  JSON { v, season, sunAz, sunEl, fog, lake, clouds[{x,z,mass,water}], cam{th,ph,zoom} }
+  //   weatherbox:snow   the snow lying on the land, one letter per grid point
+  //   weatherbox:sound  "on" or "off"
+  var KEY = 'weatherbox:scene', SNOW_KEY = 'weatherbox:snow', SOUND_KEY = 'weatherbox:sound';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  function msg(text) { var d = document.createElement('div'); d.className = 'msg'; d.textContent = text; document.body.appendChild(d); }
+  if (typeof THREE === 'undefined') { msg('The 3D library didn’t load. Open this once with a connection and it will work offline after that.'); return; }
+
+  // ---------- state ----------
+  var SEASONS = [
+    { name: 'Spring', icon: '🌸', temp: 11, grass: [.47, .74, .33], land: [.42, .64, .29], crown: [.55, .8, .38], conifer: [.2, .43, .25], flowers: 1, crownScale: 1 },
+    { name: 'Summer', icon: '☀️', temp: 24, grass: [.36, .64, .22], land: [.38, .58, .23], crown: [.25, .55, .22], conifer: [.15, .37, .2], flowers: .6, crownScale: 1 },
+    { name: 'Autumn', icon: '🍂', temp: 7, grass: [.66, .62, .3], land: [.55, .52, .28], crown: [.88, .46, .16], conifer: [.17, .36, .22], flowers: .05, crownScale: .95 },
+    { name: 'Winter', icon: '❄️', temp: -5, grass: [.56, .58, .47], land: [.5, .52, .45], crown: [.42, .34, .28], conifer: [.17, .31, .25], flowers: 0, crownScale: .5 }
+  ];
+  function defaults() {
+    return { v: 1, season: 0, sunAz: 2.1, sunEl: 1.0, fog: 10, lake: .55, clouds: [{ x: -1.6, z: 1, mass: 1, water: .8 }, { x: 1.8, z: -1.2, mass: 1.3, water: .6 }, { x: -.5, z: -2.6, mass: .9, water: .4 }], cam: { th: .62, ph: 1.08, zoom: 1 } };
+  }
+  function num(v, lo, hi, d) { return typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+  function clean(o) {
+    var d = defaults(); if (!o || typeof o !== 'object') return d;
+    var s = { v: 1, season: Math.round(num(o.season, 0, 3, 0)), sunAz: num(o.sunAz, -100, 100, d.sunAz), sunEl: num(o.sunEl, -.4, 1.45, d.sunEl), fog: num(o.fog, 0, 100, d.fog), lake: num(o.lake, 0, 1, d.lake), clouds: [], cam: d.cam };
+    if (Array.isArray(o.clouds)) o.clouds.slice(0, 7).forEach(function (c) { if (c && typeof c === 'object') s.clouds.push({ x: num(c.x, -4, 4, 0), z: num(c.z, -4, 4, 0), mass: num(c.mass, .5, 4, 1), water: num(c.water, 0, 4, .5) }); });
+    if (o.cam && typeof o.cam === 'object') s.cam = { th: num(o.cam.th, -1000, 1000, d.cam.th), ph: num(o.cam.ph, .3, 1.45, d.cam.ph), zoom: num(o.cam.zoom, .55, 1.7, 1) };
+    return s;
+  }
+  function read(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function write(key, v) { try { localStorage.setItem(key, v); return true; } catch (e) { return false; } }
+  var S, raw = read(KEY);
+  if (raw == null) S = defaults();
+  else { try { var parsed = JSON.parse(raw); if (parsed && typeof parsed.v === 'number' && parsed.v > 1) { write(KEY + ':newer', raw); S = defaults(); } else S = clean(parsed); } catch (e) { if (read(KEY + ':unreadable') == null) write(KEY + ':unreadable', raw); S = defaults(); } }
+  var soundOn = read(SOUND_KEY) === 'on';
+
+  // ---------- renderer ----------
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { msg('This device couldn’t start 3D graphics (WebGL), so the glass box can’t be shown here.'); return; }
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  var canvas = renderer.domElement; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'A miniature landscape in a glass box with clouds you can drag'); canvas.tabIndex = 0;
+  document.body.insertBefore(canvas, document.body.firstChild);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(42, 1, .3, 200);
+  var TARGET = new THREE.Vector3(0, 1.2, 0);
+
+  // ---------- noise and land ----------
+  function hash2(i, j) { var s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }
+  function vn(x, z) { var i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz); var a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+  function fbm(x, z) { return vn(x, z) * .55 + vn(x * 2.1 + 9, z * 2.1) * .3 + vn(x * 4.3, z * 4.3 + 4) * .15; }
+  var LAKE_X = 2, LAKE_Z = 1.3;
+  function H(x, z) {
+    var h = .42 + (fbm(x * .45 + 3, z * .45 + 7) - .5) * .32, dx, dz;
+    dx = x + 2.4; dz = z + 2.5; h += 3.5 * Math.exp(-(dx * dx + dz * dz) / 3.1) * (.75 + .55 * fbm(x * 1.3, z * 1.3));
+    dx = x + .1; dz = z + 3.9; h += 2.1 * Math.exp(-(dx * dx * .6 + dz * dz * 1.4) / 1.6) * (.8 + .4 * fbm(x * 1.7 + 5, z * 1.7));
+    dx = x + 4.2; dz = z - .4; h += 1.3 * Math.exp(-(dx * dx * 1.5 + dz * dz * .5) / 2);
+    dx = x - LAKE_X; dz = z - LAKE_Z; h -= 1.45 * Math.exp(-(dx * dx + dz * dz * 1.25) / 2.8);
+    return h;
+  }
+  function waterY() { return -.38 + S.lake * .42; }
+  var HALF = 5, SEG = 80, STEP = 2 * HALF / SEG, BOTTOM = -1.6, NV = (SEG + 1) * (SEG + 1);
+  var landGeo = new THREE.PlaneGeometry(2 * HALF, 2 * HALF, SEG, SEG); landGeo.rotateX(-Math.PI / 2);
+  var lp = landGeo.attributes.position, heights = new Float32Array(NV);
+  for (var i = 0; i < NV; i++) { heights[i] = H(lp.getX(i), lp.getZ(i)); lp.setY(i, heights[i]); }
+  landGeo.computeVertexNormals();
+  var landCol = new Float32Array(NV * 3); landGeo.setAttribute('color', new THREE.BufferAttribute(landCol, 3));
+  var land = new THREE.Mesh(landGeo, new THREE.MeshLambertMaterial({ vertexColors: true })); land.receiveShadow = true; scene.add(land);
+  var snow = new Float32Array(NV), snowDirty = false, landDirty = true;
+  (function () { var t = read(SNOW_KEY); if (typeof t === 'string' && t.length === NV) for (var i = 0; i < NV; i++) { var c = t.charCodeAt(i) - 97; snow[i] = c >= 0 && c <= 25 ? c / 25 : 0; } })();
+  function gridIndex(x, z) { var c = Math.round((x + HALF) / STEP), r = Math.round((z + HALF) / STEP); if (c < 0 || r < 0 || c > SEG || r > SEG) return -1; return r * (SEG + 1) + c; }
+  // Soil cross-section on the four sides, like a cut-away diorama.
+  (function () {
+    var pos = [], col = [], idx = [], n = 0;
+    function edge(fn) {
+      var start = n;
+      for (var k = 0; k <= SEG; k++) {
+        var p = fn(k), h = H(p[0], p[1]);
+        pos.push(p[0], h, p[1], p[0], Math.min(h, -.35), p[1], p[0], BOTTOM, p[1]);
+        col.push(.3, .2, .13, .45, .32, .21, .36, .33, .31); n += 3;
+      }
+      for (k = 0; k < SEG; k++) { var a = start + k * 3, b = a + 3; idx.push(a, a + 1, b, b, a + 1, b + 1, a + 1, a + 2, b + 1, b + 1, a + 2, b + 2); }
+    }
+    edge(function (k) { return [-HALF + k * STEP, HALF]; });
+    edge(function (k) { return [HALF - k * STEP, -HALF]; });
+    edge(function (k) { return [HALF, HALF - k * STEP]; });
+    edge(function (k) { return [-HALF, -HALF + k * STEP]; });
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); scene.add(m);
+  })();
+
+  // ---------- water ----------
+  var waterGeo = new THREE.PlaneGeometry(2 * HALF - .04, 2 * HALF - .04, 40, 40); waterGeo.rotateX(-Math.PI / 2);
+  var waterMat = new THREE.MeshPhongMaterial({ color: 0x3f8fb8, specular: 0xffffff, shininess: 90, transparent: true, opacity: .78 });
+  var water = new THREE.Mesh(waterGeo, waterMat); water.receiveShadow = true; scene.add(water);
+  var wpos = waterGeo.attributes.position, wbase = new Float32Array(wpos.count * 2);
+  for (i = 0; i < wpos.count; i++) { wbase[i * 2] = wpos.getX(i); wbase[i * 2 + 1] = wpos.getZ(i); }
+
+  // ---------- wind shader shared by grass and trees ----------
+  var U = { time: { value: 0 }, wind: { value: new THREE.Vector2() }, gust: { value: new THREE.Vector3(0, 0, 0) }, gustDir: { value: new THREE.Vector2(1, 0) } };
+  function windy(mat, bend) {
+    var ub = { value: bend };
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uGust = U.gust; sh.uniforms.uGustDir = U.gustDir; sh.uniforms.uBend = ub;
+      sh.vertexShader = 'uniform float uTime; uniform vec2 uWind; uniform vec3 uGust; uniform vec2 uGustDir; uniform float uBend;\n' + sh.vertexShader.replace('#include <project_vertex>', [
+        'vec4 mvPosition = vec4( transformed, 1.0 );',
+        '#ifdef USE_INSTANCING', 'mvPosition = instanceMatrix * mvPosition;', '#endif',
+        'float bh = max( position.y, 0.0 ) * uBend;',
+        'float ph = mvPosition.x * 1.7 + mvPosition.z * 1.3;',
+        'vec2 gd = mvPosition.xz - uGust.xy;',
+        'vec2 wv = uWind + uGustDir * uGust.z * exp( -dot( gd, gd ) * 0.5 );',
+        'vec2 w = wv * bh * bh * 0.9 + vec2( sin( uTime * 2.1 + ph ), cos( uTime * 1.6 + ph * 1.3 ) ) * ( 0.025 + 0.06 * length( wv ) ) * bh;',
+        // Bend no further than 0.7 of the height above the base, and stay inside the box.
+        'vec4 base = vec4( 0.0, 0.0, 0.0, 1.0 );',
+        '#ifdef USE_INSTANCING', 'base = instanceMatrix * base;', '#endif',
+        'float hl = max( mvPosition.y - base.y, 0.0 ), wl = length( w ), cap = hl * 0.7;',
+        'if ( wl > cap ) w *= cap / max( wl, 1e-5 );',
+        'mvPosition.xz = clamp( mvPosition.xz + w, vec2( -' + (HALF - .03).toFixed(2) + ' ), vec2( ' + (HALF - .03).toFixed(2) + ' ) );',
+        'mvPosition.y -= hl - sqrt( max( hl * hl - dot( w, w ), 0.0 ) );',
+        'mvPosition = modelViewMatrix * mvPosition;',
+        'gl_Position = projectionMatrix * mvPosition;'
+      ].join('\n'));
+    };
+    return mat;
+  }
+
+  // Seeded random, so the landscape is the same every time.
+  var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
+
+  // ---------- trees ----------
+  function mergeGeos(list) {
+    var pos = [], nor = [];
+    list.forEach(function (g) { g = g.index ? g.toNonIndexed() : g; pos.push.apply(pos, g.attributes.position.array); nor.push.apply(nor, g.attributes.normal.array); });
+    var out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return out;
+  }
+  var trees = [];
+  (function () {
+    var tries = 0;
+    while (trees.length < 58 && tries++ < 6000) {
+      var x = (rnd() * 2 - 1) * 4.6, z = (rnd() * 2 - 1) * 4.6, h = H(x, z);
+      var mask = Math.exp(-((x - 2.9) * (x - 2.9) + (z + 2.4) * (z + 2.4)) / 4) + .7 * Math.exp(-((x + 3.7) * (x + 3.7) + (z - 3.2) * (z - 3.2)) / 1.6) + .12;
+      if (h < -.05 || h > 1.55 || rnd() > mask) continue;
+      var ok = true; for (var k = 0; k < trees.length; k++) { var dx = trees[k].x - x, dz = trees[k].z - z; if (dx * dx + dz * dz < .16) { ok = false; break; } }
+      if (ok) trees.push({ x: x, z: z, y: h - .03, s: .65 + rnd() * .55, r: rnd() * 6.28, conifer: rnd() < .55 || h > 1.1 });
+    }
+  })();
+  var coni = trees.filter(function (t) { return t.conifer; }), deci = trees.filter(function (t) { return !t.conifer; });
+  var trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .07, .5, 6).translate(0, .25, 0), windy(new THREE.MeshLambertMaterial({ color: 0x5b3f2a }), .1), trees.length);
+  var coniMesh = new THREE.InstancedMesh(mergeGeos([new THREE.ConeGeometry(.42, .7, 7).translate(0, .55, 0), new THREE.ConeGeometry(.33, .6, 7).translate(0, .86, 0), new THREE.ConeGeometry(.22, .5, 7).translate(0, 1.13, 0)]), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .14), coni.length);
+  var deciMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.4, 1).translate(0, .82, 0), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .16), deci.length);
+  [trunkMesh, coniMesh, deciMesh].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+  trees.forEach(function (t, k) { dummy.position.set(t.x, t.y, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); trunkMesh.setMatrixAt(k, dummy.matrix); });
+  coni.forEach(function (t, k) { dummy.position.set(t.x, t.y, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); coniMesh.setMatrixAt(k, dummy.matrix); coniMesh.setColorAt(k, tmpC.setScalar(.85 + rnd() * .3)); });
+  deci.forEach(function (t, k) { deciMesh.setColorAt(k, tmpC.setScalar(.82 + rnd() * .3)); });
+  var lastCrown = -1;
+  function placeCrowns(scale) {
+    if (Math.abs(scale - lastCrown) < .005) return; lastCrown = scale;
+    deci.forEach(function (t, k) { dummy.position.set(t.x, t.y + (1 - scale) * .25 * t.s, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.set(t.s * scale, t.s * (.4 + .6 * scale), t.s * scale); dummy.updateMatrix(); deciMesh.setMatrixAt(k, dummy.matrix); });
+    deciMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- grass and flowers ----------
+  var bladeGeo = new THREE.BufferGeometry(), bw = .035;
+  bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute([-bw, 0, 0, bw, 0, 0, -bw * .6, .5, 0, bw * .6, .5, 0, 0, 1, 0], 3));
+  bladeGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  bladeGeo.setAttribute('color', new THREE.Float32BufferAttribute([.62, .62, .62, .62, .62, .62, .88, .88, .88, .88, .88, .88, 1.1, 1.1, 1.1], 3));
+  bladeGeo.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  var grassPts = [];
+  (function () {
+    var tries = 0;
+    while (grassPts.length < 2600 && tries++ < 40000) {
+      var x = (rnd() * 2 - 1) * 4.9, z = (rnd() * 2 - 1) * 4.9, h = H(x, z);
+      if (h < -.12 || h > 1.25) continue;
+      var w = Math.exp(-((x + 1) * (x + 1) + (z - 2.4) * (z - 2.4)) / 7) + .3; if (rnd() > w) continue;
+      grassPts.push([x, h, z]);
+    }
+  })();
+  // Unlit, so both sides of a blade look the same; its brightness follows the sun in the loop.
+  var grass = new THREE.InstancedMesh(bladeGeo, windy(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), 1), grassPts.length);
+  grassPts.forEach(function (p, k) { dummy.position.set(p[0], p[1] - .02, p[2]); dummy.rotation.set(0, rnd() * 6.28, 0); dummy.scale.set(1, .14 + rnd() * .16, 1); dummy.updateMatrix(); grass.setMatrixAt(k, dummy.matrix); grass.setColorAt(k, tmpC.setScalar(.8 + rnd() * .35)); });
+  grass.receiveShadow = true; scene.add(grass);
+  var FLOWER_COLORS = [0xf48fb1, 0xfff176, 0xffffff, 0xb39ddb, 0xff8a65];
+  var flowerPts = grassPts.filter(function (p, k) { return k % 17 === 0 && p[1] < .9; });
+  var flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), flowerPts.length);
+  flowerPts.forEach(function (p, k) { flowers.setColorAt(k, tmpC.set(FLOWER_COLORS[k % FLOWER_COLORS.length])); });
+  scene.add(flowers);
+  var lastFlower = -1;
+  function placeFlowers(a) {
+    if (Math.abs(a - lastFlower) < .01) return; lastFlower = a; flowers.visible = a > .02;
+    flowerPts.forEach(function (p, k) { dummy.position.set(p[0], p[1] + .12 + (k % 3) * .03, p[2]); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(Math.max(.001, a)); dummy.updateMatrix(); flowers.setMatrixAt(k, dummy.matrix); });
+    flowers.instanceMatrix.needsUpdate = true;
+  }
+  // A few boulders on the slopes and shore.
+  (function () {
+    var rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.16, 0), new THREE.MeshPhongMaterial({ color: 0x8a8580, flatShading: true, shininess: 4, specular: 0x111111 }), 20), k = 0, tries = 0;
+    while (k < 20 && tries++ < 3000) { var x = (rnd() * 2 - 1) * 4.6, z = (rnd() * 2 - 1) * 4.6, h = H(x, z); if (!((h > 1 && h < 2.6) || (h > -.2 && h < .05))) continue; dummy.position.set(x, h, z); dummy.rotation.set(rnd() * 3, rnd() * 3, 0); dummy.scale.set(.6 + rnd(), .5 + rnd() * .6, .6 + rnd()); dummy.updateMatrix(); rocks.setMatrixAt(k++, dummy.matrix); }
+    rocks.count = k; rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
+  })();
+
+  // ---------- glass box, brass frame, wooden plinth ----------
+  var TOP = 6.2, gh = TOP - BOTTOM, gy = (TOP + BOTTOM) / 2, GW = 2 * HALF + .1;
+  var glassGeo = new THREE.BoxGeometry(GW, gh, GW);
+  var glassBack = new THREE.Mesh(glassGeo, new THREE.MeshPhongMaterial({ color: 0xd6eef5, specular: 0x777777, shininess: 120, transparent: true, opacity: .06, side: THREE.BackSide, depthWrite: false }));
+  var glassFront = new THREE.Mesh(glassGeo, new THREE.MeshPhongMaterial({ color: 0xe2f4fa, specular: 0xffffff, shininess: 200, transparent: true, opacity: .09, depthWrite: false }));
+  glassBack.position.y = glassFront.position.y = gy; glassBack.renderOrder = 1; glassFront.renderOrder = 20; scene.add(glassBack); scene.add(glassFront);
+  var edges = new THREE.LineSegments(new THREE.EdgesGeometry(glassGeo), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45 })); edges.position.y = gy; edges.renderOrder = 21; scene.add(edges);
+  var brass = new THREE.MeshPhongMaterial({ color: 0xb08a52, specular: 0xffe0a0, shininess: 70 });
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) { var p = new THREE.Mesh(new THREE.BoxGeometry(.13, gh, .13), brass); p.position.set(c[0] * GW / 2, gy, c[1] * GW / 2); p.castShadow = true; scene.add(p); });
+  [TOP, BOTTOM].forEach(function (y) {
+    var a = new THREE.Mesh(new THREE.BoxGeometry(GW + .13, .12, .13), brass), b = a.clone(), c = new THREE.Mesh(new THREE.BoxGeometry(.13, .12, GW + .13), brass), d = c.clone();
+    a.position.set(0, y, GW / 2); b.position.set(0, y, -GW / 2); c.position.set(GW / 2, y, 0); d.position.set(-GW / 2, y, 0); [a, b, c, d].forEach(function (m) { scene.add(m); });
+  });
+  var plinth = new THREE.Mesh(new THREE.BoxGeometry(GW + .9, .8, GW + .9), new THREE.MeshPhongMaterial({ color: 0x5e3f28, specular: 0x3a2a1c, shininess: 30 })); plinth.position.y = BOTTOM - .4; plinth.receiveShadow = true; scene.add(plinth);
+  function canvasTex(w, h, draw) { var c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); return t; }
+  var plate = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .42), new THREE.MeshPhongMaterial({ map: canvasTex(512, 68, function (g, w, h) { var gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e3c58a'); gr.addColorStop(1, '#a9844c'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = '#7a5a2c'; g.lineWidth = 4; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = '#4a3416'; g.font = '600 30px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('WEATHER IN A BOX', w / 2, h / 2 + 2); }), specular: 0xffe7b0, shininess: 60 }));
+  plate.position.set(0, BOTTOM - .4, GW / 2 + .451); scene.add(plate);
+  var tableShadow = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, function (g, w) { var gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(.55, 'rgba(0,0,0,.18)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); }), transparent: true, depthWrite: false }));
+  tableShadow.rotation.x = -Math.PI / 2; tableShadow.position.y = BOTTOM - .82; scene.add(tableShadow);
+
+  // ---------- light ----------
+  var hemi = new THREE.HemisphereLight(0xdfefff, 0x5a4a3a, .55); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  var sc = sun.shadow.camera; sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 40; sun.shadow.bias = -.0008; sun.shadow.normalBias = .02;
+  scene.add(sun); scene.add(sun.target);
+  var moon = new THREE.DirectionalLight(0x9fb6ff, 0); scene.add(moon);
+  var flash = new THREE.PointLight(0xd6e4ff, 0, 22, 1.5); flash.position.set(0, 5, 0); scene.add(flash);
+  var glowTex = canvasTex(128, 128, function (g, w) { var gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,240,200,.8)'); gr.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+  var sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff1c9, transparent: true, depthWrite: false })); sunGlow.scale.setScalar(2.6); scene.add(sunGlow);
+  var sunCore = new THREE.Mesh(new THREE.SphereGeometry(.32, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffe39a })); scene.add(sunCore);
+  var sunHit = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); scene.add(sunHit);
+  var moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xc9d8ff, transparent: true, depthWrite: false, opacity: 0 })); moonSprite.scale.setScalar(1.3); scene.add(moonSprite);
+  var SUN_R = 10.5, sunDir = new THREE.Vector3();
+
+  // ---------- clouds ----------
+  var puffGeo = new THREE.IcosahedronGeometry(1, 2), CLOUD_Y = 4.5, clouds = [], cloudId = 0;
+  function cloudR(c) { return .75 + Math.sqrt(c.mass) * .55; }
+  function makeCloud(d) {
+    var c = { id: ++cloudId, x: d.x, z: d.z, y: CLOUD_Y, tx: d.x, tz: d.z, mass: d.mass, water: Math.min(d.water, d.mass), squeeze: 0, rain: 0, tail: 0, vx: 0, vz: 0, group: new THREE.Group(), mat: new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1d2329, transparent: true, opacity: .96 }), puffs: [], hit: null };
+    buildCloud(c); scene.add(c.group); clouds.push(c); return c;
+  }
+  function buildCloud(c) {
+    while (c.group.children.length) c.group.remove(c.group.children[0]);
+    c.puffs = []; var R = cloudR(c), n = 5 + Math.round(c.mass * 2.2), s = c.id * 97 + 13;
+    function r() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+    for (var k = 0; k < n; k++) {
+      var a = r() * 6.28, d = (k === 0 ? 0 : .35 + r() * .65) * R * .72, size = (k === 0 ? .62 : .38 + r() * .3) * (.75 + Math.sqrt(c.mass) * .3);
+      var m = new THREE.Mesh(puffGeo, c.mat); m.position.set(Math.cos(a) * d, (r() - .3) * size * .6, Math.sin(a) * d * .7); m.scale.set(size, size * .78, size); m.castShadow = true;
+      c.puffs.push({ m: m, s: size, ph: r() * 6.28 }); c.group.add(m);
+    }
+    c.hit = new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); c.hit.scale.y = .6; c.hit.userData.cloud = c; c.group.add(c.hit);
+  }
+  function removeCloud(c) { scene.remove(c.group); c.mat.dispose(); c.hit.geometry.dispose(); clouds.splice(clouds.indexOf(c), 1); }
+  function darkness(c) { return Math.max(0, Math.min(1, (c.water / c.mass) * .55 + (c.mass - 1) * .28)); }
+
+  // ---------- particles: rain, snow, leaves, ripples, fog ----------
+  var MAXR = 1400, rainPos = new Float32Array(MAXR * 6), rainV = new Float32Array(MAXR * 3), nRain = 0;
+  var rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3)); rainGeo.setDrawRange(0, 0);
+  var rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb4d0ea, transparent: true, opacity: .75 })); rainLines.frustumCulled = false; scene.add(rainLines);
+  var dotTex = canvasTex(32, 32, function (g, w) { var gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.6, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+  var MAXS = 1200, snowPos = new Float32Array(MAXS * 3), snowV = new Float32Array(MAXS * 3), nSnow = 0;
+  var snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3)); snowGeo.setDrawRange(0, 0);
+  var snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .26, map: dotTex, transparent: true, depthWrite: false })); snowPts.frustumCulled = false; scene.add(snowPts);
+  var MAXB = 240, bitPos = new Float32Array(MAXB * 3), bitCol = new Float32Array(MAXB * 3), bitV = new Float32Array(MAXB * 4), nBit = 0;
+  var bitGeo = new THREE.BufferGeometry(); bitGeo.setAttribute('position', new THREE.BufferAttribute(bitPos, 3)); bitGeo.setAttribute('color', new THREE.BufferAttribute(bitCol, 3)); bitGeo.setDrawRange(0, 0);
+  var bits = new THREE.Points(bitGeo, new THREE.PointsMaterial({ size: .11, vertexColors: true, map: dotTex, transparent: true, depthWrite: false })); bits.frustumCulled = false; scene.add(bits);
+  var ripples = [], ringGeo = new THREE.RingGeometry(.05, .075, 20); ringGeo.rotateX(-Math.PI / 2);
+  for (i = 0; i < 26; i++) { var rm = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0, depthWrite: false })); rm.visible = false; scene.add(rm); ripples.push({ m: rm, t: 1 }); }
+  var nextRipple = 0;
+  var fogTex = canvasTex(128, 128, function (g, w) { var gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+  var fogs = [];
+  for (i = 0; i < 20; i++) { var fs = new THREE.Sprite(new THREE.SpriteMaterial({ map: fogTex, color: 0xeef3f6, transparent: true, depthWrite: false, opacity: 0 })); var fx = (rnd() * 2 - 1) * 3.4, fz = (rnd() * 2 - 1) * 3.4; fs.position.set(fx, Math.max(H(fx, fz), waterY()) + .35 + rnd() * .8, fz); fs.scale.setScalar(2.2 + rnd() * 1.6); fs.renderOrder = 15; scene.add(fs); fogs.push({ s: fs, ph: rnd() * 6.28 }); }
+  var bolt = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(14 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xf4f8ff, transparent: true })); bolt.visible = false; bolt.frustumCulled = false; scene.add(bolt);
+
+  // ---------- simulation state ----------
+  var wind = new THREE.Vector2(), gust = { x: 0, z: 0, dx: 1, dz: 0, a: 0 }, wet = 0, flashT = 0, boltT = 0, paused = false, simTime = 0;
+  var sv = S.season; // displayed season, eases toward S.season
+  var temp = SEASONS[S.season].temp, pal = {};
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mix3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+  function seasonBlend() {
+    var i0 = Math.floor(sv) % 4, i1 = (i0 + 1) % 4, t = sv - Math.floor(sv), a = SEASONS[i0], b = SEASONS[i1];
+    t = t * t * (3 - 2 * t);
+    pal = { grass: mix3(a.grass, b.grass, t), land: mix3(a.land, b.land, t), crown: mix3(a.crown, b.crown, t), conifer: mix3(a.conifer, b.conifer, t), flowers: lerp(a.flowers, b.flowers, t), crownScale: lerp(a.crownScale, b.crownScale, t), temp: lerp(a.temp, b.temp, t), winter: i0 === 3 ? 1 - t : i1 === 3 ? t : 0 };
+    temp = pal.temp;
+  }
+  function snowAvg() { var s = 0; for (var k = 0; k < NV; k += 7) s += snow[k]; return s / (NV / 7); }
+  function smooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  function colorLand() {
+    var nrm = landGeo.attributes.normal, wy = -.15, frost = pal.winter * .22;
+    for (var k = 0; k < NV; k++) {
+      var h = heights[k], ny = nrm.getY(k), x = lp.getX(k), z = lp.getZ(k), n = fbm(x * 1.6, z * 1.6) - .5, c;
+      c = [pal.land[0] + n * .12, pal.land[1] + n * .14, pal.land[2] + n * .06];
+      var forest = Math.exp(-((x - 2.9) * (x - 2.9) + (z + 2.4) * (z + 2.4)) / 4); c = mix3(c, [c[0] * .7, c[1] * .78, c[2] * .7], forest * .6);
+      c = mix3(c, [.8, .74, .55], smooth(wy + .2, wy + .02, h)); c = mix3(c, [.35, .33, .26], smooth(wy - .05, wy - .45, h));
+      c = mix3(c, [.5 + n * .1, .48 + n * .1, .46 + n * .1], Math.max(smooth(1.4, 2.2, h), smooth(.86, .7, ny) * smooth(.4, 1, h)));
+      var d = 1 - wet * .22; c[0] *= d; c[1] *= d; c[2] *= d;
+      var s = Math.min(1, snow[k] + frost * smooth(.3, 2.4, h)); c = mix3(c, [.95, .97, 1], smooth(.04, .55, s));
+      landCol[k * 3] = c[0]; landCol[k * 3 + 1] = c[1]; landCol[k * 3 + 2] = c[2];
+    }
+    landGeo.attributes.color.needsUpdate = true;
+  }
+  function addSnow(x, z, amt) {
+    var k = gridIndex(x, z); if (k < 0) return; var h = heights[k], ny = landGeo.attributes.normal.getY(k);
+    var a = amt * (1 + Math.max(0, h) * .45) * (ny < .7 ? .4 : 1), r = Math.floor(k / (SEG + 1)), c = k % (SEG + 1);
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) { var rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr > SEG || cc > SEG) continue; var j = rr * (SEG + 1) + cc; snow[j] = Math.min(1, snow[j] + a * (dr || dc ? .45 : 1)); }
+    snowDirty = landDirty = true;
+  }
+
+  // ---------- precipitation ----------
+  function spawnDrop(c, strength) {
+    var R = cloudR(c) * .7, a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * R, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d * .75, y = c.y - .35 - Math.random() * .3;
+    if (temp <= .5) { if (nSnow >= MAXS) return; var j = nSnow++ * 3; snowPos[j] = x; snowPos[j + 1] = y; snowPos[j + 2] = z; snowV[j] = (Math.random() - .5) * .3; snowV[j + 1] = -.7 - Math.random() * .4 * strength; snowV[j + 2] = Math.random() * 6.28; }
+    else { if (nRain >= MAXR) return; var k = nRain * 6, v = nRain * 3; nRain++; rainPos[k] = x; rainPos[k + 1] = y; rainPos[k + 2] = z; rainV[v] = wind.x * .6; rainV[v + 1] = -6 - Math.random() * 2; rainV[v + 2] = wind.y * .6; }
+  }
+  function ground(x, z) { var h = H(x, z), w = waterY(); return h < w ? w : h; }
+  function landed(x, z, isSnow) {
+    var h = H(x, z), w = waterY(), iced = pal.winter > .6 && temp < 0;
+    if (h < w) {
+      if (isSnow || iced) { if (iced) return; S.lake = Math.min(1, S.lake + .00012); return; }
+      S.lake = Math.min(1, S.lake + .0004); var r = ripples[nextRipple++ % ripples.length]; r.t = 0; r.m.visible = true; r.m.position.set(x, w + .01, z); return;
+    }
+    if (isSnow || (h > 2.3 && temp < 10)) { addSnow(x, z, .02); return; }
+    var k = gridIndex(x, z); if (k >= 0 && snow[k] > 0) { snow[k] = Math.max(0, snow[k] - .004); snowDirty = landDirty = true; }
+    wet = Math.min(1, wet + .0009); S.lake = Math.min(1, S.lake + .00008);
+  }
+  function stepRain(dt) {
+    for (var i = 0; i < nRain; i++) {
+      var k = i * 6, v = i * 3;
+      rainV[v] += (wind.x * 1.4 - rainV[v]) * dt * 2; rainV[v + 2] += (wind.y * 1.4 - rainV[v + 2]) * dt * 2;
+      var x = rainPos[k] + rainV[v] * dt, y = rainPos[k + 1] + rainV[v + 1] * dt, z = rainPos[k + 2] + rainV[v + 2] * dt;
+      var out = Math.abs(x) > HALF - .05 || Math.abs(z) > HALF - .05;
+      if (out || y <= ground(x, z)) {
+        if (!out) landed(x, z, false);
+        nRain--; if (i !== nRain) { rainPos.copyWithin(k, nRain * 6, nRain * 6 + 6); rainV.copyWithin(v, nRain * 3, nRain * 3 + 3); } i--; continue;
+      }
+      rainPos[k] = x; rainPos[k + 1] = y; rainPos[k + 2] = z; rainPos[k + 3] = x - rainV[v] * .05; rainPos[k + 4] = y + .3; rainPos[k + 5] = z - rainV[v + 2] * .05;
+    }
+    rainGeo.setDrawRange(0, nRain * 2); rainGeo.attributes.position.needsUpdate = true;
+  }
+  function stepSnow(dt) {
+    for (var i = 0; i < nSnow; i++) {
+      var j = i * 3; snowV[j + 2] += dt * 2.2;
+      var x = snowPos[j] + (snowV[j] + wind.x * .8 + Math.sin(snowV[j + 2]) * .25) * dt, y = snowPos[j + 1] + snowV[j + 1] * dt, z = snowPos[j + 2] + (wind.y * .8 + Math.cos(snowV[j + 2] * .8) * .25) * dt;
+      var out = Math.abs(x) > HALF - .05 || Math.abs(z) > HALF - .05;
+      if (out || y <= ground(x, z)) {
+        if (!out) landed(x, z, true);
+        nSnow--; if (i !== nSnow) { snowPos.copyWithin(j, nSnow * 3, nSnow * 3 + 3); snowV.copyWithin(j, nSnow * 3, nSnow * 3 + 3); } i--; continue;
+      }
+      snowPos[j] = x; snowPos[j + 1] = y; snowPos[j + 2] = z;
+    }
+    snowGeo.setDrawRange(0, nSnow); snowGeo.attributes.position.needsUpdate = true;
+  }
+  function spawnBit(x, y, z, col) {
+    if (nBit >= MAXB) return; var j = nBit * 3, q = nBit * 4; nBit++;
+    bitPos[j] = x; bitPos[j + 1] = y; bitPos[j + 2] = z; bitCol[j] = col[0]; bitCol[j + 1] = col[1]; bitCol[j + 2] = col[2];
+    bitV[q] = gust.dx * gust.a * 1.6 + (Math.random() - .5) * .4; bitV[q + 1] = .3 + Math.random() * .6; bitV[q + 2] = gust.dz * gust.a * 1.6 + (Math.random() - .5) * .4; bitV[q + 3] = Math.random() * 6.28;
+  }
+  function stepBits(dt) {
+    for (var i = 0; i < nBit; i++) {
+      var j = i * 3, q = i * 4; bitV[q + 1] -= dt * .9; bitV[q + 3] += dt * 3; bitV[q] += (wind.x - bitV[q]) * dt * .6; bitV[q + 2] += (wind.y - bitV[q + 2]) * dt * .6;
+      var x = bitPos[j] + (bitV[q] + Math.sin(bitV[q + 3]) * .3) * dt, y = bitPos[j + 1] + Math.max(-.8, bitV[q + 1]) * dt, z = bitPos[j + 2] + bitV[q + 2] * dt;
+      if (Math.abs(x) > HALF - .05 || Math.abs(z) > HALF - .05 || y <= ground(x, z)) {
+        nBit--; if (i !== nBit) { bitPos.copyWithin(j, nBit * 3, nBit * 3 + 3); bitCol.copyWithin(j, nBit * 3, nBit * 3 + 3); bitV.copyWithin(q, nBit * 4, nBit * 4 + 4); } i--; continue;
+      }
+      bitPos[j] = x; bitPos[j + 1] = y; bitPos[j + 2] = z;
+    }
+    bitGeo.setDrawRange(0, nBit); bitGeo.attributes.position.needsUpdate = true; bitGeo.attributes.color.needsUpdate = true;
+  }
+  function strike(c) {
+    var a = Math.random() * 6.28, d = Math.random() * cloudR(c) * .6, ex = c.x + Math.cos(a) * d, ez = c.z + Math.sin(a) * d, ey = ground(ex, ez);
+    var arr = bolt.geometry.attributes.position.array, sx = c.x, sy = c.y - .4, sz = c.z;
+    for (var k = 0; k < 14; k++) { var t = k / 13, j = k * 3, jit = (k === 0 || k === 13) ? 0 : (Math.random() - .5) * .45; arr[j] = lerp(sx, ex, t) + jit; arr[j + 1] = lerp(sy, ey, t); arr[j + 2] = lerp(sz, ez, t) + (Math.random() - .5) * .3 * (k % 13 ? 1 : 0); }
+    bolt.geometry.attributes.position.needsUpdate = true; bolt.visible = true; boltT = .16; flashT = reduced ? .5 : 1; flash.position.set(ex, 3.5, ez);
+    var k2 = gridIndex(ex, ez); if (k2 >= 0 && snow[k2] > .1) addSnow(ex, ez, -.2);
+    thunder(.25 + Math.random() * .7); if (navigator.vibrate) try { navigator.vibrate(20); } catch (e) {}
+  }
+
+  // ---------- sound ----------
+  var ac = null, master, rainG, windG, windF, keepAlive, nextBird = 2;
+  function noiseBuffer(sec) {
+    var len = Math.floor(ac.sampleRate * sec), fade = Math.floor(ac.sampleRate * .08), b = ac.createBuffer(1, len + fade, ac.sampleRate), d = b.getChannelData(0), last = 0, k;
+    for (k = 0; k < len + fade; k++) { var w = Math.random() * 2 - 1; last = last * .4 + w * .6; d[k] = last; }
+    // Crossfade the tail into the head so the loop has no click.
+    for (k = 0; k < fade; k++) { var t = k / fade; d[k] = d[k] * t + d[len + k] * (1 - t); }
+    var out = ac.createBuffer(1, len, ac.sampleRate); out.getChannelData(0).set(d.subarray(0, len)); return out;
+  }
+  function startAudio() {
+    if (ac) { if (ac.state !== 'running') ac.resume().catch(function () {}); return; }
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { ac = new AC({ latencyHint: 'playback' }); } catch (e) { return; }
+    var comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = .0001; master.connect(comp);
+    var buf = noiseBuffer(3);
+    var r = ac.createBufferSource(); r.buffer = buf; r.loop = true; var hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900; var lpf = ac.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 6500;
+    rainG = ac.createGain(); rainG.gain.value = .0001; r.connect(hp); hp.connect(lpf); lpf.connect(rainG); rainG.connect(master); r.start();
+    var w = ac.createBufferSource(); w.buffer = buf; w.loop = true; windF = ac.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 320; windF.Q.value = .9;
+    windG = ac.createGain(); windG.gain.value = .0001; w.connect(windF); windF.connect(windG); windG.connect(master); w.start(0, 1.3);
+    keepAlive = ac.createOscillator(); var z = ac.createGain(); z.gain.value = 0; keepAlive.connect(z); z.connect(master); keepAlive.start();
+    master.gain.setTargetAtTime(soundOn ? .45 : .0001, ac.currentTime + .02, .2);
+  }
+  function thunder(delay) {
+    if (!ac || !soundOn || ac.state !== 'running') return;
+    var t = ac.currentTime + .02 + delay, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuffer(3); f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.4);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.8, t + .06); g.gain.exponentialRampToValueAtTime(.25, t + .7); g.gain.exponentialRampToValueAtTime(.0001, t + 2.8);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t + 2.9);
+  }
+  function chirp() {
+    var t = ac.currentTime + .02, o = ac.createOscillator(), g = ac.createGain(), f0 = 2600 + Math.random() * 1400;
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); for (var k = 0; k < 3; k++) { o.frequency.exponentialRampToValueAtTime(f0 * 1.35, t + k * .11 + .05); o.frequency.exponentialRampToValueAtTime(f0, t + k * .11 + .1); }
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.035, t + .01); g.gain.setValueAtTime(.035, t + .3); g.gain.exponentialRampToValueAtTime(.0001, t + .36);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + .4);
+  }
+  var audioTick = 0;
+  function updateAudio(dt) {
+    if (!ac || ac.state !== 'running') return; audioTick += dt; if (audioTick < .1) return; audioTick = 0;
+    var t = ac.currentTime + .02, rain = Math.min(1, nRain / 500), w = Math.min(1.6, wind.length() + gust.a * .7);
+    rainG.gain.setTargetAtTime(.0001 + rain * .55 + Math.min(1, nSnow / 800) * .04, t, .15);
+    windG.gain.setTargetAtTime(.02 + w * .32, t, .2); windF.frequency.setTargetAtTime(260 + w * 380, t, .3);
+    nextBird -= .1; if (nextBird <= 0) { nextBird = 3 + Math.random() * 7; if (soundOn && temp > 6 && dayness > .5 && nRain < 30) chirp(); }
+  }
+  function setSound(on) {
+    soundOn = on; write(SOUND_KEY, on ? 'on' : 'off'); $('sound').setAttribute('aria-pressed', String(on)); $('sound').textContent = on ? '🔊' : '🔈';
+    if (on) startAudio(); if (ac) master.gain.setTargetAtTime(on ? .45 : .0001, ac.currentTime + .02, .05);
+  }
+
+  // ---------- camera and touch ----------
+  var fitDist = 30;
+  function resize() {
+    var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+    var vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect), R = 9.4;
+    fitDist = R / Math.sin(Math.min(vf, hf)) * .9; camera.updateProjectionMatrix();
+  }
+  function placeCamera() {
+    var c = S.cam, r = fitDist * c.zoom;
+    camera.position.set(TARGET.x + r * Math.sin(c.ph) * Math.sin(c.th), TARGET.y + r * Math.cos(c.ph), TARGET.z + r * Math.sin(c.ph) * Math.cos(c.th)); camera.lookAt(TARGET);
+  }
+  var ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v3 = new THREE.Vector3();
+  function setRay(x, y) { ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); }
+  function pick(x, y) {
+    setRay(x, y);
+    if (ray.intersectObject(sunHit).length) return { kind: 'sun' };
+    var hits = ray.intersectObjects(clouds.map(function (c) { return c.hit; }));
+    if (hits.length) return { kind: 'cloud', cloud: hits[0].object.userData.cloud };
+    var g = ray.intersectObjects([land, water]); if (g.length && Math.abs(g[0].point.x) < HALF && Math.abs(g[0].point.z) < HALF) return { kind: 'wind', point: g[0].point.clone() };
+    return { kind: 'orbit' };
+  }
+  function sunFromRay() {
+    var o = ray.ray.origin, d = ray.ray.direction, b = o.dot(d), c = o.dot(o) - SUN_R * SUN_R, disc = b * b - c, p;
+    if (disc >= 0) { var t = -b - Math.sqrt(disc); if (t < 0) t = -b + Math.sqrt(disc); p = v3.copy(d).multiplyScalar(t).add(o); }
+    else p = v3.copy(d).multiplyScalar(-b).add(o).setLength(SUN_R);
+    S.sunEl = Math.max(-.4, Math.min(1.45, Math.asin(Math.max(-1, Math.min(1, p.y / SUN_R))))); S.sunAz = Math.atan2(p.x, p.z); dirty = true;
+  }
+  var pts = new Map(), mode = null, grab = null, pinch = null, lastWind = null;
+  function hideHint() { $('hint').style.opacity = '.55'; }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (soundOn) startAudio(); else if (ac && ac.state !== 'running') ac.resume().catch(function () {});
+    canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+    if (pts.size === 1) {
+      var p = pick(e.clientX, e.clientY); mode = p.kind; hideHint();
+      if (mode === 'cloud') { var c = p.cloud; setRay(e.clientX, e.clientY); plane.constant = -c.y; ray.ray.intersectPlane(plane, v3); grab = { c: c, ox: c.x - v3.x, oz: c.z - v3.z, moved: false, still: 0, squeezing: false, pinch: 1 }; }
+      if (mode === 'wind') lastWind = p.point;
+    } else if (pts.size === 2) {
+      var a = Array.from(pts.values()), dist = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      if (mode === 'cloud' && grab) { grab.startDist = dist; grab.squeezing = true; grab.pinch = 1.4; buzz(); }
+      else { mode = 'pinch'; pinch = { d: dist, zoom: S.cam.zoom, mx: (a[0].x + a[1].x) / 2, my: (a[0].y + a[1].y) / 2 }; }
+    }
+  });
+  function buzz() { if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
+  canvas.addEventListener('pointermove', function (e) {
+    var p = pts.get(e.pointerId); if (!p) return; var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (mode === 'orbit') { S.cam.th -= dx * .008; S.cam.ph = Math.max(.3, Math.min(1.45, S.cam.ph - dy * .006)); dirty = true; }
+    else if (mode === 'pinch' && pts.size >= 2) {
+      var a = Array.from(pts.values()), dist = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2;
+      S.cam.zoom = Math.max(.55, Math.min(1.7, pinch.zoom * pinch.d / Math.max(20, dist)));
+      S.cam.th -= (mx - pinch.mx) * .008; S.cam.ph = Math.max(.3, Math.min(1.45, S.cam.ph - (my - pinch.my) * .006)); pinch.mx = mx; pinch.my = my; dirty = true;
+    }
+    else if (mode === 'cloud' && grab) {
+      if (pts.size >= 2 && grab.startDist) { var b = Array.from(pts.values()); grab.pinch = Math.max(1, Math.min(2.6, 1 + (1 - Math.hypot(b[0].x - b[1].x, b[0].y - b[1].y) / grab.startDist) * 3)); return; }
+      if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6) grab.moved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 1.5) grab.still = 0;
+      setRay(e.clientX, e.clientY); plane.constant = -grab.c.y; if (ray.ray.intersectPlane(plane, v3)) { grab.c.tx = v3.x + grab.ox; grab.c.tz = v3.z + grab.oz; }
+    }
+    else if (mode === 'sun') { setRay(e.clientX, e.clientY); sunFromRay(); }
+    else if (mode === 'wind') {
+      setRay(e.clientX, e.clientY); var g = ray.intersectObjects([land, water]); if (!g.length) return; var q = g[0].point;
+      if (lastWind) {
+        var wx = q.x - lastWind.x, wz = q.z - lastWind.z, len = Math.hypot(wx, wz);
+        if (len > .02) {
+          gust.x = q.x; gust.z = q.z; gust.dx = wx / len; gust.dz = wz / len; gust.a = Math.min(1.8, gust.a + len * 1.1);
+          wind.x += gust.dx * len * .5; wind.y += gust.dz * len * .5; if (wind.length() > 1.4) wind.setLength(1.4);
+          if (Math.random() < len * 2) gustBits(q);
+        }
+      }
+      lastWind = q.clone();
+    }
+  });
+  function gustBits(q) {
+    var w = pal.winter, col;
+    if (pal.crownScale < .97 && pal.winter < .5) { var tr = deci[Math.floor(Math.random() * deci.length)]; if (tr) { col = Math.random() < .5 ? [.9, .5, .15] : [.8, .3, .12]; spawnBit(tr.x, tr.y + .8 * tr.s, tr.z, col); } }
+    else if (w > .5) { var k = gridIndex(q.x, q.z); if (k >= 0 && snow[k] > .2) spawnBit(q.x, q.y + .05, q.z, [1, 1, 1]); }
+    else if (pal.flowers > .5) spawnBit(q.x, q.y + .1, q.z, Math.random() < .5 ? [1, .75, .85] : [1, 1, 1]);
+  }
+  function release(e) {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (mode === 'cloud' && grab && pts.size === 1) { grab.pinch = 1; grab.startDist = 0; return; }
+    if (pts.size === 1 && mode === 'pinch') { mode = 'orbit'; return; }
+    if (pts.size === 0) { if (grab) { grab.c.tail = grab.squeezing ? .7 : 0; grab = null; } mode = null; lastWind = null; dirty = true; }
+  }
+  canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); S.cam.zoom = Math.max(.55, Math.min(1.7, S.cam.zoom * Math.exp(e.deltaY * .001))); dirty = true; }, { passive: false });
+  canvas.addEventListener('keydown', function (e) {
+    var k = e.key; if (k === 'ArrowLeft') S.cam.th += .1; else if (k === 'ArrowRight') S.cam.th -= .1; else if (k === 'ArrowUp') S.cam.ph = Math.max(.3, S.cam.ph - .08); else if (k === 'ArrowDown') S.cam.ph = Math.min(1.45, S.cam.ph + .08); else if (k === '+' || k === '=') S.cam.zoom = Math.max(.55, S.cam.zoom * .9); else if (k === '-') S.cam.zoom = Math.min(1.7, S.cam.zoom * 1.1); else return; e.preventDefault(); dirty = true;
+  });
+
+  // ---------- buttons ----------
+  function seasonLabel() { var s = SEASONS[S.season]; $('season').textContent = s.icon + ' ' + s.name; $('season').setAttribute('aria-label', s.name + ', tap for the next season'); }
+  $('season').addEventListener('click', function () { S.season = (S.season + 1) % 4; seasonLabel(); dirty = true; });
+  $('addCloud').addEventListener('click', function () {
+    if (clouds.length >= 7) { toast('The box holds seven clouds', false); return; }
+    var a = Math.random() * 6.28; makeCloud({ x: Math.cos(a) * 2.5, z: Math.sin(a) * 2.5, mass: .8 + Math.random() * .5, water: .5 }); dirty = true;
+  });
+  var stormT = 0;
+  $('storm').addEventListener('click', function () {
+    // Gather every cloud into one heavy thundercloud over the middle.
+    var m = 0, w = 0; clouds.slice().forEach(function (c) { m += c.mass; w += c.water; removeCloud(c); });
+    var c = makeCloud({ x: 0, z: -.4, mass: Math.max(3, Math.min(4, m)), water: 4 }); c.water = c.mass; stormT = 12; wind.set(.5, .3); dirty = true; buzz();
+  });
+  var fogEl = $('fog'); fogEl.value = S.fog; fogEl.addEventListener('input', function () { S.fog = +fogEl.value; dirty = true; });
+  $('sound').addEventListener('click', function () { setSound(!soundOn); });
+  $('pause').addEventListener('click', function () { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '▶︎' : '⏸'; $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause'); });
+  var undoData = null, toastTimer = 0;
+  function toast(text, undo) { $('toastText').textContent = text; $('undo').hidden = !undo; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').classList.remove('on'); undoData = null; }, 6000); }
+  function snowString() { var s = ''; for (var k = 0; k < NV; k++) s += String.fromCharCode(97 + Math.round(snow[k] * 25)); return s; }
+  function applyScene(s, snowStr) {
+    clouds.slice().forEach(removeCloud); S = clean(s); S.clouds.forEach(makeCloud); sv = S.season; seasonLabel(); fogEl.value = S.fog;
+    for (var k = 0; k < NV; k++) snow[k] = snowStr ? (snowStr.charCodeAt(k) - 97) / 25 : 0;
+    nRain = nSnow = nBit = 0; wet = 0; wind.set(0, 0); gust.a = 0; stormT = 0; lastCrown = lastFlower = -1; landDirty = snowDirty = dirty = true;
+  }
+  $('reset').addEventListener('click', function () { snapshot(); undoData = { s: JSON.parse(JSON.stringify(S)), snow: snowString() }; applyScene(defaults(), null); toast('Scene reset', true); });
+  $('undo').addEventListener('click', function () { if (undoData) applyScene(undoData.s, undoData.snow); undoData = null; $('toast').classList.remove('on'); });
+
+  // ---------- saving ----------
+  var dirty = false;
+  function snapshot() { S.clouds = clouds.map(function (c) { return { x: +c.x.toFixed(2), z: +c.z.toFixed(2), mass: +c.mass.toFixed(2), water: +c.water.toFixed(2) }; }); }
+  function save() {
+    if (dirty) { snapshot(); S.lake = +S.lake.toFixed(3); write(KEY, JSON.stringify(S)); dirty = false; }
+    if (snowDirty) { write(SNOW_KEY, snowString()); snowDirty = false; }
+  }
+  setInterval(save, 2000);
+
+  // ---------- main loop ----------
+  var dayness = 1, last = 0, raf = 0, landTimer = 0;
+  S.clouds.forEach(makeCloud); seasonLabel(); setSound(soundOn); seasonBlend();
+  function status(oc) {
+    var s = SEASONS[S.season], word;
+    if (flashT > 0 || (temp > 0 && clouds.some(function (c) { return c.rain > 0 && darkness(c) > .75; }))) word = 'Thunderstorm';
+    else if (nSnow > 300) word = 'Blizzard';
+    else if (nSnow > 20) word = 'Snowing'; else if (nRain > 20) word = 'Raining';
+    else if (S.fog > 55) word = 'Foggy'; else if (dayness < .2) word = 'Night'; else if (oc > .45) word = 'Cloudy'; else word = 'Clear';
+    var text = s.icon + ' ' + s.name + ' · ' + Math.round(temp - (oc * 3)) + '° · ' + word; if ($('status').textContent !== text) $('status').textContent = text;
+  }
+  var statusTimer = 0;
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    var rdt = Math.min(.05, last ? (now - last) / 1000 : .016); last = now; var dt = paused ? 0 : rdt;
+    simTime += dt; U.time.value = simTime;
+    // Seasons ease forward in a loop.
+    var goal = S.season; if (goal < sv - .001) goal += 4; if (Math.abs(goal - sv) > .001) { sv = Math.min(goal, sv + rdt * (reduced ? 2 : .55)); if (sv >= 4) sv -= 4; landDirty = true; }
+    seasonBlend();
+    // Sun and moon.
+    sunDir.set(Math.cos(S.sunEl) * Math.sin(S.sunAz), Math.sin(S.sunEl), Math.cos(S.sunEl) * Math.cos(S.sunAz));
+    sunCore.position.copy(sunDir).multiplyScalar(SUN_R); sunGlow.position.copy(sunCore.position); sunHit.position.copy(sunCore.position);
+    dayness = smooth(-.12, .3, S.sunEl);
+    var oc = 0; clouds.forEach(function (c) { oc += c.mass * (.3 + .7 * darkness(c)); }); oc = Math.min(.85, oc / 7);
+    var low = 1 - smooth(.05, .6, S.sunEl);
+    sun.position.copy(sunDir).multiplyScalar(14); sun.intensity = dayness * (1 - oc * .6) * 1.05; sun.color.setRGB(1, lerp(.96, .72, low), lerp(.9, .5, low));
+    hemi.intensity = .18 + .42 * dayness * (1 - oc * .35); hemi.color.setRGB(lerp(.55, .87, dayness), lerp(.62, .93, dayness), lerp(.9, 1, dayness));
+    moon.position.set(-Math.sin(S.sunAz) * 8.6, 8.6, -Math.cos(S.sunAz) * 8.6); moon.intensity = (1 - dayness) * .3;
+    moonSprite.position.copy(moon.position).setLength(SUN_R); moonSprite.material.opacity = (1 - dayness) * .9; sunCore.material.color.setRGB(1, lerp(.9, .62, low), lerp(.6, .35, low)); sunGlow.material.opacity = .35 + .65 * smooth(-.25, .05, S.sunEl);
+    // Wind decays; gusts fade.
+    wind.multiplyScalar(Math.exp(-dt * .35)); gust.a *= Math.exp(-dt * 1.6);
+    if (stormT > 0) { stormT -= dt; wind.x += Math.sin(simTime * .7) * dt * .4; wind.y += Math.cos(simTime * .5) * dt * .4; }
+    U.wind.value.copy(wind); U.gust.value.set(gust.x, gust.z, gust.a); U.gustDir.value.set(gust.dx, gust.dz);
+    // Clouds.
+    var warm = Math.max(0, Math.min(1, (temp + 5) / 30)), evap = dayness * (1 - oc * .6) * (.25 + warm) * (S.lake > .05 ? 1 : 0);
+    if (grab && !grab.squeezing && dt > 0) { grab.still += dt; if (grab.still > (grab.moved ? .45 : .22)) { grab.squeezing = true; buzz(); } }
+    for (var ci = 0; ci < clouds.length; ci++) {
+      var c = clouds[ci], R = cloudR(c), held = grab && grab.c === c, lim = HALF - R * .7;
+      if (held) { c.x += (c.tx - c.x) * Math.min(1, rdt * 12); c.z += (c.tz - c.z) * Math.min(1, rdt * 12); }
+      else { c.vx += (wind.x * .5 - c.vx) * dt * .8; c.vz += (wind.y * .5 - c.vz) * dt * .8; c.x += (c.vx + Math.sin(simTime * .1 + c.id) * .05) * dt; c.z += (c.vz + Math.cos(simTime * .13 + c.id * 2) * .05) * dt; }
+      if (c.x < -lim || c.x > lim) { c.x = Math.max(-lim, Math.min(lim, c.x)); c.vx *= -.5; } if (c.z < -lim || c.z > lim) { c.z = Math.max(-lim, Math.min(lim, c.z)); c.vz *= -.5; }
+      c.water = Math.min(c.mass, c.water + dt * .035 * evap); S.lake = Math.max(0, S.lake - dt * .0015 * evap);
+      var sq = held && grab.squeezing ? grab.pinch : 0, dk = darkness(c);
+      c.squeeze += ((sq ? .55 + .2 * sq : 0) - c.squeeze) * Math.min(1, rdt * 8);
+      var rate = 0;
+      if (c.water > .02) {
+        if (sq) rate = 80 * sq * Math.sqrt(c.mass); else if (c.tail > 0) { rate = 50; c.tail -= dt; } else if (dk > .78 && c.water > .5 * c.mass) rate = 22 * c.mass;
+        if (stormT > 0 && c.mass >= 2.5) rate = Math.max(rate, 140);
+      }
+      c.rain = rate;
+      if (rate > 0 && dt > 0) {
+        var n = rate * dt * (temp <= .5 ? .7 : 1), whole = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+        for (var q = 0; q < whole; q++) spawnDrop(c, sq || 1);
+        c.water = Math.max(0, c.water - dt * (sq ? .06 * sq : .03) * (rate > 100 ? .5 : 1));
+        if (dk > .7 && temp > 0 && Math.random() < dt * (stormT > 0 ? .55 : .25)) strike(c);
+      }
+      // Drag one cloud into another and they merge into a heavier, darker one.
+      if (held) for (var cj = 0; cj < clouds.length; cj++) { var o = clouds[cj]; if (o === c) continue; var ddx = o.x - c.x, ddz = o.z - c.z; if (ddx * ddx + ddz * ddz < Math.pow((R + cloudR(o)) * .45, 2) && c.mass + o.mass <= 4.2) { c.mass = Math.min(4, c.mass + o.mass); c.water = Math.min(c.mass, c.water + o.water); removeCloud(o); buildCloud(c); buzz(); dirty = true; break; } }
+      var dd = darkness(c); c.mat.color.setRGB(lerp(.97, .36, dd), lerp(.98, .39, dd), lerp(1, .45, dd)); c.mat.opacity = .55 + .41 * Math.min(1, c.water / (c.mass * .25) + .2);
+      c.group.position.set(c.x, c.y + Math.sin(simTime * .6 + c.id) * .05, c.z);
+      var sx = 1 + c.squeeze * .16 + Math.sin(simTime * 18) * c.squeeze * .03; c.group.scale.set(sx, 1 - c.squeeze * .3, sx);
+      for (var pi = 0; pi < c.puffs.length; pi++) { var pf = c.puffs[pi], wob = 1 + (reduced ? .01 : .035) * Math.sin(simTime * 1.3 + pf.ph); pf.m.scale.set(pf.s * wob, pf.s * .78 / wob, pf.s * wob); }
+      if (held) dirty = true;
+    }
+    stepRain(dt); stepSnow(dt); stepBits(dt);
+    for (var ri = 0; ri < ripples.length; ri++) { var r = ripples[ri]; if (!r.m.visible) continue; r.t += rdt * 1.6; if (r.t >= 1) { r.m.visible = false; continue; } r.m.scale.setScalar(1 + r.t * 4); r.m.material.opacity = (1 - r.t) * .7; }
+    // Snow melts when it is warm, slower on the heights; the land dries off.
+    if (dt > 0) {
+      wet = Math.max(0, wet - dt * .01 * (.3 + dayness));
+      if (temp > 0) { var melt = dt * .012 * (temp / 10) * (.4 + dayness * (1 - oc)); for (var k = 0; k < NV; k += 1) if (snow[k] > 0) { snow[k] = Math.max(0, snow[k] - melt * Math.max(.15, 1.2 - heights[k] / 3)); } if (melt > 0) { snowDirty = true; landDirty = true; } }
+      S.lake = Math.max(0, S.lake - dt * .0006 * dayness * warm);
+    }
+    landTimer -= rdt; if (landDirty && landTimer <= 0) { colorLand(); landDirty = false; landTimer = .2; }
+    // Season colours on plants.
+    var sa = snowAvg(), snowy = Math.min(1, sa * 2.5 + pal.winter * .1);
+    var gl = (.3 + .62 * dayness * (1 - oc * .35)) * (1 - wet * .15) + flash.intensity * .08;
+    grass.material.color.setRGB(lerp(pal.grass[0], .92, snowy * .8) * gl, lerp(pal.grass[1], .95, snowy * .8) * gl, lerp(pal.grass[2], .98, snowy * .8) * gl * (1 + (1 - dayness) * .25));
+    coniMesh.material.color.setRGB(lerp(pal.conifer[0], .9, snowy * .45), lerp(pal.conifer[1], .93, snowy * .45), lerp(pal.conifer[2], .96, snowy * .45));
+    deciMesh.material.color.setRGB(lerp(pal.crown[0], .9, snowy * .5), lerp(pal.crown[1], .92, snowy * .5), lerp(pal.crown[2], .95, snowy * .5));
+    placeCrowns(pal.crownScale); placeFlowers(pal.flowers * (1 - snowy));
+    if (pal.crownScale < .97 && pal.winter < .5 && Math.random() < dt * .6) { var tr = deci[Math.floor(Math.random() * deci.length)]; if (tr) spawnBit(tr.x, tr.y + .8 * tr.s, tr.z, [.9, .55, .2]); }
+    // Water: waves grow with the wind; ice in deep winter.
+    var wy = waterY(), ice = smooth(.5, .9, pal.winter) * (temp < 0 ? 1 : 0); water.position.y = wy;
+    waterMat.color.setRGB(lerp(.25, .86, ice), lerp(.56, .93, ice), lerp(.72, .97, ice)); waterMat.opacity = lerp(.78, .94, ice); waterMat.shininess = lerp(90, 40, ice);
+    var amp = (.008 + Math.min(.05, (wind.length() + gust.a * .5) * .03)) * (1 - ice);
+    if (amp > .001 || water.userData.amp > .001) {
+      for (var wi = 0; wi < wpos.count; wi++) { var wx2 = wbase[wi * 2], wz2 = wbase[wi * 2 + 1]; wpos.setY(wi, Math.sin(wx2 * 3.1 + simTime * 1.9 + wind.x * 2) * amp + Math.cos(wz2 * 2.7 + simTime * 1.5) * amp * .7); }
+      wpos.needsUpdate = true; waterGeo.computeVertexNormals(); water.userData.amp = amp;
+    }
+    // Fog banks drift with the wind.
+    var fogA = S.fog / 100, fogCol = lerp(.55, .95, dayness);
+    for (var fi = 0; fi < fogs.length; fi++) {
+      var f = fogs[fi], fp = f.s.position; fp.x += (wind.x * .5 + Math.sin(simTime * .2 + f.ph) * .05) * dt; fp.z += (wind.y * .5 + Math.cos(simTime * .17 + f.ph) * .05) * dt;
+      if (fp.x > 3.6) fp.x = -3.6; if (fp.x < -3.6) fp.x = 3.6; if (fp.z > 3.6) fp.z = -3.6; if (fp.z < -3.6) fp.z = 3.6;
+      f.s.material.opacity = fogA * (.45 + .15 * Math.sin(simTime * .4 + f.ph)); f.s.material.color.setRGB(fogCol, fogCol + .02, fogCol + .04); f.s.visible = fogA > .01;
+    }
+    // Lightning.
+    if (flashT > 0) { flashT = Math.max(0, flashT - rdt * 4); flash.intensity = flashT * 3.2; } else flash.intensity = 0;
+    if (boltT > 0) { boltT -= rdt; bolt.material.opacity = Math.max(0, boltT / .16); if (boltT <= 0) bolt.visible = false; }
+    updateAudio(rdt);
+    statusTimer -= rdt; if (statusTimer <= 0) { status(oc); statusTimer = .4; }
+    placeCamera(); renderer.render(scene, camera);
+  }
+  function start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+  function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { stop(); save(); if (ac && ac.state === 'running') { master.gain.setTargetAtTime(.0001, ac.currentTime, .01); setTimeout(function () { if (document.hidden && ac) ac.suspend().catch(function () {}); }, 60); } }
+    else { start(); if (ac && soundOn) { ac.resume().then(function () { master.gain.setTargetAtTime(.45, ac.currentTime + .02, .1); }).catch(function () {}); } }
+  });
+  addEventListener('pagehide', save);
+  addEventListener('resize', resize);
+  colorLand(); resize(); start();
+})();
+</script>
+</body>
+</html>

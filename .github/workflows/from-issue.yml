@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -64,16 +66,58 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch"
+          id=$(jq -r .id "$result")
+          kind=$(jq -r .kind "$result")
+          # Set aside what was just written, then put it on the pull request's
+          # branch. The branch can hold more than the idea (the weekly task
+          # adds the built example there), so it is updated, never replaced.
+          cp "ideas/$id/idea.json" "$RUNNER_TEMP/idea.json"
+          git checkout -- . && git clean -fdq ideas
+          if git fetch --quiet origin "$branch" 2>/dev/null; then
+            git checkout -B "$branch" FETCH_HEAD
+            if ! git merge --no-edit --quiet "origin/$BASE"; then
+              git merge --abort
+              echo "::warning::$branch doesn't merge cleanly with $BASE; updating the idea without bringing in $BASE."
+            fi
+            # A renamed idea moves its folder, example and all.
+            if [ "$kind" = idea ]; then
+              old=$(git diff --name-only --diff-filter=A "origin/$BASE"...HEAD -- 'ideas/*/idea.json' | sed -n 's#^ideas/\([^/]*\)/idea.json$#\1#p' | head -1)
+              if [ -n "$old" ] && [ "$old" != "$id" ] && [ ! -e "ideas/$id" ]; then git mv "ideas/$old" "ideas/$id"; fi
+            fi
+          else
+            git checkout -B "$branch"
+          fi
+          mkdir -p "ideas/$id"
+          cp "$RUNNER_TEMP/idea.json" "ideas/$id/idea.json"
           git add ideas
-          git commit -m "$title" -m "From #$NUMBER, suggested by @$AUTHOR." --quiet
-          git push --force origin "$branch"
+          if ! git diff --cached --quiet; then git commit -m "$title" -m "From #$NUMBER, suggested by @$AUTHOR." --quiet; fi
+          git push origin "$branch"
 
           existing=$(gh api "repos/$REPO/pulls?head=${REPO%%/*}:$branch&state=open" --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPO/pulls/$existing" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
             echo "Updated #$existing"
+            prn="$existing"
           else
             pr=$(gh api "repos/$REPO/pulls" -f title="$title" -f head="$branch" -f base="$BASE" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url)
             gh api "repos/$REPO/issues/$NUMBER/comments" -f body="Thanks! It's ready for review in $pr. Edit this issue to change it." > /dev/null
+            prn="${pr##*/}"
+          fi
+
+          # A new idea gets a list of the library's closest ideas (word overlap,
+          # no AI), so a near-twin can be extended instead of added again.
+          if [ "$(jq -r .kind "$result")" = "idea" ]; then
+            marker='<!-- similar-ideas -->'
+            similar=$(node tools/similar.mjs "$(jq -r .id "$result")" --markdown --min 0.25)
+            comment=$(gh api "repos/$REPO/issues/$prn/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
+            if [ -n "$similar" ]; then
+              printf '%s\n%s\n' "$marker" "$similar" > "$RUNNER_TEMP/similar.md"
+            else
+              printf '%s\nNo similar ideas in the library.\n' "$marker" > "$RUNNER_TEMP/similar.md"
+            fi
+            if [ -n "$comment" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$comment" -F body=@"$RUNNER_TEMP/similar.md" > /dev/null
+            elif [ -n "$similar" ]; then
+              gh api "repos/$REPO/issues/$prn/comments" -F body=@"$RUNNER_TEMP/similar.md" > /dev/null
+            fi
           fi

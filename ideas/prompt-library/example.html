@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Save, tag and star your AI prompts; fill in their [fields] and copy the finished prompt in one tap.">
+<meta name="jones:icon" content="📓">
+<title>Prompt Library</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f3ea; --paper: #fffdf7; --fg: #26231d; --muted: #6f685b; --accent: #2a5db0; --on-accent: #fff; --border: #e2dac8; --rule: rgba(42, 93, 176, .08); --margin: rgba(196, 72, 72, .35); --field: #fff4c7; --field-fg: #5b4500; --star: #d99a00; --danger: #b3402f; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; --radius: 12px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #1b1a17; --paper: #24221e; --fg: #ece6d9; --muted: #a59d8d; --accent: #86aef0; --on-accent: #10161f; --border: #3a362f; --rule: rgba(134, 174, 240, .07); --margin: rgba(230, 120, 120, .3); --field: #4a3f17; --field-fg: #ffe9a3; --star: #f2c14e; --danger: #ef8a78; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #1b1a17; --paper: #24221e; --fg: #ece6d9; --muted: #a59d8d; --accent: #86aef0; --on-accent: #10161f; --border: #3a362f; --rule: rgba(134, 174, 240, .07); --margin: rgba(230, 120, 120, .3); --field: #4a3f17; --field-fg: #ffe9a3; --star: #f2c14e; --danger: #ef8a78; }
+  :root[data-jones-look] { --bg: var(--j-ink); --paper: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --field: var(--j-brass-glow); --field-fg: var(--j-parchment); --danger: var(--j-oxide); --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); touch-action: manipulation; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  h1 { font: 600 28px/1.1 var(--heading-font); margin: 0; flex: 1; min-width: 0; }
+  .icon-btn { width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--paper); display: grid; place-items: center; font-size: 18px; padding: 0; }
+  .search { position: relative; }
+  .search input { width: 100%; height: 46px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--paper); padding: 0 14px 0 40px; font-size: 16px; }
+  .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 12px; margin: 0 -2px; scrollbar-width: thin; }
+  .chip { flex-shrink: 0; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--paper); font-size: 14px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .card { position: relative; background: var(--paper); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 52px 12px 22px; background-image: linear-gradient(90deg, transparent 10px, var(--margin) 10px, var(--margin) 11px, transparent 11px); text-align: left; width: 100%; display: block; animation: grow .2s ease-out; }
+  .card h2 { font: 600 19px/1.25 var(--heading-font); margin: 0 0 4px; overflow-wrap: anywhere; }
+  .card p { margin: 6px 0 0; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .card .open { position: absolute; inset: 0; border: 0; background: none; border-radius: var(--radius); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--rule); color: var(--accent); border: 1px solid var(--border); }
+  .star { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; background: none; font-size: 22px; color: var(--muted); display: grid; place-items: center; z-index: 1; }
+  .star[aria-pressed="true"] { color: var(--star); }
+  mark { background: var(--field); color: var(--field-fg); border-radius: 4px; padding: 0 3px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 16px; border: 1px dashed var(--border); border-radius: var(--radius); }
+  .empty button { margin-top: 10px; }
+  .fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); height: 52px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.2); z-index: 5; }
+  .btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--paper); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .btn.danger { color: var(--danger); }
+  dialog { border: 1px solid var(--border); border-radius: 18px; background: var(--paper); color: var(--fg); padding: 0; width: min(560px, calc(100% - 20px)); max-height: calc(100dvh - 32px); margin: 16px auto auto; overflow: hidden; }
+  dialog[open] { display: flex; flex-direction: column; animation: pop .2s ease-out; }
+  dialog.closing { animation: unpop .16s ease-in forwards; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 18px; border-bottom: 1px solid var(--border); }
+  .sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: 600 21px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .sheet-body { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .sheet-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  .sheet-foot .grow { flex: 1 1 120px; }
+  label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  label.field input, label.field textarea { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 10px 12px; font-size: 16px; font-weight: 400; color: var(--fg); }
+  label.field input { height: 44px; }
+  label.field textarea { min-height: 160px; resize: vertical; line-height: 1.5; }
+  .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 560px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 15px; background-image: repeating-linear-gradient(transparent 0 21px, var(--rule) 21px 22px); }
+  .preview .blank { background: var(--field); color: var(--field-fg); border-radius: 4px; padding: 0 3px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 0; }
+  .menu-list { display: flex; flex-direction: column; gap: 8px; }
+  .menu-list .btn { justify-content: flex-start; width: 100%; }
+  .toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translate(-50%, 10px); opacity: 0; pointer-events: none; transition: opacity .2s ease-out, transform .2s ease-out; display: flex; align-items: center; gap: 12px; background: var(--fg); color: var(--bg); border-radius: 12px; padding: 8px 8px 8px 14px; max-width: calc(100% - 24px); z-index: 10; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .toast button { min-height: 36px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); padding: 0 12px; font-weight: 600; }
+  .count { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes unpop { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes grow { from { opacity: 0; transform: scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { dialog[open], dialog.closing, .card { animation-name: fade; } .toast { transition: opacity .15s; transform: translate(-50%, 0); } }
+  @keyframes fade { from { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Prompt Library</h1>
+    <button type="button" class="icon-btn" id="menuBtn" aria-label="Import, export and more">⋯</button>
+  </header>
+  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" placeholder="Search prompts" aria-label="Search prompts" autocomplete="off"></div>
+  <div class="chips" id="chips" role="toolbar" aria-label="Filter by tag"></div>
+  <p class="count" id="count"></p>
+  <div class="list" id="list"></div>
+</div>
+<button type="button" class="fab" id="newBtn">＋ New prompt</button>
+
+<dialog id="useDlg" aria-labelledby="useTitle">
+  <div class="sheet-head"><h3 id="useTitle">Prompt</h3><button type="button" class="icon-btn" id="useStar" aria-label="Star">☆</button><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="sheet-body">
+    <div class="tags" id="useTags"></div>
+    <div class="fields" id="useFields"></div>
+    <p class="hint" id="useHint"></p>
+    <div class="preview" id="usePreview" aria-live="polite"></div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn primary grow" id="copyBtn">Copy prompt</button>
+    <button type="button" class="btn" id="shareBtn" hidden>Share</button>
+    <button type="button" class="btn" id="editBtn">Edit</button>
+    <button type="button" class="btn" id="dupBtn">Duplicate</button>
+    <button type="button" class="btn danger" id="delBtn">Delete</button>
+  </div>
+</dialog>
+
+<dialog id="editDlg" aria-labelledby="editTitle">
+  <div class="sheet-head"><h3 id="editTitle">Edit prompt</h3><button type="button" class="icon-btn" data-close aria-label="Cancel">✕</button></div>
+  <form class="sheet-body" id="editForm">
+    <label class="field">Title<input id="fTitle" required maxlength="120" autocomplete="off"></label>
+    <label class="field">Tags, separated by commas<input id="fTags" autocomplete="off" placeholder="writing, email"></label>
+    <label class="field">Prompt<textarea id="fText" required placeholder="Write a [tone] email to [person] about [topic]."></textarea></label>
+    <p class="hint">Words in [square brackets] become fields you fill in before copying.</p>
+  </form>
+  <div class="sheet-foot"><button type="submit" form="editForm" class="btn primary grow">Save</button><button type="button" class="btn" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="menuDlg" aria-labelledby="menuTitle">
+  <div class="sheet-head"><h3 id="menuTitle">Library</h3><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="sheet-body menu-list">
+    <button type="button" class="btn" id="exportBtn">⬇︎ Export as JSON</button>
+    <button type="button" class="btn" id="importBtn">⬆︎ Import a JSON file</button>
+    <button type="button" class="btn" id="mdBtn">📋 Copy all as Markdown</button>
+    <button type="button" class="btn danger" id="clearBtn">Delete every prompt…</button>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+  </div>
+</dialog>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+  <div class="sheet-head"><h3 id="askTitle">Are you sure?</h3></div>
+  <div class="sheet-body"><p class="hint" id="askText"></p></div>
+  <div class="sheet-foot" id="askFoot"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"><span id="toastText"></span><button type="button" id="toastBtn" hidden>Undo</button></div>
+
+<script>
+(function () {
+  'use strict';
+  // Saved data (this artifact's localStorage):
+  //   promptlib:prompts   JSON { version: 1, prompts: [ schema.org CreativeWork-shaped records ] }
+  //                       each { identifier, name, keywords[], text, starred, fieldValues{}, dateCreated, dateModified }
+  //   promptlib:view      JSON { tag, starred, q } (the filter you last used)
+  var KEY = 'promptlib:prompts', VIEW_KEY = 'promptlib:view';
+  var $ = function (id) { return document.getElementById(id); };
+  function now() { return new Date().toISOString(); }
+  function uid() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function write(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { toast('Couldn’t save: storage is full or unavailable'); return false; } }
+
+  var SAMPLES = [
+    { name: 'Tighten my writing', keywords: ['writing', 'editing'], text: 'Edit the text below to be clearer and about [length] shorter, in a [tone] tone. Keep my meaning and voice, and list the three biggest changes you made.\n\n[text]' },
+    { name: 'Blog post outline', keywords: ['writing'], text: 'Outline a blog post about [topic] for [audience]. Give me a working title, a one-line hook, five section headings with two bullet points each, and a closing call to action.' },
+    { name: 'Explain this code', keywords: ['coding', 'learning'], text: 'Explain what this [language] code does, step by step, for someone who knows [level] programming. Point out any bugs or edge cases it misses.\n\n[code]' },
+    { name: 'Write tests first', keywords: ['coding', 'testing'], text: 'Write [framework] unit tests for a function that [behaviour]. Cover normal input, empty input and at least two edge cases, then write the simplest implementation that passes them.' },
+    { name: 'Idea storm', keywords: ['brainstorming'], text: 'Give me [number] wildly different ideas for [goal]. For each, one sentence on what it is and one on why it might work. Put the most unexpected one first.' },
+    { name: 'Devil’s advocate', keywords: ['brainstorming', 'thinking'], text: 'Here is my plan: [plan]. Argue against it as a sharp but fair critic. Name the three weakest assumptions, what would prove each one wrong, and a cheap way to test it this week.' }
+  ];
+  function sample() { var t = now(); return SAMPLES.map(function (s, i) { return { identifier: 'sample-' + (i + 1), name: s.name, keywords: s.keywords.slice(), text: s.text, starred: i === 0, fieldValues: {}, dateCreated: t, dateModified: t }; }); }
+
+  function cleanPrompt(p) {
+    if (!p || typeof p !== 'object') return null;
+    var name = typeof p.name === 'string' ? p.name : typeof p.title === 'string' ? p.title : '';
+    var text = typeof p.text === 'string' ? p.text : typeof p.prompt === 'string' ? p.prompt : typeof p.content === 'string' ? p.content : '';
+    if (!text.trim()) return null;
+    var kw = p.keywords != null ? p.keywords : p.tags;
+    if (typeof kw === 'string') kw = kw.split(',');
+    kw = Array.isArray(kw) ? kw.map(function (t) { return String(t).trim().toLowerCase(); }).filter(Boolean) : [];
+    var fv = {}; if (p.fieldValues && typeof p.fieldValues === 'object') Object.keys(p.fieldValues).forEach(function (k) { if (typeof p.fieldValues[k] === 'string') fv[k] = p.fieldValues[k]; });
+    return { identifier: typeof p.identifier === 'string' && p.identifier ? p.identifier : typeof p.id === 'string' && p.id ? p.id : uid(), name: (name.trim() || text.trim().slice(0, 40)).slice(0, 120), keywords: Array.from(new Set(kw)).slice(0, 12), text: text, starred: !!(p.starred || p.favorite), fieldValues: fv, dateCreated: typeof p.dateCreated === 'string' ? p.dateCreated : now(), dateModified: typeof p.dateModified === 'string' ? p.dateModified : now() };
+  }
+
+  var state = { prompts: [] }, view = { tag: '', starred: false, q: '' }, readOnly = false;
+  (function load() {
+    var raw = read(KEY);
+    if (raw == null) { state.prompts = sample(); save(); }
+    else {
+      try {
+        var d = JSON.parse(raw);
+        if (d && typeof d.version === 'number' && d.version > 1) { readOnly = true; }
+        var list = d && Array.isArray(d.prompts) ? d.prompts : Array.isArray(d) ? d : null;
+        if (!list) throw new Error('bad');
+        state.prompts = list.map(cleanPrompt).filter(Boolean);
+      } catch (e) { if (read(KEY + ':unreadable') == null) write(KEY + ':unreadable', raw); state.prompts = []; readOnly = false; toast('Your saved prompts couldn’t be read; a copy was kept.'); }
+    }
+    try { var v = JSON.parse(read(VIEW_KEY) || 'null'); if (v && typeof v === 'object') view = { tag: typeof v.tag === 'string' ? v.tag : '', starred: !!v.starred, q: typeof v.q === 'string' ? v.q : '' }; } catch (e) {}
+  })();
+  function save() { if (readOnly) { toast('Saved by a newer version; changes aren’t saved here'); return; } write(KEY, JSON.stringify({ version: 1, prompts: state.prompts })); }
+  function saveView() { write(VIEW_KEY, JSON.stringify(view)); }
+  function commit() { save(); render(); }
+  function find(id) { for (var i = 0; i < state.prompts.length; i++) if (state.prompts[i].identifier === id) return state.prompts[i]; return null; }
+
+  // ---------- [fields] ----------
+  var FIELD_RE = /\[([^\[\]\n]{1,40})\]/g;
+  function fieldsOf(text) { var out = [], seen = {}; text.replace(FIELD_RE, function (m, f) { var k = f.trim(); if (k && !seen[k.toLowerCase()]) { seen[k.toLowerCase()] = 1; out.push(k); } return m; }); return out; }
+  function filled(p, values) { return p.text.replace(FIELD_RE, function (m, f) { var v = values[f.trim()]; return v && v.trim() ? v : m; }); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function highlighted(text, container, values) {
+    var last = 0; text.replace(FIELD_RE, function (m, f, at) {
+      container.appendChild(document.createTextNode(text.slice(last, at)));
+      var v = values && values[f.trim()];
+      if (v && v.trim()) container.appendChild(document.createTextNode(v)); else container.appendChild(el(container.tagName === 'P' ? 'mark' : 'span', container.tagName === 'P' ? '' : 'blank', m));
+      last = at + m.length; return m;
+    });
+    container.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  // ---------- list ----------
+  function allTags() { var c = {}; state.prompts.forEach(function (p) { p.keywords.forEach(function (t) { c[t] = (c[t] || 0) + 1; }); }); return Object.keys(c).sort(); }
+  function visible() {
+    var q = view.q.trim().toLowerCase();
+    return state.prompts.filter(function (p) {
+      if (view.starred && !p.starred) return false;
+      if (view.tag && p.keywords.indexOf(view.tag) < 0) return false;
+      if (q && (p.name + ' ' + p.text + ' ' + p.keywords.join(' ')).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) { return (b.starred - a.starred) || (a.dateCreated < b.dateCreated ? 1 : a.dateCreated > b.dateCreated ? -1 : 0) || a.name.localeCompare(b.name); });
+  }
+  function chip(label, pressed, onClick) { var b = el('button', 'chip', label); b.type = 'button'; b.setAttribute('aria-pressed', String(pressed)); b.addEventListener('click', onClick); return b; }
+  function render() {
+    var tags = allTags(); if (view.tag && tags.indexOf(view.tag) < 0) view.tag = '';
+    var chips = $('chips'); chips.textContent = '';
+    chips.appendChild(chip('All', !view.tag && !view.starred, function () { view.tag = ''; view.starred = false; saveView(); render(); }));
+    chips.appendChild(chip('★ Starred', view.starred, function () { view.starred = !view.starred; saveView(); render(); }));
+    tags.forEach(function (t) { chips.appendChild(chip('#' + t, view.tag === t, function () { view.tag = view.tag === t ? '' : t; saveView(); render(); })); });
+    var list = $('list'), items = visible(); list.textContent = '';
+    $('count').textContent = items.length === state.prompts.length ? state.prompts.length + (state.prompts.length === 1 ? ' prompt' : ' prompts') : items.length + ' of ' + state.prompts.length + ' prompts';
+    if (!items.length) {
+      var e = el('div', 'empty');
+      e.appendChild(el('div', '', state.prompts.length ? 'No prompts match.' : 'Your library is empty.'));
+      var b = el('button', 'btn', state.prompts.length ? 'Clear filters' : 'Add the six examples'); b.type = 'button';
+      b.addEventListener('click', function () { if (state.prompts.length) { view = { tag: '', starred: false, q: '' }; $('q').value = ''; saveView(); render(); } else { state.prompts = sample(); commit(); } });
+      e.appendChild(b); list.appendChild(e); return;
+    }
+    items.forEach(function (p) {
+      var c = el('article', 'card');
+      var open = el('button', 'open'); open.type = 'button'; open.setAttribute('aria-label', 'Open ' + p.name); open.addEventListener('click', function () { openUse(p.identifier); }); c.appendChild(open);
+      c.appendChild(el('h2', '', p.name));
+      if (p.keywords.length) { var tg = el('div', 'tags'); p.keywords.forEach(function (t) { tg.appendChild(el('span', 'tag', '#' + t)); }); c.appendChild(tg); }
+      var pr = el('p'); highlighted(p.text, pr, null); c.appendChild(pr);
+      var s = el('button', 'star', p.starred ? '★' : '☆'); s.type = 'button'; s.setAttribute('aria-pressed', String(p.starred)); s.setAttribute('aria-label', p.starred ? 'Unstar ' + p.name : 'Star ' + p.name);
+      s.addEventListener('click', function () { p.starred = !p.starred; p.dateModified = now(); commit(); }); c.appendChild(s);
+      list.appendChild(c);
+    });
+  }
+  var qEl = $('q'); qEl.value = view.q; var qTimer = 0;
+  qEl.addEventListener('input', function () { view.q = qEl.value; render(); clearTimeout(qTimer); qTimer = setTimeout(saveView, 400); });
+
+  // ---------- dialogs ----------
+  function show(d) { d.classList.remove('closing'); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } }
+  function hide(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    d.classList.add('closing');
+    setTimeout(function () { d.classList.remove('closing'); if (d.close) d.close(); else d.removeAttribute('open'); if (then) then(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 60 : 150);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (d) {
+    d.addEventListener('cancel', function (e) { e.preventDefault(); hide(d); });
+    d.addEventListener('click', function (e) { if (e.target === d) hide(d); });
+    Array.prototype.forEach.call(d.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', function () { hide(d); }); });
+  });
+
+  // Use a prompt: fill its fields, see the result, copy it.
+  var current = null, fvTimer = 0;
+  function openUse(id) {
+    var p = find(id); if (!p) return; current = id;
+    $('useTitle').textContent = p.name; starBtn(p);
+    var tg = $('useTags'); tg.textContent = ''; p.keywords.forEach(function (t) { tg.appendChild(el('span', 'tag', '#' + t)); }); tg.hidden = !p.keywords.length;
+    var fs = $('useFields'); fs.textContent = ''; var names = fieldsOf(p.text);
+    names.forEach(function (n, i) {
+      var l = el('label', 'field'); l.appendChild(document.createTextNode(n.charAt(0).toUpperCase() + n.slice(1)));
+      var long = /text|code|plan|notes|paste|content/i.test(n), inp = el(long ? 'textarea' : 'input');
+      if (long) inp.style.minHeight = '90px'; else inp.autocomplete = 'off';
+      inp.value = p.fieldValues[n] || ''; inp.placeholder = n; inp.dataset.field = n;
+      if (long) l.style.gridColumn = '1 / -1';
+      inp.addEventListener('input', function () { p.fieldValues[n] = inp.value; updatePreview(p); clearTimeout(fvTimer); fvTimer = setTimeout(save, 500); });
+      l.appendChild(inp); fs.appendChild(l);
+    });
+    fs.hidden = !names.length;
+    $('useHint').textContent = names.length ? 'Fill in the fields, then copy. Empty fields stay as [brackets].' : 'This prompt has no [fields]; copy it as it is.';
+    updatePreview(p); show($('useDlg'));
+  }
+  function starBtn(p) { var b = $('useStar'); b.textContent = p.starred ? '★' : '☆'; b.style.color = p.starred ? 'var(--star)' : ''; b.setAttribute('aria-label', p.starred ? 'Unstar' : 'Star'); b.setAttribute('aria-pressed', String(p.starred)); }
+  function updatePreview(p) { var pv = $('usePreview'); pv.textContent = ''; highlighted(p.text, pv, p.fieldValues); }
+  $('useStar').addEventListener('click', function () { var p = find(current); if (!p) return; p.starred = !p.starred; p.dateModified = now(); starBtn(p); commit(); });
+  function copyText(text, btn) {
+    function done(ok) { var old = btn.textContent; btn.textContent = ok ? 'Copied ✓' : 'Couldn’t copy'; setTimeout(function () { btn.textContent = old; }, 1400); }
+    function fallback() { var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; t.style.top = '0'; (btn.closest('dialog') || document.body).appendChild(t); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); done(ok); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback); else fallback();
+  }
+  $('copyBtn').addEventListener('click', function () { var p = find(current); if (p) { save(); copyText(filled(p, p.fieldValues), $('copyBtn')); } });
+  if (navigator.share) { $('shareBtn').hidden = false; $('shareBtn').addEventListener('click', function () { var p = find(current); if (p) navigator.share({ title: p.name, text: filled(p, p.fieldValues) }).catch(function () {}); }); }
+  $('dupBtn').addEventListener('click', function () {
+    var p = find(current); if (!p) return; var t = now();
+    var c = { identifier: uid(), name: (p.name + ' (copy)').slice(0, 120), keywords: p.keywords.slice(), text: p.text, starred: false, fieldValues: JSON.parse(JSON.stringify(p.fieldValues)), dateCreated: t, dateModified: t };
+    state.prompts.push(c); commit(); hide($('useDlg'), function () { openEdit(c.identifier); });
+  });
+  $('delBtn').addEventListener('click', function () {
+    var p = find(current); if (!p) return; var at = state.prompts.indexOf(p); state.prompts.splice(at, 1); commit(); hide($('useDlg'));
+    toast('Deleted “' + p.name + '”', function () { state.prompts.splice(Math.min(at, state.prompts.length), 0, p); commit(); });
+  });
+  $('editBtn').addEventListener('click', function () { var id = current; hide($('useDlg'), function () { openEdit(id); }); });
+
+  // Add or edit.
+  var editing = null;
+  function openEdit(id) {
+    var p = id ? find(id) : null; editing = p ? p.identifier : null;
+    $('editTitle').textContent = p ? 'Edit prompt' : 'New prompt';
+    $('fTitle').value = p ? p.name : ''; $('fTags').value = p ? p.keywords.join(', ') : (view.tag || ''); $('fText').value = p ? p.text : '';
+    show($('editDlg')); setTimeout(function () { (p ? $('fText') : $('fTitle')).focus(); }, 60);
+  }
+  $('newBtn').addEventListener('click', function () { openEdit(null); });
+  $('editForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('fTitle').value.trim(), text = $('fText').value;
+    if (!name || !text.trim()) { (name ? $('fText') : $('fTitle')).focus(); return; }
+    var tags = Array.from(new Set($('fTags').value.split(',').map(function (t) { return t.trim().replace(/^#/, '').toLowerCase(); }).filter(Boolean))).slice(0, 12), t = now();
+    var p = editing && find(editing);
+    if (p) { p.name = name.slice(0, 120); p.text = text; p.keywords = tags; p.dateModified = t; var keep = fieldsOf(text); Object.keys(p.fieldValues).forEach(function (k) { if (keep.indexOf(k) < 0) delete p.fieldValues[k]; }); }
+    else { p = { identifier: uid(), name: name.slice(0, 120), keywords: tags, text: text, starred: false, fieldValues: {}, dateCreated: t, dateModified: t }; state.prompts.push(p); }
+    commit(); var id = p.identifier; hide($('editDlg'), function () { openUse(id); });
+  });
+
+  // ---------- import, export, clear ----------
+  $('menuBtn').addEventListener('click', function () { show($('menuDlg')); });
+  function exportData() {
+    return { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Prompt Library', version: 1, dateModified: now(),
+      itemListElement: state.prompts.map(function (p) { return { '@type': 'CreativeWork', identifier: p.identifier, name: p.name, keywords: p.keywords, text: p.text, starred: p.starred, fieldValues: p.fieldValues, dateCreated: p.dateCreated, dateModified: p.dateModified }; }) };
+  }
+  $('exportBtn').addEventListener('click', function () {
+    var json = JSON.stringify(exportData(), null, 2), name = 'prompt-library-' + now().slice(0, 10) + '.json';
+    var file = null; try { file = new File([json], name, { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Prompt Library' }).catch(function () {}); return; }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+  $('mdBtn').addEventListener('click', function () {
+    var md = '# Prompt Library\n\n' + state.prompts.map(function (p) { return '## ' + (p.starred ? '★ ' : '') + p.name + '\n' + (p.keywords.length ? p.keywords.map(function (t) { return '#' + t; }).join(' ') + '\n' : '') + '\n' + p.text + '\n'; }).join('\n');
+    copyText(md, $('mdBtn'));
+  });
+  $('importBtn').addEventListener('click', function () { $('file').value = ''; $('file').click(); });
+  $('file').addEventListener('change', function () {
+    var f = $('file').files[0]; if (!f) return;
+    f.text().then(function (txt) {
+      var d = JSON.parse(txt), list = Array.isArray(d) ? d : d && (d.itemListElement || d.prompts);
+      if (!Array.isArray(list)) throw new Error('no list');
+      var found = list.map(function (x) { return cleanPrompt(x && x.item && typeof x.item === 'object' ? x.item : x); }).filter(Boolean);
+      if (!found.length) throw new Error('empty');
+      var same = found.filter(function (p) { return find(p.identifier); }).length;
+      ask('Import ' + found.length + (found.length === 1 ? ' prompt' : ' prompts'),
+        'Found ' + found.length + ' in “' + f.name + '”' + (same ? ', ' + same + ' of them already here (they’ll be updated if you add).' : '.') + ' Add them to your library, or replace everything you have?',
+        [{ label: 'Add', primary: true, run: function () { var before = JSON.stringify(state.prompts); found.forEach(function (p) { var e = find(p.identifier); if (e) Object.assign(e, p); else state.prompts.push(p); }); commit(); hide($('menuDlg')); toast('Added ' + found.length, function () { state.prompts = JSON.parse(before); commit(); }); } },
+         { label: 'Replace all', danger: true, run: function () { var before = state.prompts; state.prompts = found; commit(); hide($('menuDlg')); toast('Replaced your library', function () { state.prompts = before; commit(); }); } },
+         { label: 'Cancel' }]);
+    }).catch(function () { toast('That file isn’t a prompt library JSON'); });
+  });
+  $('clearBtn').addEventListener('click', function () {
+    ask('Delete every prompt?', 'This removes all ' + state.prompts.length + ' prompts from this library. Export first if you might want them back later.',
+      [{ label: 'Delete all', danger: true, run: function () { var before = state.prompts; state.prompts = []; view = { tag: '', starred: false, q: '' }; $('q').value = ''; saveView(); commit(); hide($('menuDlg')); toast('Deleted all prompts', function () { state.prompts = before; commit(); }); } }, { label: 'Cancel' }]);
+  });
+  function ask(title, text, actions) {
+    $('askTitle').textContent = title; $('askText').textContent = text; var f = $('askFoot'); f.textContent = '';
+    actions.forEach(function (a) { var b = el('button', 'btn' + (a.primary ? ' primary grow' : '') + (a.danger ? ' danger' : ''), a.label); b.type = 'button'; b.addEventListener('click', function () { hide($('askDlg'), a.run); }); f.appendChild(b); });
+    show($('askDlg'));
+  }
+
+  // ---------- toast ----------
+  var toastTimer = 0, undoFn = null;
+  function toast(text, undo) {
+    $('toastText').textContent = text; undoFn = undo || null; $('toastBtn').hidden = !undo; $('toast').classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').classList.remove('on'); undoFn = null; }, undo ? 6000 : 2600);
+  }
+  $('toastBtn').addEventListener('click', function () { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('on'); });
+
+  // Another device's changes arrive through a reload; in a browser, follow other tabs.
+  addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) { try { var d = JSON.parse(e.newValue); if (d && Array.isArray(d.prompts)) { state.prompts = d.prompts.map(cleanPrompt).filter(Boolean); render(); } } catch (x) {} } });
+  render();
+})();
+</script>
+</body>
+</html>

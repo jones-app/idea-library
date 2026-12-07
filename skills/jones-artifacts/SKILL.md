@@ -1,0 +1,137 @@
+---
+name: jones-artifacts
+description: Create or modify standalone HTML artifacts for the Jones app, with offline operation, syncable localStorage data, and adaptive light and dark appearance. Use when an artifact is intended for import into Jones.
+---
+
+# Jones artifacts
+
+Build or update the user's artifact for Jones. Preserve the requested features and design; apply the compatibility contract below. For modifications, inspect the supplied HTML and persistence model before editing. If source is unavailable, request it before making changes that depend on its structure or saved-data schema.
+
+## Jones compatibility
+
+Deliver a complete, standalone, valid HTML5 document with a title, UTF-8 charset, a mobile viewport, and a <meta name="description"> holding one short sentence (under about 110 characters) that says what the artifact does; Jones shows it on the artifact's card. Add <meta name="jones:icon" content="…"> with one emoji that fits the artifact; Jones uses it as the artifact's icon. When you update an artifact someone may already keep, give it <meta name="jones:version" content="…"> with a version such as 1.2 or 2026.11.30, raised with every release; Jones shows it and compares the numbers when the artifact is updated. Jones imports HTML and runs it with JavaScript in an iOS or Android WebView, usually from file://. Prefer inline CSS and JavaScript, embedded assets, and system fonts so the result works offline. If using a framework, include its built runtime; JSX, package imports, and a development server alone are not deliverables. Load a library only as a classic <script src> from cdnjs.cloudflare.com, pinned to a version (for example three.js r128); that is the one CDN Claude's own artifacts can load from, so the page runs the same in Claude and in Jones. Not jsDelivr, unpkg, esm.sh or ES module imports. If a library isn't on cdnjs, inline it or write the small part you need. Check that the library loaded (typeof THREE !== 'undefined') and show a clear message if it didn't. Avoid required network calls, remote modules, service workers, and host-specific artifact APIs. Explain any essential online feature and provide an offline state.
+
+Valid means it would pass the W3C validator: start with <!DOCTYPE html>, give <html> a lang attribute, keep <meta charset> within the first 1024 bytes of <head>, close every element that needs a closing tag and nest them correctly, keep id values unique, quote attribute values, escape & and < in text, write "</" inside inline scripts as "<\/", and use only real elements and attributes (data-* for your own). Nothing goes before the doctype or after </html>.
+
+Call standard web APIs; where the WebView lacks one, Jones supplies it under the same name, so the file works in a browser too:
+
+- window.print() opens the system print sheet, which can also save a PDF, with beforeprint and afterprint around it.
+- navigator.share() shares a title, text, a link, or one file.
+- navigator.vibrate() plays as haptic taps on iOS.
+- element.requestFullscreen() fills the screen and hides Jones's controls; listen for fullscreenchange, because the person can leave at any time.
+- <a download> and blob: or data: links open the share sheet to save the file.
+- navigator.geolocation asks with the artifact's name.
+
+Notifications and speech recognition are unavailable; screen wake lock and orientation lock vary by device, so give them a fallback.
+
+## Saved data and sharing
+
+Use window.localStorage.getItem, setItem, and removeItem for all durable user data, including drafts. Serialize structured values with JSON. Restore and validate existing data before rendering or writing defaults; persist edits promptly instead of waiting for unload. Handle unavailable storage and invalid or unknown data without silently deleting or overwriting it. Do not replace localStorage or call Jones's native bridge.
+
+Jones isolates localStorage per artifact, includes it in backups, and can sync it when the user enables Share & sync. In-memory state, sessionStorage, IndexedDB, cookies, and host APIs such as window.storage are outside Jones saved-data sync. Do not claim that saving locally enables cloud sync automatically or that a successful setItem confirms a cloud save.
+
+Use stable keys for independently editable records or settings, within the key budget. Jones merges changes to different keys; competing edits to the same key require user resolution. A JSON object or array in one key is opaque and is not merged internally. Balance this against the 250-key limit; do not create an unbounded key per item. Use stable record IDs and avoid rewriting unchanged keys on startup. Remove only keys owned by the artifact, not localStorage.clear().
+
+Stay comfortably below 250 keys, 512 characters per key, 128 Ki characters per value, and 512 KiB for the entire UTF-8 JSON snapshot (including keys and JSON overhead). Large images, files, and base64 data do not belong in saved state. The local bridge has its own character-based budget and may keep oversized writes only in memory; sync enforces the byte budget. A write succeeding does not prove it will survive reopening.
+
+Received shared data is applied through a page reload once Jones considers it safe, not a live storage event or a custom API for the artifact. Rehydrate correctly on every load and save drafts as they change. Sharing is not a real-time collaborative database.
+
+When modifying an artifact, inspect and preserve its existing keys and schemas. Use explicit, repeatable migrations only when needed; retain unreadable or newer-version data for recovery. Do not reset user data or change keys just to rename the UI. Existing paired devices can retain older HTML: keep data changes backward-compatible where practical and explain any required document update. HTML backup and saved-data history are independent.
+
+## Data people can shape and take with them
+
+Build tools people can adapt, not fixed demos, scaled to what the artifact is (a timer needs adjustable settings, not a CSV export):
+
+- Make what people see editable: titles, entries, categories, and presets such as rooms, beds, or working hours, with ways to add, edit, delete, and reorder them instead of hardcoded lists. Sample data helps people start; it behaves like any other record and can be cleared.
+- Shape saved records on an established standard where one fits, using its property names and value types: a schema.org type (https://schema.org/, such as Recipe, Book, Event, Person, Place, Product, HowTo, ItemList, or Review), or the domain's own format, such as JSON Resume for CVs, iCalendar for events, vCard for contacts, and GEDCOM for family trees. Put app-specific fields beside the standard ones, and keep a version number on what you save.
+- Where people would move their data, offer export and import in that shape (JSON, or JSON-LD for schema.org types), plus the formats the domain expects: CSV for tables, .ics for dates, Markdown or plain text to copy for lists and notes, and an image for things worth showing off. Accept the standard format from elsewhere too. Import validates and shows what it found, then merges or replaces with the person's choice; it never silently wipes data.
+- Share with navigator.share (text or a file), falling back to a download or a Copy button.
+- Keep state in one plain object, change it through a few functions that save and re-render, and render from it, so editing, import, reset, and sync all take the same path.
+- Offer a clearly labelled way to clear the artifact's data, after a confirmation, and keep an undo or export within reach.
+
+## Appearance and interaction
+
+Recommend light and dark palettes that follow the app automatically. Use CSS variables for page, surface, text, border, and accent colors, and style form controls and backgrounds in both modes. Honor html[data-relic-color-scheme="light"] and html[data-relic-color-scheme="dark"] first, with prefers-color-scheme as the fallback outside Jones. Use color-scheme so native controls match. For example:
+
+    :root { color-scheme: light dark; --bg: #fafafa; --fg: #171717; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-relic-color-scheme="light"]) { --bg: #171717; --fg: #fafafa; }
+    }
+    :root[data-relic-color-scheme="dark"] { --bg: #171717; --fg: #fafafa; }
+    body { background: var(--bg); color: var(--fg); }
+
+CSS responds to the marker automatically. If canvas or JavaScript needs theme changes, read document.documentElement.dataset.relicColorScheme first, fall back to matchMedia('(prefers-color-scheme: dark)'), and listen to both the media query's change event and window's reliccolorschemechange event (event.detail.colorScheme). Read the initial value rather than relying on catching an event emitted before your scripts. Keep any optional manual theme override separate from the default follow-app behavior.
+
+Jones can also hand the page its own theme, when the person allows it (Settings → Viewer). Treat it as an optional layer on top of your own light and dark palette, so the artifact looks right without it and follows it when it is there.
+
+While it is shared, html[data-jones-look] is set ("share", or "dress" when Jones also styles what a page leaves unset), and :root carries CSS variables for the colors as they are right now, already matched to light or dark: --j-ink (page ground), --j-soil and --j-crate (cards and raised surfaces), --j-scrim-soft (fields and quiet fills), --j-parchment (text), --j-parchment-dim and --j-dust (secondary text), --j-dust-dim (hints), --j-brass (accent), --j-brass-hi and --j-brass-lo (lighter and darker accent), --j-brass-glow (selected or highlighted fills), --j-on-brass (text on an accent fill), --j-hairline and --j-hairline-soft (borders and dividers), and --j-jade, --j-oxide and --j-lapis (success, danger and info). Fonts are --j-font-display, --j-font-heading, --j-font-body and --j-font-label, as complete font stacks whose typefaces Jones makes loadable; --j-radius is the corner radius.
+
+Map them onto your own tokens in one rule, placed after your light and dark rules so it wins whichever scheme is active, and use only your tokens below it. Then one change reaches the whole page:
+
+    :root[data-jones-look] {
+      --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+      --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+      --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+    }
+
+The theme can change while the page is open (another theme, or light to dark). Jones updates the variables in place without a reload, so anything styled through var() follows by itself. Do not copy their values into inline styles, JavaScript constants or saved data.
+
+For canvas, SVG built in script, or anything else drawn with JavaScript, read window.__JONES_APP_LOOK__ ({ scheme, base, colors, fonts, radius }, with colors keyed as above in camelCase, such as colors.brassGlow) or getComputedStyle(document.documentElement).getPropertyValue('--j-brass'), and redraw on window's jonesapplookchange event (event.detail is the new look). Read it at start as well, rather than waiting for the event.
+
+In "dress", Jones applies the theme only where the page left it unset (no background of its own anywhere, the browser's default font) and never over styles the page wrote, so a page with its own ground keeps it. A page that wants the theme throughout should use the variables itself, as above.
+
+Use responsive layouts, readable text, labeled controls, keyboard focus, comfortable touch targets, and reduced-motion support. Avoid hover-only actions and fixed desktop widths. Support portrait, landscape, and the on-screen keyboard. The artifact need not copy Jones's decorative styling.
+
+It should feel like an app, not a web page that zooms. Set touch-action: manipulation on the page so a quick double tap on a button does not zoom in. Give every input, select, and textarea a font size of at least 16px, since a phone zooms into smaller text fields when they are focused and does not zoom back out. Keep the viewport meta at width=device-width, initial-scale=1. Leave pinch zoom on for pages people read or fill in, so people who need to zoom still can. Turning it off (user-scalable=no, maximum-scale=1) suits a full-screen game, canvas or drawing surface where a stray pinch would zoom the whole app; touch-action: none on the area people touch is often enough on its own.
+
+Handle touch the way phone apps do. Use pointer events so touch, mouse, and pen share one code path, and set touch-action: none (or pan-y for sideways swipes) on areas people drag, draw, or swipe in, so the page does not scroll or zoom under the gesture. Where content can be moved or scaled, such as canvases, maps, diagrams, boards, and 3D views, support one-finger drag plus two-finger pinch to zoom and two-finger drag to pan, with wheel and buttons doing the same on a computer. Meet the common expectations: swipe between cards or pages, drag a sheet down or tap its backdrop to close it, and long-press only for extras that also have a visible button. Tell a tap from a drag by a few pixels of movement, and make draggable things grabbable over their whole visible area. Keep fixed headers and bottom bars clear of the notch and home indicator with env(safe-area-inset-*). On full-screen games and drawing surfaces, stop pull-to-refresh and edge bounce with overscroll-behavior: none, and stop long presses from selecting text or opening the callout with user-select: none and -webkit-touch-callout: none.
+
+Games and simulations need a visible pause (also pause while the page is hidden) and a way to restart or reset to the starting state. In games with levels or waves, make later ones clearly harder (tougher, faster, or more varied opponents, or rising costs) so they take a plan rather than repeating whatever won the first.
+
+Don't rely on alert(), confirm(), or prompt(). Previews and embedded browsers often block them, and a blocked confirm() returns false, so a button that asks first appears to do nothing. Ask inside the page with a small dialog (a <dialog> element works), or act at once and offer Undo.
+
+These details go wrong often; check each one at 390px wide in both themes:
+
+- Selects: Chromium places a styled select's native arrow against its border and ignores padding-right. Set appearance: none on selects and draw your own chevron in currentColor about 12px from the right edge (an inline SVG background, or two small linear-gradients), with padding-right to clear it. Give selects, inputs, and buttons that share a row the same height.
+- Date and time fields: iOS Safari gives them a fixed native width that ignores width: 100%, so they overflow narrow cards and overlap their neighbours. Give them appearance: none, min-width: 0, and width: 100% in a grid or flex cell sized with minmax(0, 1fr), and lay out their value yourself (display: flex; align-items: center).
+- Collapsible sections (details and summary, accordions): closed, the summary has the same space above and below it. Centre its text in its tap height (display: flex; align-items: center rather than a block with min-height), add the space before the content only when open, and drop a grid or flex gap on the closed container, where the hidden content still counts.
+- Sideways-scrolling rows (chips, tabs, swatches): leave padding below them for the scroll bar and for focus and selection rings.
+- Copy buttons must copy: use navigator.clipboard.writeText, fall back to a hidden textarea with document.execCommand('copy') when it is missing or refused, and confirm with a brief "Copied" on the button rather than showing the text in a dialog.
+- Spacing: put a gap of at least 10px between stacked cards, list rows with their own background or border, and sections (use flex or grid gap), and pad the inside of each by 10 to 16px. Leave room above and below divider lines, and separate a list from the form that adds to it.
+- Rows of text with a trailing value, badge, or button: let the text shrink and wrap (min-width: 0; overflow-wrap: anywhere) or drop to its own line on narrow screens; don't let two pieces of text overlap. Reserve padding for corner buttons and decorative glyphs, such as a settings icon, a quote mark, or a prompt sign, so long text can't run under them.
+- Checkboxes, radios, and switches: the bare control is too small to tap. Wrap it and its text in one label that is the tap target, at least 44px tall (display: flex; align-items: center; padding), and size the box itself to about 22px (or draw a switch). In a row of fields, give it the same height as the inputs beside it and line it up with their boxes, not their captions.
+- Shapes: give dots, swatches, avatars, and round buttons a fixed width and height with flex-shrink: 0 (or aspect-ratio: 1) so a crowded row doesn't squash them into ovals. Center icons and pieces in their cells with flex or grid, not hand-tuned offsets.
+- Focus and selection outlines: keep them inside the visible area; overflow: hidden and tight scroll containers cut them off (use outline-offset inside, or padding).
+- Dialogs and sheets fit the screen: cap their height (max-height: calc(100dvh - 32px)) and scroll inside them. A dialog with a text field sits near the top of the screen, so the on-screen keyboard doesn't cover its buttons. Keep centered content centered when the window resizes or rotates.
+- Contrast: text on colored chips, swatches, and canvases stays readable in both themes; don't fade active pieces with opacity in light mode.
+- Text from data: render or strip markup such as Markdown and wiki links instead of showing its raw syntax.
+
+Animate changes of state so they feel native rather than abrupt. Dialogs and popovers fade and scale in; bottom sheets slide up over a dimming backdrop; both animate out before they are removed or hidden instead of vanishing. Steps and screens can slide or cross-fade between each other, and items added to or removed from a list can grow or shrink into place. Keep these short (about 150 to 250 ms, easing out on entry), animate only transform and opacity, and under reduced motion replace movement with a brief fade.
+
+## Printing
+
+When paper is part of the artifact (cards, menus, invoices, CVs, worksheets, books), give it a visible Print button that calls window.print() directly from the tap. Jones has no browser menu to print from, and on phones the print sheet is also where a PDF is saved. Hide the button when window.print is missing. Write print styles for paper, not the phone screen:
+
+- In @media print, hide controls, editors, navigation, hints, and anything that exists only for editing; print only what belongs on paper, such as the sheet, the grid, or the pages of the book.
+- Reset colors to a light, ink-friendly palette inside @media print, overriding the dark tokens and data-relic-color-scheme, or a dark-mode page prints pale text on white.
+- Browsers drop backgrounds when printing. Set print-color-adjust: exact (and -webkit-print-color-adjust: exact) on elements whose color carries meaning, and offer a toggle to leave decorative backgrounds off, to save ink or print on colored paper.
+- Set @page size and margin for the intended paper (A4 or Letter, portrait or landscape) and size printed content in mm, cm, or pt. Units tied to the screen (vw, vh, cqw, fixed pixel widths from the phone layout, transform: scale) cut off or shrink content on paper.
+- Let printed content flow: no fixed heights, overflow: hidden, or position: fixed; let long titles wrap. Use break-inside: avoid on cards, rows, and figures, break-after: avoid on headings, and break-before: page for each new sheet or page.
+- Before calling print, wait for document.fonts.ready and images. Redraw canvases at print resolution, or swap them for images, in a beforeprint handler, and restore the screen layout on afterprint.
+
+## Sound
+
+Phone speakers click, pop, or crackle when Web Audio switches the output on and off, jumps a gain instantly, or clips. Create one AudioContext for the page, without a custom sampleRate, inside the first tap or key press, and reuse it; never create or close a context per sound. Route every voice through one master GainNode (about 0.5 or lower) and a DynamicsCompressorNode before the destination so overlapping sounds cannot clip; keep square and sawtooth waves quieter than sine.
+
+Give every sound an envelope and schedule it slightly ahead: let t = ctx.currentTime + 0.02; start from gain.setValueAtTime(0.0001, t), ramp up over at least 5 ms, ramp back to 0.0001 before stopping, and stop the source only after the ramp ends. Never assign gain.value or frequency.value on a node that is playing; use setTargetAtTime with a 10–30 ms time constant, or cancelScheduledValues then ramps. Exponential ramps cannot reach 0; use 0.0001. A looped AudioBuffer (noise beds, drones) must end where it starts: crossfade its last 50–100 ms into its beginning, or it clicks once per loop.
+
+Keep the context running while the page is visible, even between sounds or around speechSynthesis, so the output does not power down and snap after each sound: a started oscillator into a gain of 0 is enough. When the page is hidden, ramp the master gain to 0 over about 30 ms, then suspend; on return, resume in the next tap if the state is suspended or interrupted. Prefer built-in nodes and prebuilt AudioBuffers to ScriptProcessorNode or per-frame JavaScript synthesis, which underrun and crackle when the page is busy; for long ambient or generative audio, pass latencyHint: 'playback'.
+
+## Verification
+
+Check offline loading, narrow-screen interaction, both themes and theme changes, and reopening after saved edits. For printing, check the print preview or a printed PDF in both orientations, starting from both light and dark mode, with long titles and a full set of content. For sound, listen on a phone speaker for clicks as sounds start and end, when they overlap, and a second after the last one. For export and import, round-trip a full data set and import a file from another tool in the same standard format. For modifications, also check an existing-state fixture and a fresh install; verify malformed data is not destroyed. If sharing is relevant, check independent-key edits and same-key conflict expectations. Distinguish browser checks from actual Jones/device sync checks and report any checks you could not run.
+
+
+## Handoff
+
+Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
