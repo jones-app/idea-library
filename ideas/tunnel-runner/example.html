@@ -86,6 +86,11 @@
   .switch input:checked::after { transform: translateX(18px); }
   .switch input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .small { font-size: 13px; }
+  .viewer { position: fixed; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+  .viewer[hidden] { display: none; }
+  .vbar { display: flex; gap: 8px; align-items: center; }
+  .vname { min-width: 150px; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--hud); color: var(--hud-fg); display: grid; place-items: center; font-weight: 700; }
+  .vhint { margin: 0; font-size: 12px; color: var(--hud-fg); opacity: .75; }
   @media (prefers-reduced-motion: reduce) {
     .card, .card > div, .turn, .toast { transition: opacity .12s; transform: none !important; }
     .turn { transform: translate(-50%, -50%) !important; }
@@ -110,6 +115,15 @@
 <div class="pickbadge" id="pickBadge" hidden role="img" aria-label="Carrying a pickaxe">⛏️</div>
 <div class="turn" id="turnHint" aria-hidden="true">↱</div>
 <div class="toast" id="toast" role="status"></div>
+<div class="viewer" id="viewer" hidden>
+  <p class="vhint">Drag to turn · scroll or pinch to zoom</p>
+  <div class="vbar">
+    <button class="iconbtn" id="vPrev" type="button" aria-label="Previous model">‹</button>
+    <div class="vname" id="vName" aria-live="polite"></div>
+    <button class="iconbtn" id="vNext" type="button" aria-label="Next model">›</button>
+    <button class="iconbtn" id="vClose" type="button" aria-label="Close the model viewer">✕</button>
+  </div>
+</div>
 
 <div class="card" id="startCard">
   <div>
@@ -148,6 +162,7 @@
         <button type="button" role="radio" data-v="mine">Minecart</button>
       </div>
       <label class="switch"><span>Can't die (crashes and falls are skipped)</span><input type="checkbox" id="dbgGod"></label>
+      <button type="button" id="dbgViewer">Model viewer</button>
     </div>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
@@ -1807,6 +1822,10 @@
       else if (k === 'p' || k === 'P' || k === 'Escape') { pause(); e.preventDefault(); }
       else if ((k === 'n' || k === 'N') && dbg()) { skipTunnel(); e.preventDefault(); }
     } else if (st.mode === 'paused' && (k === 'p' || k === 'P' || k === 'Escape')) { resume(); e.preventDefault(); }
+    else if (st.mode === 'viewer') {
+      if (k === 'ArrowLeft') viewerShow(viewer.i - 1); else if (k === 'ArrowRight') viewerShow(viewer.i + 1); else if (k === 'Escape') viewerClose(); else return;
+      e.preventDefault();
+    }
   });
 
   // Controls / Items segmented control (both panels share one grid cell so the card doesn't jump)
@@ -2060,6 +2079,94 @@
     animatePops(dt);
   }
 
+
+  // ---------- Model viewer (debug) ----------
+  // Every model on its own on a turntable, to check how it looks up close.
+  const viewer = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(38, 1, 0.05, 200), holder: new THREE.Group(), i: 0, yaw: 0.7, pitch: 0.3, zoom: 1, r: 1, anim: null, ptrs: new Map(), pinch: 0, idle: 0 };
+  viewer.scene.background = new THREE.Color(0x1a120c);
+  viewer.scene.add(new THREE.HemisphereLight(0xffe6c0, 0x2a1a10, 0.85), viewer.holder);
+  { const l = new THREE.DirectionalLight(0xfff0d8, 0.9); l.position.set(3, 6, 4); viewer.scene.add(l); const l2 = new THREE.DirectionalLight(0xffb070, 0.35); l2.position.set(-4, 2, -3); viewer.scene.add(l2); }
+  const viewerFloor = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), mats.floor);
+  viewer.scene.add(viewerFloor);
+  const fakeSeg = () => ({ group: new THREE.Group(), items: [], obs: [], flames: [] });
+  const itemModel = (kind) => () => { const f = fakeSeg(); addItem(f, kind, 0, 0, 0); return { obj: f.group }; };
+  const MODELS = [
+    ['Pickaxe', itemModel('pick')],
+    ['Magnet', itemModel('magnet')],
+    ['Golden idol', itemModel('gold')],
+    ['Idol', itemModel('idol')],
+    ['Scroll', itemModel('scroll')],
+    ['Coin', itemModel('coin')],
+    ['Explorer', () => { const g = new THREE.Group(), r = rig.clone(); r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); g.add(r); return { obj: g }; }],
+    ['Minecart', () => ({ obj: buildCart() })],
+    ['Snake', () => { const f = fakeSeg(), o = buildSnake(f, 0, 0.5); return { obj: f.group, anim: (t) => { placeSnake(o, t); o.mesh.position.x = -o.xs[6]; } }; }],
+    ['Scorpion', () => { const f = fakeSeg(), o = buildScorpion(f, 0, 0.5); return { obj: f.group, anim: (t) => { placeScorpion(o, t); o.crit.position.x = 0; } }; }],
+    ['Rubble', () => { const f = fakeSeg(); buildRubble(f, 0, 0, false); return { obj: f.group }; }],
+    ['Rubble heap', () => { const f = fakeSeg(); buildRubble(f, 0, 1, true); return { obj: f.group }; }],
+    ['Fallen beam', () => {
+      const g = new THREE.Group(); const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; g.add(b);
+      for (const sd of [-1, 1]) { const q = new THREE.Mesh(geos.beamPost, mats.stone); q.position.set(sd * (W / 2 - 0.5), 0.25, 0); g.add(q); }
+      return { obj: g };
+    }],
+    ['Low beam', () => { const f = fakeSeg(); buildArch(f, 0, []); return { obj: f.group }; }],
+    ['Low beam, side caved in', () => { const f = fakeSeg(); buildArch(f, 0, [-1]); return { obj: f.group }; }],
+  ];
+  function viewerShow(i) {
+    viewer.i = (i + MODELS.length) % MODELS.length;
+    viewer.holder.traverse((o) => { if (o.userData.own && o.geometry) o.geometry.dispose(); });
+    viewer.holder.clear();
+    const [name, make] = MODELS[viewer.i];
+    const { obj, anim } = make();
+    viewer.anim = anim || null;
+    if (anim) anim(0);
+    viewer.holder.add(obj);
+    const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box.min.y;
+    viewer.r = Math.max(0.3, size.length() / 2);
+    viewerFloor.scale.setScalar(viewer.r * 1.6);
+    viewer.zoom = 1;
+    $('vName').textContent = name + ' (' + (viewer.i + 1) + '/' + MODELS.length + ')';
+  }
+  function viewerOpen() {
+    closeAllCards(); st.mode = 'viewer'; $('viewer').hidden = false; viewerShow(viewer.i);
+  }
+  function viewerClose() {
+    $('viewer').hidden = true; viewer.holder.clear(); st.mode = 'menu'; openCard($('startCard'));
+  }
+  function viewerUpdate(dt) {
+    viewer.idle += dt;
+    if (viewer.idle > 2.5 && !reduceMotion) viewer.yaw += dt * 0.4; // slow turntable when left alone
+    if (viewer.anim) viewer.anim(st.time += dt);
+    // Back off far enough that the model fits the narrower side of the screen.
+    const c = viewer.cam, half = Math.min(c.fov / 2 * Math.PI / 180, Math.atan(Math.tan(c.fov / 2 * Math.PI / 180) * c.aspect));
+    const d = viewer.r / Math.sin(half) * 1.1 / viewer.zoom, cy = viewer.r * 0.5;
+    viewer.cam.position.set(Math.sin(viewer.yaw) * Math.cos(viewer.pitch) * d, cy + Math.sin(viewer.pitch) * d, Math.cos(viewer.yaw) * Math.cos(viewer.pitch) * d);
+    viewer.cam.lookAt(0, cy, 0);
+  }
+  const viewerResize = () => { viewer.cam.aspect = window.innerWidth / window.innerHeight; viewer.cam.updateProjectionMatrix(); };
+  window.addEventListener('resize', viewerResize); viewerResize();
+  $('dbgViewer').addEventListener('click', viewerOpen);
+  $('vPrev').addEventListener('click', () => viewerShow(viewer.i - 1));
+  $('vNext').addEventListener('click', () => viewerShow(viewer.i + 1));
+  $('vClose').addEventListener('click', viewerClose);
+  canvas.addEventListener('pointerdown', (e) => { if (st.mode !== 'viewer') return; viewer.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); viewer.pinch = 0; viewer.idle = 0; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (st.mode !== 'viewer' || !viewer.ptrs.has(e.pointerId)) return;
+    const prev = viewer.ptrs.get(e.pointerId);
+    viewer.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); viewer.idle = 0;
+    if (viewer.ptrs.size === 1) {
+      viewer.yaw -= (e.clientX - prev.x) * 0.01;
+      viewer.pitch = Math.max(-0.2, Math.min(1.4, viewer.pitch + (e.clientY - prev.y) * 0.008));
+    } else {
+      const [a, b] = [...viewer.ptrs.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (viewer.pinch) viewer.zoom = Math.max(0.5, Math.min(5, viewer.zoom * dist / viewer.pinch));
+      viewer.pinch = dist;
+    }
+  });
+  const viewerUp = (e) => { viewer.ptrs.delete(e.pointerId); viewer.pinch = 0; };
+  canvas.addEventListener('pointerup', viewerUp); canvas.addEventListener('pointercancel', viewerUp);
+  canvas.addEventListener('wheel', (e) => { if (st.mode !== 'viewer') return; e.preventDefault(); viewer.idle = 0; viewer.zoom = Math.max(0.5, Math.min(5, viewer.zoom * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+
   // ---------- Loop ----------
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -2074,6 +2181,7 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (st.mode === 'viewer') { viewerUpdate(dt); renderer.render(viewer.scene, viewer.cam); requestAnimationFrame(frame); return; }
     if (st.mode !== 'paused') update(dt);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
