@@ -114,7 +114,19 @@ also available to Claude Code in this repository through `.claude/skills`:
   tool, or an older example here) Jones-ready without changing what it does,
   checked with `npm run check:examples -- page.html`.
 
-Copy a skill's folder into your own skills to use it elsewhere.
+To use the Jones skills in your own projects (Claude Code, Codex, Cursor and
+[other agents](https://skills.sh)), install them with the
+[skills CLI](https://github.com/vercel-labs/skills):
+
+```sh
+npx skills add jones-app/library                 # pick from the list
+npx skills add jones-app/library --skill '*' -g  # all, for every project
+```
+
+That installs **jones-artifacts** and **convert-artifact**. The other two only
+make sense inside this repository and are marked internal
+(`INSTALL_INTERNAL_SKILLS=1` lists them anyway). You can also copy a skill's
+folder into your own skills.
 
 ## License
 

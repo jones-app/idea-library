@@ -1,14 +1,16 @@
 ---
 name: convert-artifact
-description: Make an existing HTML artifact work well in Jones (made in Claude, ChatGPT, another tool or by hand, or an example in this library) without changing what it does: metadata and emoji icon, light and dark, offline loading, saved data, no blocked dialogs, phone layout. Use when asked to convert, port, adapt, fix up or make an artifact Jones-compatible or Jones-ready, or to clear the check:examples backlog.
+description: >-
+  Make an existing HTML artifact work well in Jones (made in Claude, ChatGPT, another tool or by hand, or an example in this library) without changing what it does: metadata and emoji icon, light and dark, offline loading, saved data, no blocked dialogs, phone layout. Use when asked to convert, port, adapt, fix up or make an artifact Jones-compatible or Jones-ready, or to clear the check:examples backlog.
 ---
 
 # Make an artifact Jones-ready
 
 The person already has a page they like. Keep what it does, how it looks and
 the data people saved in it; change only what Jones needs. The full contract
-is `skills/jones-artifacts/SKILL.md`. This skill is the order to apply it in
-for a page that already exists.
+is the jones-artifacts skill (`skills/jones-artifacts/SKILL.md` in
+jones-app/library; install both with `npx skills add jones-app/library`).
+This skill is the order to apply it in for a page that already exists.
 
 ## 1. Read it first
 

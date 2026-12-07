@@ -1,6 +1,9 @@
 ---
 name: example-feedback
-description: Work through feedback on the Jones idea library's example artifacts — the maintainer's reviews from the review page (examples.json) and emails people sent with the Jones app's or website's "Send feedback" button — fixing each example and, when the problem comes from the prompt, the idea's prompt too. Use when asked to handle, address or apply reviews, review notes or feedback on examples or prompts, or when feedback emails ("Jones feedback: …") or idea suggestions ("Jones idea: …") are pasted or attached.
+description: >-
+  Work through feedback on the Jones idea library's example artifacts — the maintainer's reviews from the review page (examples.json) and emails people sent with the Jones app's or website's "Send feedback" button — fixing each example and, when the problem comes from the prompt, the idea's prompt too. Use when asked to handle, address or apply reviews, review notes or feedback on examples or prompts, or when feedback emails ("Jones feedback: …") or idea suggestions ("Jones idea: …") are pasted or attached.
+metadata:
+  internal: true
 ---
 
 # Handle example feedback

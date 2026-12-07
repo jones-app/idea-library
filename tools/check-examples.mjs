@@ -36,7 +36,9 @@ const isEmoji = (g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|^[0-9#*
 function parts(html) {
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].map((m) => ({ tag: m[1], code: m[2] }));
   const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
-  return { scripts, code: scripts.map((s) => s.code).join('\n'), css };
+  // Comments may name what they replace ("instead of confirm()"), so they're left out.
+  const code = scripts.map((s) => s.code).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1');
+  return { scripts, code, css };
 }
 
 export async function checkExample(file) {
@@ -100,7 +102,8 @@ export async function checkExample(file) {
   if (moves && !/prefers-reduced-motion/.test(html)) warnings.push('animates but never checks prefers-reduced-motion');
   if (!/touch-action/.test(css)) warnings.push('no touch-action (manipulation on the page stops double-tap zoom on buttons)');
   const smallInputs = [...css.matchAll(/(input|select|textarea)[^{}]*\{[^}]*font(-size)?\s*:[^;}]*?\b(1[0-5]|[0-9])px/gi)].length;
-  if (smallInputs) warnings.push('form fields under 16px make phones zoom in when focused');
+  const coarse16 = /pointer\s*:\s*coarse[^{]*\{[^}]*font-size\s*:\s*1[6-9]px/i.test(css);
+  if (smallInputs && !coarse16) warnings.push('form fields under 16px make phones zoom in when focused');
 
   return { errors, warnings };
 }
