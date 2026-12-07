@@ -63,6 +63,8 @@ The example tools need `npm install` once:
 npm run review          # a local page to try every example in a phone, tablet
                         # or desktop frame, light or dark, next to its prompt
 npm run review:phone    # the same, also on your phone over Wi-Fi
+npm run round           # a whole review round: update, review, then commit the verdicts,
+                        # merge the proposals you marked good, and hand open notes to Claude Code
 npm run check:examples  # valid HTML and the Jones artifact contract, no browser
                         # (-- <id> for one, --warnings for the softer findings)
 npm run test:examples   # loads every example in Chromium and WebKit and checks

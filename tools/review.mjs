@@ -66,7 +66,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +89,11 @@ const CODE_PATH = join(REPO, 'node_modules', '.cache', 'review-phone-code');
 
 const CODE = PHONE ? phoneCode(CODE_PATH, { renew: process.argv.includes('--new-code') }) : null;
 let failures = 0;
+/** Set by `npm run round` (round.mjs): every verdict is logged there, and the page offers "Finish round". */
+const ROUND_LOG = process.env.REVIEW_ROUND_LOG || null;
+function logVerdict(entry) {
+  if (ROUND_LOG) appendFileSync(ROUND_LOG, JSON.stringify({ ...entry, at: Date.now() }) + '\n');
+}
 
 /** The idea catalogue: every ideas/<id>/idea.json, and the regions. */
 async function loadIdeas() {
@@ -216,6 +221,7 @@ export async function state(req) {
     // Another device writes only with the review code; this computer never needs it.
     needsCode: !isLocal(req),
     reviewsOpen: isLocal(req) || failures < MAX_FAILURES,
+    round: !!ROUND_LOG,
     now: Date.now(),
     regions: (proposed.length ? [{ id: 'proposed', title: 'Proposed (open pull requests)' }] : []).concat(regions.map((r) => ({ id: r.id, title: r.title })), Object.keys(pages).length ? [{ id: 'pages', title: 'App pages' }] : []),
     capabilities: [...Object.keys(CAPABILITIES), ...[...caps].filter((c) => c.startsWith('lib:')).sort()]
@@ -353,12 +359,22 @@ const server = createServer(async (req, res) => {
       if (proposed) {
         if (body.status === null) throw new Error('A verdict on a proposal is a comment on its pull request; delete it there.');
         const review = reviewProposal(proposed, body.status, body.note);
+        logVerdict({ id: proposed.ideaId, status: review.status, note: review.note ?? '', proposal: { number: proposed.number, url: proposed.url, title: proposed.idea?.title ?? proposed.ideaId } });
         console.log(`  ${from}#${proposed.number} ${proposed.ideaId}: ${review.status}${review.note ? ` — ${review.note}` : ''} (posted on the pull request)`);
         return send(res, 200, { ok: true, entry: { ...proposed.info, review } });
       }
       const entry = setReview(body.id, body.status, body.note, body.updatePrompt === true);
+      logVerdict({ id: body.id, status: entry.review?.status ?? null, note: entry.review?.note ?? '' });
       console.log(`  ${from}${body.id} v${entry.version}: ${entry.review?.status ?? 'review cleared'}${entry.review?.updatePrompt ? ' (prompt too)' : ''}${entry.review?.note ? ` — ${entry.review.note}` : ''}`);
       return send(res, 200, { ok: true, entry });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/finish' && ROUND_LOG) {
+      const refused = refuseWrite(req);
+      if (refused) return send(res, 403, { error: refused });
+      send(res, 200, { ok: true });
+      // round.mjs takes over when the server exits: it commits the verdicts and asks about the rest in the terminal.
+      console.log(`  ${from}Round finished.`);
+      return setTimeout(() => process.exit(0), 200);
     }
     if (req.method === 'PUT' && url.pathname === '/api/options') {
       const refused = refuseWrite(req);
