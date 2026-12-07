@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer with a lantern through a twisting tunnel: switch lanes, jump, slide and turn to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="1.1">
+<meta name="jones:version" content="1.2">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -255,6 +255,7 @@
     smash: () => { noise(0.35, 0.3, 900, 120); tone(160, 60, 0.3, 'sine', 0.3); },
     crash: () => { noise(0.5, 0.35, 700, 80); tone(140, 45, 0.5, 'sine', 0.35); },
     fall: () => tone(600, 90, 0.9, 'triangle', 0.22),
+    spikes: () => { noise(0.4, 0.3, 900, 150); tone(1900, 1200, 0.3, 'triangle', 0.1); tone(130, 50, 0.4, 'sine', 0.3); },
   };
   function syncSoundToggles() { $('soundToggle').checked = settings.sound; $('soundToggle2').checked = settings.sound; }
   function setSound(on) { settings.sound = on; save(KEY_SETTINGS, settings); syncSoundToggles(); if (on) initAudio(); }
@@ -286,6 +287,8 @@
     rubble: new THREE.MeshStandardMaterial({ color: 0x6f6458, roughness: 1, flatShading: true }),
     flame: new THREE.MeshBasicMaterial({ color: 0xffb347 }),
     sign: new THREE.MeshBasicMaterial({ color: 0xffc35a, side: THREE.DoubleSide }),
+    spike: new THREE.MeshStandardMaterial({ color: 0x9a948c, metalness: .6, roughness: .45, flatShading: true }),
+    abyss: new THREE.MeshBasicMaterial({ color: 0x3b1206 }),
     coin: new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6a4200, metalness: .6, roughness: .35 }),
     scroll: new THREE.MeshStandardMaterial({ color: 0xf1dfb4, emissive: 0x3a2a10, roughness: .8 }),
     scrollEnd: new THREE.MeshStandardMaterial({ color: 0x8a3b1e, roughness: .7 }),
@@ -294,8 +297,12 @@
     shield: new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: .22, depthWrite: false }),
   };
   const geos = {
-    rib: new THREE.BoxGeometry(W + 0.6, 0.45, 0.6),
-    pillar: new THREE.BoxGeometry(0.55, H, 0.6),
+    rib: new THREE.BoxGeometry(W + 0.6, 0.45, 0.46),
+    pillar: new THREE.BoxGeometry(0.55, H, 0.66),
+    spike: new THREE.ConeGeometry(0.17, 0.95, 5),
+    stalactite: new THREE.ConeGeometry(0.35, 1.6, 5),
+    slab: new THREE.BoxGeometry(1.5, 0.3, 1.1),
+    plank: new THREE.BoxGeometry(0.42, 0.1, 2.6),
     torch: new THREE.CylinderGeometry(0.06, 0.09, 0.5, 6),
     flame: new THREE.ConeGeometry(0.14, 0.34, 6),
     beam: new THREE.BoxGeometry(W - 0.3, 0.42, 0.5),
@@ -430,43 +437,100 @@
     const roomish = (t) => { const nh = (h + t + 4) % 4; const fp = footprint(nh, ex + DX[nh] * (W + 1), ez + DZ[nh] * (W + 1), 50); return !history.some((b) => overlaps(fp, b)) && !overlaps(fp, fpHere); };
     if (!roomish(turn) && roomish(-turn)) turn = -turn;
 
-    const seg = { index: segCount++, h, sx, sz, L, turn, group: new THREE.Group(), obs: [], items: [], flames: [], startDist: totalLen };
+    const seg = { index: segCount++, h, sx, sz, L, turn, end: 'chasm', group: new THREE.Group(), obs: [], items: [], flames: [], startDist: totalLen };
     totalLen += L;
     const g = seg.group;
     g.position.set(sx, 0, sz); g.rotation.y = -h * Math.PI / 2;
     const zStart = first ? 10 : -W / 2;          // local z where this tunnel begins (behind the start)
     const zCornerNear = -(L - W / 2), zCornerFar = -(L + W / 2), zBack = -(L + W / 2 + PIT);
 
-    // Floor: corridor plus the corner square, then the chasm.
-    const fl = new THREE.PlaneGeometry(W, zStart - zCornerFar, 4, Math.max(1, Math.round((zStart - zCornerFar) / 2)));
+    // How the tunnel ends straight on, for anyone who misses the turn.
+    const endType = first ? 'chasm' : (() => { const r = rand(); return r < 0.4 ? 'chasm' : r < 0.7 ? 'spikes' : 'wall'; })();
+    seg.end = endType;
+    const zEnd = endType === 'wall' ? zCornerFar : zBack;
+    const ts = turn; // +1 right, -1 left
+
+    // Floor: corridor plus the corner square (and the spike pit beyond it).
+    const zFloorEnd = endType === 'spikes' ? zBack : zCornerFar;
+    const fl = new THREE.PlaneGeometry(W, zStart - zFloorEnd, 4, Math.max(1, Math.round((zStart - zFloorEnd) / 2)));
     jitter(fl, 0.08, 2);
-    const floor = addMesh(g, fl, mats.floor, 0, 0, (zStart + zCornerFar) / 2, true); floor.rotation.x = -Math.PI / 2;
+    const floor = addMesh(g, fl, mats.floor, 0, 0, (zStart + zFloorEnd) / 2, true); floor.rotation.x = -Math.PI / 2;
     // Lane grooves.
     for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) {
       addMesh(g, new THREE.BoxGeometry(0.08, 0.04, zStart - zCornerNear), mats.rib, lx, 0.02, (zStart + zCornerNear) / 2, true);
     }
-    // Broken edge of the chasm.
-    for (let i = 0; i < 6; i++) addMesh(g, geos.rubble, mats.rubble, -W / 2 + 0.6 + i * 1.15, -0.55, zCornerFar + 0.1).scale.set(0.7, 0.5, 0.6);
     // Ceiling.
-    const ce = new THREE.PlaneGeometry(W + 1, zStart - zBack, 3, Math.max(1, Math.round((zStart - zBack) / 3)));
+    const ce = new THREE.PlaneGeometry(W + 1, zStart - zEnd, 3, Math.max(1, Math.round((zStart - zEnd) / 3)));
     jitter(ce, 0.5, 2);
-    const ceil = addMesh(g, ce, mats.rock, 0, H, (zStart + zBack) / 2, true); ceil.rotation.x = Math.PI / 2;
-    // Walls: the turn side opens into the corner; straight on is the chasm and a far wall.
-    const ts = turn; // +1 right, -1 left
-    wall(g, -ts, zStart, zBack);
+    const ceil = addMesh(g, ce, mats.rock, 0, H, (zStart + zEnd) / 2, true); ceil.rotation.x = Math.PI / 2;
+    // Walls: the turn side opens into the corner.
+    wall(g, -ts, zStart, zEnd);
     wall(g, ts, zStart, zCornerNear);
-    wall(g, ts, zCornerFar, zBack);
-    const back = new THREE.PlaneGeometry(W + 1, H + 12, 4, 6); jitter(back, 0.5, 2);
-    addMesh(g, back, mats.rock, 0, H / 2 - 6, zBack, true);
+    if (zEnd < zCornerFar) wall(g, ts, zCornerFar, zEnd);
     if (first) { const bw = new THREE.PlaneGeometry(W + 1, H + 1, 4, 3); jitter(bw, 0.4, 2); const m = addMesh(g, bw, mats.rock, 0, H / 2, zStart, true); m.rotation.y = Math.PI; }
+
+    if (endType === 'chasm') {
+      // A deep shaft: rock walls going down, a dim glow far below, a broken edge.
+      const back = new THREE.PlaneGeometry(W + 1, H + 16, 4, 8); jitter(back, 0.5, 2);
+      addMesh(g, back, mats.rock, 0, H / 2 - 8, zBack, true);
+      for (const side of [-1, 1]) {
+        const pg = new THREE.PlaneGeometry(PIT + 0.4, 16, 4, 6); jitter(pg, 0.7, 2);
+        const m = addMesh(g, pg, mats.rock, side * W / 2, -8, (zCornerFar + zBack) / 2, true);
+        m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      }
+      const lip = new THREE.PlaneGeometry(W + 1, 16, 5, 6); jitter(lip, 0.6, 2);
+      const lm = addMesh(g, lip, mats.rock, 0, -8, zCornerFar, true); lm.rotation.y = Math.PI;
+      const glow = addMesh(g, new THREE.PlaneGeometry(W, PIT), mats.abyss, 0, -15.5, (zCornerFar + zBack) / 2, true);
+      glow.rotation.x = -Math.PI / 2;
+      // Crumbling edge: slabs tipping into the shaft.
+      for (let i = 0; i < 5; i++) {
+        const sl = addMesh(g, geos.slab, mats.floor, -W / 2 + 0.75 + i * 1.4 + (rand() - 0.5) * 0.3, -0.25 - rand() * 0.4, zCornerFar - 0.35);
+        sl.rotation.set(0.35 + rand() * 0.5, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.3);
+      }
+      for (let i = 0; i < 4; i++) addMesh(g, geos.rubble, mats.rubble, (rand() - 0.5) * (W - 1), -2 - rand() * 6, zCornerFar - 1 - rand() * (PIT - 2)).scale.set(0.5, 0.4, 0.5);
+      // What's left of a plank bridge.
+      for (const px of [-0.7, 0.6]) {
+        const pl = addMesh(g, geos.plank, mats.wood, px + (rand() - 0.5) * 0.4, -0.1, zCornerFar - 1.0);
+        pl.rotation.set(0.25 + rand() * 0.55, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.2);
+      }
+      // Stalactites over the drop.
+      for (let i = 0; i < 4; i++) {
+        const st2 = addMesh(g, geos.stalactite, mats.rock, (rand() - 0.5) * (W - 1.5), H - 0.6, zCornerFar - 1 - rand() * (PIT - 2));
+        st2.rotation.x = Math.PI; st2.scale.setScalar(0.6 + rand() * 0.7);
+      }
+    } else if (endType === 'spikes') {
+      // A pit of spikes straight on, behind a low warning lip.
+      const back = new THREE.PlaneGeometry(W + 1, H + 1, 4, 3); jitter(back, 0.5, 2);
+      addMesh(g, back, mats.rock, 0, H / 2, zBack, true);
+      addMesh(g, new THREE.BoxGeometry(W, 0.18, 0.35), mats.stone, 0, 0.09, zCornerFar, true);
+      for (let z = zCornerFar - 0.6; z > zBack + 0.3; z -= 0.72) {
+        for (let x = -W / 2 + 0.4; x < W / 2 - 0.2; x += 0.72) {
+          const sp = addMesh(g, geos.spike, mats.spike, x + (rand() - 0.5) * 0.25, 0.42, z + (rand() - 0.5) * 0.25);
+          sp.rotation.set((rand() - 0.5) * 0.25, rand() * 3, (rand() - 0.5) * 0.25);
+          sp.scale.y = 0.75 + rand() * 0.5;
+        }
+      }
+    } else {
+      // A plain dead-end wall with some rubble at its foot.
+      const back = new THREE.PlaneGeometry(W + 1, H + 1, 5, 4); jitter(back, 0.55, 2);
+      addMesh(g, back, mats.rock, 0, H / 2, zEnd, true);
+      for (let i = 0; i < 4; i++) {
+        const r = addMesh(g, geos.rubble, mats.rubble, (rand() - 0.5) * (W - 1.5), 0.15, zEnd + 0.5 + rand() * 0.4);
+        r.scale.setScalar(0.35 + rand() * 0.3); r.rotation.set(rand() * 3, rand() * 3, 0);
+      }
+    }
     // Arrow sign on the far wall pointing the way.
-    const arrow = addMesh(g, arrowGeo, mats.sign, 0, 2.6, zBack + 0.35);
+    const arrow = addMesh(g, arrowGeo, mats.sign, 0, 2.6, zEnd + 0.4);
     arrow.scale.set(ts * 0.9, 0.9, 0.9);
-    // Ribs and pillars.
+    // Ribs and pillars, each a little off true so the tunnel doesn't look machined.
     for (let z = zStart - 4; z > zCornerNear + 2; z -= 8) {
-      addMesh(g, geos.rib, mats.rib, 0, H - 0.2, z);
-      addMesh(g, geos.pillar, mats.stone, -W / 2 + 0.15, H / 2, z);
-      addMesh(g, geos.pillar, mats.stone, W / 2 - 0.15, H / 2, z);
+      const zz = z + (rand() - 0.5) * 1.2;
+      const rb = addMesh(g, geos.rib, mats.rib, 0, H - 0.22 + (rand() - 0.5) * 0.14, zz);
+      rb.rotation.set((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.07, (rand() - 0.5) * 0.07);
+      for (const side of [-1, 1]) {
+        const pi = addMesh(g, geos.pillar, mats.stone, side * (W / 2 - 0.15), H / 2 - 0.05, zz + (rand() - 0.5) * 0.12);
+        pi.rotation.set((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.045);
+      }
     }
     // Torches, more of them near the corner.
     for (let z = zStart - 12, s = 1; z > zCornerNear + 6; z -= 16, s = -s) addTorch(seg, s, z);
@@ -793,14 +857,22 @@
       }
       if (st.falling) {
         const s2 = cur();
-        if (st.dist > s2.L + W / 2 - 0.3) { st.vy -= 30 * dt; st.y += st.vy * dt; }
-        if (st.y < -1.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver('You missed the turn and fell into the chasm. Swipe toward the arrow at a corner.'); }
+        if (s2.end === 'chasm') {
+          if (st.dist > s2.L + W / 2 - 0.3) { st.vy -= 30 * dt; st.y += st.vy * dt; }
+          if (st.y < -1.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver('You missed the turn and fell into the chasm. Swipe toward the arrow at a corner.'); }
+        } else if (s2.end === 'wall' && st.dist > s2.L + W / 2 - 0.8) {
+          st.dist = s2.L + W / 2 - 0.8; st.dead = 1; sfx.crash();
+          gameOver('You missed the turn and ran into the wall. Swipe toward the arrow at a corner.');
+        } else if (s2.end === 'spikes' && st.dist > s2.L + W / 2 + 0.5) {
+          st.dist = s2.L + W / 2 + 0.5; st.dead = 1; sfx.spikes();
+          gameOver('You missed the turn and ran onto the spikes. Swipe toward the arrow at a corner.');
+        }
       } else {
         collide(cur());
         collect(cur());
       }
       updateHud();
-    } else if (st.mode === 'over' && st.falling) {
+    } else if (st.mode === 'over' && st.falling && cur().end === 'chasm') {
       st.dist += st.speed * dt * 0.5; st.vy -= 30 * dt; st.y += st.vy * dt;
     }
 
@@ -811,13 +883,13 @@
       player.position.set(px, st.y, pz);
       st.yaw = -s.h * Math.PI / 2;
       player.rotation.y = angleLerp(player.rotation.y, st.yaw, 1 - Math.exp(-dt * 16));
-      const running = st.mode === 'play' && !st.falling;
+      const running = st.mode === 'play' && st.y > -0.05;
       const ph = st.time * (6 + st.speed * 0.45);
       const swing = running && st.y <= 0 && st.slide <= 0 ? Math.sin(ph) * 0.9 : (st.y > 0 ? 0.5 : 0);
       legL.rotation.x = swing; legR.rotation.x = -swing;
       armL.rotation.x = -swing * 0.8;
       armR.rotation.x = st.slide > 0 ? -0.9 : 0.7 - swing * 0.25;
-      rig.rotation.x = lerp(rig.rotation.x, st.slide > 0 ? 1.2 : (st.dead && !st.falling ? -1.25 : 0), 1 - Math.exp(-dt * 18));
+      rig.rotation.x = lerp(rig.rotation.x, st.slide > 0 ? 1.2 : (st.dead && (!st.falling || cur().end !== 'chasm') ? -1.25 : 0), 1 - Math.exp(-dt * 18));
       rig.rotation.z = lerp(rig.rotation.z, st.rush ? -cur().turn * 0.3 : 0, 1 - Math.exp(-dt * 14));
       armL.rotation.x = st.slide > 0 ? -1.6 : armL.rotation.x;
       rig.position.y = st.slide > 0 ? 0.22 : (running && !reduceMotion ? Math.abs(Math.sin(ph)) * 0.08 : 0);
