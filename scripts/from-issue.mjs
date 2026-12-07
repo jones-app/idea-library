@@ -48,6 +48,9 @@ const slug = (s) =>
 
 const unfence = (s) => s.replace(/^```\w*\n?/, '').replace(/\n?```$/, '').trim();
 
+/** Written until the maintainer rates the idea; see the pull request's note. */
+const PLACEHOLDER_CONFIDENCE = 4;
+
 export function fromIssue({ number, title, body }) {
   const f = parseForm(body);
   const allRegions = regions();
@@ -84,8 +87,12 @@ export function fromIssue({ number, title, body }) {
       region: region?.id ?? '',
       title: (f['Name'] ?? '').trim(),
       summary: (f['One-line summary'] ?? '').trim(),
-      confidence: Number.parseInt(f['How reliably does one request give a good result?'] ?? '', 10),
+      // Contributors aren't asked to rate reliability; the maintainer sets it when reviewing.
+      // 4 is a placeholder that passes every check (3 or lower would also need a caveat).
+      // Issues made with the older form that asked for a rating keep it.
+      confidence: Number.parseInt(f['How reliably does one request give a good result?'] ?? '', 10) || PLACEHOLDER_CONFIDENCE,
     };
+    const rated = idea.confidence !== PLACEHOLDER_CONFIDENCE || 'How reliably does one request give a good result?' in f;
     if (f['What tends to go wrong (optional)']) idea.caveat = f['What tends to go wrong (optional)'].trim();
     idea.prompt = unfence(f['Prompt'] ?? '');
     idea.blanks = parsed.blanks;
@@ -99,7 +106,8 @@ export function fromIssue({ number, title, body }) {
     return {
       ok: true, id, kind: 'idea', branch: `issue-${number}`,
       title: `Add the ${idea.title} idea`,
-      body: `Closes #${number}\n\n> ${idea.summary}\n\n\`\`\`text\n${idea.prompt}\n\`\`\`` + (example ? `\n\nExample link from the contributor: ${example}` : ''),
+      body: `Closes #${number}\n\n> ${idea.summary}\n\n\`\`\`text\n${idea.prompt}\n\`\`\`` + (example ? `\n\nExample link from the contributor: ${example}` : '') +
+        (rated ? '' : `\n\n**Before merging:** set \`confidence\` in \`ideas/${id}/idea.json\` (1 to 5, how reliably one request gives a good result; 3 or lower also needs a \`caveat\`). It is ${PLACEHOLDER_CONFIDENCE} for now, as a placeholder.`),
     };
   }
 
