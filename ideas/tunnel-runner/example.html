@@ -774,7 +774,7 @@
     // well clear of both corners, and the plain corridor fills the rest.
     seg.sections = [];
     if (envPlan && L >= envPlan.minLen) {
-      const sec = { env: envPlan, a: SECTION_START, b: L - SECTION_END };
+      const sec = { env: envPlan, a: SECTION_START, b: L - SECTION_END, startDist: totalLen };
       sec.holes = envPlan.holes ? envPlan.holes(sec) : [];
       seg.sections.push(sec);
       if (envPlan.placed) envPlan.placed();
@@ -916,9 +916,15 @@
       const t = rand();
       let h;
       if (t < 0.38) h = { type: 'gap', d0: d, d1: d + 3 + rand() * 1.5, lanes: [] };
-      else if (t < 0.7) h = { type: 'plank', d0: d, d1: d + 9 + rand() * 6, lanes: [pick([-1, 0, 1])] };
-      else h = { type: 'ledge', d0: d, d1: d + 9 + rand() * 6, lanes: [pick([-1, 1])] };
-      if (h.d1 > cave.b - FUNNEL - 3) break;
+      else {
+        // About half the planks and ledges run further than a jump carries you
+        // at the speed you'll have here, so you have to stay on them.
+        const speed = Math.min(25, 11 + ((cave.startDist || 0) + d) / 110);
+        const reach = speed * 2 * 8.6 / 24; // jump speed 8.6, gravity 24
+        const len = rand() < 0.5 ? 9 + rand() * 6 : Math.min(reach * 1.35 + 3 + rand() * 4, cave.b - FUNNEL - 3 - d);
+        h = t < 0.7 ? { type: 'plank', d0: d, d1: d + len, lanes: [pick([-1, 0, 1])] } : { type: 'ledge', d0: d, d1: d + len, lanes: [pick([-1, 1])] };
+      }
+      if (h.d1 > cave.b - FUNNEL - 3 || (h.type !== 'gap' && h.d1 - h.d0 < 8)) break;
       holes.push(h);
       d = h.d1 + 11 + rand() * 5;
     }
