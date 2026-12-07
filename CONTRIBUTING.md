@@ -62,6 +62,11 @@ page work well in Jones. After adding or changing an example, run
 `npm install` once and then `npm run manifest`, which updates `examples.json`.
 Try it with `npm run review` and check it with `npm run test:examples`.
 
+That skill and the prompt in `tools/vendor/jones.mjs` are copied from the
+Jones app, where the prompt ships, so change them there
+(`src/lib/artifactAuthoring.ts`, then `npm run library:vendor -- <this
+checkout>`). An edit made only here is undone by the next copy.
+
 Leave the `review` entries in `examples.json` alone: they are the
 maintainers' verdicts, and a check fails pull requests from anyone else that
 change them.
