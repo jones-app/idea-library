@@ -1,4 +1,5 @@
-// Builds the gallery site into site/ and the app-ready export into site/ideas.json.
+// Builds site/: the app-ready export (ideas.json), the examples, and a redirect
+// from the front page to the idea atlas on the Jones website.
 // Usage: node scripts/build.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +16,8 @@ const OUT = path.join(ROOT, 'site');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'examples'), { recursive: true });
 
-const repo = process.env.GITHUB_REPOSITORY ?? 'jones-app/library';
+/** Where people browse the ideas: the idea atlas on the Jones website. */
+const ATLAS = 'https://jones.expo.app/ideas';
 const ideas = loadIdeas().map(({ idea, example }) => {
   if (example) fs.copyFileSync(example, path.join(OUT, 'examples', `${idea.id}.html`));
   return { ...idea, hasExample: Boolean(example) };
@@ -29,25 +31,12 @@ const exported = {
 };
 fs.writeFileSync(path.join(OUT, 'ideas.json'), JSON.stringify(exported, null, 2) + '\n');
 
-const cards = ideas.map((idea) => ({
-  id: idea.id,
-  region: idea.region,
-  title: idea.title,
-  summary: idea.summary,
-  confidence: idea.confidence,
-  caveat: idea.caveat ?? '',
-  tags: idea.tags ?? [],
-  prompt: filledPrompt(idea),
-  example: idea.hasExample,
-}));
-
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const data = JSON.stringify({ regions: regions(), cards }).replace(/</g, '\\u003c');
-const template = fs.readFileSync(path.join(ROOT, 'scripts', 'gallery.html'), 'utf8');
-const html = template
-  .replace('__DATA__', data)
-  .replaceAll('__REPO__', esc(repo))
-  .replace('__COUNT__', String(cards.length));
-fs.writeFileSync(path.join(OUT, 'index.html'), html);
-fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
-console.log(`Built ${cards.length} ideas (${cards.filter((c) => c.example).length} with examples) into site/.`);
+// The ideas are browsed on the Jones website's idea atlas, which shows the same
+// ideas with fill-in-the-blank prompts, examples and an "Approved" filter. This
+// domain only forwards there, so links already shared keep working (a #idea
+// fragment survives the redirect), and keeps serving ideas.json and examples/.
+fs.writeFileSync(
+  path.join(OUT, '_redirects'),
+  [`/ ${ATLAS} 302`, `/index.html ${ATLAS} 302`].join('\n') + '\n'
+);
+console.log(`Built ideas.json with ${ideas.length} ideas (${ideas.filter((i) => i.hasExample).length} with examples) into site/.`);

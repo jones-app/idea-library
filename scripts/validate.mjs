@@ -16,6 +16,8 @@ export function validateIdea(idea, regionIds) {
   str('prompt', 2000);
   if (idea.caveat !== undefined) str('caveat', 200);
   if (![1, 2, 3, 4, 5].includes(idea.confidence)) problems.push('"confidence" must be a whole number from 1 to 5');
+  // The Jones app shows a caveat with every less dependable idea, and its tests require one.
+  else if (idea.confidence <= 3 && !idea.caveat?.trim()) problems.push('ideas rated 3 or lower need a "caveat" saying what tends to go wrong');
 
   const blanks = Array.isArray(idea.blanks) ? idea.blanks : null;
   if (!blanks) problems.push('"blanks" must be a list (it can be empty)');
