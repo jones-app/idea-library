@@ -9,7 +9,7 @@ By contributing an idea, a prompt change or an example page, you agree to
 release it under [CC0 1.0](LICENSE): into the public domain, so anyone can
 use it, including in the Jones app, without asking or crediting you. Only
 submit what you wrote yourself or what is already free to use. Code changes
-to `scripts/` and `.github/` are under the [MIT License](LICENSE-CODE).
+to `scripts/`, `tools/`, `skills/` and `.github/` are under the [MIT License](LICENSE-CODE).
 
 ## What makes a good idea
 
@@ -54,12 +54,21 @@ to `scripts/` and `.github/` are under the [MIT License](LICENSE-CODE).
 `ideas/<id>/example.html` is optional: a page an AI made from the prompt, as one
 self-contained HTML file under 1 MB. Maintainers review examples before
 merging, because they run as ordinary web pages on library.artifacts.locker.
+The [jones-artifacts skill](skills/jones-artifacts/SKILL.md) says what makes a
+page work well in Jones. After adding or changing an example, run
+`npm install` once and then `npm run manifest`, which updates `examples.json`.
+Try it with `npm run review` and check it with `npm run test:examples`.
+
+Leave the `review` entries in `examples.json` alone: they are the
+maintainers' verdicts, and a check fails pull requests from anyone else that
+change them.
 
 ## With git
 
 ```sh
 node scripts/validate.mjs   # lists anything that needs fixing
 node scripts/build.mjs      # builds ideas.json and the examples into site/
+npm run manifest            # after changing an example (needs npm install)
 ```
 
 Open a pull request against `main`. The same checks run on it automatically.
