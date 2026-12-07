@@ -25,6 +25,10 @@
  * The quick-pick options of each blank can be edited too; they are written
  * back into the idea's `idea.json` (see ideaSource.mjs).
  *
+ * Examples in open pull requests are listed first, under "Proposed", read
+ * from GitHub with the gh CLI (see proposals.mjs): try them the same way, and a
+ * verdict is posted on the pull request as a comment.
+ *
  * Every example gets its own storage, as it does in the app: the page is served
  * with Jones's localStorage shim (from vendor/jones.mjs), whose snapshots the review
  * page files under `review:storage:<id>` in this origin's real localStorage.
@@ -71,6 +75,7 @@ import { isLocal, lanAddresses, phoneCode, terminalQR } from './phone.mjs';
 import { fullPrompt, promptSegments, relicStorageScript } from './vendor/jones.mjs';
 import { CAPABILITIES, describeCapability } from './capabilities.mjs';
 import { MAX_OPTION_LENGTH, MAX_OPTIONS, setBlankOptions } from './ideaSource.mjs';
+import { proposal, proposals, reviewProposal } from './proposals.mjs';
 import { buildManifest, buildPagesManifest, EXAMPLES_DIR, PAGES, PAGES_MANIFEST_PATH, readChanges, readManifest, REPO, reviewFile, REVIEW_STATUSES, setReview, writeManifest } from './manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -124,8 +129,9 @@ async function storageScript(id) {
 }
 
 /** The example's HTML with the storage script ahead of everything else. */
-async function examplePage(id) {
-  const html = readFileSync(reviewFile(id), 'utf8');
+export async function examplePage(id) {
+  const proposed = proposal(id);
+  const html = proposed ? proposed.html : readFileSync(reviewFile(id), 'utf8');
   const script = await storageScript(id);
   const head = /<head[^>]*>/i.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
@@ -181,9 +187,10 @@ function changedTimes(ids) {
 
 /** The full prompt of each idea, kept from the last state() so /api/prompt need not rebuild the catalogue. */
 let fullPrompts = {};
+export const prompts = () => fullPrompts;
 
 /** Bring versions and capabilities up to date with the files, then describe everything. */
-async function state(req) {
+export async function state(req) {
   const current = readManifest();
   const next = buildManifest(current);
   if (JSON.stringify(current) !== JSON.stringify(next)) writeManifest(next);
@@ -200,6 +207,9 @@ async function state(req) {
   const previews = existsSync(PREVIEWS_PATH) ? JSON.parse(readFileSync(PREVIEWS_PATH, 'utf8')) : {};
   const newest = Object.values(next).reduce((d, e) => (e.updated > d ? e.updated : d), '');
   fullPrompts = Object.fromEntries(ideas.filter((idea) => next[idea.id]).map((idea) => [idea.id, fullPrompt(idea)]));
+  // Examples in open pull requests, listed first under "Proposed"; their verdicts go to the pull request.
+  const proposed = proposals();
+  for (const p of proposed) if (p.idea) fullPrompts[p.id] = fullPrompt(p.idea);
   return {
     statuses: REVIEW_STATUSES,
     optionLimits: { count: MAX_OPTIONS, length: MAX_OPTION_LENGTH },
@@ -207,7 +217,7 @@ async function state(req) {
     needsCode: !isLocal(req),
     reviewsOpen: isLocal(req) || failures < MAX_FAILURES,
     now: Date.now(),
-    regions: regions.map((r) => ({ id: r.id, title: r.title })).concat(Object.keys(pages).length ? [{ id: 'pages', title: 'App pages' }] : []),
+    regions: (proposed.length ? [{ id: 'proposed', title: 'Proposed (open pull requests)' }] : []).concat(regions.map((r) => ({ id: r.id, title: r.title })), Object.keys(pages).length ? [{ id: 'pages', title: 'App pages' }] : []),
     capabilities: [...Object.keys(CAPABILITIES), ...[...caps].filter((c) => c.startsWith('lib:')).sort()]
       .filter((c) => caps.has(c))
       .map((id) => ({ id, label: describeCapability(id) })),
@@ -226,7 +236,14 @@ async function state(req) {
     }).concat(Object.entries(pages).map(([id, info]) => ({
       id, ...info, title: PAGES[id].title, summary: info.description ?? '', region: 'App pages', regionId: 'pages', confidence: null, caveat: '',
       page: true, editFile: PAGES[id].source, prompt: [], tags: [], blanks: [], isNew: false, changedAt: changed[id] ?? null, changes: notes[id] ?? [], lastCommit: subjects[id] ?? null, preview: null, ...fileFacts(id),
-    }))).sort((a, b) => a.title.localeCompare(b.title)),
+    })), proposed.map((p) => {
+      const idea = p.idea;
+      return { id: p.id, ...p.info, review: p.review, title: `${idea?.title ?? p.ideaId} · #${p.number}`, summary: idea?.summary ?? '', region: 'Proposed', regionId: 'proposed', confidence: idea?.confidence ?? null, caveat: idea?.caveat ?? '',
+        prompt: idea ? promptSegments(idea).map((seg) => (seg.kind === 'blank' ? { text: seg.text, blank: idea.blanks.find((b) => b.key === seg.key)?.label ?? seg.key } : { text: seg.text })) : [],
+        tags: idea?.tags ?? [], source: idea?.source ?? null, blanks: [], isNew: true, proposal: { number: p.number, url: p.url },
+        changedAt: Date.parse(p.info.updated), changes: [{ version: 1, at: p.info.updated, note: `Proposed in #${p.number}: ${p.prTitle}. A verdict here is posted on the pull request (${p.url}).` }], lastCommit: null,
+        preview: null, bytes: Buffer.byteLength(p.html), pageTitle: /<title>([^<]*)<\/title>/i.exec(p.html)?.[1]?.trim() ?? '' };
+    })).sort((a, b) => a.title.localeCompare(b.title)),
   };
 }
 
@@ -332,6 +349,13 @@ const server = createServer(async (req, res) => {
       const body = await readJson(req);
       if (typeof body.id !== 'string') throw new Error('Missing example id.');
       if (body.status !== null && !REVIEW_STATUSES.includes(body.status)) throw new Error('Unknown review status.');
+      const proposed = proposal(body.id);
+      if (proposed) {
+        if (body.status === null) throw new Error('A verdict on a proposal is a comment on its pull request; delete it there.');
+        const review = reviewProposal(proposed, body.status, body.note);
+        console.log(`  ${from}#${proposed.number} ${proposed.ideaId}: ${review.status}${review.note ? ` — ${review.note}` : ''} (posted on the pull request)`);
+        return send(res, 200, { ok: true, entry: { ...proposed.info, review } });
+      }
       const entry = setReview(body.id, body.status, body.note, body.updatePrompt === true);
       console.log(`  ${from}${body.id} v${entry.version}: ${entry.review?.status ?? 'review cleared'}${entry.review?.updatePrompt ? ' (prompt too)' : ''}${entry.review?.note ? ` — ${entry.review.note}` : ''}`);
       return send(res, 200, { ok: true, entry });
@@ -341,6 +365,7 @@ const server = createServer(async (req, res) => {
       if (refused) return send(res, 403, { error: refused });
       const body = await readJson(req);
       if (typeof body.id !== 'string' || typeof body.key !== 'string') throw new Error('Missing idea id or blank key.');
+      if (proposal(body.id)) throw new Error('A proposal’s options are changed on its pull request.');
       const options = setBlankOptions(body.id, body.key, body.options);
       console.log(`  ${from}${body.id} · ${body.key}: ${options.length ? options.join(' | ') : 'no options'}`);
       return send(res, 200, { ok: true, options });
@@ -351,7 +376,8 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
+// Imported (by build-review.mjs, for the read-only copy on the library site), it only lends state() and examplePage().
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) server.listen(PORT, HOST, () => {
   console.log(`Example review on http://127.0.0.1:${PORT}  (Ctrl+C to stop)`);
   if (!PHONE) return;
   const lan = lanAddresses();
