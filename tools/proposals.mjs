@@ -23,7 +23,7 @@ function repoName() {
     const m = /github\.com[/:]([^/]+\/[^/.]+?)(?:\.git)?$/.exec(url);
     if (m) return m[1];
   } catch {}
-  return 'jones-app/library';
+  return 'jones-app/idea-library';
 }
 
 function gh(args, raw = false) {

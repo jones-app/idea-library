@@ -119,8 +119,8 @@ To use the Jones skills in your own projects (Claude Code, Codex, Cursor and
 [skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-npx skills add jones-app/library                 # pick from the list
-npx skills add jones-app/library --skill '*' -g  # all, for every project
+npx skills add jones-app/idea-library                 # pick from the list
+npx skills add jones-app/idea-library --skill '*' -g  # all, for every project
 ```
 
 That installs **jones-artifacts** and **convert-artifact**. The other two only

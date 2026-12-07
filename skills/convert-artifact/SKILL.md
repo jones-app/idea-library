@@ -9,7 +9,7 @@ description: >-
 The person already has a page they like. Keep what it does, how it looks and
 the data people saved in it; change only what Jones needs. The full contract
 is the jones-artifacts skill (`skills/jones-artifacts/SKILL.md` in
-jones-app/library; install both with `npx skills add jones-app/library`).
+jones-app/idea-library; install both with `npx skills add jones-app/idea-library`).
 This skill is the order to apply it in for a page that already exists.
 
 ## 1. Read it first
