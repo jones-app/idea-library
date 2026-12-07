@@ -6,7 +6,7 @@ box, a habit tracker or a tiny game, and then keep and use offline in
 
 **Browse them in the [idea atlas](https://jones.expo.app/ideas) on the Jones
 website.** Every idea opens straight in Claude with its prompt filled in, most
-have an example page made from that prompt, and the **Approved** filter shows
+have an example page made from that prompt, and the **Verified** filter shows
 the ones whose example was tested by hand. (library.artifacts.locker forwards
 there.)
 
