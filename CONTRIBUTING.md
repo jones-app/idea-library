@@ -18,9 +18,10 @@ to `scripts/`, `tools/`, `skills/` and `.github/` are under the [MIT License](LI
 - **Blanks make it personal.** Put what people will want to change in double
   braces, like `{{cuisine}}`, and give each a sensible default so the prompt
   reads well before anything is changed.
-- **Honest confidence.** Rate how often one request gives a good result, from 1
-  (often disappointing) to 5 (reliably great). If something tends to go wrong,
-  say what in the caveat.
+- **Say what goes wrong.** If you tried the prompt and the AI often gets
+  something wrong, say what in the caveat. You don't need to rate the idea:
+  a maintainer sets its `confidence` (how often one request gives a good
+  result, from 1 to 5) when reviewing it.
 - **No external services.** Pages run offline, so avoid prompts that need API
   keys, logins or live data.
 
