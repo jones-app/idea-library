@@ -41,10 +41,10 @@
   <button type="button" id="season" aria-label="Next season">🌸 Spring</button>
   <button type="button" id="addCloud">☁️ Cloud</button>
   <button type="button" id="storm">⛈️ Storm</button>
+  <button type="button" id="reset" aria-label="Reset the scene">↺</button>
   <label class="fog">🌫️ <span>Fog</span><input type="range" id="fog" min="0" max="100" aria-label="Fog"></label>
   <button type="button" id="sound" aria-pressed="false" aria-label="Sound">🔈</button>
   <button type="button" id="pause" aria-pressed="false" aria-label="Pause">⏸</button>
-  <button type="button" id="reset" aria-label="Reset the scene">↺</button>
 </div>
 <div class="toast" id="toast" role="status"><span id="toastText">Scene reset</span><button type="button" id="undo">Undo</button></div>
 <script>
@@ -162,7 +162,13 @@
         'vec2 gd = mvPosition.xz - uGust.xy;',
         'vec2 wv = uWind + uGustDir * uGust.z * exp( -dot( gd, gd ) * 0.5 );',
         'vec2 w = wv * bh * bh * 0.9 + vec2( sin( uTime * 2.1 + ph ), cos( uTime * 1.6 + ph * 1.3 ) ) * ( 0.025 + 0.06 * length( wv ) ) * bh;',
-        'mvPosition.xz += w; mvPosition.y -= dot( w, w ) * 0.6;',
+        // Bend no further than 0.7 of the height above the base, and stay inside the box.
+        'vec4 base = vec4( 0.0, 0.0, 0.0, 1.0 );',
+        '#ifdef USE_INSTANCING', 'base = instanceMatrix * base;', '#endif',
+        'float hl = max( mvPosition.y - base.y, 0.0 ), wl = length( w ), cap = hl * 0.7;',
+        'if ( wl > cap ) w *= cap / max( wl, 1e-5 );',
+        'mvPosition.xz = clamp( mvPosition.xz + w, vec2( -' + (HALF - .03).toFixed(2) + ' ), vec2( ' + (HALF - .03).toFixed(2) + ' ) );',
+        'mvPosition.y -= hl - sqrt( max( hl * hl - dot( w, w ), 0.0 ) );',
         'mvPosition = modelViewMatrix * mvPosition;',
         'gl_Position = projectionMatrix * mvPosition;'
       ].join('\n'));
