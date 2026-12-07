@@ -124,7 +124,7 @@
         <dt>Swipe ← →</dt><dd>Change lane, or turn at a corner. Swipe early to rush round the bend for bonus points</dd>
         <dt>Swipe ↑</dt><dd>Jump over fallen beams</dd>
         <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
-        <dt>Snakes</dt><dd>Don't step on them: jump over or dodge</dd>
+        <dt>Snakes, scorpions</dt><dd>Don't step on them: jump over or dodge. Scorpions dart and pause</dd>
         <dt>Minecart</dt><dd>Swipe to hop between tracks, up to jump broken track</dd>
         <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
       </dl>
@@ -342,6 +342,7 @@
     fall: () => tone(600, 90, 0.9, 'triangle', 0.22),
     magnet: () => { tone(220, 880, 0.35, 'sine', 0.18); tone(330, 1320, 0.35, 'sine', 0.1, 0.05); },
     hiss: () => noise(0.55, 0.06, 5500, 3800),
+    click: () => { for (let i = 0; i < 4; i++) noise(0.03, 0.07, 6000, 4200, i * 0.07); },
     pickup: () => { tone(1568, 0, 0.12, 'triangle', 0.16); tone(1175, 0, 0.18, 'triangle', 0.14, 0.08); },
     pickSmash: () => { tone(2093, 1400, 0.18, 'triangle', 0.16); noise(0.4, 0.28, 900, 140); tone(150, 55, 0.35, 'sine', 0.28); },
     spikes: () => { noise(0.4, 0.3, 900, 150); tone(1900, 1200, 0.3, 'triangle', 0.1); tone(130, 50, 0.4, 'sine', 0.3); },
@@ -532,6 +533,9 @@
     snake: new THREE.MeshStandardMaterial({ color: 0x5d8a2c, roughness: .7, flatShading: true }),
     snakeBand: new THREE.MeshStandardMaterial({ color: 0xd7b23a, roughness: .7, flatShading: true }),
     snakeEye: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+    scorp: new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: .55, metalness: .2, flatShading: true }),
+    scorpLight: new THREE.MeshStandardMaterial({ color: 0x8a5a26, roughness: .6, flatShading: true }),
+    sting: new THREE.MeshStandardMaterial({ color: 0xe0b040, emissive: 0x3a2400, roughness: .4, flatShading: true }),
     tongue: new THREE.MeshBasicMaterial({ color: 0xd8273a }),
     magnet: new THREE.MeshStandardMaterial({ color: 0xe0392b, emissive: 0x4a0a05, roughness: .4, flatShading: true }),
     steel: new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x222428, metalness: .7, roughness: .3, flatShading: true }),
@@ -1430,7 +1434,63 @@
     }
   }
   function animateSnakes(t) {
-    for (const seg of segs) for (const o of seg.obs) if (o.type === 'snake' && !o.gone) placeSnake(o, t);
+    for (const seg of segs) for (const o of seg.obs) {
+      if (o.gone) continue;
+      if (o.type === 'snake') placeSnake(o, t); else if (o.type === 'scorpion') placeScorpion(o, t);
+    }
+  }
+
+  // Scorpions cross like snakes but in darts and pauses, tail raised over their
+  // back. Short, but the tail stands taller: jump high, or let it pass.
+  const scorpGeo = {
+    body: new THREE.DodecahedronGeometry(0.2, 0),
+    seg: new THREE.DodecahedronGeometry(0.1, 0),
+    leg: new THREE.BoxGeometry(0.04, 0.04, 0.32),
+    claw: new THREE.BoxGeometry(0.26, 0.06, 0.06),
+    pincer: new THREE.ConeGeometry(0.07, 0.2, 4),
+    sting: new THREE.ConeGeometry(0.06, 0.22, 4),
+  };
+  function buildScorpion(seg, d, diff) {
+    const g = new THREE.Group(), crit = new THREE.Group(); g.add(crit);
+    const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || crit).add(m); return m; };
+    // Facing +x: head and claws in front, abdomen behind, tail curling up and forward.
+    add(scorpGeo.body, mats.scorp, 0.08, 0.16, 0).scale.set(1.3, 0.55, 1);
+    for (let i = 0; i < 3; i++) add(scorpGeo.body, mats.scorp, -0.18 - i * 0.14, 0.15, 0).scale.set(0.75, 0.5, 0.9 - i * 0.12);
+    const tail = [];
+    for (let i = 0; i < 5; i++) {
+      const a = (i + 1) / 5 * Math.PI * 0.85;
+      const m = add(scorpGeo.seg, i % 2 ? mats.scorpLight : mats.scorp, -0.52 + Math.sin(a) * -0.05 + (1 - Math.cos(a)) * 0.24, 0.18 + Math.sin(a) * 0.42, 0);
+      m.scale.set(1.1 - i * 0.14, 0.85 - i * 0.08, 0.8 - i * 0.1); tail.push(m);
+    }
+    const sting = add(scorpGeo.sting, mats.sting, 0.02, 0.5, 0); sting.rotation.z = -2.4;
+    const legs = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const l = add(scorpGeo.leg, mats.scorpLight, 0.12 - i * 0.12, 0.09, side * 0.2);
+      l.rotation.set(side * 0.5, (i - 1.5) * 0.25 * side, 0); l.position.z = side * 0.3; legs.push(l);
+    }
+    for (const side of [-1, 1]) {
+      add(scorpGeo.claw, mats.scorp, 0.36, 0.13, side * 0.13).rotation.y = side * -0.4;
+      add(scorpGeo.pincer, mats.scorpLight, 0.52, 0.13, side * 0.2).rotation.z = -Math.PI / 2;
+    }
+    crit.scale.setScalar(1.25);
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    const o = {
+      type: 'scorpion', d, lanes: [-1, 0, 1], mesh: g, crit, legs, tail, sting,
+      amp: 3.0, speed: 1.4 + 1.1 * diff + rand() * 0.5, phase: rand() * Math.PI * 2, xs: [0, 0, 0], hissed: false,
+    };
+    placeScorpion(o, 0);
+    return o;
+  }
+  function placeScorpion(o, t) {
+    // Dart and pause: time runs in surges, so it scuttles, stops, and goes again.
+    const tt = t + 0.16 * Math.sin(t * 5 + o.phase) * o.amp / o.speed;
+    const x = snakeX(o, tt), dir = snakeX(o, tt + 0.01) >= x ? 1 : -1;
+    o.crit.position.x = x; o.crit.rotation.y = dir > 0 ? 0 : Math.PI;
+    o.xs[0] = x + dir * 0.7; o.xs[1] = x; o.xs[2] = x - dir * 0.6;
+    o.legs.forEach((l, i) => { l.rotation.x = (i < 4 ? -0.5 : 0.5) + Math.sin(t * 22 + i * 1.7) * 0.35; });
+    o.tail.forEach((m, i) => { m.rotation.z = Math.sin(t * 4 + i) * 0.2; });
+    o.sting.position.y = 0.5 + Math.sin(t * 3 + o.phase) * 0.04;
   }
 
   function buildArch(seg, d, covered) {
@@ -1489,8 +1549,8 @@
       if (sec) { d = sec.b + 6; continue; }
       const r = rand();
       if (diff > 0.12 && rand() < 0.1 + 0.15 * diff) {
-        // A snake crossing: jump it or time your lane.
-        seg.obs.push(buildSnake(seg, d, diff));
+        // A snake or, further in, a scorpion crossing: jump it or time your lane.
+        seg.obs.push(diff > 0.25 && rand() < 0.45 ? buildScorpion(seg, d, diff) : buildSnake(seg, d, diff));
       } else if (r < 0.26) {
         // Fallen beam: jump.
         const o = { type: 'beam', d, lanes: [-1, 0, 1], mesh: new THREE.Group() };
@@ -1795,14 +1855,16 @@
     for (const o of s.obs) {
       if (o.gone) continue;
       const dd = o.d - st.dist;
-      if (o.type === 'snake' && !o.hissed && dd > 0 && dd < 14) { o.hissed = true; sfx.hiss(); }
+      const critter = o.type === 'snake' || o.type === 'scorpion';
+      if (critter && !o.hissed && dd > 0 && dd < 14) { o.hissed = true; o.type === 'snake' ? sfx.hiss() : sfx.click(); }
       if (Math.abs(dd) > 0.65) continue;
-      if (o.type === 'snake') {
-        // Stepped on if a foot comes down on any part of it.
-        if (st.y > 0.35 || !o.xs.some((x) => Math.abs(x - st.laneX) < 0.5)) continue;
-        if (st.shield > 0) { o.gone = true; o.mesh.visible = false; sfx.smash(); toast('Snake scared off!'); continue; }
+      if (critter) {
+        // Stepped on (or stung) if a foot comes down on any part of it.
+        if (st.y > (o.type === 'snake' ? 0.35 : 0.6) || !o.xs.some((x) => Math.abs(x - st.laneX) < 0.5)) continue;
+        const name = o.type === 'snake' ? 'Snake' : 'Scorpion';
+        if (st.shield > 0) { o.gone = true; o.mesh.visible = false; sfx.smash(); toast(name + ' scared off!'); continue; }
         sfx.crash(); st.dead = 1;
-        gameOver('You stepped on a snake. Jump over it, or wait for it to pass your lane.');
+        gameOver(o.type === 'snake' ? 'You stepped on a snake. Jump over it, or wait for it to pass your lane.' : 'A scorpion stung you. Jump high over it, or wait for it to scuttle past.');
         return;
       }
       const laneHit = o.lanes.some((l) => Math.abs(st.laneX - l * LANE) < 1.15);
