@@ -1,0 +1,111 @@
+# Previews a pull request's examples, so they can be tried before merging.
+#
+# Uploads the pull request's build as a preview version of the jones-library
+# Worker (production is untouched) at its own address,
+#   https://pr-<number>-jones-library.<account>.workers.dev
+# and comments on the pull request with a link to each new or changed
+# example. The comment is updated on every push.
+#
+# The previews are on workers.dev, apart from library.artifacts.locker and the
+# sync service, because examples are pages that run anyone's JavaScript.
+#
+# Needs the CLOUDFLARE_API_TOKEN secret (the one deploy.yml uses). Pull
+# requests from forks get no secrets, so they get no preview: try those with
+# `npm run review` in a checkout instead.
+name: Preview examples
+
+on:
+  pull_request:
+    paths: ['ideas/**']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check credentials
+        id: credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set; no preview."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.credentials.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.credentials.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - name: Build
+        if: steps.credentials.outputs.ready == 'true'
+        run: node scripts/build.mjs
+
+      - name: Upload the preview
+        id: upload
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ALIAS: pr-${{ github.event.pull_request.number }}
+        run: |
+          npx --yes wrangler@4 versions upload --preview-alias "$ALIAS" --message "Preview of #${{ github.event.pull_request.number }}" | tee "$RUNNER_TEMP/upload.log"
+          url=$(grep -oE "https://${ALIAS}-[a-z0-9.-]+\.workers\.dev" "$RUNNER_TEMP/upload.log" | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::wrangler printed no preview URL. Are preview URLs on for jones-library (preview_urls in wrangler.jsonc)?"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Comment
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.upload.outputs.url }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- example-preview -->'
+          ids=$(git diff --name-only "$BASE...$HEAD" -- 'ideas/*/example.html' 'ideas/*/idea.json' | cut -d/ -f2 | sort -u)
+          {
+            echo "$marker"
+            echo "### Try the examples"
+            echo
+            listed=0
+            for id in $ids; do
+              if [ -f "ideas/$id/example.html" ]; then
+                title=$(node -e "process.stdout.write(require('./ideas/$id/idea.json').title)" 2>/dev/null || echo "$id")
+                echo "- [$title]($URL/examples/$id.html)"
+                listed=1
+              fi
+            done
+            [ "$listed" = 1 ] || echo "No example pages change in this pull request."
+            echo
+            echo "On a phone, open a link in Safari and use Share → Jones to try it in the app. For the full review page (frames, light and dark, storage), run \`npm run review\` on this branch."
+            echo
+            echo "<sub>Preview of $(git rev-parse --short "$HEAD") · updated on every push</sub>"
+          } > "$RUNNER_TEMP/comment.md"
+          existing=$(gh api "repos/$REPO/issues/$NUMBER/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$RUNNER_TEMP/comment.md" --silent
+          else
+            gh api "repos/$REPO/issues/$NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" --silent
+          fi

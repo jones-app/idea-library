@@ -80,6 +80,10 @@ with a note. Those verdicts are written to `examples.json`. The maintainer's
 maintainers. Use the page in your own checkout to try examples and take notes
 anyway.
 
+Pull requests that add or change examples get a comment with a link to try
+each one, from a preview of the pull request's build on its own address
+(`.github/workflows/preview.yml`). Production isn't touched until merge.
+
 ## Skills
 
 `skills/` holds three [Claude skills](https://docs.claude.com/en/docs/claude-code/skills),
