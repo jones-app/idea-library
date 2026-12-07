@@ -73,6 +73,10 @@ npm run find -- camera  # examples that use a capability
 
 `test:examples` needs Playwright's browsers: `npx playwright install chromium webkit`.
 
+With the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`), the
+review page also lists the examples in open pull requests, under **Proposed**:
+try them the same way, and your verdict is posted on the pull request.
+
 On the review page you can mark an example good, acceptable or needs work,
 with a note. Those verdicts are written to `examples.json`. The maintainer's
 "good" on an example's current version is what the website shows as
