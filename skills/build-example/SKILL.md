@@ -67,15 +67,19 @@ Building from scratch is the expensive part, so check before each one:
 
 ## 3. Check
 
-1. `EXAMPLES=<id>,<id> npm run test:examples`: both engines, no errors, light
+1. `npm run check:examples -- <id> <id> --warnings`: valid HTML and the Jones
+   contract (description, one-emoji `jones:icon`, viewport, offline, no
+   alert/confirm/prompt, theme marker). Fix every error; fix warnings unless
+   there's a reason. CI fails a pull request on these errors.
+2. `EXAMPLES=<id>,<id> npm run test:examples`: both engines, no errors, light
    and dark, no leaked globals, no sideways scroll. Fix and re-run until it
    passes. If an example still fails after three tries, leave it out of the
    pull request and say why.
-2. Look at it yourself: a Playwright screenshot at 390×760 in light and dark.
+3. Look at it yourself: a Playwright screenshot at 390×760 in light and dark.
    Fix anything broken, overlapping or empty.
-3. `npm run manifest` (adds each example to `examples.json`), then
+4. `npm run manifest` (adds each example to `examples.json`), then
    `npm run changed -- <id> "New example: <what to try first>"`.
-4. `npm run validate`.
+5. `npm run validate`.
 
 Never add or change a `review` in `examples.json`: only the maintainer
 reviews, and a good review is what shows as Verified.
