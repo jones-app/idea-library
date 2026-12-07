@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="1.7">
+<meta name="jones:version" content="1.8">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -276,6 +276,7 @@
   scene.add(ambient, hemi);
 
   const W = 7, H = 5, LANE = 2.1, PIT = 7;
+  const CW = 15, CH = 9, DEEP = 14; // caves: width, height, and how far the drop goes
   const DX = [0, 1, 0, -1], DZ = [-1, 0, 1, 0];
 
   const mats = {
@@ -291,6 +292,10 @@
     sign: new THREE.MeshBasicMaterial({ color: 0xffc35a, side: THREE.DoubleSide }),
     spike: new THREE.MeshStandardMaterial({ color: 0x9a948c, metalness: .6, roughness: .45, flatShading: true }),
     abyss: new THREE.MeshBasicMaterial({ color: 0x3b1206 }),
+    voidDark: new THREE.MeshBasicMaterial({ color: 0x030201 }),
+    pitRock: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 1, flatShading: true }),
+    crystal: new THREE.MeshBasicMaterial({ color: 0x67d8ff }),
+    crystal2: new THREE.MeshBasicMaterial({ color: 0xb48cff }),
     coin: new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6a4200, metalness: .6, roughness: .35 }),
     scroll: new THREE.MeshStandardMaterial({ color: 0xf1dfb4, emissive: 0x3a2a10, roughness: .8 }),
     scrollEnd: new THREE.MeshStandardMaterial({ color: 0x8a3b1e, roughness: .7 }),
@@ -306,6 +311,8 @@
     stalactite: new THREE.ConeGeometry(0.35, 1.6, 5),
     slab: new THREE.BoxGeometry(1.5, 0.3, 1.1),
     plank: new THREE.BoxGeometry(0.42, 0.1, 2.6),
+    crossbar: new THREE.BoxGeometry(1.6, 0.1, 0.2),
+    crystal: new THREE.OctahedronGeometry(0.22, 0),
     torch: new THREE.CylinderGeometry(0.06, 0.09, 0.5, 6),
     flame: new THREE.ConeGeometry(0.14, 0.34, 6),
     beam: new THREE.BoxGeometry(W - 0.3, 0.42, 0.5),
@@ -388,7 +395,7 @@
   const flames = [];
 
   function footprint(h, sx, sz, L) {
-    const pts = [[-W / 2 - 0.5, -W / 2], [W / 2 + 0.5, -W / 2], [-W / 2 - 0.5, L + W / 2 + PIT], [W / 2 + 0.5, L + W / 2 + PIT]];
+    const pts = [[-CW / 2 - 0.5, -W / 2], [CW / 2 + 0.5, -W / 2], [-CW / 2 - 0.5, L + W / 2 + PIT], [CW / 2 + 0.5, L + W / 2 + PIT]];
     let a = [Infinity, Infinity, -Infinity, -Infinity];
     const rh = (h + 1) % 4;
     for (const [lat, d] of pts) {
@@ -466,22 +473,42 @@
     const zEnd = endType === 'wall' ? zCornerFar : zBack;
     const ts = turn; // +1 right, -1 left
 
+    // Later on, the middle of a long tunnel can open into a cave with drops in its floor.
+    seg.holes = [];
+    if (!first && seg.startDist > 450 && L >= 72 && rand() < 0.35 + 0.25 * Math.min(1, seg.startDist / 1800)) {
+      seg.cave = { a: 14, b: L - 24 };
+      seg.holes = makeHoles(seg.cave);
+    }
+    // Pieces of corridor from z0 to z1 (z0 > z1), leaving out the cave.
+    const spans = (z0, z1) => {
+      if (!seg.cave) return [[z0, z1]];
+      const ca = -seg.cave.a, cb = -seg.cave.b, out = [];
+      if (z0 > ca) out.push([z0, Math.max(z1, ca)]);
+      if (z1 < cb) out.push([Math.min(z0, cb), z1]);
+      return out.filter(([a, b]) => a - b > 0.01);
+    };
+
     // Floor: corridor plus the corner square (and the spike pit beyond it).
     const zFloorEnd = endType === 'spikes' ? zBack : zCornerFar;
-    const fl = new THREE.PlaneGeometry(W, zStart - zFloorEnd, 4, Math.max(1, Math.round((zStart - zFloorEnd) / 2)));
-    const floor = addMesh(g, fl, mats.floor, 0, 0, (zStart + zFloorEnd) / 2, true); floor.rotation.x = -Math.PI / 2;
+    for (const [a, b] of spans(zStart, zFloorEnd)) {
+      const fl = new THREE.PlaneGeometry(W, a - b, 4, Math.max(1, Math.round((a - b) / 2)));
+      addMesh(g, fl, mats.floor, 0, 0, (a + b) / 2, true).rotation.x = -Math.PI / 2;
+    }
     // Lane grooves.
-    for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) {
-      addMesh(g, new THREE.BoxGeometry(0.08, 0.04, zStart - zCornerNear), mats.rib, lx, 0.02, (zStart + zCornerNear) / 2, true);
+    for (const [a, b] of spans(zStart, zCornerNear)) {
+      for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) addMesh(g, new THREE.BoxGeometry(0.08, 0.04, a - b), mats.rib, lx, 0.02, (a + b) / 2, true);
     }
     // Ceiling.
-    const ce = new THREE.PlaneGeometry(W, zStart - zEnd, 3, Math.max(1, Math.round((zStart - zEnd) / 3)));
-    jitter(ce, 0.5, 2);
-    const ceil = addMesh(g, ce, mats.rock, 0, H, (zStart + zEnd) / 2, true); ceil.rotation.x = Math.PI / 2;
+    for (const [a, b] of spans(zStart, zEnd)) {
+      const ce = new THREE.PlaneGeometry(W, a - b, 3, Math.max(1, Math.round((a - b) / 3)));
+      jitter(ce, 0.5, 2);
+      addMesh(g, ce, mats.rock, 0, H, (a + b) / 2, true).rotation.x = Math.PI / 2;
+    }
     // Walls: the turn side opens into the corner.
-    wall(g, -ts, zStart, zEnd);
-    wall(g, ts, zStart, zCornerNear);
+    for (const [a, b] of spans(zStart, zEnd)) wall(g, -ts, a, b);
+    for (const [a, b] of spans(zStart, zCornerNear)) wall(g, ts, a, b);
     if (zEnd < zCornerFar) wall(g, ts, zCornerFar, zEnd);
+    if (seg.cave) buildCave(seg);
     if (first) { const bw = new THREE.PlaneGeometry(W, H, 4, 3); jitter(bw, 0.4, 2); const m = addMesh(g, bw, mats.rock, 0, H / 2, zStart, true); m.rotation.y = Math.PI; }
 
     if (endType === 'chasm') {
@@ -540,7 +567,9 @@
     const arrow = addMesh(g, arrowGeo, mats.sign, 0, 2.6, zEnd + 0.4);
     arrow.scale.set(ts * 0.9, 0.9, 0.9);
     // Ribs and pillars, each a little off true so the tunnel doesn't look machined.
+    const inCave = (z) => seg.cave && -z > seg.cave.a - 1.5 && -z < seg.cave.b + 1.5;
     for (let z = zStart - 4; z > zCornerNear + 2; z -= 8) {
+      if (inCave(z)) continue;
       const zz = z + (rand() - 0.5) * 1.2;
       const rb = addMesh(g, geos.rib, mats.rib, 0, H - 0.22 + (rand() - 0.5) * 0.14, zz);
       rb.rotation.set((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.07, (rand() - 0.5) * 0.07);
@@ -550,7 +579,8 @@
       }
     }
     // Torches, more of them near the corner.
-    for (let z = zStart - 12, s = 1; z > zCornerNear + 6; z -= 16, s = -s) addTorch(seg, s, z);
+    for (let z = zStart - 12, s = 1; z > zCornerNear + 6; z -= 16, s = -s) if (!inCave(z)) addTorch(seg, s, z);
+    if (seg.cave) { addTorch(seg, 1, -seg.cave.a + 2.5); addTorch(seg, -1, -seg.cave.a + 2.5); addTorch(seg, 1, -seg.cave.b - 2.5); addTorch(seg, -1, -seg.cave.b - 2.5); }
     addTorch(seg, -ts, zCornerNear - 1);
     addTorch(seg, ts, zCornerNear + 0.5);
 
@@ -560,6 +590,100 @@
     history.push(footprint(h, sx, sz, L));
     if (history.length > 6) history.shift();
     return seg;
+  }
+
+  function makeHoles(cave) {
+    // Drops across the cave floor: a gap to jump, a plank over the void in one
+    // lane, or a thin ledge along one side under a cliff.
+    const holes = [];
+    let d = cave.a + 9;
+    for (;;) {
+      const t = rand();
+      let h;
+      if (t < 0.38) h = { type: 'gap', d0: d, d1: d + 3 + rand() * 1.5, lanes: [] };
+      else if (t < 0.7) h = { type: 'plank', d0: d, d1: d + 9 + rand() * 6, lanes: [pick([-1, 0, 1])] };
+      else h = { type: 'ledge', d0: d, d1: d + 9 + rand() * 6, lanes: [pick([-1, 1])] };
+      if (h.d1 > cave.b - 7) break;
+      holes.push(h);
+      d = h.d1 + 11 + rand() * 5;
+    }
+    return holes;
+  }
+
+  function buildCave(seg) {
+    const g = seg.group, { a, b } = seg.cave, len = b - a;
+    const rr = (v) => (rand() - 0.5) * v;
+    // Walls far out to the sides, from deep below up to a high ceiling.
+    for (const side of [-1, 1]) {
+      const pg = new THREE.PlaneGeometry(len, CH + DEEP, Math.max(2, Math.round(len / 2.5)), 6); jitter(pg, 1.4, 2);
+      const m = addMesh(g, pg, mats.rock, side * CW / 2, (CH - DEEP) / 2, -(a + b) / 2, true);
+      m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    }
+    const ce = new THREE.PlaneGeometry(CW, len, 6, Math.max(2, Math.round(len / 3))); jitter(ce, 1.4, 2);
+    addMesh(g, ce, mats.rock, 0, CH, -(a + b) / 2, true).rotation.x = Math.PI / 2;
+    // Where the corridor opens into the cave and narrows again.
+    for (const [z, rot] of [[-a, Math.PI], [-b, 0]]) {
+      for (const side of [-1, 1]) {
+        const pg = new THREE.PlaneGeometry((CW - W) / 2, CH + DEEP, 2, 6); jitter(pg, 0.6, 2);
+        const m = addMesh(g, pg, mats.rock, side * (W / 2 + (CW - W) / 4), (CH - DEEP) / 2, z, true); m.rotation.y = rot;
+      }
+      const top = new THREE.PlaneGeometry(W, CH - H, 3, 2); jitter(top, 0.5, 2);
+      addMesh(g, top, mats.rock, 0, (H + CH) / 2, z, true).rotation.y = rot;
+    }
+    // A faint glow far down in the dark.
+    addMesh(g, new THREE.PlaneGeometry(CW, len), mats.abyss, 0, -DEEP + 0.5, -(a + b) / 2, true).rotation.x = -Math.PI / 2;
+    // Floor between the drops, and what's left to stand on over them.
+    let d = a;
+    const floorPiece = (d0, d1) => { if (d1 - d0 < 0.01) return; addMesh(g, new THREE.PlaneGeometry(CW, d1 - d0, 6, 2), mats.floor, 0, 0, -(d0 + d1) / 2, true).rotation.x = -Math.PI / 2; };
+    for (const h of seg.holes) {
+      floorPiece(d, h.d0);
+      // The broken edge you see as you approach a drop.
+      const lip = new THREE.PlaneGeometry(CW, DEEP, 6, 4); jitter(lip, 0.8, 2);
+      addMesh(g, lip, mats.pitRock, 0, -DEEP / 2, -h.d1, true); // the far side of the drop, facing you
+      // Darkness a little way down, so the drop reads as a drop.
+      addMesh(g, new THREE.PlaneGeometry(CW, h.d1 - h.d0), mats.voidDark, 0, -2.2, -(h.d0 + h.d1) / 2, true).rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 7; i++) addMesh(g, geos.slab, mats.floor, rr(CW - 1), -0.25 - rand() * 0.3, -h.d0 - 0.3).rotation.set(0.3 + rand() * 0.5, rr(0.4), rr(0.3));
+      const hl = h.d1 - h.d0, mid = -(h.d0 + h.d1) / 2;
+      if (h.type === 'plank') {
+        const x = h.lanes[0] * LANE;
+        for (const px of [-0.36, 0, 0.36]) {
+          const pl = addMesh(g, new THREE.BoxGeometry(0.34, 0.1, hl + 0.6), mats.wood, x + px, -0.05, mid, true);
+          pl.rotation.z = rr(0.04);
+        }
+        for (let z = h.d0 + 0.6; z < h.d1; z += 1.6) addMesh(g, geos.crossbar, mats.wood, x, -0.16, -z).rotation.y = rr(0.12);
+      } else if (h.type === 'ledge') {
+        const side = h.lanes[0], x = side * LANE;
+        const ledge = new THREE.BoxGeometry(1.5, 0.7, hl + 0.4, 2, 1, Math.max(1, Math.round(hl / 2)));
+        addMesh(g, ledge, mats.stone, x + side * 0.05, -0.35, mid, true);
+        // The cliff the ledge clings to, from far below to the ceiling.
+        const cl = new THREE.PlaneGeometry(hl + 6, CH + DEEP, Math.max(2, Math.round(hl / 2)), 6); jitter(cl, 0.5, 2);
+        const m = addMesh(g, cl, mats.rock, side * (LANE + 0.75), (CH - DEEP) / 2, mid, true);
+        m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        for (let i = 0; i < 4; i++) addMesh(g, geos.chunk, mats.rubble, x + rr(0.8), -0.75 - rand() * 2, -(h.d0 + rand() * hl)).scale.setScalar(0.5 + rand() * 0.4);
+      }
+      d = h.d1;
+    }
+    floorPiece(d, b);
+    // Stalactites, stalagmites and glowing crystals, kept out of the lanes.
+    for (let i = 0; i < Math.round(len / 4); i++) {
+      const st2 = addMesh(g, geos.stalactite, mats.rock, rr(CW - 2), CH - 0.8, -(a + rand() * len));
+      st2.rotation.x = Math.PI; st2.scale.set(1 + rand(), 1 + rand() * 2, 1 + rand());
+    }
+    const onFloor = (z) => !seg.holes.some((h) => z > h.d0 - 1 && z < h.d1 + 1);
+    for (let i = 0; i < Math.round(len / 3); i++) {
+      const z = a + rand() * len; if (!onFloor(z)) continue;
+      const side = rand() < 0.5 ? -1 : 1, x = side * (4 + rand() * 3);
+      if (rand() < 0.6) { const sm = addMesh(g, geos.stalactite, mats.rock, x, 0.6, -z); sm.scale.set(1 + rand(), 0.8 + rand() * 1.6, 1 + rand()); sm.position.y = 0.8 * sm.scale.y * 0.9; }
+      else for (let k = 0; k < 3; k++) { const c = addMesh(g, geos.crystal, rand() < 0.5 ? mats.crystal : mats.crystal2, x + rr(0.6), 0.3, -z + rr(0.6)); c.scale.set(0.7, 1.6 + rand() * 1.8, 0.7); c.rotation.set(rr(0.6), rand() * 3, rr(0.6)); }
+    }
+  }
+
+  function supported(seg, d, x) {
+    // Whether there is something to stand on here; drop edges are a little forgiving.
+    for (const h of seg.holes || []) {
+      if (d > h.d0 + 0.35 && d < h.d1 - 0.35) return h.lanes.some((l) => Math.abs(x - l * LANE) < 0.8);
+    }
+    return true;
   }
 
   function addItem(seg, kind, lane, d, y) {
@@ -680,7 +804,12 @@
     const diff = Math.min(1, seg.startDist / 1800);
     let d = seg.index === 0 ? 30 : 14;
     const end = seg.L - 20;
+    for (const h of seg.holes) {
+      if (h.type === 'gap') { const lane = pick([-1, 0, 1]), m = (h.d0 + h.d1) / 2; addItem(seg, 'coin', lane, m - 2.2, 1.5); addItem(seg, 'coin', lane, m, 2.2); addItem(seg, 'coin', lane, m + 2.2, 1.5); }
+      else for (let z = h.d0 + 1.5; z < h.d1 - 1; z += 2.2) addItem(seg, rand() < 0.12 ? 'scroll' : 'coin', h.lanes[0], z, 1.0);
+    }
     while (d < end) {
+      if (seg.cave && d > seg.cave.a - 9 && d < seg.cave.b + 5) { d = seg.cave.b + 6; continue; }
       const r = rand();
       if (r < 0.26) {
         // Fallen beam: jump.
@@ -715,7 +844,7 @@
         coinLine(seg, pick([-1, 0, 1]), d - 4, 5, 2);
       }
       const gap = 21 - 8 * diff + rand() * 6;
-      if (rand() < 0.07 && d + gap / 2 < end) addItem(seg, 'gold', pick([-1, 0, 1]), d + gap / 2, 1.2);
+      if (rand() < 0.07 && d + gap / 2 < end && !(seg.cave && d + gap / 2 > seg.cave.a - 2 && d + gap / 2 < seg.cave.b + 2)) addItem(seg, 'gold', pick([-1, 0, 1]), d + gap / 2, 1.2);
       d += gap;
     }
   }
@@ -735,7 +864,7 @@
   // ---------- Game state ----------
   const st = {
     mode: 'menu', seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11,
-    run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, yaw: 0, camYaw: 0, time: 0, dead: 0,
+    run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, time: 0, dead: 0,
   };
   function cur() { return segs[st.seg]; }
   function worldPos(seg, d, lat) { const rh = (seg.h + 1) % 4; return [seg.sx + DX[seg.h] * d + DX[rh] * lat, seg.sz + DZ[seg.h] * d + DZ[rh] * lat]; }
@@ -743,7 +872,7 @@
 
   function newRun() {
     resetWorld();
-    Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, yaw: 0, camYaw: 0, dead: 0 });
+    Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, dead: 0 });
     rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0);
     updateHud(); $('shield').hidden = true; shieldMesh.visible = false;
   }
@@ -812,7 +941,7 @@
   const TURN_WINDOW = 12;
   function inTurnWindow() { const s = cur(); return s && st.dist > s.L - TURN_WINDOW && st.dist <= s.L + 1.6; }
   function steer(dir) {
-    if (st.mode !== 'play' || st.falling) return;
+    if (st.mode !== 'play' || st.falling || st.voidFall) return;
     const s = cur();
     if (inTurnWindow() && dir === s.turn) {
       if (!st.turnQueued) {
@@ -828,7 +957,7 @@
   }
   function jump() {
     if (st.mode !== 'play' || st.falling) return;
-    if (st.y <= 0.001) { st.vy = 8.6; st.slide = 0; stopScrape(); sfx.jump(); }
+    if (st.y <= 0.001 && !st.voidFall) { st.vy = 8.6; st.slide = 0; stopScrape(); sfx.jump(); }
   }
   function slide() {
     if (st.mode !== 'play' || st.falling) return;
@@ -980,7 +1109,14 @@
       // Lanes.
       st.laneX = lerp(st.laneX, st.laneT * LANE, 1 - Math.exp(-dt * 14));
       // Jump and slide.
-      if (st.y > 0 || st.vy > 0) { st.vy -= 24 * dt; st.y = Math.max(0, st.y + st.vy * dt); if (st.y === 0) st.vy = 0; }
+      const solid = supported(cur(), st.dist, st.laneX);
+      if (st.voidFall || st.y > 0 || st.vy > 0 || !solid) {
+        st.vy -= (st.voidFall ? 30 : 24) * dt;
+        const ny = st.y + st.vy * dt;
+        if (ny <= 0 && solid && !st.voidFall) { st.y = 0; st.vy = 0; }
+        else { st.y = ny; if (ny < -0.3) { st.voidFall = 1; hideTurnHint(); } }
+      }
+      if (st.voidFall && st.y < -2.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver('You fell into the dark. Jump the gaps and keep to the planks and ledges.'); }
       if (st.slide > 0) st.slide = Math.max(0, st.slide - dt);
       if (st.shield > 0) { st.shield = Math.max(0, st.shield - dt); $('shieldBar').style.transform = 'scaleX(' + (st.shield / 6) + ')'; if (st.shield === 0) { shieldMesh.visible = false; $('shield').hidden = true; } }
 
@@ -1002,11 +1138,13 @@
           st.dist = s2.L + W / 2 + 0.5; st.dead = 1; sfx.spikes();
           gameOver('You missed the turn and ran onto the spikes. Swipe toward the arrow at a corner.');
         }
-      } else {
+      } else if (!st.voidFall) {
         collide(cur());
         collect(cur());
       }
       updateHud();
+    } else if (st.mode === 'over' && st.voidFall) {
+      st.dist += st.speed * dt * 0.4; st.vy -= 30 * dt; st.y += st.vy * dt;
     } else if (st.mode === 'over' && st.falling && cur().end === 'chasm') {
       st.dist += st.speed * dt * 0.5; st.vy -= 30 * dt; st.y += st.vy * dt;
     }
