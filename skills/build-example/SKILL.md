@@ -68,7 +68,7 @@ Building from scratch is the expensive part, so check before each one:
 ## 3. Check
 
 1. `npm run check:examples -- <id> <id> --warnings`: valid HTML and the Jones
-   contract (description, one-emoji `jones:icon`, viewport, offline, no
+   contract (description, one-emoji `jones:icon`, viewport width, offline, no
    alert/confirm/prompt, theme marker). Fix every error; fix warnings unless
    there's a reason. CI fails a pull request on these errors.
 2. `EXAMPLES=<id>,<id> npm run test:examples`: both engines, no errors, light

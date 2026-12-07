@@ -59,7 +59,7 @@ export async function checkExample(file) {
   if (viewport == null) errors.push('needs <meta name="viewport" content="width=device-width, initial-scale=1">');
   else {
     if (!/width\s*=\s*device-width/i.test(viewport) || !/initial-scale\s*=\s*1(\.0)?\b/i.test(viewport)) errors.push('viewport needs width=device-width, initial-scale=1');
-    if (/user-scalable\s*=\s*(no|0)|maximum-scale/i.test(viewport)) errors.push('viewport must not turn off pinch zoom (user-scalable=no or maximum-scale)');
+    if (/user-scalable\s*=\s*(no|0)|maximum-scale/i.test(viewport)) warnings.push('viewport turns off pinch zoom (user-scalable=no or maximum-scale): fine for a full-screen game or drawing surface, otherwise keep it so people can zoom');
   }
   if (!/<title>\s*\S[\s\S]*?<\/title>/i.test(html)) errors.push('needs a <title>');
 
