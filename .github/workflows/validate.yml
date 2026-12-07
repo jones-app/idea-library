@@ -21,9 +21,42 @@ jobs:
       - run: npm ci --ignore-scripts
       # examples.json must match the example files (run `npm run manifest`).
       - run: npm run manifest:check
+      # Valid HTML and the Jones artifact contract (tools/check-examples.mjs).
+      # Examples this pull request changes must pass; older problems are listed only.
+      - if: github.event_name == 'pull_request'
+        run: npm run check:examples -- --strict-only-changed "origin/${{ github.base_ref }}"
       # Only maintainers set reviews, since a good one shows as Verified.
       - if: github.event_name == 'pull_request'
         run: node scripts/check-reviews.mjs "origin/${{ github.base_ref }}"
         env:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           REVIEWERS: dnnsmnstrr
+
+  # Loads the examples this pull request changes in Chromium: no errors, light
+  # and dark, saved data, phone width (tools/test-examples.mjs). WebKit is left
+  # to `npm run test:examples` on a Mac.
+  browser:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Find the changed examples
+        id: changed
+        run: |
+          ids=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- ideas | sed -n 's#^ideas/\([^/]*\)/example\.html$#\1#p' | sort -u | while read -r id; do [ -f "ideas/$id/example.html" ] && echo "$id"; done | paste -sd, -)
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.ids != ''
+        run: npm ci --ignore-scripts
+      - if: steps.changed.outputs.ids != ''
+        run: npx --yes playwright@"$(node -p "require('playwright-core/package.json').version")" install --with-deps chromium
+      - if: steps.changed.outputs.ids != ''
+        run: npm run test:examples
+        env:
+          EXAMPLES: ${{ steps.changed.outputs.ids }}
+          EXAMPLES_BROWSERS: chromium
