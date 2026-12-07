@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="1.3">
+<meta name="jones:version" content="1.4">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -701,7 +701,7 @@
   function hideTurnHint() { if (!hintShown) return; hintShown = false; $('turnHint').classList.remove('show'); }
 
   // ---------- Input ----------
-  const TURN_WINDOW = 24;
+  const TURN_WINDOW = 12;
   function inTurnWindow() { const s = cur(); return s && st.dist > s.L - TURN_WINDOW && st.dist <= s.L + 1.6; }
   function steer(dir) {
     if (st.mode !== 'play' || st.falling) return;
@@ -833,18 +833,33 @@
       it.taken = true; st.points += POINTS[it.kind];
       if (it.kind === 'gold') { st.shield = 6; shieldMesh.visible = true; $('shield').hidden = false; sfx.gold(); toast('Golden idol: shield!'); }
       else { st.artifacts++; sfx[it.kind](); }
-      pops.push({ m: it.mesh, t: 0 });
+      // Fly into the explorer, shrinking and fading, so nothing passes behind them.
+      const own = [];
+      it.mesh.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; own.push(o.material); } });
+      pops.push({ m: it.mesh, t: 0, mats: own });
+    }
+  }
+
+  const popTarget = new THREE.Vector3();
+  function animatePops(dt) {
+    const D = 0.16;
+    for (let i = pops.length - 1; i >= 0; i--) {
+      const p = pops[i]; p.t += dt;
+      const k = Math.min(1, p.t / D);
+      if (p.m.parent) {
+        popTarget.set(player.position.x, player.position.y + (st.slide > 0 ? 0.5 : 1.15), player.position.z);
+        p.m.parent.worldToLocal(popTarget);
+        p.m.position.lerp(popTarget, Math.min(1, dt * 28));
+      }
+      const sc = Math.max(0.01, 1 - k * 0.95); p.m.scale.set(sc, sc, sc);
+      for (const m of p.mats) m.opacity = 1 - k;
+      if (k >= 1) { p.m.visible = false; for (const m of p.mats) m.dispose(); pops.splice(i, 1); }
     }
   }
 
   function update(dt) {
     st.time += dt;
     for (const f of flames) { const k = 0.85 + Math.sin(st.time * 13 + f.userData.phase) * 0.12 + Math.sin(st.time * 7.3 + f.userData.phase * 2) * 0.08; f.scale.set(k, k * 1.1, k); }
-    for (let i = pops.length - 1; i >= 0; i--) {
-      const p = pops[i]; p.t += dt;
-      const k = 1 + p.t * 5; p.m.scale.set(k, k, k); p.m.position.y += dt * 3;
-      if (p.t > 0.18) { p.m.visible = false; pops.splice(i, 1); }
-    }
     for (const s of segs) for (const it of s.items) if (!it.taken) { it.mesh.rotation.y += dt * 3; }
 
     if (st.mode === 'play') {
@@ -915,6 +930,7 @@
       camera.position.set(px - fx * back - (st.laneX * 0.25) * Math.cos(st.camYaw), 3.3 + cy, pz - fz * back + (st.laneX * 0.25) * Math.sin(st.camYaw));
       camera.lookAt(px + fx * 8, 1.3 + cy * 0.6, pz + fz * 8);
     }
+    animatePops(dt);
   }
 
   // ---------- Loop ----------
