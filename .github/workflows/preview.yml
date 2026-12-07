@@ -68,13 +68,15 @@ jobs:
           npx --yes wrangler@4 versions upload --preview-alias "$ALIAS" --message "Preview of #${{ github.event.pull_request.number }}" | tee "$RUNNER_TEMP/upload.log"
           url=$(grep -oE "https://${ALIAS}-[a-z0-9.-]+\.workers\.dev" "$RUNNER_TEMP/upload.log" | head -1)
           if [ -z "$url" ]; then
-            echo "::error::wrangler printed no preview URL. Are preview URLs on for jones-library (preview_urls in wrangler.jsonc)?"
-            exit 1
+            # preview_urls takes effect with the next production deploy (deploy.yml on main), or
+            # when "Preview URLs" is turned on for jones-library in the Cloudflare dashboard.
+            echo "::warning::No preview URL yet: preview URLs aren't on for jones-library. They turn on with the next deploy from main."
+            exit 0
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Comment
-        if: steps.credentials.outputs.ready == 'true'
+        if: steps.upload.outputs.url != ''
         env:
           GH_TOKEN: ${{ github.token }}
           URL: ${{ steps.upload.outputs.url }}
