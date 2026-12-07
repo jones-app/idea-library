@@ -122,6 +122,9 @@ Follow the Jones artifact contract the examples already follow:
   description: one emoji that becomes the artifact's icon when it is added
   to Jones. Write it exactly in that form; the version fingerprint leaves
   that line out, so changing the icon doesn't bump the version;
+- a `<meta name="jones:category" content="tools">` on the line after it,
+  with the idea's `region`. Jones imports it as a tag so the artifact can be
+  searched; like the icon, it is left out of the version fingerprint;
 - saved state in `localStorage`, one key per record where records can be
   edited on two devices, with `read`/`write` helpers that set aside
   unreadable values; re-render on the `storage` event;

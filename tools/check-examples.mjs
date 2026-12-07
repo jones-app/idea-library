@@ -74,6 +74,13 @@ export async function checkExample(file) {
   const icon = metaNamed(html, 'jones:icon');
   if (icon == null) errors.push('needs <meta name="jones:icon" content="…"> with one emoji');
   else { const g = graphemes(icon.trim()); if (g.length !== 1 || !isEmoji(g[0])) errors.push(`jones:icon must be exactly one emoji, not "${icon}"`); }
+  // The category Jones imports as a tag. A library example names its idea's region.
+  const category = metaNamed(html, 'jones:category');
+  const ideaFile = path.join(path.dirname(file), 'idea.json');
+  const region = fs.existsSync(ideaFile) ? JSON.parse(fs.readFileSync(ideaFile, 'utf8')).region : null;
+  if (category == null) errors.push(`needs <meta name="jones:category" content="${region ?? '…'}"> with one lowercase word for its kind`);
+  else if (region && category !== region) errors.push(`jones:category should be its idea's region, "${region}", not "${category}"`);
+  else if (!/^[a-z][a-z0-9-]{0,23}$/.test(category)) errors.push(`jones:category must be one lowercase word, not "${category}"`);
 
   // Offline and self-contained.
   for (const s of scripts) {
