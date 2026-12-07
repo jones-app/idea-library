@@ -1,6 +1,9 @@
 ---
 name: build-example
-description: Build the example page for library ideas that don't have one yet (ideas/<id>/ with idea.json but no example.html), on main or in an open idea pull request, test it, and push it to the idea's pull request. Use when asked to build, make or add examples for ideas, or when the weekly example task runs.
+description: >-
+  Build the example page for library ideas that don't have one yet (ideas/<id>/ with idea.json but no example.html), on main or in an open idea pull request, test it, and push it to the idea's pull request. Use when asked to build, make or add examples for ideas, or when the weekly example task runs.
+metadata:
+  internal: true
 ---
 
 # Build missing examples
