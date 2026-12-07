@@ -9,6 +9,7 @@
  *   npm run check:examples                    # every example
  *   npm run check:examples -- <id> <id>       # only these
  *   npm run check:examples -- --changed main  # examples changed since a git ref
+ *   npm run check:examples -- path/to/page.html  # any HTML file, in the library or not
  *   --warnings                                # also list warnings
  *   --strict-only-changed <ref>               # errors in examples changed since <ref>
  *                                             # fail; the rest are reported, not failed
@@ -117,16 +118,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const strictRef = opt('--strict-only-changed');
   const strict = strictRef ? new Set(changedSince(strictRef)) : null;
   let ids = named.length ? named : opt('--changed') ? changedSince(opt('--changed')) : fs.readdirSync(IDEAS_DIR).sort();
-  ids = ids.filter((id) => fs.existsSync(path.join(IDEAS_DIR, id, 'example.html')));
+  // An argument ending in .html is a file anywhere; anything else is an idea id.
+  const fileOf = (id) => (id.endsWith('.html') ? path.resolve(id) : path.join(IDEAS_DIR, id, 'example.html'));
+  ids = ids.filter((id) => fs.existsSync(fileOf(id)));
   let failed = 0, backlog = 0, warned = 0;
   for (const id of ids) {
-    const { errors, warnings } = await checkExample(path.join(IDEAS_DIR, id, 'example.html'));
+    const { errors, warnings } = await checkExample(fileOf(id));
     const fails = errors.length && (!strict || strict.has(id));
     if (errors.length) { if (fails) failed++; else backlog++; }
     if (warnings.length) warned++;
     const showWarnings = args.includes('--warnings') && warnings.length;
     if (!errors.length && !showWarnings) continue;
-    console.log(`${fails ? '✗' : errors.length ? '!' : '·'} ideas/${id}/example.html${errors.length && !fails ? '  (not changed here: listed, not failed)' : ''}`);
+    console.log(`${fails ? '✗' : errors.length ? '!' : '·'} ${id.endsWith('.html') ? id : `ideas/${id}/example.html`}${errors.length && !fails ? '  (not changed here: listed, not failed)' : ''}`);
     for (const e of errors) console.log(`    ${e}`);
     if (showWarnings) for (const w of warnings) console.log(`    warning: ${w}`);
   }

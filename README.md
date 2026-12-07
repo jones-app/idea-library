@@ -90,7 +90,7 @@ each one, from a preview of the pull request's build on its own address
 
 ## Skills
 
-`skills/` holds three [Claude skills](https://docs.claude.com/en/docs/claude-code/skills),
+`skills/` holds four [Claude skills](https://docs.claude.com/en/docs/claude-code/skills),
 also available to Claude Code in this repository through `.claude/skills`:
 
 - **jones-artifacts**: how to build a page that works in Jones (offline,
@@ -99,6 +99,9 @@ also available to Claude Code in this repository through `.claude/skills`:
   ideas that don't have one yet. A weekly task runs it.
 - **example-feedback**: how to work through review notes and feedback emails
   for the examples, fixing the example and, when needed, the prompt.
+- **convert-artifact**: how to make an existing artifact (from Claude, another
+  tool, or an older example here) Jones-ready without changing what it does,
+  checked with `npm run check:examples -- page.html`.
 
 Copy a skill's folder into your own skills to use it elsewhere.
 
