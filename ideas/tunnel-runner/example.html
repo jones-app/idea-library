@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="1.8">
+<meta name="jones:version" content="1.9">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -39,6 +39,10 @@
   .shield { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 62px); transform: translateX(-50%); width: 150px; height: 26px; border-radius: 99px; background: var(--hud); overflow: hidden; pointer-events: none; z-index: 2; }
   .shield i { position: absolute; inset: 0; background: linear-gradient(90deg, #ffd34d, #ffb020); transform-origin: left; }
   .shield span { position: relative; display: block; text-align: center; font: 700 12px/26px var(--font); color: #2a1a00; letter-spacing: .06em; }
+  .shield.magnet { top: calc(max(10px, env(safe-area-inset-top)) + 94px); }
+  .shield.magnet i { background: linear-gradient(90deg, #ff6b5a, #e0392b); }
+  .shield.magnet span { color: #fff; }
+  .pickbadge { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: max(10px, env(safe-area-inset-right)); width: 46px; height: 46px; border-radius: 14px; background: var(--hud); display: grid; place-items: center; font-size: 24px; pointer-events: none; z-index: 2; }
   .turn { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.8); font: 900 64px/1 var(--font); color: #ffd36b; text-shadow: 0 0 18px rgba(255,170,40,.8), 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; z-index: 2; }
   .turn.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   .toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 800 20px/1.2 var(--font); color: #fff3d6; text-shadow: 0 2px 8px rgba(0,0,0,.6); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 2; white-space: nowrap; }
@@ -88,6 +92,8 @@
   <button class="iconbtn" id="pauseBtn" type="button" aria-label="Pause">❚❚</button>
 </div>
 <div class="shield" id="shield" hidden><i id="shieldBar"></i><span>SHIELD</span></div>
+<div class="shield magnet" id="magnet" hidden><i id="magnetBar"></i><span>MAGNET</span></div>
+<div class="pickbadge" id="pickBadge" hidden role="img" aria-label="Carrying a pickaxe">⛏️</div>
 <div class="turn" id="turnHint" aria-hidden="true">↱</div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -101,6 +107,8 @@
       <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
       <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
       <dt>Golden idol</dt><dd>A short shield that smashes what you hit</dd>
+      <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
+      <dt>Pickaxe</dt><dd>Smashes the next thing you'd crash into, then breaks. Carry one at a time</dd>
     </dl>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
@@ -255,6 +263,9 @@
     smash: () => { noise(0.35, 0.3, 900, 120); tone(160, 60, 0.3, 'sine', 0.3); },
     crash: () => { noise(0.5, 0.35, 700, 80); tone(140, 45, 0.5, 'sine', 0.35); },
     fall: () => tone(600, 90, 0.9, 'triangle', 0.22),
+    magnet: () => { tone(220, 880, 0.35, 'sine', 0.18); tone(330, 1320, 0.35, 'sine', 0.1, 0.05); },
+    pickup: () => { tone(1568, 0, 0.12, 'triangle', 0.16); tone(1175, 0, 0.18, 'triangle', 0.14, 0.08); },
+    pickSmash: () => { tone(2093, 1400, 0.18, 'triangle', 0.16); noise(0.4, 0.28, 900, 140); tone(150, 55, 0.35, 'sine', 0.28); },
     spikes: () => { noise(0.4, 0.3, 900, 150); tone(1900, 1200, 0.3, 'triangle', 0.1); tone(130, 50, 0.4, 'sine', 0.3); },
   };
   function syncSoundToggles() { $('soundToggle').checked = settings.sound; $('soundToggle2').checked = settings.sound; }
@@ -295,6 +306,8 @@
     voidDark: new THREE.MeshBasicMaterial({ color: 0x030201 }),
     pitRock: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 1, flatShading: true }),
     crystal: new THREE.MeshBasicMaterial({ color: 0x67d8ff }),
+    magnet: new THREE.MeshStandardMaterial({ color: 0xe0392b, emissive: 0x4a0a05, roughness: .4, flatShading: true }),
+    steel: new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x222428, metalness: .7, roughness: .3, flatShading: true }),
     crystal2: new THREE.MeshBasicMaterial({ color: 0xb48cff }),
     coin: new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6a4200, metalness: .6, roughness: .35 }),
     scroll: new THREE.MeshStandardMaterial({ color: 0xf1dfb4, emissive: 0x3a2a10, roughness: .8 }),
@@ -313,6 +326,10 @@
     plank: new THREE.BoxGeometry(0.42, 0.1, 2.6),
     crossbar: new THREE.BoxGeometry(1.6, 0.1, 0.2),
     crystal: new THREE.OctahedronGeometry(0.22, 0),
+    magnet: new THREE.TorusGeometry(0.3, 0.11, 6, 12, Math.PI),
+    magnetTip: new THREE.BoxGeometry(0.22, 0.2, 0.22),
+    handle: new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6),
+    pickHead: new THREE.ConeGeometry(0.08, 0.42, 5),
     torch: new THREE.CylinderGeometry(0.06, 0.09, 0.5, 6),
     flame: new THREE.ConeGeometry(0.14, 0.34, 6),
     beam: new THREE.BoxGeometry(W - 0.3, 0.42, 0.5),
@@ -692,6 +709,16 @@
     if (kind === 'coin') m = addMesh(seg.group, geos.coin, mats.coin, x, y, -d);
     else if (kind === 'scroll') { m = new THREE.Group(); m.add(new THREE.Mesh(geos.scroll, mats.scroll)); const a = new THREE.Mesh(geos.scrollEnd, mats.scrollEnd); a.position.x = 0.32; const b = a.clone(); b.position.x = -0.32; m.add(a, b); m.position.set(x, y, -d); seg.group.add(m); }
     else if (kind === 'idol') { m = new THREE.Group(); const b = new THREE.Mesh(geos.idolBody, mats.idol); const hd = new THREE.Mesh(geos.idolHead, mats.idol); hd.position.y = 0.36; m.add(b, hd); m.position.set(x, y, -d); seg.group.add(m); }
+    else if (kind === 'magnet') {
+      m = new THREE.Group(); m.add(new THREE.Mesh(geos.magnet, mats.magnet));
+      for (const sx of [-0.3, 0.3]) { const t = new THREE.Mesh(geos.magnetTip, mats.steel); t.position.set(sx, -0.08, 0); m.add(t); }
+      m.position.set(x, y, -d); seg.group.add(m);
+    } else if (kind === 'pick') {
+      m = new THREE.Group();
+      const hd = new THREE.Mesh(geos.handle, mats.wood); m.add(hd);
+      for (const side of [-1, 1]) { const c = new THREE.Mesh(geos.pickHead, mats.steel); c.rotation.z = side * -Math.PI / 2 + side * 0.25; c.position.set(side * 0.22, 0.43, 0); m.add(c); }
+      m.rotation.z = 0.5; m.position.set(x, y, -d); seg.group.add(m);
+    }
     else m = addMesh(seg.group, geos.gold, mats.gold, x, y, -d);
     seg.items.push({ kind, lane, x, d, y, mesh: m, taken: false });
   }
@@ -844,7 +871,10 @@
         coinLine(seg, pick([-1, 0, 1]), d - 4, 5, 2);
       }
       const gap = 21 - 8 * diff + rand() * 6;
-      if (rand() < 0.07 && d + gap / 2 < end && !(seg.cave && d + gap / 2 > seg.cave.a - 2 && d + gap / 2 < seg.cave.b + 2)) addItem(seg, 'gold', pick([-1, 0, 1]), d + gap / 2, 1.2);
+      const pr = rand(), md = d + gap / 2;
+      if (pr < 0.1 && md < end && !(seg.cave && md > seg.cave.a - 2 && md < seg.cave.b + 2)) {
+        addItem(seg, pr < 0.055 ? 'gold' : pr < 0.085 ? 'magnet' : 'pick', pick([-1, 0, 1]), md, 1.2);
+      }
       d += gap;
     }
   }
@@ -864,7 +894,7 @@
   // ---------- Game state ----------
   const st = {
     mode: 'menu', seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11,
-    run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, time: 0, dead: 0,
+    run: 0, artifacts: 0, points: 0, shield: 0, magnet: 0, pick: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, time: 0, dead: 0,
   };
   function cur() { return segs[st.seg]; }
   function worldPos(seg, d, lat) { const rh = (seg.h + 1) % 4; return [seg.sx + DX[seg.h] * d + DX[rh] * lat, seg.sz + DZ[seg.h] * d + DZ[rh] * lat]; }
@@ -872,9 +902,9 @@
 
   function newRun() {
     resetWorld();
-    Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, dead: 0 });
+    Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, magnet: 0, pick: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, dead: 0 });
     rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0);
-    updateHud(); $('shield').hidden = true; shieldMesh.visible = false;
+    updateHud(); $('shield').hidden = true; $('magnet').hidden = true; $('pickBadge').hidden = true; shieldMesh.visible = false;
   }
 
   function start() {
@@ -1050,6 +1080,10 @@
       if (!hit) continue;
       if (st.shield > 0) {
         for (const q of s.obs) if (q.mesh === o.mesh) q.gone = true; o.mesh.visible = false; sfx.smash(); toast('Smashed!');
+      } else if (st.pick) {
+        st.pick = 0; $('pickBadge').hidden = true;
+        for (const q of s.obs) if (q.mesh === o.mesh) q.gone = true; o.mesh.visible = false;
+        sfx.pickSmash(); toast('Pickaxe smashed it, and broke');
       } else {
         sfx.crash();
         st.dead = 1;
@@ -1059,7 +1093,7 @@
     }
   }
 
-  const POINTS = { coin: 5, scroll: 15, idol: 25, gold: 50 };
+  const POINTS = { coin: 5, scroll: 15, idol: 25, gold: 50, magnet: 20, pick: 20 };
   const pops = [];
   function collect(s) {
     const py = st.y + (st.slide > 0 ? 0.45 : 0.95);
@@ -1068,28 +1102,44 @@
       if (Math.abs(it.d - st.dist) > 0.9) continue;
       if (Math.abs(st.laneX - it.x) > 1.0) continue;
       if (Math.abs(it.y - py) > 1.3) continue;
-      it.taken = true; st.points += POINTS[it.kind];
-      if (it.kind === 'gold') { st.shield = 6; shieldMesh.visible = true; $('shield').hidden = false; sfx.gold(); toast('Golden idol: shield!'); }
-      else { st.artifacts++; sfx[it.kind](); }
-      // Fly into the explorer, shrinking and fading, so nothing passes behind them.
-      const own = [];
-      it.mesh.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; own.push(o.material); } });
-      pops.push({ m: it.mesh, t: 0, mats: own });
+      take(it, 0.16);
     }
+    // The magnet pulls in treasure ahead in every lane.
+    if (st.magnet > 0) {
+      for (const it of s.items) {
+        if (it.taken || !ARTIFACTS[it.kind]) continue;
+        const dd = it.d - st.dist;
+        if (dd > -0.5 && dd < 9) take(it, 0.3);
+      }
+    }
+  }
+
+  const ARTIFACTS = { coin: 1, scroll: 1, idol: 1 };
+  function take(it, dur) {
+    it.taken = true; st.points += POINTS[it.kind];
+    if (it.kind === 'gold') { st.shield = 6; shieldMesh.visible = true; $('shield').hidden = false; sfx.gold(); toast('Golden idol: shield!'); }
+    else if (it.kind === 'magnet') { st.magnet = 8; $('magnet').hidden = false; sfx.magnet(); toast('Magnet!'); }
+    else if (it.kind === 'pick') {
+      if (st.pick) { st.points += 25; sfx.coin(); toast('Already carrying one: +25'); }
+      else { st.pick = 1; $('pickBadge').hidden = false; sfx.pickup(); toast('Pickaxe: smashes one obstacle'); }
+    } else { st.artifacts++; sfx[it.kind](); }
+    // Fly into the explorer, shrinking and fading, so nothing passes behind them.
+    const own = [];
+    it.mesh.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; own.push(o.material); } });
+    pops.push({ m: it.mesh, t: 0, mats: own, dur });
   }
 
   const popTarget = new THREE.Vector3();
   function animatePops(dt) {
-    const D = 0.16;
     for (let i = pops.length - 1; i >= 0; i--) {
       const p = pops[i]; p.t += dt;
-      const k = Math.min(1, p.t / D);
+      const k = Math.min(1, p.t / (p.dur || 0.16));
       if (p.m.parent) {
         popTarget.set(player.position.x, player.position.y + (st.slide > 0 ? 0.5 : 1.15), player.position.z);
         p.m.parent.worldToLocal(popTarget);
-        p.m.position.lerp(popTarget, Math.min(1, dt * 28));
+        p.m.position.lerp(popTarget, Math.min(1, dt * (p.dur > 0.2 ? 14 : 28)));
       }
-      const sc = Math.max(0.01, 1 - k * 0.95); p.m.scale.set(sc, sc, sc);
+      const sc = Math.max(0.01, 1 - (p.dur > 0.2 ? k * k : k) * 0.95); p.m.scale.set(sc, sc, sc);
       for (const m of p.mats) m.opacity = 1 - k;
       if (k >= 1) { p.m.visible = false; for (const m of p.mats) m.dispose(); pops.splice(i, 1); }
     }
@@ -1118,6 +1168,7 @@
       }
       if (st.voidFall && st.y < -2.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver('You fell into the dark. Jump the gaps and keep to the planks and ledges.'); }
       if (st.slide > 0) st.slide = Math.max(0, st.slide - dt);
+      if (st.magnet > 0) { st.magnet = Math.max(0, st.magnet - dt); $('magnetBar').style.transform = 'scaleX(' + (st.magnet / 8) + ')'; if (st.magnet === 0) $('magnet').hidden = true; }
       if (st.shield > 0) { st.shield = Math.max(0, st.shield - dt); $('shieldBar').style.transform = 'scaleX(' + (st.shield / 6) + ')'; if (st.shield === 0) { shieldMesh.visible = false; $('shield').hidden = true; } }
 
       // Corners.
