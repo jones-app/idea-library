@@ -125,7 +125,7 @@
         <dt>Swipe ↑</dt><dd>Jump over fallen beams</dd>
         <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
         <dt>Snakes</dt><dd>Don't step on them: jump over or dodge</dd>
-        <dt>Minecart</dt><dd>Swipe to set the next switch, up to jump broken track</dd>
+        <dt>Minecart</dt><dd>Swipe to hop between tracks, up to jump broken track</dd>
         <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
       </dl>
       <dl class="controls off" id="panelItems" role="tabpanel" aria-labelledby="tabItems" aria-hidden="true">
@@ -326,8 +326,7 @@
   const sfx = {
     board: () => { noise(0.3, 0.22, 500, 120); tone(120, 70, 0.25, 'sine', 0.25); },
     clack: () => { noise(0.05, 0.06, 2200, 1200); noise(0.05, 0.05, 2000, 1100, 0.07); },
-    points: () => { noise(0.12, 0.16, 2600, 1100); tone(820, 560, 0.08, 'square', 0.04); },
-    queue: () => tone(660, 990, 0.08, 'triangle', 0.12),
+    hop: () => { noise(0.14, 0.14, 2400, 900); tone(520, 760, 0.1, 'triangle', 0.1); },
     coin: () => { tone(988, 0, 0.08, 'sine', 0.22); tone(1480, 0, 0.16, 'sine', 0.2, 0.06); },
     scroll: () => { tone(520, 780, 0.18, 'triangle', 0.25); noise(0.15, 0.08, 2000, 5000); },
     idol: () => { tone(392, 0, 0.12, 'triangle', 0.25); tone(587, 0, 0.2, 'triangle', 0.22, 0.08); },
@@ -543,7 +542,6 @@
     idol: new THREE.MeshStandardMaterial({ color: 0x3fa58a, emissive: 0x0d3328, roughness: .5, flatShading: true }),
     gold: new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xc98a00, emissiveIntensity: .9, metalness: .7, roughness: .25, flatShading: true }),
     rail: new THREE.MeshStandardMaterial({ color: 0x8d8780, metalness: .6, roughness: .45, flatShading: true }),
-    railHot: new THREE.MeshBasicMaterial({ color: 0xffc35a }),
     warn: new THREE.MeshBasicMaterial({ color: 0xff4a24 }),
     cartWood: new THREE.MeshStandardMaterial({ color: 0x6a4528, roughness: .9, flatShading: true }),
     iron: new THREE.MeshStandardMaterial({ color: 0x4a4440, metalness: .5, roughness: .6, flatShading: true }),
@@ -1049,11 +1047,11 @@
   }
 
   // ---------- Minecart ride ----------
-  // After about a kilometre a long tunnel opens into a mine gallery with three
-  // tracks. You hop into a cart and ride: swipe to set the next switch (it lights
-  // up), jump the broken stretches, and switch off a track buried by a rockfall.
+  // After about 600 m a long tunnel opens into a mine gallery with three
+  // tracks. You hop into a cart and ride: swipe to hop the cart onto the next
+  // track, jump the broken stretches, and hop off a track buried by a rockfall.
   // Some tracks swing round a boulder; the cart just follows the rail.
-  const CL = 3, CARTW = 12, CARTH = 6.2, GAUGE = 0.52, XOVER = 6;
+  const CL = 3, CARTW = 12, CARTH = 6.2, GAUGE = 0.52, HOP = 0.3; // HOP: seconds for a hop to the next track
   const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   const geosCart = {
     floor: new THREE.BoxGeometry(1.3, 0.1, 1.8),
@@ -1064,7 +1062,6 @@
     band: new THREE.BoxGeometry(1.5, 0.09, 0.1),
     wheel: new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10),
     leverPost: new THREE.BoxGeometry(0.1, 0.9, 0.1),
-    leverDisc: new THREE.CylinderGeometry(0.2, 0.2, 0.05, 10),
     lamp: new THREE.BoxGeometry(0.22, 0.3, 0.22),
   };
   function buildCart() {
@@ -1109,30 +1106,29 @@
   }
 
   function planMine(sec) {
-    // Stations (sets of switches) every 24-30 m. Past each one, every track
-    // gets one thing: clear, a broken stretch to jump, a bend round a boulder,
-    // or a rockfall. At most two tracks are buried, and then only the outer
-    // two, so the clear one is always a single switch away.
-    const c = { board: sec.a + FUNNEL, exit: sec.b - FUNNEL - 2, stations: [], gaps: [], bends: [], blocks: [], zones: [] };
-    for (let s = c.board + 16; s + XOVER + 18 <= c.exit; s += 24 + rand() * 6) c.stations.push({ d: s, diag: {} });
-    c.stations.forEach((stn, i) => {
-      const z0 = stn.d + XOVER + 2, z1 = (i + 1 < c.stations.length ? c.stations[i + 1].d : c.exit) - 4;
-      if (z1 - z0 < 8) return;
+    // Stretches of 18-24 m. In each, every track gets one thing: clear, a
+    // broken stretch to jump, a bend round a boulder, or a rockfall. At most
+    // two tracks are buried, and then only the outer two, so a clear track is
+    // never more than one hop away.
+    const c = { board: sec.a + FUNNEL, exit: sec.b - FUNNEL - 2, gaps: [], bends: [], blocks: [], zones: [] };
+    for (let z0 = c.board + 14; z0 + 14 <= c.exit - 4;) {
+      const z1 = Math.min(z0 + 18 + rand() * 6, c.exit - 4);
       const r = rand();
       const blocked = r < 0.12 ? [] : r < 0.82 ? [pick([-1, 0, 1])] : [-1, 1];
       const zone = { z0, z1, lanes: {} };
       for (const k of [-1, 0, 1]) {
-        if (blocked.includes(k)) { c.blocks.push({ lane: k, d: z0 + 1 + rand() * Math.min(4, z1 - z0 - 3) }); zone.lanes[k] = 'block'; continue; }
+        if (blocked.includes(k)) { c.blocks.push({ lane: k, d: z0 + 2 + rand() * Math.min(6, z1 - z0 - 4) }); zone.lanes[k] = 'block'; continue; }
         const r2 = rand(), len = 3.4 + rand() * 1.2;
-        if (r2 < 0.42 && z1 - z0 >= len + 6) {
-          const d0 = z0 + 4 + rand() * (z1 - z0 - len - 5);
+        if (r2 < 0.42) {
+          const d0 = z0 + 2 + rand() * (z1 - z0 - len - 4);
           c.gaps.push({ lane: k, d0, d1: d0 + len }); zone.lanes[k] = 'gap';
-        } else if (r2 < 0.72 && z1 - z0 >= 10) {
-          c.bends.push({ lane: k, dir: k || (rand() < 0.5 ? -1 : 1), d0: z0, d1: Math.min(z0 + 12, z1) }); zone.lanes[k] = 'bend';
+        } else if (r2 < 0.72) {
+          c.bends.push({ lane: k, dir: k || (rand() < 0.5 ? -1 : 1), d0: z0 + 1, d1: Math.min(z0 + 13, z1 - 1) }); zone.lanes[k] = 'bend';
         } else zone.lanes[k] = 'clear';
       }
       c.zones.push(zone);
-    });
+      z0 = z1 + 2;
+    }
     sec.cart = c;
     return [];
   }
@@ -1193,21 +1189,6 @@
         d = gp.d1;
       }
       layRails(rb, tb, xf, d, railEnd);
-    }
-    // Switches: a turnout from each track to its neighbours at every station.
-    // Each is its own mesh, so the one you've picked can light up.
-    for (const stn of c.stations) {
-      for (const k of [-1, 0, 1]) for (const dir of [-1, 1]) {
-        if (k + dir < -1 || k + dir > 1) continue;
-        const db = batch();
-        layRails(db, null, (dd) => lerp(k * CL, (k + dir) * CL, smooth((dd - stn.d) / XOVER)), stn.d, stn.d + XOVER, 0.215);
-        stn.diag[k + ',' + dir] = db.mesh(g, mats.rail);
-      }
-      // Switch stands between the tracks, with a painted disc you can read from afar.
-      for (const x of [-1.5, 1.5]) {
-        addMesh(g, geosCart.leverPost, mats.wood, x, 0.45, -(stn.d - 1.5));
-        addMesh(g, geosCart.leverDisc, mats.sign, x, 0.95, -(stn.d - 1.5)).rotation.x = Math.PI / 2;
-      }
     }
     rb.mesh(g, mats.rail); tb.mesh(g, mats.wood);
     // Gaps: a drop under the broken track.
@@ -1271,58 +1252,49 @@
   function mineSec(seg) { return seg && (seg.sections || []).find((x) => x.cart); }
   function laneSpacing(seg) { const m = mineSec(seg); return m && st.dist > m.a - 1 && st.dist < m.cart.exit ? CL : LANE; }
   function cartX(k, d) {
-    if (k.sd != null && d < k.sd + XOVER) return lerp(k.from * CL, k.lane * CL, smooth((d - k.sd) / XOVER));
-    return k.lane * CL + bendAt(k.sec.cart, k.lane, d);
+    const x = (ln) => ln * CL + bendAt(k.sec.cart, ln, d);
+    return k.hop < 1 ? lerp(x(k.from), x(k.lane), smooth(k.hop)) : x(k.lane);
   }
   function cartOverGap(k, d) {
-    if (k.sd != null && d < k.sd + XOVER) return false;
+    if (k.hop < 1) return false; // mid-hop, in the air
     return k.sec.cart.gaps.some((gp) => gp.lane === k.lane && d > gp.d0 + 0.3 && d < gp.d1 - 0.3);
   }
-  function cartHighlight() {
-    for (const s of segs) { const m = mineSec(s); if (m) for (const stn of m.cart.stations) for (const key in stn.diag) if (stn.diag[key]) stn.diag[key].material = mats.rail; }
-    const k = st.cart, el = $('turnHint');
-    // The HUD arrow shows which way the next switch is set.
-    if (!k || !k.want) { if (!hintShown) el.classList.remove('show'); return; }
-    el.textContent = k.want > 0 ? '↗' : '↖'; el.classList.add('show');
-    const stn = k.sec.cart.stations[k.next];
-    const mesh = stn && stn.diag[k.lane + ',' + k.want];
-    if (mesh) mesh.material = mats.railHot;
+  function cartHop(dir) {
+    // Suspend disbelief: the cart hops sideways onto the next track.
+    const k = st.cart, to = k.lane + dir;
+    if (to < -1 || to > 1) return;
+    k.from = k.hop < 1 ? k.from : k.lane; k.lane = to; k.hop = 0; st.laneT = to;
+    if (st.y <= 0.001) st.vy = 4.2;
+    sfx.hop();
   }
   let cartTips = 0, camLift = 0;
   function boardCart(sec) {
     const lane = Math.max(-1, Math.min(1, Math.round(st.laneT)));
-    st.cart = { sec, lane, from: lane, sd: null, want: 0, next: 0, clack: st.dist + 3 };
+    st.cart = { sec, lane, from: lane, hop: 1, clack: st.dist + 3 };
     st.laneT = lane; st.slide = 0; stopScrape();
     sec.cart.parked[lane + 1].visible = false; playerCart.visible = true;
     sfx.board(); rumbleStart();
-    if (cartTips < 2) { cartTips++; toast('All aboard! Swipe to set the next switch'); }
+    if (cartTips < 2) { cartTips++; toast('All aboard! Swipe to hop tracks'); }
   }
   function leaveCart() {
     const k = st.cart; if (!k) return;
     st.cart = null; playerCart.visible = false; playerCart.rotation.set(0, 0, 0);
     k.sec.cart.left[k.lane + 1].visible = true;
     st.laneT = k.lane; st.vy = Math.max(st.vy, 7); st.slide = 0;
-    rumbleStop(); sfx.jump(); cartHighlight();
+    rumbleStop(); sfx.jump();
   }
-  function cartUpdate(sec) {
+  function cartUpdate(sec, dt) {
     const c = sec.cart;
     if (!st.cart && st.dist >= c.board && st.dist < c.board + 3) boardCart(sec);
     const k = st.cart; if (!k) return;
-    let changed = false;
-    while (k.next < c.stations.length && st.dist >= c.stations[k.next].d) {
-      const stn = c.stations[k.next], to = k.lane + k.want;
-      k.next++;
-      if (k.want && to >= -1 && to <= 1) { k.from = k.lane; k.lane = to; k.sd = stn.d; st.laneT = to; sfx.points(); }
-      k.want = 0; changed = true;
-    }
-    if (changed) cartHighlight();
+    if (k.hop < 1) k.hop = Math.min(1, k.hop + dt / HOP);
     if (st.dist >= k.clack) { k.clack += 5.5; sfx.clack(); }
     if (st.dist >= c.exit) leaveCart();
   }
 
   let mineRides = 0;
   const ENVIRONMENTS = [
-    { id: 'mine', width: CARTW, minDist: 1000, minLen: 150, length: () => 200 + Math.floor(rand() * 40), chance: () => (mineRides === 0 ? 1 : 0.16), placed: () => { mineRides++; }, holes: planMine, build: buildMine, populate: populateMine },
+    { id: 'mine', width: CARTW, minDist: 600, minLen: 150, length: () => 200 + Math.floor(rand() * 40), chance: () => (mineRides === 0 ? 1 : 0.16), placed: () => { mineRides++; }, holes: planMine, build: buildMine, populate: populateMine },
     { id: 'cave', width: CW, minDist: 450, minLen: 72, chance: (dist) => 0.35 + 0.25 * Math.min(1, dist / 1800), holes: makeHoles, build: buildCave, populate: populateCave },
   ];
 
@@ -1701,13 +1673,7 @@
   function inTurnWindow() { const s = cur(); return s && st.dist > s.L - TURN_WINDOW && st.dist <= s.L + 1.6; }
   function steer(dir) {
     if (st.mode !== 'play' || st.falling || st.voidFall) return;
-    if (st.cart) {
-      // In the cart you can't steer, only set the next switch (swipe back to undo).
-      const k = st.cart;
-      k.want = k.want === -dir ? 0 : dir;
-      sfx.queue(); cartHighlight();
-      return;
-    }
+    if (st.cart) { cartHop(dir); return; }
     const s = cur();
     if (inTurnWindow() && dir === s.turn) {
       if (!st.turnQueued) {
@@ -1838,7 +1804,7 @@
       let hit = false, why = '';
       if (o.type === 'beam' && st.y < 0.72) { hit = true; why = 'You tripped over a fallen beam. Swipe up to jump.'; }
       else if (o.type === 'arch' && st.slide <= 0 && st.y + half * 2 > 1.3) { hit = true; why = 'You hit a low beam. Swipe down to slide.'; }
-      else if (o.type === 'rubble') { hit = true; why = st.cart ? 'Your cart hit a rockfall on the track. Set the switch before it to change track.' : 'You ran into fallen rubble. Swipe sideways to dodge.'; }
+      else if (o.type === 'rubble') { hit = true; why = st.cart ? 'Your cart hit a rockfall on the track. Swipe to hop onto a clear track.' : 'You ran into fallen rubble. Swipe sideways to dodge.'; }
       else if (o.type === 'heap') { hit = true; why = 'That side had caved in. Move to the free side, then slide.'; }
       if (!hit) continue;
       if (st.shield > 0) {
@@ -1922,7 +1888,7 @@
 
       // Minecart: boarding, switches and hopping out.
       const ms = mineSec(s);
-      if (ms && !st.voidFall && !st.falling) cartUpdate(ms);
+      if (ms && !st.voidFall && !st.falling) cartUpdate(ms, dt);
       // Lanes (in the cart, the rails decide).
       if (st.cart) st.laneX = cartX(st.cart, st.dist);
       else st.laneX = lerp(st.laneX, st.laneT * laneSpacing(s), 1 - Math.exp(-dt * 14));
@@ -1986,8 +1952,8 @@
       armL.rotation.x = st.slide > 0 ? -1.6 : armL.rotation.x;
       rig.position.y = st.slide > 0 ? 0.22 : (running && !reduceMotion ? Math.abs(Math.sin(ph)) * 0.08 : 0);
       if (st.cart) {
-        // Standing in the cart, hands on the rim, leaning into switches.
-        const k = st.cart, sw = k.sd != null && st.dist < k.sd + XOVER ? (k.lane - k.from) * Math.sin(Math.PI * (st.dist - k.sd) / XOVER) : 0;
+        // Standing in the cart, hands on the rim, leaning into hops.
+        const k = st.cart, sw = k.hop < 1 ? (k.lane - k.from) * Math.sin(Math.PI * k.hop) : 0;
         legL.rotation.x = 0; legR.rotation.x = 0;
         armL.rotation.x = -0.75; armR.rotation.x = 0.35;
         rig.rotation.x = -0.06; rig.position.y = 0.42;
