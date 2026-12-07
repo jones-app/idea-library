@@ -64,12 +64,13 @@
   .card .seg button[aria-checked="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
   .seg.four { grid-template-columns: repeat(4, 1fr); }
   .card .seg.four button { padding: 0 4px; font-size: 13px; }
-  .debug { display: grid; gap: 8px; text-align: left; padding: 12px; border-radius: 14px; border: 1px dashed var(--accent); }
+  .debug { position: relative; display: grid; gap: 8px; text-align: left; padding: 12px; border-radius: 14px; border: 1px dashed var(--accent); }
+  .card button.dbgview { position: absolute; top: 4px; right: 4px; min-height: 0; width: 40px; height: 40px; padding: 0; border: 0; font-size: 18px; }
   .debug[hidden] { display: none; }
   .debug .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
   .debug p { margin: 0; }
   .panels { display: grid; max-height: 30dvh; overflow: auto; border-radius: 14px; } /* keeps Start running on screen */
-  .panels > .controls { grid-area: 1 / 1; }
+  .panels > .controls { grid-area: 1 / 1; align-content: start; }
   .panels > .controls.off { visibility: hidden; }
   .card button { font: inherit; font-weight: 700; min-height: 48px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; padding: 0 14px; }
   .card button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 17px; }
@@ -149,7 +150,8 @@
       </dl>
     </div>
     <div class="debug" id="debugPanel" hidden>
-      <p class="small"><b>Debug mode</b>. Runs here don't count toward your best. Tap the title to turn it off.</p>
+      <p class="small"><b>Debug mode</b> · double-tap the title to close</p>
+      <button type="button" class="dbgview" id="dbgViewer" aria-label="Model viewer" title="Model viewer">🔍</button>
       <span class="lbl" id="dbgStartLbl">Start at (sets speed and difficulty)</span>
       <div class="seg four" id="dbgStart" role="radiogroup" aria-labelledby="dbgStartLbl">
         <button type="button" role="radio" data-v="0">0 m</button>
@@ -165,7 +167,6 @@
         <button type="button" role="radio" data-v="mine">Minecart</button>
       </div>
       <label class="switch"><span>Can't die (crashes and falls are skipped)</span><input type="checkbox" id="dbgGod"></label>
-      <button type="button" id="dbgViewer">Model viewer</button>
     </div>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
@@ -1316,7 +1317,7 @@
     if (st.y <= 0.001) st.vy = 4.2;
     sfx.hop();
   }
-  let cartTips = 0, camLift = 0;
+  let cartTips = 0, camLift = 0, legPhase = 0;
   function boardCart(sec) {
     const lane = Math.max(-1, Math.min(1, Math.round(st.laneT)));
     st.cart = { sec, lane, from: lane, hop: 1, clack: st.dist + 3 };
@@ -1757,8 +1758,8 @@
   let titleTaps = [];
   document.querySelector('#startCard h1').addEventListener('click', () => {
     const now = performance.now();
-    titleTaps = titleTaps.filter((t) => now - t < 3000).concat([now]);
-    if (titleTaps.length < (settings.debug.on ? 1 : 5)) return; // five taps to turn it on, one to leave
+    titleTaps = titleTaps.filter((t) => now - t < (settings.debug.on ? 450 : 3000)).concat([now]);
+    if (titleTaps.length < (settings.debug.on ? 2 : 5)) return; // five taps to turn it on, a double tap to leave
     titleTaps = [];
     settings.debug.on = !settings.debug.on; save(KEY_SETTINGS, settings); syncDebug(); newRun(); showBest();
     toast(settings.debug.on ? 'Debug mode on' : 'Debug mode off');
@@ -2097,7 +2098,9 @@
       st.yaw = -s.h * Math.PI / 2;
       player.rotation.y = angleLerp(player.rotation.y, st.yaw, 1 - Math.exp(-dt * 16));
       const running = st.mode === 'play' && st.y > -0.05;
-      const ph = st.time * (6 + st.speed * 0.45);
+      // Stride phase advances by the current rate, so speeding up never makes the legs jump.
+      legPhase += dt * (6 + st.speed * 0.45);
+      const ph = legPhase;
       const swing = running && st.y <= 0 && st.slide <= 0 ? Math.sin(ph) * 0.9 : (st.y > 0 ? 0.5 : 0);
       legL.rotation.x = swing; legR.rotation.x = -swing;
       armL.rotation.x = -swing * 0.8;
