@@ -60,6 +60,13 @@
   .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 10%, transparent); }
   .card .seg button { min-height: 36px; border: 0; border-radius: 9px; font-size: 14px; color: var(--muted); }
   .card .seg button[aria-selected="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .card .seg button[aria-checked="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .seg.four { grid-template-columns: repeat(4, 1fr); }
+  .card .seg.four button { padding: 0 4px; font-size: 13px; }
+  .debug { display: grid; gap: 8px; text-align: left; padding: 12px; border-radius: 14px; border: 1px dashed var(--accent); }
+  .debug[hidden] { display: none; }
+  .debug .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .debug p { margin: 0; }
   .panels { display: grid; }
   .panels > .controls { grid-area: 1 / 1; }
   .panels > .controls.off { visibility: hidden; }
@@ -95,6 +102,7 @@
   <div class="chip"><small>Artifacts</small><b id="hArt">0</b></div>
   <div class="chip"><small>Score</small><b id="hScore">0</b></div>
   <div class="spacer"></div>
+  <button class="iconbtn" id="skipBtn" type="button" aria-label="Skip to the next tunnel (debug)" hidden>⏭</button>
   <button class="iconbtn" id="pauseBtn" type="button" aria-label="Pause">❚❚</button>
 </div>
 <div class="shield" id="shield" hidden><i id="shieldBar"></i><span>SHIELD</span></div>
@@ -126,6 +134,24 @@
         <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
         <dt>Pickaxe</dt><dd>Smashes the next rock or barrier you'd crash into, then breaks. Carry one at a time</dd>
       </dl>
+    </div>
+    <div class="debug" id="debugPanel" hidden>
+      <p class="small"><b>Debug mode</b>. Runs here don't count toward your best. Tap the title five times to turn it off.</p>
+      <span class="lbl" id="dbgStartLbl">Start at (sets speed and difficulty)</span>
+      <div class="seg four" id="dbgStart" role="radiogroup" aria-labelledby="dbgStartLbl">
+        <button type="button" role="radio" data-v="0">0 m</button>
+        <button type="button" role="radio" data-v="600">600 m</button>
+        <button type="button" role="radio" data-v="1000">1 km</button>
+        <button type="button" role="radio" data-v="1800">1.8 km</button>
+      </div>
+      <span class="lbl" id="dbgEnvLbl">Tunnels</span>
+      <div class="seg four" id="dbgEnv" role="radiogroup" aria-labelledby="dbgEnvLbl">
+        <button type="button" role="radio" data-v="mixed">Mixed</button>
+        <button type="button" role="radio" data-v="corridor">Corridor</button>
+        <button type="button" role="radio" data-v="cave">Caves</button>
+        <button type="button" role="radio" data-v="mine">Minecart</button>
+      </div>
+      <label class="switch"><span>Can't die (crashes and falls are skipped)</span><input type="checkbox" id="dbgGod"></label>
     </div>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
@@ -186,6 +212,14 @@
   if (!best || typeof best.score !== 'number' || !isFinite(best.score)) best = null;
   const savedSettings = load(KEY_SETTINGS);
   const settings = { v: 1, sound: !(savedSettings && savedSettings.sound === false), music: !(savedSettings && savedSettings.music === false) };
+  const sd = savedSettings && savedSettings.debug;
+  settings.debug = {
+    on: !!(sd && sd.on) || /debug/i.test(location.search + location.hash),
+    start: sd && [0, 600, 1000, 1800].includes(sd.start) ? sd.start : 0,
+    env: sd && ['mixed', 'corridor', 'cave', 'mine'].includes(sd.env) ? sd.env : 'mixed',
+    god: !!(sd && sd.god),
+  };
+  const dbg = () => (settings.debug.on ? settings.debug : null);
 
   // ---------- Cards ----------
   function openCard(el) {
@@ -699,7 +733,10 @@
     const wind = prev ? prev.wind + prev.turn : 0; // turns taken so far, right minus left
     // Later on, the middle of a long tunnel can open into another environment
     // (see ENVIRONMENTS). Pick it first, since some want a longer tunnel.
-    const envPlan = first ? null : ENVIRONMENTS.find((env) => totalLen >= env.minDist && rand() < env.chance(totalLen)) || null;
+    const forced = dbg() && dbg().env !== 'mixed' ? dbg().env : null;
+    const envPlan = first || forced === 'corridor' ? null
+      : forced ? ENVIRONMENTS.find((env) => env.id === forced)
+      : ENVIRONMENTS.find((env) => totalLen >= env.minDist && rand() < env.chance(totalLen)) || null;
     const want = first ? 90 : envPlan && envPlan.length ? envPlan.length() : 55 + Math.floor(rand() * 50);
     const lengths = first ? [90] : [want, 170, 80, 68, MIN_LEN].filter((v, i, a) => v <= want && a.indexOf(v) === i);
     let L = 0, turn = 0, fpHere = null;
@@ -1525,7 +1562,7 @@
 
   function resetWorld() {
     for (const s of segs) disposeSegment(s);
-    segs = []; history = []; segCount = 0; totalLen = 0; mineRides = 0;
+    segs = []; history = []; segCount = 0; totalLen = dbg() ? dbg().start : 0; mineRides = 0;
     for (let i = 0; i < 4; i++) makeSegment();
   }
 
@@ -1541,6 +1578,7 @@
   function newRun() {
     resetWorld();
     Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, magnet: 0, pick: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, dead: 0, cart: null });
+    st.run = dbg() ? dbg().start : 0;
     playerCart.visible = false; playerCart.rotation.set(0, 0, 0); rumbleStop();
     rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0);
     updateHud(); $('shield').hidden = true; $('magnet').hidden = true; $('pickBadge').hidden = true; shieldMesh.visible = false;
@@ -1567,11 +1605,12 @@
 
   function gameOver(reason) {
     if (st.mode !== 'play') return;
+    if (dbg() && dbg().god) { survive(); return; }
     st.mode = 'over';
     stopScrape(); rumbleStop();
     musicStop(true);
     const s = score();
-    const isBest = !best || s > best.score;
+    const isBest = !dbg() && (!best || s > best.score);
     if (isBest) { best = { v: 1, score: s, distance: Math.floor(st.run), artifacts: st.artifacts, date: new Date().toISOString().slice(0, 10) }; save(KEY_BEST, best); }
     $('overReason').textContent = reason;
     $('oDist').textContent = Math.floor(st.run); $('oArt').textContent = st.artifacts; $('oScore').textContent = s;
@@ -1580,6 +1619,55 @@
     hideTurnHint();
     setTimeout(() => { if (st.mode === 'over') openCard($('overCard')); }, 650);
   }
+
+  // ---------- Debug mode ----------
+  // Tap the title five times (or open with "debug" in the address) for a panel
+  // that starts runs further in, forces an environment, and can turn off dying.
+  function survive() {
+    const s = cur();
+    st.dead = 0; st.slide = 0; toast('Debug: you would have died');
+    if (st.falling) { st.falling = 0; st.y = 0; st.vy = 0; st.dist = s.L; st.turnQueued = s.turn; doTurn(); return; }
+    if (st.voidFall) {
+      st.voidFall = 0; st.y = 0; st.vy = 0;
+      const ms = mineSec(s);
+      const holes = (s.holes || []).concat(ms && st.cart ? ms.cart.gaps.filter((g) => g.lane === st.cart.lane) : []);
+      const h = holes.find((x) => st.dist > x.d0 - 2 && st.dist < x.d1 + 2);
+      if (h) st.dist = h.d1 + 0.6;
+      return;
+    }
+    for (const o of s.obs) if (Math.abs(o.d - st.dist) < 1.5) { o.gone = true; o.mesh.visible = false; }
+  }
+  function skipTunnel() {
+    if (st.mode !== 'play') return;
+    const s = cur();
+    if (st.cart) leaveCart();
+    st.run += Math.max(0, s.L - st.dist);
+    Object.assign(st, { falling: 0, voidFall: 0, y: 0, vy: 0, slide: 0, rush: 0, turnBonus: 0, dist: s.L, turnQueued: s.turn });
+    doTurn();
+  }
+  function syncDebug() {
+    const d = settings.debug;
+    $('debugPanel').hidden = !d.on;
+    $('skipBtn').hidden = !d.on;
+    for (const [id, v] of [['dbgStart', String(d.start)], ['dbgEnv', d.env]]) {
+      for (const btn of $(id).querySelectorAll('button')) btn.setAttribute('aria-checked', btn.dataset.v === v);
+    }
+    $('dbgGod').checked = d.god;
+  }
+  $('dbgStart').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.debug.start = Number(b.dataset.v); save(KEY_SETTINGS, settings); syncDebug(); newRun(); });
+  $('dbgEnv').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.debug.env = b.dataset.v; save(KEY_SETTINGS, settings); syncDebug(); newRun(); });
+  $('dbgGod').addEventListener('change', (e) => { settings.debug.god = e.target.checked; save(KEY_SETTINGS, settings); });
+  $('skipBtn').addEventListener('click', () => skipTunnel());
+  let titleTaps = [];
+  document.querySelector('#startCard h1').addEventListener('click', () => {
+    const now = performance.now();
+    titleTaps = titleTaps.filter((t) => now - t < 3000).concat([now]);
+    if (titleTaps.length < 5) return;
+    titleTaps = [];
+    settings.debug.on = !settings.debug.on; save(KEY_SETTINGS, settings); syncDebug(); newRun(); showBest();
+    toast(settings.debug.on ? 'Debug mode on' : 'Debug mode off');
+  });
+  syncDebug();
 
   function showBest() {
     $('bestLine').textContent = best ? 'Best run: ' + best.score + ' points, ' + best.distance + ' m, ' + best.artifacts + ' artifacts' : 'No runs yet. The tunnel is waiting.';
@@ -1668,6 +1756,7 @@
       else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') { jump(); e.preventDefault(); }
       else if (k === 'ArrowDown' || k === 's' || k === 'S') { slide(); e.preventDefault(); }
       else if (k === 'p' || k === 'P' || k === 'Escape') { pause(); e.preventDefault(); }
+      else if ((k === 'n' || k === 'N') && dbg()) { skipTunnel(); e.preventDefault(); }
     } else if (st.mode === 'paused' && (k === 'p' || k === 'P' || k === 'Escape')) { resume(); e.preventDefault(); }
   });
 
