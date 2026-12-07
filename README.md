@@ -82,11 +82,13 @@ anyway.
 
 ## Skills
 
-`skills/` holds two [Claude skills](https://docs.claude.com/en/docs/claude-code/skills),
+`skills/` holds three [Claude skills](https://docs.claude.com/en/docs/claude-code/skills),
 also available to Claude Code in this repository through `.claude/skills`:
 
 - **jones-artifacts**: how to build a page that works in Jones (offline,
   saved data, light and dark). Use it to make or improve an example.
+- **build-example**: how to build, test and propose the example page for
+  ideas that don't have one yet. A weekly task runs it.
 - **example-feedback**: how to work through review notes and feedback emails
   for the examples, fixing the example and, when needed, the prompt.
 
