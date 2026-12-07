@@ -57,6 +57,12 @@
   .controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; text-align: left; margin: 0; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .controls dt { font-weight: 700; white-space: nowrap; }
   .controls dd { margin: 0; color: var(--muted); min-width: 0; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  .card .seg button { min-height: 36px; border: 0; border-radius: 9px; font-size: 14px; color: var(--muted); }
+  .card .seg button[aria-selected="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .panels { display: grid; }
+  .panels > .controls { grid-area: 1 / 1; }
+  .panels > .controls.off { visibility: hidden; }
   .card button { font: inherit; font-weight: 700; min-height: 48px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; padding: 0 14px; }
   .card button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 17px; }
   .card button.danger { color: var(--danger); }
@@ -101,16 +107,25 @@
   <div>
     <h1>🏮 Tunnel Runner</h1>
     <p>Race through the old tunnel. Grab coins, scrolls and idols, and don't miss a turn.</p>
-    <dl class="controls">
-      <dt>Swipe ← →</dt><dd>Change lane, or turn at a corner. Swipe early to rush round the bend for bonus points</dd>
-      <dt>Swipe ↑</dt><dd>Jump over fallen beams</dd>
-      <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
-      <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
-      <dt>Golden idol</dt><dd>A short shield that smashes what you hit</dd>
-      <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
-      <dt>Pickaxe</dt><dd>Smashes the next rock or barrier you'd crash into, then breaks. Carry one at a time</dd>
-      <dt>Snakes</dt><dd>Don't step on them: jump over or dodge</dd>
-    </dl>
+    <div class="seg" role="tablist" aria-label="How to play">
+      <button type="button" role="tab" id="tabControls" aria-selected="true" aria-controls="panelControls">Controls</button>
+      <button type="button" role="tab" id="tabItems" aria-selected="false" aria-controls="panelItems" tabindex="-1">Items</button>
+    </div>
+    <div class="panels">
+      <dl class="controls" id="panelControls" role="tabpanel" aria-labelledby="tabControls">
+        <dt>Swipe ← →</dt><dd>Change lane, or turn at a corner. Swipe early to rush round the bend for bonus points</dd>
+        <dt>Swipe ↑</dt><dd>Jump over fallen beams</dd>
+        <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
+        <dt>Snakes</dt><dd>Don't step on them: jump over or dodge</dd>
+        <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
+      </dl>
+      <dl class="controls off" id="panelItems" role="tabpanel" aria-labelledby="tabItems" aria-hidden="true">
+        <dt>Treasure</dt><dd>Coins, scrolls and idols add to your score</dd>
+        <dt>Golden idol</dt><dd>A short shield that smashes what you hit</dd>
+        <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
+        <dt>Pickaxe</dt><dd>Smashes the next rock or barrier you'd crash into, then breaks. Carry one at a time</dd>
+      </dl>
+    </div>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
     <label class="switch"><span>Sound effects</span><input type="checkbox" id="soundToggle" checked></label>
@@ -1335,6 +1350,23 @@
     } else if (st.mode === 'paused' && (k === 'p' || k === 'P' || k === 'Escape')) { resume(); e.preventDefault(); }
   });
 
+  // Controls / Items segmented control (both panels share one grid cell so the card doesn't jump)
+  const tabs = [[$('tabControls'), $('panelControls')], [$('tabItems'), $('panelItems')]];
+  function selectTab(n) {
+    tabs.forEach(([t, p], i) => {
+      const on = i === n;
+      t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+      p.classList.toggle('off', !on); p.setAttribute('aria-hidden', !on);
+    });
+  }
+  tabs.forEach(([t], i) => {
+    t.addEventListener('click', () => selectTab(i));
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault(); e.stopPropagation();
+      const n = (i + 1) % 2; selectTab(n); tabs[n][0].focus();
+    });
+  });
   $('playBtn').addEventListener('click', start);
   $('againBtn').addEventListener('click', start);
   $('restartBtn').addEventListener('click', start);
