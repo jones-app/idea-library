@@ -36,7 +36,13 @@ When modifying an artifact, inspect and preserve its existing keys and schemas. 
 
 ## Data people can shape and take with them
 
-Build tools people can adapt, not fixed demos, scaled to what the artifact is (a timer needs adjustable settings, not a CSV export):
+Build tools people can adapt, not fixed demos, scaled to what the artifact is (a timer needs adjustable settings, not a CSV export). First decide which kind of artifact it is:
+
+- A tool that keeps the person's own records or settings over time, such as a tracker, planner, list, or collection: everything in this section applies.
+- A one-off piece made for a moment, such as a greeting card, invitation, poster, or a single calculation: build what the request describes and leave out an editor, record lists, import, and a clear-data button. Change text inline only where the request asks for it, such as the recipient's name. Save only what the person does inside it, such as opening the card, and offer sharing or an image where it will be sent or shown.
+- A game, toy, or simulation: save progress and settings; levels, rules, and built-in content can stay fixed.
+
+For tools that keep records:
 
 - Make what people see editable: titles, entries, categories, and presets such as rooms, beds, or working hours, with ways to add, edit, delete, and reorder them instead of hardcoded lists. Sample data helps people start; it behaves like any other record and can be cleared.
 - Shape saved records on an established standard where one fits, using its property names and value types: a schema.org type (https://schema.org/, such as Recipe, Book, Event, Person, Place, Product, HowTo, ItemList, or Review), or the domain's own format, such as JSON Resume for CVs, iCalendar for events, vCard for contacts, and GEDCOM for family trees. Put app-specific fields beside the standard ones, and keep a version number on what you save.
@@ -144,7 +150,7 @@ var REQUEST_INTRO = "My artifact or requested changes:\n";
 var BRIEF_RULES = [
   'One self-contained, valid HTML file, from <!DOCTYPE html> to </html>, with a one-sentence <meta name="description"> of what it does and an emoji in <meta name="jones:icon" content="\u2026">.',
   "Works offline in a phone WebView: CSS and JavaScript inline; a library only as a classic <script src> with a pinned UMD build from a public CDN (Jones saves a copy; import maps and module imports are not saved).",
-  "Saves everything the user makes or changes in localStorage, and lets people edit, export and import their data, shaped on a schema.org type or the domain's standard format where one fits.",
+  "Saves what the user makes or changes in localStorage. A tool that keeps the person's records lets them edit, export and import them, shaped on a schema.org type or the domain's standard format where one fits; a one-off piece such as a greeting card or invitation needs no editor, and a game keeps only progress and settings.",
   "Asks inside the page, never with alert, confirm or prompt.",
   "Follows light and dark mode: honor html[data-relic-color-scheme], falling back to prefers-color-scheme.",
   "Fits a narrow touch screen: comfortable tap targets, inputs at 16px or more, selects with a custom arrow and room on the right, cards and list rows spaced apart, and reduced-motion support."
