@@ -69,6 +69,8 @@ npm run manifest        # updates examples.json after an example changes
 npm run feedback        # open review notes as a worklist (or parse feedback emails)
 npm run changed -- <id> "what changed"   # a note the review page shows
 npm run find -- camera  # examples that use a capability
+npm run similar -- <id> # the closest ideas in the library, to extend a near-twin
+                        # instead of adding it again (--all for every close pair)
 ```
 
 `test:examples` needs Playwright's browsers: `npx playwright install chromium webkit`.
