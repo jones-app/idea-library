@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
 <meta name="jones:icon" content="🏺">
-<meta name="jones:version" content="2.0">
+<meta name="jones:version" content="2.1">
 <meta name="theme-color" content="#120c08">
 <title>Tunnel Runner</title>
 <style>
@@ -108,7 +108,8 @@
       <dt>Keys</dt><dd>Arrows or WASD, P to pause</dd>
       <dt>Golden idol</dt><dd>A short shield that smashes what you hit</dd>
       <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
-      <dt>Pickaxe</dt><dd>Smashes the next thing you'd crash into, then breaks. Carry one at a time</dd>
+      <dt>Pickaxe</dt><dd>Smashes the next rock or barrier you'd crash into, then breaks. Carry one at a time</dd>
+      <dt>Snakes</dt><dd>Don't step on them: jump over or dodge</dd>
     </dl>
     <p id="bestLine" class="small"></p>
     <button class="primary" id="playBtn" type="button">Start running</button>
@@ -264,6 +265,7 @@
     crash: () => { noise(0.5, 0.35, 700, 80); tone(140, 45, 0.5, 'sine', 0.35); },
     fall: () => tone(600, 90, 0.9, 'triangle', 0.22),
     magnet: () => { tone(220, 880, 0.35, 'sine', 0.18); tone(330, 1320, 0.35, 'sine', 0.1, 0.05); },
+    hiss: () => noise(0.55, 0.06, 5500, 3800),
     pickup: () => { tone(1568, 0, 0.12, 'triangle', 0.16); tone(1175, 0, 0.18, 'triangle', 0.14, 0.08); },
     pickSmash: () => { tone(2093, 1400, 0.18, 'triangle', 0.16); noise(0.4, 0.28, 900, 140); tone(150, 55, 0.35, 'sine', 0.28); },
     spikes: () => { noise(0.4, 0.3, 900, 150); tone(1900, 1200, 0.3, 'triangle', 0.1); tone(130, 50, 0.4, 'sine', 0.3); },
@@ -308,6 +310,10 @@
     rockD: new THREE.MeshStandardMaterial({ color: 0x5c4634, roughness: 1, flatShading: true, side: THREE.DoubleSide }),
     pitRock: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 1, flatShading: true }),
     crystal: new THREE.MeshBasicMaterial({ color: 0x67d8ff }),
+    snake: new THREE.MeshStandardMaterial({ color: 0x5d8a2c, roughness: .7, flatShading: true }),
+    snakeBand: new THREE.MeshStandardMaterial({ color: 0xd7b23a, roughness: .7, flatShading: true }),
+    snakeEye: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+    tongue: new THREE.MeshBasicMaterial({ color: 0xd8273a }),
     magnet: new THREE.MeshStandardMaterial({ color: 0xe0392b, emissive: 0x4a0a05, roughness: .4, flatShading: true }),
     steel: new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x222428, metalness: .7, roughness: .3, flatShading: true }),
     crystal2: new THREE.MeshBasicMaterial({ color: 0xb48cff }),
@@ -328,6 +334,10 @@
     plank: new THREE.BoxGeometry(0.42, 0.1, 2.6),
     crossbar: new THREE.BoxGeometry(1.6, 0.1, 0.2),
     crystal: new THREE.OctahedronGeometry(0.22, 0),
+    snakeBody: new THREE.IcosahedronGeometry(1, 0),
+    snakeHead: new THREE.DodecahedronGeometry(0.25, 0),
+    snakeEye: new THREE.BoxGeometry(0.05, 0.05, 0.05),
+    tongue: new THREE.BoxGeometry(0.2, 0.015, 0.05),
     magnet: new THREE.TorusGeometry(0.3, 0.11, 6, 12, Math.PI),
     magnetTip: new THREE.BoxGeometry(0.22, 0.2, 0.22),
     handle: new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6),
@@ -876,6 +886,49 @@
     return g;
   }
 
+  // Snakes slither from side to side across the tunnel floor. Their body
+  // follows the head's path, so it trails behind and can block two lanes.
+  const SNAKE_PARTS = 11;
+  function buildSnake(seg, d, diff) {
+    const g = new THREE.Group();
+    const parts = [];
+    for (let i = 0; i < SNAKE_PARTS; i++) {
+      const r = 0.21 - i * 0.012;
+      const m = new THREE.Mesh(geos.snakeBody, i % 3 === 1 ? mats.snakeBand : mats.snake);
+      m.scale.set(r * 1.25, r * 0.8, r); g.add(m); parts.push(m);
+    }
+    const head = new THREE.Group();
+    const hm = new THREE.Mesh(geos.snakeHead, mats.snake); hm.scale.set(1.35, 0.7, 1); head.add(hm);
+    for (const ez of [-0.12, 0.12]) { const e = new THREE.Mesh(geos.snakeEye, mats.snakeEye); e.position.set(0.16, 0.1, ez * 1.2); head.add(e); }
+    const tongue = new THREE.Mesh(geos.tongue, mats.tongue); tongue.position.set(0.38, 0, 0); head.add(tongue);
+    g.add(head);
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    const o = {
+      type: 'snake', d, lanes: [-1, 0, 1], mesh: g, parts, head, tongue,
+      amp: 3.1, speed: 1.1 + 0.9 * diff + rand() * 0.4, phase: rand() * Math.PI * 2, xs: new Array(SNAKE_PARTS + 1).fill(0), hissed: false,
+    };
+    placeSnake(o, 0);
+    return o;
+  }
+  function snakeX(o, t) { return o.amp * Math.sin(o.phase + t * o.speed / o.amp); }
+  function placeSnake(o, t) {
+    // Each part is where the head was a moment ago; the body waves as it goes.
+    const lag = 0.26 / o.speed;
+    for (let i = 0; i <= SNAKE_PARTS; i++) {
+      const tt = t - i * lag, x = snakeX(o, tt), z = Math.sin(tt * 9 + i * 0.8) * 0.22;
+      o.xs[i] = x;
+      if (i === 0) {
+        const dir = Math.cos(o.phase + tt * o.speed / o.amp) >= 0 ? 1 : -1;
+        o.head.position.set(x, 0.18, z); o.head.rotation.y = dir > 0 ? 0 : Math.PI;
+        o.tongue.visible = Math.sin(t * 13 + o.phase) > 0.3;
+      } else o.parts[i - 1].position.set(x, 0.15, z);
+    }
+  }
+  function animateSnakes(t) {
+    for (const seg of segs) for (const o of seg.obs) if (o.type === 'snake' && !o.gone) placeSnake(o, t);
+  }
+
   function buildArch(seg, d, covered) {
     // A sagging support: a straight beam low across the tunnel on two posts,
     // holding back a wall of dirt and rubble that fills the gap to the ceiling.
@@ -931,7 +984,10 @@
       const sec = seg.sections.find((x) => d > x.a - 9 && d < x.b + 5);
       if (sec) { d = sec.b + 6; continue; }
       const r = rand();
-      if (r < 0.26) {
+      if (diff > 0.12 && rand() < 0.1 + 0.15 * diff) {
+        // A snake crossing: jump it or time your lane.
+        seg.obs.push(buildSnake(seg, d, diff));
+      } else if (r < 0.26) {
         // Fallen beam: jump.
         const o = { type: 'beam', d, lanes: [-1, 0, 1], mesh: new THREE.Group() };
         const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; b.rotation.z = (rand() - 0.5) * 0.08; o.mesh.add(b);
@@ -1162,7 +1218,16 @@
     for (const o of s.obs) {
       if (o.gone) continue;
       const dd = o.d - st.dist;
+      if (o.type === 'snake' && !o.hissed && dd > 0 && dd < 14) { o.hissed = true; sfx.hiss(); }
       if (Math.abs(dd) > 0.65) continue;
+      if (o.type === 'snake') {
+        // Stepped on if a foot comes down on any part of it.
+        if (st.y > 0.35 || !o.xs.some((x) => Math.abs(x - st.laneX) < 0.5)) continue;
+        if (st.shield > 0) { o.gone = true; o.mesh.visible = false; sfx.smash(); toast('Snake scared off!'); continue; }
+        sfx.crash(); st.dead = 1;
+        gameOver('You stepped on a snake. Jump over it, or wait for it to pass your lane.');
+        return;
+      }
       const laneHit = o.lanes.some((l) => Math.abs(st.laneX - l * LANE) < 1.15);
       if (!laneHit) continue;
       let hit = false, why = '';
@@ -1242,6 +1307,7 @@
     st.time += dt;
     for (const f of flames) { const k = 0.85 + Math.sin(st.time * 13 + f.userData.phase) * 0.12 + Math.sin(st.time * 7.3 + f.userData.phase * 2) * 0.08; f.scale.set(k, k * 1.1, k); }
     for (const s of segs) for (const it of s.items) if (!it.taken) { it.mesh.rotation.y += dt * 3; }
+    if (st.mode !== 'paused') animateSnakes(st.time);
 
     if (st.mode === 'play') {
       const s = cur();
