@@ -100,8 +100,10 @@ export function descriptionOf(html) {
  * Keep in step with exampleHash in the Jones app (src/lib/exampleVersions.ts).
  */
 export const ICON_LINE = /<meta name="jones:icon" content="[^"]*">\n?/;
+// The category line is left out the same way, so adding one is not a new version.
+export const CATEGORY_LINE = /<meta name="jones:category" content="[^"]*">\n?/;
 export function hashOf(html) {
-  return createHash('sha256').update(html.replace(/\r\n/g, '\n').replace(ICON_LINE, '')).digest('hex').slice(0, 16);
+  return createHash('sha256').update(html.replace(/\r\n/g, '\n').replace(ICON_LINE, '').replace(CATEGORY_LINE, '')).digest('hex').slice(0, 16);
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
