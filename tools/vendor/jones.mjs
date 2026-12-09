@@ -203,8 +203,13 @@ function blankValue(blank, values) {
 function fillIdea(idea, values = {}) {
   return promptSegments(idea, values).map((segment) => segment.text).join("");
 }
+var OWN_LOOK_REGIONS = ["cards", "games"];
+function ideaTakesAppDesign(idea) {
+  return !OWN_LOOK_REGIONS.includes(idea.region);
+}
 function fullPrompt(idea, values = {}, design, compact = false) {
-  return `${artifactPromptHead(design, compact)}${fillIdea(idea, values)}
+  const look = ideaTakesAppDesign(idea) ? design : null;
+  return `${artifactPromptHead(look, compact)}${fillIdea(idea, values)}
 `;
 }
 function ideaProblems(idea) {
