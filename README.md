@@ -135,3 +135,11 @@ The ideas, prompts and example pages (everything under `ideas/`, and
 [CC0 1.0](LICENSE). Anyone can use, change and share them, in apps or
 anywhere else, with no attribution required. The tools, build and workflow code
 (`scripts/`, `tools/`, `skills/` and `.github/`) is under the [MIT License](LICENSE-CODE).
+
+One exception: the 231 songs bundled into the songbook example
+(`ideas/song-lyrics-book/example.html`) come from the
+[Patacrep](http://www.patacrep.com) "Guitar Songbook" by Crep (R. Goffe) and
+Lohrun (A. Dupas), and stay under
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), not CC0. Keep
+that credit if you reuse them, and share changes under the same license. The
+songbook's code and the three traditional songs it seeds are still CC0.
