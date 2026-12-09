@@ -1,0 +1,2253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Race an explorer through a twisting tunnel: switch lanes, jump, slide and turn at corners to grab treasure.">
+<meta name="jones:icon" content="🏺">
+<meta name="jones:category" content="games">
+<meta name="jones:version" content="2.3">
+<meta name="theme-color" content="#120c08">
+<title>Tunnel Runner</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4ead8; --surface: #fffaf1; --fg: #2a1f14; --muted: #6f5c47; --border: rgba(60,40,20,.18);
+    --accent: #c9821f; --on-accent: #fff; --danger: #c2412f; --hud: rgba(30,20,10,.45); --hud-fg: #fff7e8;
+    --radius: 18px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #120c08; --surface: #221810; --fg: #f6ead6; --muted: #b9a58b; --border: rgba(255,230,190,.16); --accent: #f0a63a; --on-accent: #241505; --hud: rgba(0,0,0,.45); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #120c08; --surface: #221810; --fg: #f6ead6; --muted: #b9a58b; --border: rgba(255,230,190,.16); --accent: #f0a63a; --on-accent: #241505; --hud: rgba(0,0,0,.45); }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
+  body { font: 15px/1.4 var(--font); color: var(--fg); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; align-items: flex-start; pointer-events: none; z-index: 2; }
+  .chip { background: var(--hud); color: var(--hud-fg); border-radius: 12px; padding: 5px 10px; min-width: 0; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .chip small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; opacity: .8; white-space: nowrap; }
+  .chip b { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .iconbtn { pointer-events: auto; flex-shrink: 0; width: 46px; height: 46px; border-radius: 14px; border: 0; background: var(--hud); color: var(--hud-fg); font: 700 18px/1 var(--font); cursor: pointer; display: grid; place-items: center; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .iconbtn:focus-visible, .card button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .shield { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 62px); transform: translateX(-50%); width: 150px; height: 26px; border-radius: 99px; background: var(--hud); overflow: hidden; pointer-events: none; z-index: 2; }
+  .shield i { position: absolute; inset: 0; background: linear-gradient(90deg, #ffd34d, #ffb020); transform-origin: left; }
+  .shield span { position: relative; display: block; text-align: center; font: 700 12px/26px var(--font); color: #2a1a00; letter-spacing: .06em; }
+  .shield.magnet { top: calc(max(10px, env(safe-area-inset-top)) + 94px); }
+  .shield.magnet i { background: linear-gradient(90deg, #ff6b5a, #e0392b); }
+  .shield.magnet span { color: #fff; }
+  .antibadge { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 108px); right: max(10px, env(safe-area-inset-right)); width: 46px; height: 46px; border-radius: 14px; background: var(--hud); display: grid; place-items: center; font-size: 24px; pointer-events: none; z-index: 2; }
+  .pickbadge { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: max(10px, env(safe-area-inset-right)); width: 46px; height: 46px; border-radius: 14px; background: var(--hud); display: grid; place-items: center; font-size: 24px; pointer-events: none; z-index: 2; }
+  .turn { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.8); font: 900 64px/1 var(--font); color: #ffd36b; text-shadow: 0 0 18px rgba(255,170,40,.8), 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; z-index: 2; }
+  .turn.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 800 20px/1.2 var(--font); color: #fff3d6; text-shadow: 0 2px 8px rgba(0,0,0,.6); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 2; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+  .card { position: fixed; inset: 0; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: rgba(10,6,2,.45); z-index: 5; opacity: 0; transition: opacity .2s ease-out; }
+  .card.open { opacity: 1; }
+  .card > div { background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: 22px 20px; width: min(100%, 380px); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 12px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); transform: scale(.94); transition: transform .2s ease-out; }
+  .card.open > div { transform: scale(1); }
+  .card h1, .card h2 { margin: 0; font-family: var(--heading-font); }
+  .card h1 { font-size: 28px; }
+  .card p { margin: 0; color: var(--muted); }
+  .controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; text-align: left; margin: 0; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .controls dt { font-weight: 700; white-space: nowrap; }
+  .controls dd { margin: 0; color: var(--muted); min-width: 0; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  .card .seg button { min-height: 36px; border: 0; border-radius: 9px; font-size: 14px; color: var(--muted); }
+  .card .seg button[aria-selected="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .card .seg button[aria-checked="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--fg)); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .seg.four { grid-template-columns: repeat(4, 1fr); }
+  .card .seg.four button { padding: 0 4px; font-size: 13px; }
+  .debug { position: relative; display: grid; gap: 8px; text-align: left; padding: 12px; border-radius: 14px; border: 1px dashed var(--accent); }
+  .card button.dbgview { position: absolute; top: 4px; right: 4px; min-height: 0; width: 40px; height: 40px; padding: 0; border: 0; font-size: 18px; }
+  .debug[hidden] { display: none; }
+  .debug .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .debug p { margin: 0; }
+  .panels { display: grid; max-height: 30dvh; overflow: auto; border-radius: 14px; } /* keeps Start running on screen */
+  .panels > .controls { grid-area: 1 / 1; align-content: start; }
+  .panels > .controls.off { visibility: hidden; }
+  .card button { font: inherit; font-weight: 700; min-height: 48px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; padding: 0 14px; }
+  .card button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 17px; }
+  .card button.danger { color: var(--danger); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stats div { padding: 10px 4px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .stats b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stats small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .badge { justify-self: center; background: var(--accent); color: var(--on-accent); border-radius: 99px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; text-align: left; }
+  .switch input { appearance: none; -webkit-appearance: none; flex-shrink: 0; width: 46px; height: 28px; border-radius: 99px; background: color-mix(in srgb, var(--fg) 22%, transparent); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .switch input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .small { font-size: 13px; }
+  .viewer { position: fixed; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+  .viewer[hidden] { display: none; }
+  .vbar { display: flex; gap: 8px; align-items: center; }
+  .vname { min-width: 150px; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--hud); color: var(--hud-fg); display: grid; place-items: center; font-weight: 700; }
+  .vhint { margin: 0; font-size: 12px; color: var(--hud-fg); opacity: .75; }
+  @media (prefers-reduced-motion: reduce) {
+    .card, .card > div, .turn, .toast { transition: opacity .12s; transform: none !important; }
+    .turn { transform: translate(-50%, -50%) !important; }
+    .toast { transform: translate(-50%, -50%) !important; }
+  }
+  @media (max-width: 360px) { .chip b { font-size: 16px; } .chip { padding: 4px 8px; } }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Tunnel runner game"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="chip"><small>Distance</small><b id="hDist">0 m</b></div>
+  <div class="chip"><small>Artifacts</small><b id="hArt">0</b></div>
+  <div class="chip"><small>Score</small><b id="hScore">0</b></div>
+  <div class="spacer"></div>
+  <button class="iconbtn" id="skipBtn" type="button" aria-label="Skip to the next tunnel (debug)" hidden>⏭</button>
+  <button class="iconbtn" id="pauseBtn" type="button" aria-label="Pause">❚❚</button>
+</div>
+<div class="shield" id="shield" hidden><i id="shieldBar"></i><span>SHIELD</span></div>
+<div class="shield magnet" id="magnet" hidden><i id="magnetBar"></i><span>MAGNET</span></div>
+<div class="pickbadge" id="pickBadge" hidden role="img" aria-label="Carrying a pickaxe">⛏️</div>
+<div class="antibadge" id="antiBadge" hidden role="img" aria-label="Carrying antivenom">🧪</div>
+<div class="turn" id="turnHint" aria-hidden="true">↱</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="viewer" id="viewer" hidden>
+  <p class="vhint">Drag to turn · scroll or pinch to zoom</p>
+  <div class="vbar">
+    <button class="iconbtn" id="vPrev" type="button" aria-label="Previous model">‹</button>
+    <div class="vname" id="vName" aria-live="polite"></div>
+    <button class="iconbtn" id="vNext" type="button" aria-label="Next model">›</button>
+    <button class="iconbtn" id="vClose" type="button" aria-label="Close the model viewer">✕</button>
+  </div>
+</div>
+
+<div class="card" id="startCard">
+  <div>
+    <h1>🏮 Tunnel Runner</h1>
+    <p>Race through the old tunnel. Grab coins, scrolls and idols, and don't miss a turn.</p>
+    <div class="seg" role="tablist" aria-label="How to play">
+      <button type="button" role="tab" id="tabControls" aria-selected="true" aria-controls="panelControls">Controls</button>
+      <button type="button" role="tab" id="tabItems" aria-selected="false" aria-controls="panelItems" tabindex="-1">Items</button>
+    </div>
+    <div class="panels">
+      <dl class="controls" id="panelControls" role="tabpanel" aria-labelledby="tabControls">
+        <dt>Swipe ← →</dt><dd>Change lane, or turn at a corner. Swipe early for a rush bonus</dd>
+        <dt>Swipe ↑</dt><dd>Jump over fallen beams</dd>
+        <dt>Swipe ↓</dt><dd>Slide under low, sagging beams</dd>
+      </dl>
+      <dl class="controls off" id="panelItems" role="tabpanel" aria-labelledby="tabItems" aria-hidden="true">
+        <dt>Golden idol</dt><dd>A short shield that smashes what you hit</dd>
+        <dt>Magnet</dt><dd>Pulls treasure to you for a few seconds</dd>
+        <dt>Pickaxe</dt><dd>Smashes the next rock or barrier you'd crash into, then breaks. Carry one at a time</dd>
+        <dt>Antivenom</dt><dd>Survives one snake or scorpion bite. Fits in the pack next to a pickaxe</dd>
+      </dl>
+    </div>
+    <div class="debug" id="debugPanel" hidden>
+      <p class="small"><b>Debug mode</b> · double-tap the title to close</p>
+      <button type="button" class="dbgview" id="dbgViewer" aria-label="Model viewer" title="Model viewer">🔍</button>
+      <span class="lbl" id="dbgStartLbl">Start at (sets speed and difficulty)</span>
+      <div class="seg four" id="dbgStart" role="radiogroup" aria-labelledby="dbgStartLbl">
+        <button type="button" role="radio" data-v="0">0 m</button>
+        <button type="button" role="radio" data-v="600">600 m</button>
+        <button type="button" role="radio" data-v="1000">1 km</button>
+        <button type="button" role="radio" data-v="1800">1.8 km</button>
+      </div>
+      <span class="lbl" id="dbgEnvLbl">Tunnels</span>
+      <div class="seg four" id="dbgEnv" role="radiogroup" aria-labelledby="dbgEnvLbl">
+        <button type="button" role="radio" data-v="mixed">Mixed</button>
+        <button type="button" role="radio" data-v="corridor">Corridor</button>
+        <button type="button" role="radio" data-v="cave">Caves</button>
+        <button type="button" role="radio" data-v="mine">Minecart</button>
+      </div>
+      <label class="switch"><span>Can't die (crashes and falls are skipped)</span><input type="checkbox" id="dbgGod"></label>
+    </div>
+    <p id="bestLine" class="small"></p>
+    <button class="primary" id="playBtn" type="button">Start running</button>
+    <label class="switch"><span>Sound effects</span><input type="checkbox" id="soundToggle" checked></label>
+    <label class="switch"><span>Music</span><input type="checkbox" id="musicToggle" checked></label>
+    <button class="danger" id="resetBtn" type="button">Reset best score</button>
+  </div>
+</div>
+
+<div class="card" id="pauseCard" hidden>
+  <div>
+    <h2>Paused</h2>
+    <p id="pauseInfo"></p>
+    <button class="primary" id="resumeBtn" type="button">Resume</button>
+    <div class="row"><button id="restartBtn" type="button">Restart</button><button id="menuBtn" type="button">Menu</button></div>
+    <label class="switch"><span>Sound effects</span><input type="checkbox" id="soundToggle2" checked></label>
+    <label class="switch"><span>Music</span><input type="checkbox" id="musicToggle2" checked></label>
+  </div>
+</div>
+
+<div class="card" id="overCard" hidden>
+  <div>
+    <h2 id="overTitle">Run over</h2>
+    <p id="overReason"></p>
+    <span class="badge" id="newBest" hidden>New best!</span>
+    <div class="stats">
+      <div><b id="oDist">0</b><small>Metres</small></div>
+      <div><b id="oArt">0</b><small>Artifacts</small></div>
+      <div><b id="oScore">0</b><small>Score</small></div>
+    </div>
+    <p class="small" id="oBest"></p>
+    <button class="primary" id="againBtn" type="button">Run again</button>
+    <button id="overMenuBtn" type="button">Menu</button>
+  </div>
+</div>
+
+<div class="card" id="errCard" hidden>
+  <div>
+    <h2>Couldn't load 3D</h2>
+    <p>This game needs three.js, which loads from the internet the first time. Connect once and reopen it.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const KEY_BEST = 'tunnel-runner:best';
+  const KEY_SETTINGS = 'tunnel-runner:settings';
+
+  // ---------- Saved data ----------
+  function load(key) {
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage unavailable */ } }
+  let best = load(KEY_BEST);
+  if (!best || typeof best.score !== 'number' || !isFinite(best.score)) best = null;
+  const savedSettings = load(KEY_SETTINGS);
+  const settings = { v: 1, sound: !(savedSettings && savedSettings.sound === false), music: !(savedSettings && savedSettings.music === false) };
+  const sd = savedSettings && savedSettings.debug;
+  settings.debug = {
+    on: !!(sd && sd.on) || /debug/i.test(location.search + location.hash),
+    start: sd && [0, 600, 1000, 1800].includes(sd.start) ? sd.start : 0,
+    env: sd && ['mixed', 'corridor', 'cave', 'mine'].includes(sd.env) ? sd.env : 'mixed',
+    god: !!(sd && sd.god),
+  };
+  const dbg = () => (settings.debug.on ? settings.debug : null);
+
+  // ---------- Cards ----------
+  function openCard(el) {
+    el.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+    const btn = el.querySelector('button.primary'); if (btn) setTimeout(() => btn.focus({ preventScroll: true }), 30);
+  }
+  function closeCard(el) {
+    if (el.hidden) return;
+    el.classList.remove('open');
+    setTimeout(() => { if (!el.classList.contains('open')) el.hidden = true; }, 200);
+  }
+  function closeAllCards() { ['startCard', 'pauseCard', 'overCard'].forEach((id) => closeCard($(id))); }
+
+  if (typeof THREE === 'undefined') { $('startCard').hidden = true; openCard($('errCard')); return; }
+
+  // ---------- Sound ----------
+  let ac = null, master = null, noiseBuf = null;
+  function initAudio() {
+    if (ac) {
+      if (ac.state !== 'running') ac.resume().then(() => master.gain.setTargetAtTime(0.4, ac.currentTime, 0.02)).catch(() => {});
+      return;
+    }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    try { ac = new C(); } catch (e) { ac = null; return; }
+    const comp = ac.createDynamicsCompressor();
+    master = ac.createGain(); master.gain.value = 0.4;
+    master.connect(comp); comp.connect(ac.destination);
+    const keep = ac.createOscillator(); const kg = ac.createGain(); kg.gain.value = 0;
+    keep.connect(kg); kg.connect(master); keep.start();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.6, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  function tone(f1, f2, dur, type, vol, delay) {
+    if (!ac || !settings.sound || ac.state !== 'running') return;
+    const t = ac.currentTime + 0.02 + (delay || 0);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f1, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.25, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function noise(dur, vol, f1, f2, delay) {
+    if (!ac || !settings.sound || ac.state !== 'running') return;
+    const t = ac.currentTime + 0.02 + (delay || 0);
+    const s = ac.createBufferSource(); s.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f1, t); f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.03);
+  }
+  let scrapeVoice = null;
+  function scrape(dur) {
+    // Gritty gravel scrape that lasts the whole slide.
+    stopScrape();
+    if (!ac || !settings.sound || ac.state !== 'running') return;
+    const t = ac.currentTime + 0.02;
+    const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(1300, t); f.frequency.exponentialRampToValueAtTime(450, t + dur);
+    const wob = ac.createOscillator(), wg = ac.createGain(); wob.frequency.value = 23; wg.gain.value = 0.025;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.03);
+    g.gain.setValueAtTime(0.09, t + dur - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    wob.connect(wg); wg.connect(g.gain);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); wob.start(t); src.stop(t + dur + 0.03); wob.stop(t + dur + 0.03);
+    scrapeVoice = { g, src, wob, end: t + dur };
+  }
+  function stopScrape() {
+    if (!scrapeVoice || !ac) return;
+    const v = scrapeVoice; scrapeVoice = null;
+    const t = ac.currentTime;
+    if (t >= v.end) return;
+    v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.015);
+    try { v.src.stop(t + 0.08); v.wob.stop(t + 0.08); } catch (e) { /* already stopped */ }
+  }
+  let rumbleVoice = null;
+  function rumbleStart() {
+    // Low rolling rumble of the cart on the rails, for as long as you ride.
+    rumbleStop();
+    if (!ac || !settings.sound || ac.state !== 'running') return;
+    const t = ac.currentTime + 0.02;
+    const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300;
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.25);
+    const wob = ac.createOscillator(), wg = ac.createGain(); wob.frequency.value = 7; wg.gain.value = 0.03;
+    wob.connect(wg); wg.connect(g.gain); src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); wob.start(t);
+    rumbleVoice = { g, src, wob };
+  }
+  function rumbleStop() {
+    if (!rumbleVoice || !ac) return;
+    const v = rumbleVoice; rumbleVoice = null;
+    const t = ac.currentTime;
+    v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.05);
+    try { v.src.stop(t + 0.3); v.wob.stop(t + 0.3); } catch (e) { /* already stopped */ }
+  }
+  const sfx = {
+    board: () => { noise(0.3, 0.22, 500, 120); tone(120, 70, 0.25, 'sine', 0.25); },
+    clack: () => { noise(0.05, 0.06, 2200, 1200); noise(0.05, 0.05, 2000, 1100, 0.07); },
+    hop: () => { noise(0.14, 0.14, 2400, 900); tone(520, 760, 0.1, 'triangle', 0.1); },
+    coin: () => { tone(988, 0, 0.08, 'sine', 0.22); tone(1480, 0, 0.16, 'sine', 0.2, 0.06); },
+    scroll: () => { tone(520, 780, 0.18, 'triangle', 0.25); noise(0.15, 0.08, 2000, 5000); },
+    idol: () => { tone(392, 0, 0.12, 'triangle', 0.25); tone(587, 0, 0.2, 'triangle', 0.22, 0.08); },
+    gold: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0, 0.22, 'sine', 0.22, i * 0.07)); },
+    jump: () => tone(300, 620, 0.16, 'sine', 0.2),
+    slide: () => { tone(130, 70, 0.16, 'sine', 0.1); scrape(0.8); },
+    rush: () => { noise(0.35, 0.2, 500, 3200); tone(330, 880, 0.25, 'triangle', 0.12); },
+    bonus: () => { tone(784, 0, 0.1, 'sine', 0.18); tone(1175, 0, 0.18, 'sine', 0.18, 0.07); },
+    lane: () => noise(0.08, 0.08, 1200, 2400),
+    turn: () => { noise(0.22, 0.14, 600, 2400); tone(440, 660, 0.12, 'triangle', 0.12); },
+    smash: () => { noise(0.35, 0.3, 900, 120); tone(160, 60, 0.3, 'sine', 0.3); },
+    crash: () => { noise(0.5, 0.35, 700, 80); tone(140, 45, 0.5, 'sine', 0.35); },
+    fall: () => tone(600, 90, 0.9, 'triangle', 0.22),
+    magnet: () => { tone(220, 880, 0.35, 'sine', 0.18); tone(330, 1320, 0.35, 'sine', 0.1, 0.05); },
+    hiss: () => noise(0.55, 0.06, 5500, 3800),
+    click: () => { for (let i = 0; i < 4; i++) noise(0.03, 0.07, 6000, 4200, i * 0.07); },
+    cure: () => { tone(880, 1320, 0.18, 'sine', 0.16); tone(660, 990, 0.25, 'triangle', 0.12, 0.1); noise(0.2, 0.06, 3000, 6000, 0.05); },
+    pickup: () => { tone(1568, 0, 0.12, 'triangle', 0.16); tone(1175, 0, 0.18, 'triangle', 0.14, 0.08); },
+    pickSmash: () => { tone(2093, 1400, 0.18, 'triangle', 0.16); noise(0.4, 0.28, 900, 140); tone(150, 55, 0.35, 'sine', 0.28); },
+    spikes: () => { noise(0.4, 0.3, 900, 150); tone(1900, 1200, 0.3, 'triangle', 0.1); tone(130, 50, 0.4, 'sine', 0.3); },
+  };
+  function syncSoundToggles() { $('soundToggle').checked = settings.sound; $('soundToggle2').checked = settings.sound; }
+  function setSound(on) { settings.sound = on; save(KEY_SETTINGS, settings); syncSoundToggles(); if (on) initAudio(); }
+  $('soundToggle').addEventListener('change', (e) => setSound(e.target.checked));
+  $('soundToggle2').addEventListener('change', (e) => setSound(e.target.checked));
+  syncSoundToggles();
+
+  // ---------- Soundtrack ----------
+  // An original adventure cue in D minor, made live with Web Audio: galloping
+  // strings, a brassy lead with a heroic B section, timpani and a warm pad.
+  // It runs an intro, then alternates an A and a B theme, and speeds up with the run.
+  const music = { bus: null, playing: false, step: 0, next: 0, timer: 0 };
+  const mf = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  const MIN = [0, 3, 7], MAJ = [0, 4, 7];
+  const SECTION_A = [[50, MIN], [48, MAJ], [46, MAJ], [45, MAJ], [50, MIN], [48, MAJ], [46, MAJ], [45, MAJ]]; // Dm C Bb A
+  const SECTION_B = [[53, MAJ], [48, MAJ], [50, MIN], [46, MAJ], [43, MIN], [45, MAJ], [50, MIN], [45, MAJ]]; // F C Dm Bb Gm A Dm A
+  const THEME_A = [ // per bar: [step, note, length in 16ths]
+    [[0, 62, 3], [3, 69, 1], [4, 74, 8], [12, 72, 2], [14, 74, 2]],
+    [[0, 76, 6], [6, 74, 2], [8, 72, 4], [12, 67, 4]],
+    [[0, 70, 3], [3, 72, 1], [4, 74, 6], [10, 77, 2], [12, 74, 4]],
+    [[0, 73, 8], [8, 76, 4], [12, 69, 4]],
+    [[0, 74, 3], [3, 77, 1], [4, 81, 8], [12, 79, 2], [14, 77, 2]],
+    [[0, 79, 4], [4, 76, 4], [8, 72, 4], [12, 76, 4]],
+    [[0, 77, 4], [4, 74, 4], [8, 70, 4], [12, 74, 2], [14, 76, 2]],
+    [[0, 73, 12], [12, 69, 4]],
+  ];
+  const THEME_B = [
+    [[0, 72, 4], [4, 77, 4], [8, 81, 6], [14, 79, 2]],
+    [[0, 79, 8], [8, 76, 4], [12, 72, 4]],
+    [[0, 74, 4], [4, 77, 4], [8, 81, 4], [12, 86, 4]],
+    [[0, 82, 8], [8, 81, 4], [12, 77, 4]],
+    [[0, 79, 6], [6, 77, 2], [8, 74, 8]],
+    [[0, 76, 4], [4, 73, 4], [8, 76, 4], [12, 79, 4]],
+    [[0, 77, 4], [4, 76, 2], [6, 74, 2], [8, 81, 8]],
+    [[0, 73, 8], [8, 69, 4], [12, 73, 2], [14, 76, 2]],
+  ];
+  function mNote(freq, t, dur, type, vol, cutoff) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(vol * 0.6, t + Math.min(0.08, dur * 0.4));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = o;
+    if (cutoff) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 0.7; o.connect(f); out = f; }
+    out.connect(g); g.connect(music.bus); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function mDrum(t, f1, f2, dur, vol) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(music.bus); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function mNoise(t, dur, vol, freq, type) {
+    const sN = ac.createBufferSource(); sN.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = type || 'highpass'; f.frequency.value = freq;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    sN.connect(f); f.connect(g); g.connect(music.bus); sN.start(t, Math.random() * 0.3); sN.stop(t + dur + 0.03);
+  }
+  function mBrass(freq, t, dur, vol) {
+    // Two detuned saws and a soft sub-octave through a filter that swells open, with a late vibrato.
+    const g = ac.createGain(), f = ac.createBiquadFilter();
+    f.type = 'lowpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(2600, t + 0.09); f.frequency.exponentialRampToValueAtTime(1400, t + Math.max(0.2, dur));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04); g.gain.setTargetAtTime(vol * 0.75, t + 0.1, 0.2); g.gain.setTargetAtTime(0.0001, t + dur, 0.05);
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.3; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(freq * 0.007, t + Math.min(0.4, dur));
+    lfo.connect(lg);
+    for (const [mult, det, lv] of [[1, -7, 1], [1, 7, 1], [0.5, 0, 0.5]]) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = freq * mult; o.detune.value = det; og.gain.value = lv;
+      lg.connect(o.frequency); o.connect(og); og.connect(f); o.start(t); o.stop(t + dur + 0.3);
+    }
+    lfo.start(t); lfo.stop(t + dur + 0.3);
+    f.connect(g); g.connect(music.bus);
+  }
+  function mString(freq, t, dur, vol, bright) {
+    const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = bright ? 2400 : 1500;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(music.bus); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function mPad(notes, t, dur, vol) {
+    const g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.setTargetAtTime(0.0001, t + dur * 0.8, dur * 0.1);
+    for (const n of notes) for (const det of [-9, 9]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mf(n); o.detune.value = det; o.connect(f); o.start(t); o.stop(t + dur + 0.4); }
+    f.connect(g); g.connect(music.bus);
+  }
+  function playStep(step, t, s16) {
+    const bar = Math.floor(step / 16), i = step % 16, sec = Math.floor(bar / 8), b8 = bar % 8;
+    const part = sec === 0 ? 'intro' : (sec - 1) % 2 === 0 ? 'A' : 'B';
+    const [root, q] = (part === 'B' ? SECTION_B : SECTION_A)[b8];
+    const fast = st.speed > 15, intense = st.speed > 19;
+    // Timpani on the downbeats, a roll into each new section.
+    if (i === 0) mDrum(t, 98, 58, 0.6, 0.5);
+    if (i === 8) mDrum(t, 73, 49, 0.45, 0.35);
+    if (b8 === 7 && i >= 8) mDrum(t, 110 - (i - 8) * 3, 62, 0.14, 0.12 + (i - 8) * 0.03);
+    // Frame drum backbeat and shaker.
+    if (i === 4 || i === 12) { mDrum(t, 220, 140, 0.12, 0.16); mNoise(t, 0.14, 0.13, 1500, 'bandpass'); }
+    if (fast || i % 2 === 0) mNoise(t, 0.035, i % 4 === 2 ? 0.06 : 0.03, 7000);
+    // Galloping strings (long-short-short) on the chord's root and fifth.
+    if ([0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15].includes(i)) {
+      const n = root + (i % 4 === 0 ? 0 : i % 4 === 2 ? 7 : 12) - (i % 8 < 4 ? 0 : 12);
+      mString(mf(n), t, s16 * (i % 4 === 0 ? 1.6 : 0.9), i % 4 === 0 ? 0.11 : 0.07, intense);
+    }
+    // Bass on the gallop's long notes.
+    if (i % 4 === 0) mNote(mf(root - 12), t, s16 * 3, 'sawtooth', 0.12, 500);
+    // Warm pad under each bar.
+    if (i === 0) mPad(q.map((x) => root + x), t, s16 * 16, 0.035);
+    // Brass: stabs in the intro, then the themes (doubled an octave down once the run is fast).
+    if (part === 'intro') {
+      if (b8 >= 2 && (i === 0 || i === 6 || (i === 10 && b8 % 2))) for (const x of q) mBrass(mf(root + 12 + x), t, s16 * 1.5, 0.035);
+    } else {
+      for (const [at, n, len] of (part === 'A' ? THEME_A : THEME_B)[b8]) {
+        if (at !== i) continue;
+        mBrass(mf(n), t, s16 * len * 0.95, 0.075);
+        if (fast) mBrass(mf(n - 12), t, s16 * len * 0.95, 0.04);
+      }
+    }
+    // A plucked counter-line in the B theme.
+    if (part === 'B' && i % 2 === 1) mNote(mf(root + 24 + q[(i >> 1) % 3]), t, s16 * 1.2, 'triangle', 0.04, 3000);
+  }
+  function musicTick() {
+    if (!music.playing || !ac) return;
+    const bpm = 108 + Math.min(28, (st.speed - 11) * 2);
+    const s16 = 60 / bpm / 4;
+    if (music.next < ac.currentTime) music.next = ac.currentTime + 0.05;
+    while (music.next < ac.currentTime + 0.15) { playStep(music.step, music.next, s16); music.next += s16; music.step++; }
+    music.timer = setTimeout(musicTick, 30);
+  }
+  function musicStart(fromTop) {
+    if (!ac || !settings.music) return;
+    if (!music.bus) { music.bus = ac.createGain(); music.bus.gain.value = 0.0001; music.bus.connect(master); }
+    if (fromTop) music.step = 0;
+    const now = ac.currentTime;
+    music.bus.gain.cancelScheduledValues(now); music.bus.gain.setTargetAtTime(0.6, now, 0.15);
+    if (!music.playing) { music.playing = true; music.next = now + 0.08; musicTick(); }
+  }
+  function musicStop(fade) {
+    music.playing = false; clearTimeout(music.timer);
+    if (ac && music.bus) { const now = ac.currentTime; music.bus.gain.cancelScheduledValues(now); music.bus.gain.setTargetAtTime(0.0001, now, fade ? 0.35 : 0.03); }
+  }
+  function syncMusicToggles() { $('musicToggle').checked = settings.music; $('musicToggle2').checked = settings.music; }
+  function setMusic(on) {
+    settings.music = on; save(KEY_SETTINGS, settings); syncMusicToggles();
+    if (!on) musicStop(false);
+    else if (st.mode === 'play') { initAudio(); musicStart(false); }
+  }
+  $('musicToggle').addEventListener('change', (e) => setMusic(e.target.checked));
+  $('musicToggle2').addEventListener('change', (e) => setMusic(e.target.checked));
+  syncMusicToggles();
+
+  // ---------- Three.js scene ----------
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = $('gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x120c08, 6, 62);
+  const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 140);
+  const ambient = new THREE.AmbientLight(0xffe2b8, 0.3);
+  const hemi = new THREE.HemisphereLight(0xffd9a0, 0x2a1a10, 0.35);
+  scene.add(ambient, hemi);
+
+  const W = 7, H = 5, LANE = 2.1, PIT = 7;
+  const CW = 15, CH = 9, DEEP = 14; // caves: width, height, and how far the drop goes
+  const MIN_LEN = 45, MAX_WIND = 2;
+  const DX = [0, 1, 0, -1], DZ = [-1, 0, 1, 0];
+
+  const mats = {
+    rock: new THREE.MeshStandardMaterial({ color: 0x5c4634, roughness: 1, flatShading: true }),
+    floor: new THREE.MeshStandardMaterial({ color: 0x4a382a, roughness: 1, flatShading: true }),
+    rib: new THREE.MeshStandardMaterial({ color: 0x6e5440, roughness: 1, flatShading: true }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x7a4e2a, roughness: .9, flatShading: true }),
+    stone: new THREE.MeshStandardMaterial({ color: 0x8a7660, roughness: 1, flatShading: true }),
+    rubble: new THREE.MeshStandardMaterial({ color: 0x6f6458, roughness: 1, flatShading: true }),
+    dirt: new THREE.MeshStandardMaterial({ color: 0x4f3826, roughness: 1, flatShading: true }),
+    rubble2: new THREE.MeshStandardMaterial({ color: 0x5e5246, roughness: 1, flatShading: true }),
+    flame: new THREE.MeshBasicMaterial({ color: 0xffb347 }),
+    sign: new THREE.MeshBasicMaterial({ color: 0xffc35a, side: THREE.DoubleSide }),
+    spike: new THREE.MeshStandardMaterial({ color: 0x9a948c, metalness: .6, roughness: .45, flatShading: true }),
+    abyss: new THREE.MeshBasicMaterial({ color: 0x3b1206 }),
+    voidDark: new THREE.MeshBasicMaterial({ color: 0x030201 }),
+    rockD: new THREE.MeshStandardMaterial({ color: 0x5c4634, roughness: 1, flatShading: true, side: THREE.DoubleSide }),
+    pitRock: new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 1, flatShading: true }),
+    crystal: new THREE.MeshBasicMaterial({ color: 0x67d8ff }),
+    snake: new THREE.MeshStandardMaterial({ color: 0x5d8a2c, roughness: .7, flatShading: true }),
+    snakeBand: new THREE.MeshStandardMaterial({ color: 0xd7b23a, roughness: .7, flatShading: true }),
+    snakeEye: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+    scorp: new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: .55, metalness: .2, flatShading: true }),
+    scorpLight: new THREE.MeshStandardMaterial({ color: 0x8a5a26, roughness: .6, flatShading: true }),
+    sting: new THREE.MeshStandardMaterial({ color: 0xe0b040, emissive: 0x3a2400, roughness: .4, flatShading: true }),
+    tongue: new THREE.MeshBasicMaterial({ color: 0xd8273a }),
+    magnet: new THREE.MeshStandardMaterial({ color: 0xe0392b, emissive: 0x4a0a05, roughness: .4, flatShading: true }),
+    steel: new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x222428, metalness: .7, roughness: .3, flatShading: true }),
+    crystal2: new THREE.MeshBasicMaterial({ color: 0xb48cff }),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6a4200, metalness: .6, roughness: .35 }),
+    scroll: new THREE.MeshStandardMaterial({ color: 0xf1dfb4, emissive: 0x3a2a10, roughness: .8 }),
+    scrollEnd: new THREE.MeshStandardMaterial({ color: 0x8a3b1e, roughness: .7 }),
+    idol: new THREE.MeshStandardMaterial({ color: 0x3fa58a, emissive: 0x0d3328, roughness: .5, flatShading: true }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xc98a00, emissiveIntensity: .9, metalness: .7, roughness: .25, flatShading: true }),
+    rail: new THREE.MeshStandardMaterial({ color: 0x8d8780, metalness: .6, roughness: .45, flatShading: true }),
+    warn: new THREE.MeshBasicMaterial({ color: 0xff4a24 }),
+    cartWood: new THREE.MeshStandardMaterial({ color: 0x6a4528, roughness: .9, flatShading: true }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x4a4440, metalness: .5, roughness: .6, flatShading: true }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xcfeee0, transparent: true, opacity: .45, roughness: .1, metalness: .1, depthWrite: false }),
+    venom: new THREE.MeshStandardMaterial({ color: 0x4fe07a, emissive: 0x1f8a3a, roughness: .3 }),
+    cork: new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: .9, flatShading: true }),
+    shield: new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: .22, depthWrite: false }),
+  };
+  const geos = {
+    rib: new THREE.BoxGeometry(W + 0.6, 0.45, 0.46),
+    pillar: new THREE.BoxGeometry(0.55, H, 0.66),
+    post: new THREE.BoxGeometry(0.7, H, 0.7),
+    spike: new THREE.ConeGeometry(0.17, 0.95, 5),
+    stalactite: new THREE.ConeGeometry(0.35, 1.6, 5),
+    slab: new THREE.BoxGeometry(1.5, 0.3, 1.1),
+    plank: new THREE.BoxGeometry(0.42, 0.1, 2.6),
+    crossbar: new THREE.BoxGeometry(1.6, 0.1, 0.2),
+    crystal: new THREE.OctahedronGeometry(0.22, 0),
+    snakeBody: new THREE.IcosahedronGeometry(1, 0),
+    snakeHead: new THREE.DodecahedronGeometry(0.25, 0),
+    snakeEye: new THREE.BoxGeometry(0.05, 0.05, 0.05),
+    tongue: new THREE.BoxGeometry(0.2, 0.015, 0.05),
+    magnet: new THREE.TorusGeometry(0.3, 0.11, 6, 12, Math.PI),
+    magnetTip: new THREE.BoxGeometry(0.22, 0.2, 0.22),
+    handle: new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6),
+    pickHead: new THREE.ConeGeometry(0.07, 0.42, 6),
+    pickEye: new THREE.CylinderGeometry(0.072, 0.08, 0.15, 8),
+    vial: new THREE.CylinderGeometry(0.15, 0.17, 0.36, 8),
+    vialNeck: new THREE.CylinderGeometry(0.065, 0.08, 0.12, 8),
+    venom: new THREE.CylinderGeometry(0.125, 0.145, 0.24, 8),
+    cork: new THREE.CylinderGeometry(0.07, 0.06, 0.1, 8),
+    torch: new THREE.CylinderGeometry(0.06, 0.09, 0.5, 6),
+    flame: new THREE.ConeGeometry(0.14, 0.34, 6),
+    beam: new THREE.BoxGeometry(W - 0.3, 0.42, 0.5),
+    beamPost: new THREE.BoxGeometry(0.35, 0.5, 0.35),
+    chunk: new THREE.DodecahedronGeometry(0.5, 0),
+    boulderA: new THREE.DodecahedronGeometry(0.95, 0),
+    boulderB: new THREE.IcosahedronGeometry(0.95, 0),
+    boulderC: new THREE.OctahedronGeometry(0.95, 0),
+    rubble: new THREE.DodecahedronGeometry(0.95, 0),
+    coin: new THREE.CylinderGeometry(0.34, 0.34, 0.08, 12).rotateX(Math.PI / 2),
+    scroll: new THREE.CylinderGeometry(0.15, 0.15, 0.62, 8).rotateZ(Math.PI / 2),
+    scrollEnd: new THREE.CylinderGeometry(0.2, 0.2, 0.06, 8).rotateZ(Math.PI / 2),
+    idolBody: new THREE.ConeGeometry(0.24, 0.55, 5),
+    idolHead: new THREE.IcosahedronGeometry(0.17, 0),
+    gold: new THREE.OctahedronGeometry(0.42, 0),
+  };
+  const arrowGeo = (function () {
+    const s = new THREE.Shape();
+    s.moveTo(-1.2, -0.35); s.lineTo(0.3, -0.35); s.lineTo(0.3, -0.9); s.lineTo(1.3, 0); s.lineTo(0.3, 0.9); s.lineTo(0.3, 0.35); s.lineTo(-1.2, 0.35); s.closePath();
+    return new THREE.ShapeGeometry(s);
+  })();
+
+  // ---------- Theme ----------
+  function isDark() {
+    const m = document.documentElement.dataset.relicColorScheme;
+    if (m === 'dark') return true; if (m === 'light') return false;
+    return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  let isDarkNow = true;
+  function applyTheme() {
+    const dark = isDark();
+    const bg = dark ? 0x0d0906 : 0x3a2a1c;
+    scene.background = new THREE.Color(bg);
+    scene.fog.color.setHex(bg);
+    scene.fog.far = dark ? 58 : 70;
+    mats.rock.color.setHex(dark ? 0x5c4634 : 0xa98260);
+    mats.rockD.color.copy(mats.rock.color);
+    mats.floor.color.setHex(dark ? 0x4a382a : 0x9a7652);
+    mats.rib.color.setHex(dark ? 0x6e5440 : 0xb8916a);
+    mats.stone.color.setHex(dark ? 0x8a7660 : 0xc3a785);
+    mats.dirt.color.setHex(dark ? 0x4f3826 : 0x7f5c3c);
+    ambient.intensity = dark ? 0.22 : 0.4;
+    hemi.intensity = dark ? 0.25 : 0.4;
+    isDarkNow = dark;
+  }
+  applyTheme();
+  if (window.matchMedia) { const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', applyTheme); }
+  window.addEventListener('reliccolorschemechange', applyTheme);
+
+  // ---------- Explorer ----------
+  const player = new THREE.Group();
+  const rig = new THREE.Group(); player.add(rig);
+  const M = (c, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .85, flatShading: true }, extra || {}));
+  const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
+  const jacket = M(0x8a5a2e), pants = M(0x3d3a33), skin = M(0xe0b089), hatM = M(0x6b4a28), pack = M(0x4f6b3a);
+  rig.add(box(0.7, 0.78, 0.42, jacket, 0, 1.08, 0));
+  rig.add(box(0.5, 0.55, 0.26, pack, 0, 1.12, 0.32));
+  {
+    // Backpack details: a flap with a brass latch, a rolled blanket on top,
+    // straps over the shoulders, and a belt.
+    const flapM = M(0x435c31), strapM = M(0x3e2a18), brass = M(0xc9a040, { metalness: .5, roughness: .4 }), roll = M(0xb89a6a);
+    const flap = box(0.52, 0.2, 0.29, flapM, 0, 1.31, 0.33); flap.rotation.x = -0.08; rig.add(flap);
+    rig.add(box(0.1, 0.12, 0.04, brass, 0, 1.2, 0.47));
+    rig.add(box(0.07, 0.04, 0.05, strapM, 0, 1.27, 0.465));
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.56, 8), roll); bed.rotation.z = Math.PI / 2; bed.position.set(0, 1.47, 0.3); rig.add(bed);
+    for (const sx of [-0.2, 0.2]) {
+      rig.add(box(0.07, 0.04, 0.22, strapM, sx, 1.475, 0.3)); // ties round the blanket
+      const st = box(0.08, 0.62, 0.03, strapM, sx, 1.13, -0.222); st.rotation.z = -sx * 0.25; rig.add(st); // shoulder straps
+      rig.add(box(0.09, 0.03, 0.4, strapM, sx, 1.47, 0.0)); // over the shoulder
+    }
+    rig.add(box(0.72, 0.09, 0.44, strapM, 0, 0.74, 0));
+    rig.add(box(0.12, 0.1, 0.03, brass, 0, 0.74, -0.226));
+  }
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), skin); head.position.set(0, 1.72, 0); rig.add(head);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 10), hatM); brim.position.set(0, 1.88, 0); rig.add(brim);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.24, 10), hatM); crown.position.set(0, 2.0, 0); rig.add(crown);
+  function limb(mat, x, y, w, h) { const g = new THREE.Group(); g.position.set(x, y, 0); g.add(box(w, h, w + 0.04, mat, 0, -h / 2, 0)); rig.add(g); return g; }
+  const legL = limb(pants, -0.17, 0.7, 0.24, 0.68), legR = limb(pants, 0.17, 0.7, 0.24, 0.68);
+  const armL = limb(jacket, -0.45, 1.42, 0.17, 0.56), armR = limb(jacket, 0.45, 1.42, 0.17, 0.56);
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+  lantern.position.set(0, -0.62, -0.08); armR.add(lantern);
+  armR.rotation.x = 0.7;
+  const lanternLight = new THREE.PointLight(0xffbf6a, 1.25, 26, 1.7);
+  lanternLight.position.set(0.5, 1.6, -0.9); player.add(lanternLight);
+  const aheadLight = new THREE.PointLight(0xffa64a, 0.8, 34, 1.6);
+  aheadLight.position.set(0, 2.6, -10); player.add(aheadLight);
+  const shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 12), mats.shield);
+  shieldMesh.position.y = 1.05; shieldMesh.visible = false; player.add(shieldMesh);
+  scene.add(player);
+
+  // ---------- Random ----------
+  const rand = Math.random;
+  const pick = (a) => a[Math.floor(rand() * a.length)];
+
+  // ---------- Tunnel segments ----------
+  let segs = [], history = [], segCount = 0, totalLen = 0;
+  const flames = [];
+
+  // Room a tunnel needs on the map: wide enough for its widest environment,
+  // from just past the corner it shares with the previous tunnel to the end of its pit.
+  // Tunnels are only ever placed where this box is clear of every recent one,
+  // so no tunnel can cut through another, whatever environments are added.
+  function footprint(h, sx, sz, L, first) {
+    // FW: half the widest environment, plus a margin. Starting at d = FW leaves
+    // out only the part already inside the previous tunnel's box.
+    const FW = Math.max(W, ...ENVIRONMENTS.map((e) => e.width)) / 2 + 0.75;
+    const d0 = first ? -12 : FW, d1 = L + W / 2 + PIT + 0.5;
+    const pts = [[-FW, d0], [FW, d0], [-FW, d1], [FW, d1]];
+    let a = [Infinity, Infinity, -Infinity, -Infinity];
+    const rh = (h + 1) % 4;
+    for (const [lat, d] of pts) {
+      const x = sx + DX[h] * d + DX[rh] * lat, z = sz + DZ[h] * d + DZ[rh] * lat;
+      a = [Math.min(a[0], x), Math.min(a[1], z), Math.max(a[2], x), Math.max(a[3], z)];
+    }
+    return a;
+  }
+  const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const clear = (fp, extras) => !history.some((b) => overlaps(fp, b)) && !extras.some((b) => overlaps(fp, b));
+  // Whether a tunnel starting here (at its shortest) can still be followed by
+  // `depth` more, so the path never winds itself into a dead end.
+  // `wind` is the winding so far: the path it finds keeps to the same MAX_WIND
+  // rule the real tunnels do, or it could promise a way out that isn't allowed.
+  function hasRoom(h, sx, sz, extras, depth, wind) {
+    const fp = footprint(h, sx, sz, MIN_LEN, false);
+    if (!clear(fp, extras)) return false;
+    if (depth === 0) return true;
+    const ex = sx + DX[h] * MIN_LEN, ez = sz + DZ[h] * MIN_LEN;
+    for (const t of [1, -1]) {
+      if (Math.abs(wind + t) > MAX_WIND) continue;
+      if (hasRoom((h + t + 4) % 4, ex, ez, extras.concat([fp]), depth - 1, wind + t)) return true;
+    }
+    return false;
+  }
+  let planFallbacks = 0;
+
+  function jitter(geo, amount, axis) {
+    // Roughen the inside of a plane but keep its border straight, so it meets
+    // its neighbours along exactly the same line and no gaps open up.
+    const p = geo.attributes.position, a = p.array;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < p.count; i++) { minX = Math.min(minX, a[i * 3]); maxX = Math.max(maxX, a[i * 3]); minY = Math.min(minY, a[i * 3 + 1]); maxY = Math.max(maxY, a[i * 3 + 1]); }
+    const e = 1e-4;
+    for (let i = 0; i < p.count; i++) {
+      const x = a[i * 3], y = a[i * 3 + 1];
+      if (x < minX + e || x > maxX - e || y < minY + e || y > maxY - e) continue;
+      a[i * 3 + axis] += (rand() - 0.5) * amount;
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function addMesh(group, geo, mat, x, y, z, own) {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (own) m.userData.own = true; group.add(m); return m;
+  }
+
+  function wall(group, side, z0, z1) {
+    // A rough rock wall along local z from z0 to z1 (z0 > z1), at lateral side * W/2.
+    const len = z0 - z1; if (len <= 0.01) return;
+    const g = new THREE.PlaneGeometry(len, H, Math.max(1, Math.round(len / 2)), 3);
+    jitter(g, 0.55, 2);
+    const m = addMesh(group, g, mats.rock, side * W / 2, H / 2, (z0 + z1) / 2, true);
+    m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+  }
+
+  function addTorch(seg, side, z) {
+    const t = addMesh(seg.group, geos.torch, mats.wood, side * (W / 2 - 0.25), 2.6, z);
+    t.rotation.z = side * 0.4;
+    const f = addMesh(seg.group, geos.flame, mats.flame, side * (W / 2 - 0.37), 2.95, z);
+    f.userData.phase = rand() * 6;
+    flames.push(f); seg.flames.push(f);
+  }
+
+  function makeSegment() {
+    const prev = segs[segs.length - 1] || null;
+    let h = 0, sx = 0, sz = 0;
+    if (prev) { h = (prev.h + prev.turn + 4) % 4; sx = prev.sx + DX[prev.h] * prev.L; sz = prev.sz + DZ[prev.h] * prev.L; }
+    const first = !prev;
+    // Pick a length and a turn so that this tunnel has room and the tunnels
+    // after it (at their shortest, three deep) will too.
+    const wind = prev ? prev.wind + prev.turn : 0; // turns taken so far, right minus left
+    // Later on, the middle of a long tunnel can open into another environment
+    // (see ENVIRONMENTS). Pick it first, since some want a longer tunnel.
+    const forced = dbg() && dbg().env !== 'mixed' ? dbg().env : null;
+    const envPlan = first || forced === 'corridor' ? null
+      : forced ? ENVIRONMENTS.find((env) => env.id === forced)
+      : ENVIRONMENTS.find((env) => totalLen >= env.minDist && rand() < env.chance(totalLen)) || null;
+    const want = first ? 90 : envPlan && envPlan.length ? envPlan.length() : 55 + Math.floor(rand() * 50);
+    const lengths = first ? [90] : [want, 170, 80, 68, MIN_LEN].filter((v, i, a) => v <= want && a.indexOf(v) === i);
+    let L = 0, turn = 0, fpHere = null;
+    const t0 = rand() < 0.5 ? -1 : 1;
+    // Look five tunnels ahead (long minecart tunnels use up a lot of room);
+    // if nothing fits that far, settle for fewer before giving up.
+    search: for (const depth of [5, 2, 0, -1]) {
+      for (const len of lengths) {
+        const fp = footprint(h, sx, sz, len, first);
+        if (!first && !clear(fp, [])) continue;
+        const ex = sx + DX[h] * len, ez = sz + DZ[h] * len;
+        for (const t of [t0, -t0]) {
+          // Never wind more than a U-turn away from the starting direction: that
+          // rules out spirals, the only way a path can box itself in.
+          // (Only as a last resort, when boxed in, is a further turn allowed.)
+          if (Math.abs(wind + t) > MAX_WIND && depth >= 0) continue;
+          if (hasRoom((h + t + 4) % 4, ex, ez, [fp], Math.max(0, depth), wind + t)) { L = len; turn = t; fpHere = fp; break search; }
+        }
+      }
+    }
+    if (!L) { planFallbacks++; L = MIN_LEN; turn = Math.abs(wind + t0) > MAX_WIND ? -t0 : t0; fpHere = footprint(h, sx, sz, L, first); }
+
+    const seg = { index: segCount++, wind, h, sx, sz, L, turn, end: 'chasm', group: new THREE.Group(), obs: [], items: [], flames: [], startDist: totalLen };
+    totalLen += L;
+    const g = seg.group;
+    g.position.set(sx, 0, sz); g.rotation.y = -h * Math.PI / 2;
+    const zStart = first ? 10 : -W / 2;          // local z where this tunnel begins (behind the start)
+    const zCornerNear = -(L - W / 2), zCornerFar = -(L + W / 2), zBack = -(L + W / 2 + PIT);
+
+    // How the tunnel ends straight on, for anyone who misses the turn.
+    const endType = first ? 'chasm' : (() => { const r = rand(); return r < 0.4 ? 'chasm' : r < 0.7 ? 'spikes' : 'wall'; })();
+    seg.end = endType;
+    const zEnd = endType === 'wall' ? zCornerFar : zBack;
+    const ts = turn; // +1 right, -1 left
+
+    // The environment sits between d = SECTION_START and L - SECTION_END,
+    // well clear of both corners, and the plain corridor fills the rest.
+    seg.sections = [];
+    if (envPlan && L >= envPlan.minLen) {
+      const sec = { env: envPlan, a: SECTION_START, b: L - SECTION_END, startDist: totalLen };
+      sec.holes = envPlan.holes ? envPlan.holes(sec) : [];
+      seg.sections.push(sec);
+      if (envPlan.placed) envPlan.placed();
+    }
+    seg.holes = seg.sections.flatMap((sec) => sec.holes);
+    // Pieces of corridor from z0 to z1 (z0 > z1), leaving out the sections.
+    const spans = (z0, z1) => {
+      let out = [[z0, z1]];
+      for (const sec of seg.sections) {
+        const ca = -sec.a, cb = -sec.b, next = [];
+        for (const [a, b] of out) {
+          if (b >= ca || a <= cb) { next.push([a, b]); continue; }
+          if (a > ca) next.push([a, ca]);
+          if (b < cb) next.push([cb, b]);
+        }
+        out = next;
+      }
+      return out.filter(([a, b]) => a - b > 0.01);
+    };
+
+    // Floor: corridor plus the corner square (and the spike pit beyond it).
+    const zFloorEnd = endType === 'spikes' ? zBack : zCornerFar;
+    for (const [a, b] of spans(zStart, zFloorEnd)) {
+      const fl = new THREE.PlaneGeometry(W, a - b, 4, Math.max(1, Math.round((a - b) / 2)));
+      addMesh(g, fl, mats.floor, 0, 0, (a + b) / 2, true).rotation.x = -Math.PI / 2;
+    }
+    // Lane grooves.
+    for (const [a, b] of spans(zStart, zCornerNear)) {
+      for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) addMesh(g, new THREE.BoxGeometry(0.08, 0.04, a - b), mats.rib, lx, 0.02, (a + b) / 2, true);
+    }
+    // Ceiling.
+    for (const [a, b] of spans(zStart, zEnd)) {
+      const ce = new THREE.PlaneGeometry(W, a - b, 3, Math.max(1, Math.round((a - b) / 3)));
+      jitter(ce, 0.5, 2);
+      addMesh(g, ce, mats.rock, 0, H, (a + b) / 2, true).rotation.x = Math.PI / 2;
+    }
+    // Walls: the turn side opens into the corner.
+    for (const [a, b] of spans(zStart, zEnd)) wall(g, -ts, a, b);
+    for (const [a, b] of spans(zStart, zCornerNear)) wall(g, ts, a, b);
+    if (zEnd < zCornerFar) wall(g, ts, zCornerFar, zEnd);
+    for (const sec of seg.sections) sec.env.build(seg, sec);
+    if (first) { const bw = new THREE.PlaneGeometry(W, H, 4, 3); jitter(bw, 0.4, 2); const m = addMesh(g, bw, mats.rock, 0, H / 2, zStart, true); m.rotation.y = Math.PI; }
+
+    if (endType === 'chasm') {
+      // A deep shaft: rock walls going down, a dim glow far below, a broken edge.
+      const back = new THREE.PlaneGeometry(W, H + 16, 4, 8); jitter(back, 0.5, 2);
+      addMesh(g, back, mats.rock, 0, (H - 16) / 2, zBack, true);
+      for (const side of [-1, 1]) {
+        const pg = new THREE.PlaneGeometry(PIT, 16, 4, 6); jitter(pg, 0.7, 2);
+        const m = addMesh(g, pg, mats.rock, side * W / 2, -8, (zCornerFar + zBack) / 2, true);
+        m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      }
+      const lip = new THREE.PlaneGeometry(W, 16, 5, 6); jitter(lip, 0.6, 2);
+      const lm = addMesh(g, lip, mats.rock, 0, -8, zCornerFar, true); lm.rotation.y = Math.PI;
+      const glow = addMesh(g, new THREE.PlaneGeometry(W, PIT), mats.abyss, 0, -15.5, (zCornerFar + zBack) / 2, true);
+      glow.rotation.x = -Math.PI / 2;
+      // Crumbling edge: slabs tipping into the shaft.
+      for (let i = 0; i < 5; i++) {
+        const sl = addMesh(g, geos.slab, mats.floor, -W / 2 + 0.75 + i * 1.4 + (rand() - 0.5) * 0.3, -0.25 - rand() * 0.4, zCornerFar - 0.35);
+        sl.rotation.set(0.35 + rand() * 0.5, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.3);
+      }
+      for (let i = 0; i < 4; i++) addMesh(g, geos.rubble, mats.rubble, (rand() - 0.5) * (W - 1), -2 - rand() * 6, zCornerFar - 1 - rand() * (PIT - 2)).scale.set(0.5, 0.4, 0.5);
+      // What's left of a plank bridge.
+      for (const px of [-0.7, 0.6]) {
+        const pl = addMesh(g, geos.plank, mats.wood, px + (rand() - 0.5) * 0.4, -0.1, zCornerFar - 1.0);
+        pl.rotation.set(0.25 + rand() * 0.55, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.2);
+      }
+      // Stalactites over the drop.
+      for (let i = 0; i < 4; i++) {
+        const st2 = addMesh(g, geos.stalactite, mats.rock, (rand() - 0.5) * (W - 1.5), H - 0.6, zCornerFar - 1 - rand() * (PIT - 2));
+        st2.rotation.x = Math.PI; st2.scale.setScalar(0.6 + rand() * 0.7);
+      }
+    } else if (endType === 'spikes') {
+      // A pit of spikes straight on, behind a low warning lip.
+      const back = new THREE.PlaneGeometry(W, H, 4, 3); jitter(back, 0.5, 2);
+      addMesh(g, back, mats.rock, 0, H / 2, zBack, true);
+      addMesh(g, new THREE.BoxGeometry(W, 0.18, 0.35), mats.stone, 0, 0.09, zCornerFar, true);
+      for (let z = zCornerFar - 0.6; z > zBack + 0.3; z -= 0.72) {
+        for (let x = -W / 2 + 0.4; x < W / 2 - 0.2; x += 0.72) {
+          const sp = addMesh(g, geos.spike, mats.spike, x + (rand() - 0.5) * 0.25, 0.42, z + (rand() - 0.5) * 0.25);
+          sp.rotation.set((rand() - 0.5) * 0.25, rand() * 3, (rand() - 0.5) * 0.25);
+          sp.scale.y = 0.75 + rand() * 0.5;
+        }
+      }
+    } else {
+      // A plain dead-end wall with some rubble at its foot.
+      const back = new THREE.PlaneGeometry(W, H, 5, 4); jitter(back, 0.55, 2);
+      addMesh(g, back, mats.rock, 0, H / 2, zEnd, true);
+      for (let i = 0; i < 4; i++) {
+        const r = addMesh(g, geos.rubble, mats.rubble, (rand() - 0.5) * (W - 1.5), 0.15, zEnd + 0.5 + rand() * 0.4);
+        r.scale.setScalar(0.35 + rand() * 0.3); r.rotation.set(rand() * 3, rand() * 3, 0);
+      }
+    }
+    // Stone posts framing the turn.
+    for (const zp of [zCornerNear, zCornerFar]) addMesh(g, geos.post, mats.stone, ts * W / 2, H / 2, zp).rotation.y = (rand() - 0.5) * 0.12;
+    // Arrow sign on the far wall pointing the way.
+    const arrow = addMesh(g, arrowGeo, mats.sign, 0, 2.6, zEnd + 0.4);
+    arrow.scale.set(ts * 0.9, 0.9, 0.9);
+    // Ribs and pillars, each a little off true so the tunnel doesn't look machined.
+    const inCave = (z) => inSection(seg, -z, 1.5);
+    for (let z = zStart - 4; z > zCornerNear + 2; z -= 8) {
+      if (inCave(z)) continue;
+      const zz = z + (rand() - 0.5) * 1.2;
+      const rb = addMesh(g, geos.rib, mats.rib, 0, H - 0.22 + (rand() - 0.5) * 0.14, zz);
+      rb.rotation.set((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.07, (rand() - 0.5) * 0.07);
+      for (const side of [-1, 1]) {
+        const pi = addMesh(g, geos.pillar, mats.stone, side * (W / 2 - 0.15), H / 2 - 0.05, zz + (rand() - 0.5) * 0.12);
+        pi.rotation.set((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.045);
+      }
+    }
+    // Torches, more of them near the corner.
+    for (let z = zStart - 12, s = 1; z > zCornerNear + 6; z -= 16, s = -s) if (!inCave(z)) addTorch(seg, s, z);
+    for (const sec of seg.sections) for (const sd of [-1, 1]) { addTorch(seg, sd, -sec.a + 2.5); addTorch(seg, sd, -sec.b - 2.5); }
+    addTorch(seg, -ts, zCornerNear - 1);
+    addTorch(seg, ts, zCornerNear + 0.5);
+
+    populate(seg);
+    scene.add(g);
+    segs.push(seg);
+    history.push(fpHere);
+    if (history.length > 10) history.shift();
+    return seg;
+  }
+
+  // Environments a tunnel can open into. To add one: give it a width (footprints
+  // grow to fit the widest), a build(seg, sec) that draws the space
+  // between sec.a and sec.b and joins the corridor's W x H opening at both ends,
+  // and optionally holes(sec) (drops, with the lanes still walkable) and
+  // populate(seg, sec) (treasure). Corridor obstacles stay out of the section.
+  const SECTION_START = 14, SECTION_END = 24;
+  function inSection(seg, d, margin) { return (seg.sections || []).some((sec) => d > sec.a - margin && d < sec.b + margin); }
+
+  function makeHoles(cave) {
+    // Drops across the cave floor: a gap to jump, a plank over the void in one
+    // lane, or a thin ledge along one side under a cliff.
+    const holes = [];
+    let d = cave.a + FUNNEL + 4;
+    for (;;) {
+      const t = rand();
+      let h;
+      if (t < 0.38) h = { type: 'gap', d0: d, d1: d + 3 + rand() * 1.5, lanes: [] };
+      else {
+        // About half the planks and ledges run further than a jump carries you
+        // at the speed you'll have here, so you have to stay on them.
+        const speed = Math.min(25, 11 + ((cave.startDist || 0) + d) / 110);
+        const reach = speed * 2 * 8.6 / 24; // jump speed 8.6, gravity 24
+        const len = rand() < 0.5 ? 9 + rand() * 6 : Math.min(reach * 1.35 + 3 + rand() * 4, cave.b - FUNNEL - 3 - d);
+        h = t < 0.7 ? { type: 'plank', d0: d, d1: d + len, lanes: [pick([-1, 0, 1])] } : { type: 'ledge', d0: d, d1: d + len, lanes: [pick([-1, 1])] };
+      }
+      if (h.d1 > cave.b - FUNNEL - 3 || (h.type !== 'gap' && h.d1 - h.d0 < 8)) break;
+      holes.push(h);
+      d = h.d1 + 11 + rand() * 5;
+    }
+    return holes;
+  }
+
+  const FUNNEL = 6; // metres over which a cave narrows back to the corridor
+  const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  function quad(g, p00, p10, p01, p11, nu, nv, amount, mat) {
+    // A rough four-cornered surface; its border stays straight like jitter()'s.
+    const n = new THREE.Vector3().subVectors(p10, p00).cross(new THREE.Vector3().subVectors(p01, p00)).normalize();
+    const pos = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let v = 0; v <= nv; v++) {
+      for (let u = 0; u <= nu; u++) {
+        a.lerpVectors(p00, p10, u / nu); b.lerpVectors(p01, p11, u / nu); a.lerp(b, v / nv);
+        if (u > 0 && u < nu && v > 0 && v < nv) a.addScaledVector(n, (rand() - 0.5) * amount);
+        pos.push(a.x, a.y, a.z);
+      }
+    }
+    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) {
+      const i = v * (nu + 1) + u;
+      idx.push(i, i + 1, i + nu + 1, i + 1, i + nu + 2, i + nu + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.userData.own = true; g.add(m); return m;
+  }
+
+  function buildCave(seg, sec) {
+    const g = seg.group, { a, b } = sec, len = b - a;
+    const ia = a + FUNNEL, ib = b - FUNNEL, ilen = ib - ia; // the full-size part of the cave
+    const rr = (v) => (rand() - 0.5) * v;
+    // Walls far out to the sides, from deep below up to a high ceiling.
+    for (const side of [-1, 1]) {
+      const pg = new THREE.PlaneGeometry(ilen, CH + DEEP, Math.max(2, Math.round(ilen / 2.5)), 6); jitter(pg, 1.4, 2);
+      const m = addMesh(g, pg, mats.rock, side * CW / 2, (CH - DEEP) / 2, -(ia + ib) / 2, true);
+      m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    }
+    const ce = new THREE.PlaneGeometry(CW, ilen, 6, Math.max(2, Math.round(ilen / 3))); jitter(ce, 1.4, 2);
+    addMesh(g, ce, mats.rock, 0, CH, -(ia + ib) / 2, true).rotation.x = Math.PI / 2;
+    // At each end the rock slopes in to the corridor's opening, so the cave
+    // flares out and narrows again instead of ending in a flat wall.
+    for (const [narrow, wide] of [[a, ia], [b, ib]]) {
+      for (const side of [-1, 1]) {
+        quad(g, v3(side * W / 2, -DEEP, -narrow), v3(side * CW / 2, -DEEP, -wide), v3(side * W / 2, H, -narrow), v3(side * CW / 2, CH, -wide), 3, 6, 1.1, mats.rockD);
+      }
+      quad(g, v3(-W / 2, H, -narrow), v3(W / 2, H, -narrow), v3(-CW / 2, CH, -wide), v3(CW / 2, CH, -wide), 4, 3, 0.9, mats.rockD);
+      // Boulders where the slopes meet the floor soften the join.
+      for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+        const t = (i + 0.5) / 3, k = 0.45 + rand() * 0.4;
+        rock(g, pick([geos.boulderA, geos.boulderB]), side * (W / 2 + (CW - W) / 2 * t - 0.2), 0.3 * k, -(narrow + (wide - narrow) * t), k, k * 0.8, k);
+      }
+    }
+    // A faint glow far down in the dark.
+    addMesh(g, new THREE.PlaneGeometry(CW, len), mats.abyss, 0, -DEEP + 0.5, -(a + b) / 2, true).rotation.x = -Math.PI / 2;
+    // Floor between the drops, and what's left to stand on over them.
+    let d = a;
+    const floorPiece = (d0, d1) => { if (d1 - d0 < 0.01) return; addMesh(g, new THREE.PlaneGeometry(CW, d1 - d0, 6, 2), mats.floor, 0, 0, -(d0 + d1) / 2, true).rotation.x = -Math.PI / 2; };
+    for (const h of sec.holes) {
+      floorPiece(d, h.d0);
+      // The broken edge you see as you approach a drop.
+      const lip = new THREE.PlaneGeometry(CW, DEEP, 6, 4); jitter(lip, 0.8, 2);
+      addMesh(g, lip, mats.pitRock, 0, -DEEP / 2, -h.d1, true); // the far side of the drop, facing you
+      // Darkness a little way down, so the drop reads as a drop.
+      addMesh(g, new THREE.PlaneGeometry(CW, h.d1 - h.d0), mats.voidDark, 0, -2.2, -(h.d0 + h.d1) / 2, true).rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 7; i++) addMesh(g, geos.slab, mats.floor, rr(CW - 1), -0.25 - rand() * 0.3, -h.d0 - 0.3).rotation.set(0.3 + rand() * 0.5, rr(0.4), rr(0.3));
+      const hl = h.d1 - h.d0, mid = -(h.d0 + h.d1) / 2;
+      if (h.type === 'plank') {
+        const x = h.lanes[0] * LANE;
+        for (const px of [-0.36, 0, 0.36]) {
+          const pl = addMesh(g, new THREE.BoxGeometry(0.34, 0.1, hl + 0.6), mats.wood, x + px, -0.05, mid, true);
+          pl.rotation.z = rr(0.04);
+        }
+        for (let z = h.d0 + 0.6; z < h.d1; z += 1.6) addMesh(g, geos.crossbar, mats.wood, x, -0.16, -z).rotation.y = rr(0.12);
+      } else if (h.type === 'ledge') {
+        const side = h.lanes[0], x = side * LANE;
+        const ledge = new THREE.BoxGeometry(1.5, 0.7, hl + 0.4, 2, 1, Math.max(1, Math.round(hl / 2)));
+        addMesh(g, ledge, mats.stone, x + side * 0.05, -0.35, mid, true);
+        // The cliff the ledge clings to: solid rock from the ledge out to the cave
+        // wall and from far below to the ceiling, so there's nothing to see past it.
+        const xi = side * (LANE + 0.75), xo = side * (CW / 2), z0 = -(h.d0 - 1.5), z1 = -(h.d1 + 1.5);
+        quad(g, v3(xi, -DEEP, z0), v3(xi, -DEEP, z1), v3(xi, CH, z0), v3(xi, CH, z1), Math.max(2, Math.round(hl / 2)), 6, 0.5, mats.rockD); // face along the ledge
+        // Each end slants back to the cave wall in two kinked, leaning faces,
+        // so the cliff grows out of the wall instead of starting as a flat slab.
+        for (const [zc, dir] of [[z0, 1], [z1, -1]]) {
+          const xm = side * (Math.abs(xi) + (Math.abs(xo) - Math.abs(xi)) * (0.4 + rand() * 0.2));
+          const zm = zc + dir * (2.2 + rand() * 1.2), zw = zc + dir * (5 + rand() * 1.5);
+          const lean = () => dir * (rand() - 0.3) * 2.2; // tops overhang or lean back a little
+          const tm = lean(), tw = lean();
+          const faces = dir > 0
+            ? [[xm, zm, xi, zc, tm, 0], [xo, zw, xm, zm, tw, tm]]
+            : [[xi, zc, xm, zm, 0, tm], [xm, zm, xo, zw, tm, tw]];
+          for (const [xa, za, xb, zb, ta, tb] of faces) quad(g, v3(xa, -DEEP, za), v3(xb, -DEEP, zb), v3(xa, CH, za + ta), v3(xb, CH, zb + tb), 3, 7, 1.1, mats.rockD);
+          // Boulders along the foot of the slant.
+          for (let i = 0; i < 4; i++) {
+            const t = rand(), k = 0.4 + rand() * 0.5;
+            const bx = t < 0.5 ? xi + (xm - xi) * t * 2 : xm + (xo - xm) * (t - 0.5) * 2;
+            const bz = t < 0.5 ? zc + (zm - zc) * t * 2 : zm + (zw - zm) * (t - 0.5) * 2;
+            rock(g, pick([geos.boulderA, geos.boulderB, geos.boulderC]), bx - side * 0.3, 0.3 * k, bz + dir * 0.3, k, k * 0.8, k);
+          }
+        }
+        for (let i = 0; i < 4; i++) addMesh(g, geos.chunk, mats.rubble, x + rr(0.8), -0.75 - rand() * 2, -(h.d0 + rand() * hl)).scale.setScalar(0.5 + rand() * 0.4);
+      }
+      d = h.d1;
+    }
+    floorPiece(d, b);
+    // Stalactites, stalagmites and glowing crystals, kept out of the lanes.
+    for (let i = 0; i < Math.round(ilen / 4); i++) {
+      const st2 = addMesh(g, geos.stalactite, mats.rock, rr(CW - 2), CH - 0.8, -(ia + rand() * ilen));
+      st2.rotation.x = Math.PI; st2.scale.set(1 + rand(), 1 + rand() * 2, 1 + rand());
+    }
+    const onFloor = (z) => !sec.holes.some((h) => z > h.d0 - 1 && z < h.d1 + 1);
+    for (let i = 0; i < Math.round(ilen / 3); i++) {
+      const z = ia + 1 + rand() * (ilen - 2); if (!onFloor(z)) continue;
+      const side = rand() < 0.5 ? -1 : 1, x = side * (4 + rand() * 3);
+      if (rand() < 0.6) { const sm = addMesh(g, geos.stalactite, mats.rock, x, 0.6, -z); sm.scale.set(1 + rand(), 0.8 + rand() * 1.6, 1 + rand()); sm.position.y = 0.8 * sm.scale.y * 0.9; }
+      else for (let k = 0; k < 3; k++) { const c = addMesh(g, geos.crystal, rand() < 0.5 ? mats.crystal : mats.crystal2, x + rr(0.6), 0.3, -z + rr(0.6)); c.scale.set(0.7, 1.6 + rand() * 1.8, 0.7); c.rotation.set(rr(0.6), rand() * 3, rr(0.6)); }
+    }
+  }
+
+  function populateCave(seg, sec) {
+    for (const h of sec.holes) {
+      if (h.type === 'gap') { const lane = pick([-1, 0, 1]), m = (h.d0 + h.d1) / 2; addItem(seg, 'coin', lane, m - 2.2, 1.5); addItem(seg, 'coin', lane, m, 2.2); addItem(seg, 'coin', lane, m + 2.2, 1.5); }
+      else for (let z = h.d0 + 1.5; z < h.d1 - 1; z += 2.2) addItem(seg, rand() < 0.12 ? 'scroll' : 'coin', h.lanes[0], z, 1.0);
+    }
+  }
+
+  // ---------- Minecart ride ----------
+  // After about 600 m a long tunnel opens into a mine gallery with three
+  // tracks. You hop into a cart and ride: swipe to hop the cart onto the next
+  // track, jump the broken stretches, and hop off a track buried by a rockfall.
+  // Some tracks swing round a boulder; the cart just follows the rail.
+  const CL = 3, CARTW = 12, CARTH = 6.2, GAUGE = 0.52, HOP = 0.3; // HOP: seconds for a hop to the next track
+  const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const geosCart = {
+    floor: new THREE.BoxGeometry(1.3, 0.1, 1.8),
+    side: new THREE.BoxGeometry(0.1, 0.75, 1.86),
+    end: new THREE.BoxGeometry(1.36, 0.75, 0.1),
+    rimSide: new THREE.BoxGeometry(0.14, 0.08, 1.96),
+    rimEnd: new THREE.BoxGeometry(1.52, 0.08, 0.14),
+    band: new THREE.BoxGeometry(1.5, 0.09, 0.1),
+    wheel: new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10),
+    leverPost: new THREE.BoxGeometry(0.1, 0.9, 0.1),
+    lamp: new THREE.BoxGeometry(0.22, 0.3, 0.22),
+  };
+  function buildCart() {
+    const g = new THREE.Group();
+    const add = (geo, mat, x, y, z, rx, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, 0, rz || 0); g.add(m); return m; };
+    add(geosCart.floor, mats.iron, 0, 0.42, 0);
+    for (const s of [-1, 1]) {
+      add(geosCart.side, mats.cartWood, s * 0.69, 0.8, 0, 0, -s * 0.12);
+      add(geosCart.end, mats.cartWood, 0, 0.8, s * 0.93, s * 0.12, 0);
+      add(geosCart.rimSide, mats.iron, s * 0.75, 1.17, 0);
+      add(geosCart.rimEnd, mats.iron, 0, 1.17, s * 0.98);
+      add(geosCart.band, mats.iron, 0, 0.78, s * 0.5).scale.set(1.04, 1, 1);
+      for (const z of [-0.6, 0.6]) add(geosCart.wheel, mats.iron, s * 0.52, 0.24, z, 0, Math.PI / 2);
+    }
+    return g;
+  }
+  const playerCart = buildCart(); playerCart.visible = false; player.add(playerCart);
+
+  // Many small boxes merged into one mesh (rails and sleepers), so a long track is cheap to draw.
+  const unitBox = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+  const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _a = new THREE.Vector3();
+  function batch() {
+    const pos = [], nor = [];
+    return {
+      box(w, h, d, x, y, z, rx, ry, rz) {
+        _m4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0)), _s.set(w, h, d));
+        _n3.getNormalMatrix(_m4);
+        const P = unitBox.attributes.position.array, N = unitBox.attributes.normal.array;
+        for (let i = 0; i < P.length; i += 3) {
+          _a.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(_m4); pos.push(_a.x, _a.y, _a.z);
+          _a.set(N[i], N[i + 1], N[i + 2]).applyMatrix3(_n3).normalize(); nor.push(_a.x, _a.y, _a.z);
+        }
+      },
+      mesh(g, mat) {
+        if (!pos.length) return null;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        const m = new THREE.Mesh(geo, mat); m.userData.own = true; g.add(m); return m;
+      },
+    };
+  }
+
+  function planMine(sec) {
+    // Stretches of 18-24 m. In each, every track gets one thing: clear, a
+    // broken stretch to jump, a bend round a boulder, or a rockfall. At most
+    // two tracks are buried, and then only the outer two, so a clear track is
+    // never more than one hop away.
+    const c = { board: sec.a + FUNNEL, exit: sec.b - FUNNEL - 2, gaps: [], bends: [], blocks: [], zones: [] };
+    for (let z0 = c.board + 14; z0 + 14 <= c.exit - 4;) {
+      const z1 = Math.min(z0 + 18 + rand() * 6, c.exit - 4);
+      const r = rand();
+      const blocked = r < 0.12 ? [] : r < 0.82 ? [pick([-1, 0, 1])] : [-1, 1];
+      const zone = { z0, z1, lanes: {} };
+      for (const k of [-1, 0, 1]) {
+        if (blocked.includes(k)) { c.blocks.push({ lane: k, d: z0 + 2 + rand() * Math.min(6, z1 - z0 - 4) }); zone.lanes[k] = 'block'; continue; }
+        const r2 = rand(), len = 3.4 + rand() * 1.2;
+        if (r2 < 0.42) {
+          const d0 = z0 + 2 + rand() * (z1 - z0 - len - 4);
+          c.gaps.push({ lane: k, d0, d1: d0 + len }); zone.lanes[k] = 'gap';
+        } else if (r2 < 0.72) {
+          c.bends.push({ lane: k, dir: k || (rand() < 0.5 ? -1 : 1), d0: z0 + 1, d1: Math.min(z0 + 13, z1 - 1) }); zone.lanes[k] = 'bend';
+        } else zone.lanes[k] = 'clear';
+      }
+      c.zones.push(zone);
+      z0 = z1 + 2;
+    }
+    sec.cart = c;
+    return [];
+  }
+  function bendAt(c, k, d) {
+    for (const b of c.bends) {
+      if (b.lane !== k || d <= b.d0 || d >= b.d1) continue;
+      const t = (d - b.d0) / (b.d1 - b.d0);
+      return b.dir * 1.05 * (t < 0.3 ? smooth(t / 0.3) : t > 0.7 ? smooth((1 - t) / 0.3) : 1);
+    }
+    return 0;
+  }
+  function layRails(rb, tb, xf, d0, d1, y) {
+    for (let d = d0; d < d1 - 0.01; d += 1) {
+      const e = Math.min(d1, d + 1), xa = xf(d), xb = xf(e), len = Math.hypot(xb - xa, e - d);
+      const ry = Math.atan2(xb - xa, -(e - d));
+      for (const sd of [-1, 1]) rb.box(0.09, 0.13, len + 0.03, (xa + xb) / 2 + sd * GAUGE, y || 0.2, -(d + e) / 2, 0, ry, 0);
+    }
+    if (tb) for (let d = d0 + 0.3; d < d1; d += 0.85) tb.box(1.5, 0.09, 0.24, xf(d), 0.1, -d, 0, -Math.atan((xf(d + 0.3) - xf(d - 0.3)) / 0.6) + (rand() - 0.5) * 0.1, 0);
+  }
+
+  function buildMine(seg, sec) {
+    const g = seg.group, c = sec.cart, { a, b } = sec;
+    const ia = a + FUNNEL, ib = b - FUNNEL, ilen = ib - ia;
+    const rr = (v) => (rand() - 0.5) * v;
+    // The gallery: walls, ceiling, and flared ends like the caves'.
+    for (const side of [-1, 1]) {
+      const pg = new THREE.PlaneGeometry(ilen, CARTH, Math.max(2, Math.round(ilen / 2.5)), 4); jitter(pg, 0.8, 2);
+      const m = addMesh(g, pg, mats.rock, side * CARTW / 2, CARTH / 2, -(ia + ib) / 2, true);
+      m.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    }
+    const ce = new THREE.PlaneGeometry(CARTW, ilen, 5, Math.max(2, Math.round(ilen / 3))); jitter(ce, 0.8, 2);
+    addMesh(g, ce, mats.rock, 0, CARTH, -(ia + ib) / 2, true).rotation.x = Math.PI / 2;
+    for (const [narrow, wide] of [[a, ia], [b, ib]]) {
+      for (const side of [-1, 1]) quad(g, v3(side * W / 2, 0, -narrow), v3(side * CARTW / 2, 0, -wide), v3(side * W / 2, H, -narrow), v3(side * CARTW / 2, CARTH, -wide), 3, 4, 0.9, mats.rockD);
+      quad(g, v3(-W / 2, H, -narrow), v3(W / 2, H, -narrow), v3(-CARTW / 2, CARTH, -wide), v3(CARTW / 2, CARTH, -wide), 4, 3, 0.7, mats.rockD);
+    }
+    // Floor: gravel bed under each track (cut where it's broken), packed earth at the sides.
+    const strip = (x0, x1, d0, d1, mat) => { if (d1 - d0 < 0.01) return; addMesh(g, new THREE.PlaneGeometry(x1 - x0, d1 - d0, 2, Math.max(1, Math.round((d1 - d0) / 3))), mat, (x0 + x1) / 2, 0, -(d0 + d1) / 2, true).rotation.x = -Math.PI / 2; };
+    for (const side of [-1, 1]) strip(side < 0 ? -CARTW / 2 : 1.5 * CL, side < 0 ? -1.5 * CL : CARTW / 2, a, b, mats.floor);
+    for (const k of [-1, 0, 1]) {
+      let d = a;
+      for (const gp of c.gaps.filter((x) => x.lane === k).sort((p, q) => p.d0 - q.d0)) { strip(k * CL - CL / 2, k * CL + CL / 2, d, gp.d0, mats.dirt); d = gp.d1; }
+      strip(k * CL - CL / 2, k * CL + CL / 2, d, b, mats.dirt);
+    }
+    // Rails and sleepers, broken over the gaps.
+    const rb = batch(), tb = batch();
+    const railEnd = c.exit + 1.9;
+    for (const k of [-1, 0, 1]) {
+      let d = c.board - 2.5;
+      const xf = (dd) => k * CL + bendAt(c, k, dd);
+      for (const gp of c.gaps.filter((x) => x.lane === k).sort((p, q) => p.d0 - q.d0)) {
+        layRails(rb, tb, xf, d, gp.d0);
+        // Twisted rail ends hanging into the gap.
+        for (const sd of [-1, 1]) {
+          rb.box(0.09, 0.13, 0.9, k * CL + sd * GAUGE + rr(0.1), -0.05, -(gp.d0 + 0.4), -0.55 - rand() * 0.4, rr(0.3), 0);
+          rb.box(0.09, 0.13, 0.7, k * CL + sd * GAUGE + rr(0.1), -0.02, -(gp.d1 - 0.3), 0.5 + rand() * 0.4, rr(0.3), 0);
+        }
+        d = gp.d1;
+      }
+      layRails(rb, tb, xf, d, railEnd);
+    }
+    rb.mesh(g, mats.rail); tb.mesh(g, mats.wood);
+    // Gaps: a drop under the broken track.
+    for (const gp of c.gaps) {
+      const x0 = gp.lane * CL - CL / 2, x1 = gp.lane * CL + CL / 2;
+      addMesh(g, new THREE.PlaneGeometry(CL, gp.d1 - gp.d0), mats.voidDark, gp.lane * CL, -2.6, -(gp.d0 + gp.d1) / 2, true).rotation.x = -Math.PI / 2;
+      quad(g, v3(x0, -3, -gp.d1), v3(x1, -3, -gp.d1), v3(x0, 0, -gp.d1), v3(x1, 0, -gp.d1), 3, 2, 0.3, mats.pitRock);
+      for (const x of [x0, x1]) quad(g, v3(x, -3, -gp.d0), v3(x, -3, -gp.d1), v3(x, 0, -gp.d0), v3(x, 0, -gp.d1), 2, 2, 0.25, mats.rockD);
+      // A red lamp on a post warns of the break from far off.
+      const wx = gp.lane * CL + (gp.lane < 0 ? -1.15 : 1.15);
+      addMesh(g, geosCart.leverPost, mats.wood, wx, 0.45, -(gp.d0 - 1.2));
+      addMesh(g, geosCart.lamp, mats.warn, wx, 1.05, -(gp.d0 - 1.2));
+      for (let i = 0; i < 3; i++) addMesh(g, geos.slab, mats.floor, gp.lane * CL + rr(CL - 1), -0.2 - rand() * 0.3, -gp.d0 - 0.3).rotation.set(0.3 + rand() * 0.5, rr(0.4), rr(0.3));
+    }
+    // Boulders the bending tracks swing round.
+    for (const bd of c.bends) {
+      const mid = (bd.d0 + bd.d1) / 2, x = bd.lane * CL - bd.dir * 0.55;
+      const k = 0.85 + rand() * 0.2;
+      rock(g, pick([geos.boulderA, geos.boulderB]), x, 0.45 * k, -mid, k, k * 0.9, k * 1.3);
+      for (let i = 0; i < 4; i++) { const kk = 0.25 + rand() * 0.25; rock(g, geos.chunk, x + rr(1.2), kk * 0.2, -mid + rr(3), kk, kk * 0.7, kk); }
+    }
+    // Timber sets holding up the roof, with lamps on every other one.
+    let n = 0;
+    for (let z = ia + 2; z < ib - 1; z += 6.5, n++) {
+      const zz = -(z + rr(0.4));
+      for (const side of [-1, 1]) addMesh(g, new THREE.BoxGeometry(0.4, CARTH, 0.4), mats.wood, side * (CARTW / 2 - 0.45), CARTH / 2, zz, true).rotation.z = side * 0.03;
+      addMesh(g, new THREE.BoxGeometry(CARTW - 0.5, 0.42, 0.46), mats.wood, 0, CARTH - 0.35, zz, true).rotation.z = rr(0.03);
+      if (n % 2 === 0) {
+        const side = n % 4 === 0 ? -1 : 1, lx = side * (CARTW / 2 - 0.85);
+        addMesh(g, geosCart.lamp, mats.iron, lx, 3.3, zz);
+        const f = addMesh(g, geos.flame, mats.flame, lx, 3.55, zz); f.userData.phase = rand() * 6; flames.push(f); seg.flames.push(f);
+      }
+    }
+    // Carts waiting at the start, and buffers where the tracks end.
+    c.parked = [-1, 0, 1].map((k) => { const m = buildCart(); m.position.set(k * CL, 0, -c.board); g.add(m); return m; });
+    c.left = [-1, 0, 1].map((k) => { const m = buildCart(); m.position.set(k * CL, 0, -c.exit - 0.6); m.visible = false; g.add(m); return m; });
+    for (const k of [-1, 0, 1]) {
+      addMesh(g, new THREE.BoxGeometry(1.5, 0.3, 0.3), mats.wood, k * CL, 0.6, -railEnd);
+      for (const sd of [-1, 1]) addMesh(g, geos.beamPost, mats.stone, k * CL + sd * 0.6, 0.3, -railEnd - 0.1);
+      addMesh(g, new THREE.BoxGeometry(0.5, 0.31, 0.05), mats.sign, k * CL, 0.6, -railEnd + 0.16);
+    }
+  }
+
+  function populateMine(seg, sec) {
+    const c = sec.cart, ln = (k) => k * CL / LANE;
+    for (let i = 0; i < 4; i++) addItem(seg, 'coin', 0, c.board + 5 + i * 2.4, 1.35);
+    for (const bl of c.blocks) seg.obs.push({ type: 'rubble', d: bl.d, lanes: [ln(bl.lane)], mesh: buildRubble(seg, bl.d, ln(bl.lane), false) });
+    const spots = [];
+    for (const z of c.zones) {
+      for (const k of [-1, 0, 1]) {
+        const what = z.lanes[k];
+        if (what === 'clear') { spots.push([k, (z.z0 + z.z1) / 2]); for (let d = z.z0 + 1; d < z.z1 - 1; d += 2.6) addItem(seg, rand() < 0.1 ? 'scroll' : 'coin', ln(k), d, 1.35); }
+        else if (what === 'gap') {
+          const gp = c.gaps.find((x) => x.lane === k && x.d0 >= z.z0 && x.d0 < z.z1), m = (gp.d0 + gp.d1) / 2;
+          addItem(seg, 'coin', ln(k), m - 3, 1.7); addItem(seg, 'coin', ln(k), m, 2.4); addItem(seg, 'coin', ln(k), m + 3, 1.7);
+        }
+      }
+    }
+    if (spots.length && rand() < 0.5) { const [k, d] = pick(spots); addItem(seg, pick(['gold', 'magnet', 'pick', 'anti']), ln(k), d + 0.5, 1.5); }
+  }
+  function mineSec(seg) { return seg && (seg.sections || []).find((x) => x.cart); }
+  function laneSpacing(seg) { const m = mineSec(seg); return m && st.dist > m.a - 1 && st.dist < m.cart.exit ? CL : LANE; }
+  function cartX(k, d) {
+    const x = (ln) => ln * CL + bendAt(k.sec.cart, ln, d);
+    return k.hop < 1 ? lerp(x(k.from), x(k.lane), smooth(k.hop)) : x(k.lane);
+  }
+  function cartOverGap(k, d) {
+    if (k.hop < 1) return false; // mid-hop, in the air
+    return k.sec.cart.gaps.some((gp) => gp.lane === k.lane && d > gp.d0 + 0.3 && d < gp.d1 - 0.3);
+  }
+  function cartHop(dir) {
+    // Suspend disbelief: the cart hops sideways onto the next track.
+    const k = st.cart, to = k.lane + dir;
+    if (to < -1 || to > 1) return;
+    k.from = k.hop < 1 ? k.from : k.lane; k.lane = to; k.hop = 0; st.laneT = to;
+    if (st.y <= 0.001) st.vy = 4.2;
+    sfx.hop();
+  }
+  let cartTips = 0, camLift = 0, legPhase = 0;
+  function boardCart(sec) {
+    const lane = Math.max(-1, Math.min(1, Math.round(st.laneT)));
+    st.cart = { sec, lane, from: lane, hop: 1, clack: st.dist + 3 };
+    st.laneT = lane; st.slide = 0; stopScrape();
+    sec.cart.parked[lane + 1].visible = false; playerCart.visible = true;
+    sfx.board(); rumbleStart();
+    if (cartTips < 2) { cartTips++; toast('All aboard! Swipe to hop tracks'); }
+  }
+  function leaveCart() {
+    const k = st.cart; if (!k) return;
+    st.cart = null; playerCart.visible = false; playerCart.rotation.set(0, 0, 0);
+    k.sec.cart.left[k.lane + 1].visible = true;
+    st.laneT = k.lane; st.vy = Math.max(st.vy, 7); st.slide = 0;
+    rumbleStop(); sfx.jump();
+  }
+  function cartUpdate(sec, dt) {
+    const c = sec.cart;
+    if (!st.cart && st.dist >= c.board && st.dist < c.board + 3) boardCart(sec);
+    const k = st.cart; if (!k) return;
+    if (k.hop < 1) k.hop = Math.min(1, k.hop + dt / HOP);
+    if (st.dist >= k.clack) { k.clack += 5.5; sfx.clack(); }
+    if (st.dist >= c.exit) leaveCart();
+  }
+
+  let mineRides = 0;
+  const ENVIRONMENTS = [
+    { id: 'mine', width: CARTW, minDist: 600, minLen: 150, length: () => 200 + Math.floor(rand() * 40), chance: () => (mineRides === 0 ? 1 : 0.16), placed: () => { mineRides++; }, holes: planMine, build: buildMine, populate: populateMine },
+    { id: 'cave', width: CW, minDist: 450, minLen: 72, chance: (dist) => 0.35 + 0.25 * Math.min(1, dist / 1800), holes: makeHoles, build: buildCave, populate: populateCave },
+  ];
+
+  function supported(seg, d, x) {
+    // Whether there is something to stand on here; drop edges are a little forgiving.
+    for (const h of seg.holes || []) {
+      if (d > h.d0 + 0.35 && d < h.d1 - 0.35) return h.lanes.some((l) => Math.abs(x - l * LANE) < 0.8);
+    }
+    return true;
+  }
+
+  function addItem(seg, kind, lane, d, y) {
+    const x = lane * LANE;
+    let m;
+    if (kind === 'coin') m = addMesh(seg.group, geos.coin, mats.coin, x, y, -d);
+    else if (kind === 'scroll') { m = new THREE.Group(); m.add(new THREE.Mesh(geos.scroll, mats.scroll)); const a = new THREE.Mesh(geos.scrollEnd, mats.scrollEnd); a.position.x = 0.32; const b = a.clone(); b.position.x = -0.32; m.add(a, b); m.position.set(x, y, -d); seg.group.add(m); }
+    else if (kind === 'idol') { m = new THREE.Group(); const b = new THREE.Mesh(geos.idolBody, mats.idol); const hd = new THREE.Mesh(geos.idolHead, mats.idol); hd.position.y = 0.36; m.add(b, hd); m.position.set(x, y, -d); seg.group.add(m); }
+    else if (kind === 'magnet') {
+      m = new THREE.Group(); m.add(new THREE.Mesh(geos.magnet, mats.magnet));
+      for (const sx of [-0.3, 0.3]) { const t = new THREE.Mesh(geos.magnetTip, mats.steel); t.position.set(sx, -0.08, 0); m.add(t); }
+      m.position.set(x, y, -d); seg.group.add(m);
+    } else if (kind === 'pick') {
+      m = new THREE.Group();
+      const hd = new THREE.Mesh(geos.handle, mats.wood); m.add(hd);
+      // The head's two points droop towards the handle, like a real pick.
+      for (const side of [-1, 1]) { const c = new THREE.Mesh(geos.pickHead, mats.steel); c.rotation.z = side * -Math.PI / 2 - side * 0.3; c.position.set(side * 0.21, 0.4, 0); m.add(c); }
+      // A round collar where the head grips the handle, no wider than the head itself.
+      const eye = new THREE.Mesh(geos.pickEye, mats.steel); eye.position.y = 0.42; m.add(eye);
+      m.rotation.z = 0.5; m.position.set(x, y, -d); seg.group.add(m);
+    } else if (kind === 'anti') {
+      // Antivenom: a glass bottle of glowing green with a cork.
+      m = new THREE.Group();
+      const lq = new THREE.Mesh(geos.venom, mats.venom); lq.position.y = -0.05; m.add(lq);
+      m.add(new THREE.Mesh(geos.vial, mats.glass));
+      const nk = new THREE.Mesh(geos.vialNeck, mats.glass); nk.position.y = 0.24; m.add(nk);
+      const ck = new THREE.Mesh(geos.cork, mats.cork); ck.position.y = 0.33; m.add(ck);
+      m.rotation.z = -0.25; m.scale.setScalar(1.3); m.position.set(x, y, -d); seg.group.add(m);
+    }
+    else m = addMesh(seg.group, geos.gold, mats.gold, x, y, -d);
+    seg.items.push({ kind, lane, x, d, y, mesh: m, taken: false });
+  }
+
+  function coinLine(seg, lane, d0, n, gap) {
+    for (let i = 0; i < n; i++) {
+      const r = rand();
+      addItem(seg, r < 0.06 ? 'idol' : r < 0.16 ? 'scroll' : 'coin', lane, d0 + i * gap, 1.0);
+    }
+  }
+
+  function rock(g, geo, x, y, z, sx, sy, sz) {
+    const m = new THREE.Mesh(geo, rand() < 0.5 ? mats.rubble : mats.rubble2);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    g.add(m); return m;
+  }
+  function buildRubble(seg, d, ln, tall) {
+    // Fallen rock blocking one lane, bedded into the floor with debris round its foot.
+    // On a side lane it can be a tall heap from a collapse, slumped against the wall.
+    const g = new THREE.Group();
+    const rr = (a) => (rand() - 0.5) * a;
+    const x0 = ln * LANE;
+    const boulders = [geos.boulderA, geos.boulderB, geos.boulderC];
+    // Debris bed, half sunk into the floor.
+    for (let i = 0; i < 8; i++) { const k = 0.22 + rand() * 0.3; rock(g, geos.chunk, x0 + rr(1.9), k * 0.15, rr(1.9), k * 1.1, k * 0.7, k); }
+    if (!tall) {
+      const k = 0.9 + rand() * 0.35, sy = 0.75 + rand() * 0.45;
+      rock(g, pick(boulders), x0 + rr(0.25), 0.55 * k * sy, rr(0.2), k, k * sy, k * (0.8 + rand() * 0.2));
+      // A smaller stone leaning on it.
+      const k2 = 0.4 + rand() * 0.25;
+      rock(g, pick(boulders), x0 + (rand() < 0.5 ? -1 : 1) * (0.55 + rand() * 0.2), 0.45 * k2, rr(0.6) + 0.3, k2, k2 * 0.85, k2);
+    } else {
+      // Rocks stacked against the wall, getting higher towards it.
+      const side = ln;
+      const rows = [
+        { n: 3, from: 1.75, to: 3.1, y: 0.45, k: [0.75, 1.05] },
+        { n: 2, from: 2.35, to: 3.15, y: 1.35, k: [0.65, 0.9] },
+        { n: 2, from: 2.8, to: 3.25, y: 2.15, k: [0.5, 0.75] },
+      ];
+      if (rand() < 0.6) rows.push({ n: 1, from: 3.05, to: 3.3, y: 2.85, k: [0.4, 0.6] });
+      for (const row of rows) {
+        for (let i = 0; i < row.n; i++) {
+          const t = row.n === 1 ? 0.5 : i / (row.n - 1);
+          const k = row.k[0] + rand() * (row.k[1] - row.k[0]);
+          rock(g, pick(boulders), side * (row.from + (row.to - row.from) * t + rr(0.15)), row.y + rr(0.15), rr(1.3), k, k * (0.8 + rand() * 0.3), k);
+        }
+      }
+      // A slab that came down with it, leaning from the wall onto the heap.
+      const slab = new THREE.Mesh(geos.slab, mats.stone);
+      slab.scale.set(1.3, 1, 1.2);
+      slab.position.set(side * 2.4, 1.9, rr(0.6)); slab.rotation.set(rr(0.4), rr(0.5), side * (0.75 + rand() * 0.3));
+      g.add(slab);
+      // Loose stones trickled down the slope.
+      for (let i = 0; i < 5; i++) { const k = 0.25 + rand() * 0.25; rock(g, geos.chunk, side * (1.4 + rand() * 1.0), 0.15 + rand() * 0.5, rr(2.2), k, k * 0.8, k); }
+      // Sometimes a broken beam sticking out of the heap.
+      if (rand() < 0.5) { const b = new THREE.Mesh(geos.plank, mats.wood); b.scale.set(1.4, 1.6, 0.9); b.position.set(side * 2.2, 1.1, rr(0.4)); b.rotation.set(0.6 + rr(0.4), side * (0.9 + rr(0.4)), rr(0.3)); g.add(b); }
+    }
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    return g;
+  }
+
+  // Snakes slither from side to side across the tunnel floor. Their body
+  // follows the head's path, so it trails behind and can block two lanes.
+  const SNAKE_PARTS = 11;
+  function buildSnake(seg, d, diff) {
+    const g = new THREE.Group();
+    const parts = [];
+    for (let i = 0; i < SNAKE_PARTS; i++) {
+      const r = 0.21 - i * 0.012;
+      const m = new THREE.Mesh(geos.snakeBody, i % 3 === 1 ? mats.snakeBand : mats.snake);
+      m.scale.set(r * 1.25, r * 0.8, r); g.add(m); parts.push(m);
+    }
+    const head = new THREE.Group();
+    const hm = new THREE.Mesh(geos.snakeHead, mats.snake); hm.scale.set(1.35, 0.7, 1); head.add(hm);
+    for (const ez of [-0.12, 0.12]) { const e = new THREE.Mesh(geos.snakeEye, mats.snakeEye); e.position.set(0.16, 0.1, ez * 1.2); head.add(e); }
+    const tongue = new THREE.Mesh(geos.tongue, mats.tongue); tongue.position.set(0.38, 0, 0); head.add(tongue);
+    g.add(head);
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    const o = {
+      type: 'snake', d, lanes: [-1, 0, 1], mesh: g, parts, head, tongue,
+      amp: 3.1, speed: 1.1 + 0.9 * diff + rand() * 0.4, phase: rand() * Math.PI * 2, xs: new Array(SNAKE_PARTS + 1).fill(0), hissed: false,
+    };
+    placeSnake(o, 0);
+    return o;
+  }
+  function snakeX(o, t) { return o.amp * Math.sin(o.phase + t * o.speed / o.amp); }
+  function placeSnake(o, t) {
+    // Each part is where the head was a moment ago; the body waves as it goes.
+    const lag = 0.26 / o.speed;
+    for (let i = 0; i <= SNAKE_PARTS; i++) {
+      const tt = t - i * lag, x = snakeX(o, tt), z = Math.sin(tt * 9 + i * 0.8) * 0.22;
+      o.xs[i] = x;
+      if (i === 0) {
+        const dir = Math.cos(o.phase + tt * o.speed / o.amp) >= 0 ? 1 : -1;
+        o.head.position.set(x, 0.18, z); o.head.rotation.y = dir > 0 ? 0 : Math.PI;
+        o.tongue.visible = Math.sin(t * 13 + o.phase) > 0.3;
+      } else o.parts[i - 1].position.set(x, 0.15, z);
+    }
+  }
+  function animateSnakes(t) {
+    for (const seg of segs) for (const o of seg.obs) {
+      if (o.gone) continue;
+      if (o.type === 'snake') placeSnake(o, t); else if (o.type === 'scorpion') placeScorpion(o, t);
+    }
+  }
+
+  // Scorpions cross like snakes but in darts and pauses, tail raised over their
+  // back. Short, but the tail stands taller: jump high, or let it pass.
+  const scorpGeo = {
+    body: new THREE.DodecahedronGeometry(0.2, 0),
+    seg: new THREE.DodecahedronGeometry(0.1, 0),
+    leg: new THREE.BoxGeometry(0.04, 0.04, 0.32),
+    claw: new THREE.BoxGeometry(0.26, 0.06, 0.06),
+    pincer: new THREE.ConeGeometry(0.07, 0.2, 4),
+    sting: new THREE.ConeGeometry(0.06, 0.22, 4),
+  };
+  function buildScorpion(seg, d, diff) {
+    const g = new THREE.Group(), crit = new THREE.Group(); g.add(crit);
+    const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || crit).add(m); return m; };
+    // Facing +x: head and claws in front, abdomen behind, tail curling up and forward.
+    add(scorpGeo.body, mats.scorp, 0.08, 0.16, 0).scale.set(1.3, 0.55, 1);
+    for (let i = 0; i < 3; i++) add(scorpGeo.body, mats.scorp, -0.18 - i * 0.14, 0.15, 0).scale.set(0.75, 0.5, 0.9 - i * 0.12);
+    // The tail: a chain of overlapping segments along a curve that rises off the
+    // back and curls forward over it, each stretched and turned along the curve.
+    const tail = [];
+    const tailAt = (a) => [-0.52 - Math.sin(a) * 0.05 + (1 - Math.cos(a)) * 0.24, 0.18 + Math.sin(a) * 0.42];
+    const A_END = Math.PI * 0.75, N = 6;
+    for (let i = 0; i < N; i++) {
+      const a0 = i / N * A_END, a1 = (i + 1) / N * A_END, [x0, y0] = tailAt(a0), [x1, y1] = tailAt(a1);
+      const len = Math.hypot(x1 - x0, y1 - y0), th = 1 - i * 0.07;
+      const m = add(scorpGeo.seg, i % 2 ? mats.scorpLight : mats.scorp, (x0 + x1) / 2, (y0 + y1) / 2, 0);
+      m.scale.set(len * 0.75 / 0.1, 0.8 * th, 0.75 * th); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); tail.push(m);
+    }
+    // The stinger carries straight on from the tip of the tail.
+    const [ex, ey] = tailAt(A_END), [nx, ny] = tailAt(A_END + 0.05);
+    const dl = Math.hypot(nx - ex, ny - ey), ux = (nx - ex) / dl, uy = (ny - ey) / dl;
+    const sting = add(scorpGeo.sting, mats.sting, ex + ux * 0.1, ey + uy * 0.1, 0);
+    sting.rotation.z = Math.atan2(-ux, uy); sting.userData.y = sting.position.y;
+    const legs = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const l = add(scorpGeo.leg, mats.scorpLight, 0.12 - i * 0.12, 0.09, side * 0.2);
+      l.rotation.set(side * 0.5, (i - 1.5) * 0.25 * side, 0); l.position.z = side * 0.3; legs.push(l);
+    }
+    for (const side of [-1, 1]) {
+      add(scorpGeo.claw, mats.scorp, 0.36, 0.13, side * 0.13).rotation.y = side * -0.4;
+      add(scorpGeo.pincer, mats.scorpLight, 0.52, 0.13, side * 0.2).rotation.z = -Math.PI / 2;
+    }
+    crit.scale.setScalar(1.25);
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    const o = {
+      type: 'scorpion', d, lanes: [-1, 0, 1], mesh: g, crit, legs, tail, sting,
+      amp: 3.0, speed: 1.4 + 1.1 * diff + rand() * 0.5, phase: rand() * Math.PI * 2, xs: [0, 0, 0], hissed: false,
+    };
+    placeScorpion(o, 0);
+    return o;
+  }
+  function placeScorpion(o, t) {
+    // Dart and pause: time runs in surges, so it scuttles, stops, and goes again.
+    const tt = t + 0.16 * Math.sin(t * 5 + o.phase) * o.amp / o.speed;
+    const x = snakeX(o, tt), dir = snakeX(o, tt + 0.01) >= x ? 1 : -1;
+    o.crit.position.x = x; o.crit.rotation.y = dir > 0 ? 0 : Math.PI;
+    o.xs[0] = x + dir * 0.7; o.xs[1] = x; o.xs[2] = x - dir * 0.6;
+    o.legs.forEach((l, i) => { l.rotation.x = (i < 4 ? -0.5 : 0.5) + Math.sin(t * 22 + i * 1.7) * 0.35; });
+    o.sting.position.y = o.sting.userData.y + Math.sin(t * 3 + o.phase) * 0.015;
+  }
+
+  function buildArch(seg, d, covered) {
+    // A sagging support: a straight beam low across the tunnel on two posts,
+    // holding back a wall of dirt and rubble that fills the gap to the ceiling.
+    const g = new THREE.Group();
+    const rr = (a) => (rand() - 0.5) * a;
+    const beamY = 1.58, top = beamY + 0.2;
+    // Dirt wall: a rough face from the beam to the ceiling, edges kept straight.
+    const face = new THREE.PlaneGeometry(W + 0.7, H - top + 0.45, 7, 4); jitter(face, 0.35, 2);
+    const fm = new THREE.Mesh(face, mats.dirt); fm.userData.own = true;
+    fm.position.set(0, (top + H + 0.4) / 2, 0.05); g.add(fm);
+    const backFace = new THREE.PlaneGeometry(W + 0.7, H - top + 0.45, 5, 3); jitter(backFace, 0.3, 2);
+    const bm = new THREE.Mesh(backFace, mats.dirt); bm.userData.own = true;
+    bm.position.set(0, (top + H + 0.4) / 2, -0.5); bm.rotation.y = Math.PI; g.add(bm);
+    // Stones stuck in the dirt.
+    for (let i = 0; i < 10; i++) {
+      const k = 0.22 + rand() * 0.32;
+      rock(g, geos.chunk, rr(W - 0.8), top + 0.35 + rand() * (H - top - 0.7), 0.12 + rand() * 0.12, k, k * 0.8, k * 0.6);
+    }
+    // The beam, slightly sagging, and dirt spilling over its front edge.
+    const beam = new THREE.Mesh(geos.beam, mats.wood);
+    beam.scale.set((W + 0.3) / (W - 0.3), 0.95, 1.05);
+    beam.position.set(0, beamY, 0.05); beam.rotation.set(rr(0.04), rr(0.03), rr(0.035)); g.add(beam);
+    for (let i = 0; i < 7; i++) { const k = 0.18 + rand() * 0.18; rock(g, geos.chunk, rr(W - 0.6), top + 0.02, 0.22 + rand() * 0.1, k * 1.3, k * 0.6, k); }
+    // Posts under the beam ends, one of them often cracked and leaning.
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(geos.beamPost, mats.wood);
+      post.scale.set(0.95, (beamY - 0.2) / 0.5, 1.1);
+      post.position.set(side * (W / 2 - 0.3), (beamY - 0.2) / 2, 0.05);
+      post.rotation.z = side * (rand() < 0.4 ? 0.08 + rand() * 0.06 : rr(0.03));
+      g.add(post);
+      // Dirt and stones heaped at the foot of each post, outside the lanes.
+      for (let i = 0; i < 4; i++) { const k = 0.25 + rand() * 0.3; rock(g, geos.chunk, side * (W / 2 - 0.2 - rand() * 0.35), k * 0.25, rr(1.4) + 0.2, k * 1.2, k * 0.7, k); }
+    }
+    // A buried side: the dirt has slumped down to the floor as a ramp.
+    for (const ln of covered) {
+      const ramp = new THREE.PlaneGeometry(2.5, 2.6, 4, 4); jitter(ramp, 0.3, 2);
+      const m = new THREE.Mesh(ramp, mats.dirt); m.userData.own = true;
+      m.position.set(ln * LANE, beamY / 2 + 0.05, 0.75); m.rotation.x = -0.62; g.add(m);
+      for (let i = 0; i < 6; i++) { const k = 0.3 + rand() * 0.35; rock(g, pick([geos.chunk, geos.boulderA]), ln * LANE + rr(2.3), 0.2 + rand() * 1.2, 0.3 + rand() * 1.1, k, k * 0.8, k); }
+      for (const ex of [-1.2, 1.2]) { const k = 0.55 + rand() * 0.25; rock(g, geos.boulderB, ln * LANE + ex, 0.5 * k, 0.6 + rr(0.6), k, k * 0.9, k); }
+    }
+    g.position.set(0, 0, -d);
+    seg.group.add(g);
+    return g;
+  }
+
+  function populate(seg) {
+    const diff = Math.min(1, seg.startDist / 1800);
+    let d = seg.index === 0 ? 30 : 14;
+    const end = seg.L - 20;
+    for (const sec of seg.sections) if (sec.env.populate) sec.env.populate(seg, sec);
+    while (d < end) {
+      const sec = seg.sections.find((x) => d > x.a - 9 && d < x.b + 5);
+      if (sec) { d = sec.b + 6; continue; }
+      const r = rand();
+      if (diff > 0.12 && rand() < 0.1 + 0.15 * diff) {
+        // A snake or, further in, a scorpion crossing: jump it or time your lane.
+        seg.obs.push(diff > 0.25 && rand() < 0.45 ? buildScorpion(seg, d, diff) : buildSnake(seg, d, diff));
+      } else if (r < 0.26) {
+        // Fallen beam: jump.
+        const o = { type: 'beam', d, lanes: [-1, 0, 1], mesh: new THREE.Group() };
+        const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; b.rotation.z = (rand() - 0.5) * 0.08; o.mesh.add(b);
+        for (const s of [-1, 1]) { const p = new THREE.Mesh(geos.beamPost, mats.stone); p.position.set(s * (W / 2 - 0.5), 0.25, 0); o.mesh.add(p); }
+        o.mesh.position.set(0, 0, -d); seg.group.add(o.mesh); seg.obs.push(o);
+        const lane = pick([-1, 0, 1]);
+        addItem(seg, 'coin', lane, d - 2.2, 1.3); addItem(seg, 'coin', lane, d, 2.1); addItem(seg, 'coin', lane, d + 2.2, 1.3);
+      } else if (r < 0.48) {
+        // Low beam holding back a cave-in: slide under it. Later on, one side may be buried too.
+        let covered = [];
+        if (diff > 0.3 && rand() < 0.25 + 0.5 * diff) {
+          const side = rand() < 0.5 ? -1 : 1;
+          covered = diff > 0.7 && rand() < 0.4 ? [side, 0] : [side];
+        }
+        const free = [-1, 0, 1].filter((l) => !covered.includes(l));
+        seg.obs.push({ type: 'arch', d, lanes: free, mesh: buildArch(seg, d, covered) });
+        for (const ln of covered) seg.obs.push({ type: 'heap', d, lanes: [ln], mesh: seg.obs[seg.obs.length - 1].mesh });
+        addItem(seg, 'coin', pick(free), d, 0.55);
+      } else if (r < 0.86) {
+        // Rubble blocking one or two lanes: change lane.
+        const two = rand() < 0.25 + 0.45 * diff;
+        const lanes = [-1, 0, 1].sort(() => rand() - 0.5).slice(0, two ? 2 : 1);
+        for (const ln of lanes) {
+          const tall = ln !== 0 && rand() < 0.45 + 0.4 * diff;
+          seg.obs.push({ type: 'rubble', d, lanes: [ln], mesh: buildRubble(seg, d, ln, tall) });
+        }
+        const free = [-1, 0, 1].filter((l) => !lanes.includes(l));
+        coinLine(seg, pick(free), d - 6, 4, 2);
+      } else {
+        coinLine(seg, pick([-1, 0, 1]), d - 4, 5, 2);
+      }
+      const gap = 21 - 8 * diff + rand() * 6;
+      const pr = rand(), md = d + gap / 2;
+      if (pr < (diff > 0.12 ? 0.115 : 0.1) && md < end && !inSection(seg, md, 2)) {
+        addItem(seg, pr < 0.055 ? 'gold' : pr < 0.085 ? 'magnet' : pr < 0.1 ? 'pick' : 'anti', pick([-1, 0, 1]), md, 1.2);
+      }
+      d += gap;
+    }
+  }
+
+  function disposeSegment(seg) {
+    scene.remove(seg.group);
+    seg.group.traverse((o) => { if (o.userData.own && o.geometry) o.geometry.dispose(); });
+    for (const f of seg.flames) { const i = flames.indexOf(f); if (i >= 0) flames.splice(i, 1); }
+  }
+
+  function resetWorld() {
+    for (const s of segs) disposeSegment(s);
+    segs = []; history = []; segCount = 0; totalLen = dbg() ? dbg().start : 0; mineRides = 0;
+    for (let i = 0; i < 4; i++) makeSegment();
+  }
+
+  // ---------- Game state ----------
+  const st = {
+    mode: 'menu', seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11,
+    run: 0, artifacts: 0, points: 0, shield: 0, magnet: 0, pick: 0, anti: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, time: 0, dead: 0, cart: null,
+  };
+  function cur() { return segs[st.seg]; }
+  function worldPos(seg, d, lat) { const rh = (seg.h + 1) % 4; return [seg.sx + DX[seg.h] * d + DX[rh] * lat, seg.sz + DZ[seg.h] * d + DZ[rh] * lat]; }
+  const score = () => Math.floor(st.run) + st.points;
+
+  function newRun() {
+    resetWorld();
+    Object.assign(st, { seg: 0, dist: 0, laneT: 0, laneX: 0, y: 0, vy: 0, slide: 0, speed: 11, run: 0, artifacts: 0, points: 0, shield: 0, magnet: 0, pick: 0, anti: 0, turnQueued: 0, rush: 0, turnBonus: 0, camRush: 0, falling: 0, voidFall: 0, yaw: 0, camYaw: 0, dead: 0, cart: null });
+    st.run = dbg() ? dbg().start : 0;
+    playerCart.visible = false; playerCart.rotation.set(0, 0, 0); rumbleStop();
+    rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0);
+    updateHud(); $('shield').hidden = true; $('magnet').hidden = true; $('pickBadge').hidden = true; $('antiBadge').hidden = true; shieldMesh.visible = false;
+  }
+
+  function start() {
+    initAudio();
+    newRun();
+    closeAllCards();
+    $('hud').hidden = false;
+    st.mode = 'play';
+    musicStart(true);
+    canvas.focus && canvas.focus();
+  }
+  function pause() {
+    if (st.mode !== 'play') return;
+    st.mode = 'paused';
+    stopScrape(); rumbleStop(); musicStop(false);
+    $('pauseInfo').textContent = Math.floor(st.run) + ' m · ' + st.artifacts + ' artifacts';
+    openCard($('pauseCard'));
+  }
+  function resume() { initAudio(); closeCard($('pauseCard')); st.mode = 'play'; musicStart(false); if (st.cart) rumbleStart(); }
+  function toMenu() { musicStop(false); rumbleStop(); closeAllCards(); $('hud').hidden = true; $('shield').hidden = true; $('pickBadge').hidden = true; $('antiBadge').hidden = true; st.mode = 'menu'; showBest(); openCard($('startCard')); }
+
+  function gameOver(reason) {
+    if (st.mode !== 'play') return;
+    if (dbg() && dbg().god) { survive(); return; }
+    st.mode = 'over';
+    stopScrape(); rumbleStop();
+    musicStop(true);
+    const s = score();
+    const isBest = !dbg() && (!best || s > best.score);
+    if (isBest) { best = { v: 1, score: s, distance: Math.floor(st.run), artifacts: st.artifacts, date: new Date().toISOString().slice(0, 10) }; save(KEY_BEST, best); }
+    $('overReason').textContent = reason;
+    $('oDist').textContent = Math.floor(st.run); $('oArt').textContent = st.artifacts; $('oScore').textContent = s;
+    $('newBest').hidden = !isBest || s === 0;
+    $('oBest').textContent = best ? 'Best: ' + best.score + ' (' + best.distance + ' m, ' + best.artifacts + ' artifacts)' : '';
+    hideTurnHint();
+    setTimeout(() => { if (st.mode === 'over') openCard($('overCard')); }, 650);
+  }
+
+  // ---------- Debug mode ----------
+  // Tap the title five times (or open with "debug" in the address) for a panel
+  // that starts runs further in, forces an environment, and can turn off dying.
+  function survive() {
+    const s = cur();
+    st.dead = 0; st.slide = 0; toast('Debug: you would have died');
+    if (st.falling) { st.falling = 0; st.y = 0; st.vy = 0; st.dist = s.L; st.turnQueued = s.turn; doTurn(); return; }
+    if (st.voidFall) {
+      st.voidFall = 0; st.y = 0; st.vy = 0;
+      const ms = mineSec(s);
+      const holes = (s.holes || []).concat(ms && st.cart ? ms.cart.gaps.filter((g) => g.lane === st.cart.lane) : []);
+      const h = holes.find((x) => st.dist > x.d0 - 2 && st.dist < x.d1 + 2);
+      if (h) st.dist = h.d1 + 0.6;
+      return;
+    }
+    for (const o of s.obs) if (Math.abs(o.d - st.dist) < 1.5) { o.gone = true; o.mesh.visible = false; }
+  }
+  function skipTunnel() {
+    if (st.mode !== 'play') return;
+    const s = cur();
+    if (st.cart) leaveCart();
+    st.run += Math.max(0, s.L - st.dist);
+    Object.assign(st, { falling: 0, voidFall: 0, y: 0, vy: 0, slide: 0, rush: 0, turnBonus: 0, dist: s.L, turnQueued: s.turn });
+    doTurn();
+  }
+  function syncDebug() {
+    const d = settings.debug;
+    $('debugPanel').hidden = !d.on;
+    $('skipBtn').hidden = !d.on;
+    for (const [id, v] of [['dbgStart', String(d.start)], ['dbgEnv', d.env]]) {
+      for (const btn of $(id).querySelectorAll('button')) btn.setAttribute('aria-checked', btn.dataset.v === v);
+    }
+    $('dbgGod').checked = d.god;
+  }
+  $('dbgStart').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.debug.start = Number(b.dataset.v); save(KEY_SETTINGS, settings); syncDebug(); newRun(); });
+  $('dbgEnv').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.debug.env = b.dataset.v; save(KEY_SETTINGS, settings); syncDebug(); newRun(); });
+  $('dbgGod').addEventListener('change', (e) => { settings.debug.god = e.target.checked; save(KEY_SETTINGS, settings); });
+  $('skipBtn').addEventListener('click', () => skipTunnel());
+  let titleTaps = [];
+  document.querySelector('#startCard h1').addEventListener('click', () => {
+    const now = performance.now();
+    titleTaps = titleTaps.filter((t) => now - t < (settings.debug.on ? 450 : 3000)).concat([now]);
+    if (titleTaps.length < (settings.debug.on ? 2 : 5)) return; // five taps to turn it on, a double tap to leave
+    titleTaps = [];
+    settings.debug.on = !settings.debug.on; save(KEY_SETTINGS, settings); syncDebug(); newRun(); showBest();
+    toast(settings.debug.on ? 'Debug mode on' : 'Debug mode off');
+  });
+  syncDebug();
+
+  function showBest() {
+    $('bestLine').textContent = best ? 'Best run: ' + best.score + ' points, ' + best.distance + ' m, ' + best.artifacts + ' artifacts' : 'No runs yet. The tunnel is waiting.';
+    $('resetBtn').hidden = !best;
+    $('resetBtn').textContent = 'Reset best score'; resetArmed = false;
+  }
+  let resetArmed = false, resetTimer = 0;
+  $('resetBtn').addEventListener('click', () => {
+    if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Tap again to reset'; clearTimeout(resetTimer); resetTimer = setTimeout(showBest, 3000); return; }
+    try { localStorage.removeItem(KEY_BEST); } catch (e) { /* ignore */ }
+    best = null; showBest(); toast('Best score cleared');
+  });
+
+  // ---------- HUD ----------
+  let lastHud = '';
+  function updateHud() {
+    const s = Math.floor(st.run) + '|' + st.artifacts + '|' + score();
+    if (s === lastHud) return; lastHud = s;
+    $('hDist').textContent = Math.floor(st.run) + ' m';
+    $('hArt').textContent = st.artifacts;
+    $('hScore').textContent = score();
+  }
+  let toastTimer = 0;
+  function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1100); }
+  let hintShown = false;
+  function showTurnHint(dir) { if (hintShown) return; hintShown = true; const el = $('turnHint'); el.textContent = dir > 0 ? '↱' : '↰'; el.classList.add('show'); }
+  function hideTurnHint() { if (!hintShown) return; hintShown = false; $('turnHint').classList.remove('show'); }
+
+  // ---------- Input ----------
+  const TURN_WINDOW = 12;
+  function inTurnWindow() { const s = cur(); return s && st.dist > s.L - TURN_WINDOW && st.dist <= s.L + 1.6; }
+  function steer(dir) {
+    if (st.mode !== 'play' || st.falling || st.voidFall) return;
+    if (st.cart) { cartHop(dir); return; }
+    const s = cur();
+    if (inTurnWindow() && dir === s.turn) {
+      if (!st.turnQueued) {
+        st.turnQueued = dir;
+        // Swiping early rushes the explorer round the bend, for points. Only
+        // before the corner opens up beside you: once you're in it, it's not early.
+        const left = s.L - st.dist;
+        if (left > W / 2 + 0.5) { st.rush = 1; st.turnBonus = Math.round(10 + 40 * Math.min(1, (left - W / 2) / (TURN_WINDOW - W / 2))); sfx.rush(); }
+      }
+      return;
+    }
+    const nl = Math.max(-1, Math.min(1, st.laneT + dir));
+    if (nl !== st.laneT) { st.laneT = nl; sfx.lane(); }
+  }
+  function jump() {
+    if (st.mode !== 'play' || st.falling) return;
+    if (st.y <= 0.001 && !st.voidFall) { st.vy = 8.6; st.slide = 0; stopScrape(); sfx.jump(); }
+  }
+  function slide() {
+    if (st.mode !== 'play' || st.falling || st.cart) return;
+    if (st.y > 0.001) st.vy = -16; // drop fast, then slide
+    st.slide = 0.8; sfx.slide();
+  }
+
+  // Swipes chain without lifting the finger: after each one the start point
+  // moves to where the finger is, so a zigzag or an L gives several moves.
+  // Overshoot in the same direction is soaked up; going on further in it
+  // (another ~100 px) counts as a repeat, e.g. two lanes in one stroke.
+  let sw = null;
+  const SWIPE = 24, NEXT = 40, REPEAT = 100; // px: first swipe, each chained one, a repeat in the same direction
+  function fire(ux, uy) { if (ux) steer(ux); else if (uy < 0) jump(); else slide(); }
+  canvas.addEventListener('pointerdown', (e) => {
+    initAudio();
+    sw = { id: e.pointerId, x: e.clientX, y: e.clientY, ux: 0, uy: 0, run: 0 };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!sw || sw.id !== e.pointerId) return;
+    let dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (sw.ux || sw.uy) {
+      // Movement further along the last swipe drags the start point with it.
+      const along = dx * sw.ux + dy * sw.uy;
+      const side = Math.abs(dx * sw.uy - dy * sw.ux);
+      if (along > 0) {
+        // A wobble sideways while still going the same way is absorbed too.
+        if (side <= along) { sw.x = e.clientX; sw.y = e.clientY; } else { sw.x += along * sw.ux; sw.y += along * sw.uy; }
+        sw.run += along;
+        dx = e.clientX - sw.x; dy = e.clientY - sw.y;
+        if (sw.run >= REPEAT) { sw.run = 0; fire(sw.ux, sw.uy); }
+      }
+    }
+    if (Math.hypot(dx, dy) < (sw.ux || sw.uy ? NEXT : SWIPE)) return;
+    const h = Math.abs(dx) > Math.abs(dy);
+    sw.ux = h ? Math.sign(dx) : 0; sw.uy = h ? 0 : Math.sign(dy);
+    sw.x = e.clientX; sw.y = e.clientY; sw.run = 0;
+    fire(sw.ux, sw.uy);
+  });
+  const endSwipe = (e) => { if (sw && sw.id === e.pointerId) sw = null; };
+  canvas.addEventListener('pointerup', endSwipe);
+  canvas.addEventListener('pointercancel', endSwipe);
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (st.mode === 'play') {
+      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { steer(-1); e.preventDefault(); }
+      else if (k === 'ArrowRight' || k === 'd' || k === 'D') { steer(1); e.preventDefault(); }
+      else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') { jump(); e.preventDefault(); }
+      else if (k === 'ArrowDown' || k === 's' || k === 'S') { slide(); e.preventDefault(); }
+      else if (k === 'p' || k === 'P' || k === 'Escape') { pause(); e.preventDefault(); }
+      else if ((k === 'n' || k === 'N') && dbg()) { skipTunnel(); e.preventDefault(); }
+    } else if (st.mode === 'paused' && (k === 'p' || k === 'P' || k === 'Escape')) { resume(); e.preventDefault(); }
+    else if (st.mode === 'viewer') {
+      if (k === 'ArrowLeft') viewerShow(viewer.i - 1); else if (k === 'ArrowRight') viewerShow(viewer.i + 1); else if (k === 'Escape') viewerClose(); else return;
+      e.preventDefault();
+    }
+  });
+
+  // Controls / Items segmented control (both panels share one grid cell so the card doesn't jump)
+  const tabs = [[$('tabControls'), $('panelControls')], [$('tabItems'), $('panelItems')]];
+  function selectTab(n) {
+    tabs.forEach(([t, p], i) => {
+      const on = i === n;
+      t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+      p.classList.toggle('off', !on); p.setAttribute('aria-hidden', !on);
+    });
+  }
+  tabs.forEach(([t], i) => {
+    t.addEventListener('click', () => selectTab(i));
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault(); e.stopPropagation();
+      const n = (i + 1) % 2; selectTab(n); tabs[n][0].focus();
+    });
+  });
+  $('playBtn').addEventListener('click', start);
+  $('againBtn').addEventListener('click', start);
+  $('restartBtn').addEventListener('click', start);
+  $('pauseBtn').addEventListener('click', () => { initAudio(); pause(); });
+  $('resumeBtn').addEventListener('click', resume);
+  $('menuBtn').addEventListener('click', toMenu);
+  $('overMenuBtn').addEventListener('click', toMenu);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pause();
+      if (ac && master) { master.gain.setTargetAtTime(0, ac.currentTime, 0.01); setTimeout(() => { if (document.hidden && ac) ac.suspend().catch(() => {}); }, 60); }
+    } else if (ac && master && ac.state === 'running') master.gain.setTargetAtTime(0.4, ac.currentTime, 0.02);
+  });
+
+  // ---------- Update ----------
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function angleLerp(a, b, t) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
+
+  function doTurn() {
+    const s = cur();
+    const next = segs[st.seg + 1];
+    // Keep the explorer where they are: convert to the new tunnel's frame.
+    const [px, pz] = worldPos(s, st.dist, st.laneX);
+    const rx = px - next.sx, rz = pz - next.sz;
+    const nrh = (next.h + 1) % 4;
+    st.dist = rx * DX[next.h] + rz * DZ[next.h];
+    st.laneX = rx * DX[nrh] + rz * DZ[nrh];
+    st.laneT = 0;
+    st.seg++;
+    st.turnQueued = 0;
+    st.rush = 0; st.camRush = 0.5;
+    if (st.turnBonus) { st.points += st.turnBonus; toast('Quick turn +' + st.turnBonus); sfx.bonus(); st.turnBonus = 0; }
+    st.yaw = -next.h * Math.PI / 2;
+    hideTurnHint();
+    sfx.turn();
+    // Keep a few tunnels ahead, drop the ones well behind.
+    makeSegment();
+    while (st.seg > 1) { disposeSegment(segs.shift()); st.seg--; }
+  }
+
+  function collide(s) {
+    const half = st.slide > 0 ? 0.45 : 0.9;
+    for (const o of s.obs) {
+      if (o.gone) continue;
+      const dd = o.d - st.dist;
+      const critter = o.type === 'snake' || o.type === 'scorpion';
+      if (critter && !o.hissed && dd > 0 && dd < 14) { o.hissed = true; o.type === 'snake' ? sfx.hiss() : sfx.click(); }
+      if (Math.abs(dd) > 0.65) continue;
+      if (critter) {
+        // Stepped on (or stung) if a foot comes down on any part of it.
+        if (st.y > (o.type === 'snake' ? 0.35 : 0.6) || !o.xs.some((x) => Math.abs(x - st.laneX) < 0.5)) continue;
+        const name = o.type === 'snake' ? 'Snake' : 'Scorpion';
+        if (st.shield > 0) { o.gone = true; o.mesh.visible = false; sfx.smash(); toast(name + ' scared off!'); continue; }
+        if (st.anti) { st.anti = 0; $('antiBadge').hidden = true; o.gone = true; o.mesh.visible = false; sfx.cure(); toast(name + ' bite! Antivenom saved you'); continue; }
+        sfx.crash(); st.dead = 1;
+        gameOver(o.type === 'snake' ? 'You stepped on a snake. Jump over it, or wait for it to pass your lane.' : 'A scorpion stung you. Jump high over it, or wait for it to scuttle past.');
+        return;
+      }
+      const laneHit = o.lanes.some((l) => Math.abs(st.laneX - l * LANE) < 1.15);
+      if (!laneHit) continue;
+      let hit = false, why = '';
+      if (o.type === 'beam' && st.y < 0.72) { hit = true; why = 'You tripped over a fallen beam. Swipe up to jump.'; }
+      else if (o.type === 'arch' && st.slide <= 0 && st.y + half * 2 > 1.3) { hit = true; why = 'You hit a low beam. Swipe down to slide.'; }
+      else if (o.type === 'rubble') { hit = true; why = st.cart ? 'Your cart hit a rockfall on the track. Swipe to hop onto a clear track.' : 'You ran into fallen rubble. Swipe sideways to dodge.'; }
+      else if (o.type === 'heap') { hit = true; why = 'That side had caved in. Move to the free side, then slide.'; }
+      if (!hit) continue;
+      if (st.shield > 0) {
+        for (const q of s.obs) if (q.mesh === o.mesh) q.gone = true; o.mesh.visible = false; sfx.smash(); toast('Smashed!');
+      } else if (st.pick) {
+        st.pick = 0; $('pickBadge').hidden = true;
+        for (const q of s.obs) if (q.mesh === o.mesh) q.gone = true; o.mesh.visible = false;
+        sfx.pickSmash(); toast('Pickaxe smashed it, and broke');
+      } else {
+        sfx.crash();
+        st.dead = 1;
+        gameOver(why);
+        return;
+      }
+    }
+  }
+
+  const POINTS = { coin: 5, scroll: 15, idol: 25, gold: 50, magnet: 20, pick: 20, anti: 20 };
+  const pops = [];
+  function collect(s) {
+    const py = st.y + (st.slide > 0 ? 0.45 : 0.95);
+    for (const it of s.items) {
+      if (it.taken) continue;
+      if (Math.abs(it.d - st.dist) > 0.9) continue;
+      if (Math.abs(st.laneX - it.x) > 1.0) continue;
+      if (Math.abs(it.y - py) > 1.3) continue;
+      take(it, 0.16);
+    }
+    // The magnet pulls in treasure ahead in every lane.
+    if (st.magnet > 0) {
+      for (const it of s.items) {
+        if (it.taken || !ARTIFACTS[it.kind]) continue;
+        const dd = it.d - st.dist;
+        if (dd > -0.5 && dd < 9) take(it, 0.3);
+      }
+    }
+  }
+
+  const ARTIFACTS = { coin: 1, scroll: 1, idol: 1 };
+  function take(it, dur) {
+    it.taken = true; st.points += POINTS[it.kind];
+    if (it.kind === 'gold') { st.shield = 6; shieldMesh.visible = true; $('shield').hidden = false; sfx.gold(); toast('Golden idol: shield!'); }
+    else if (it.kind === 'magnet') { st.magnet = 8; $('magnet').hidden = false; sfx.magnet(); toast('Magnet!'); }
+    else if (it.kind === 'pick') {
+      if (st.pick) { st.points += 25; sfx.coin(); toast('Already carrying one: +25'); }
+      else { st.pick = 1; $('pickBadge').hidden = false; sfx.pickup(); toast('Pickaxe: smashes one obstacle'); }
+    } else if (it.kind === 'anti') {
+      if (st.anti) { st.points += 25; sfx.coin(); toast('Already carrying one: +25'); }
+      else { st.anti = 1; $('antiBadge').hidden = false; sfx.pickup(); toast('Antivenom: survives one bite'); }
+    } else { st.artifacts++; sfx[it.kind](); }
+    // Fly into the explorer, shrinking and fading, so nothing passes behind them.
+    const own = [];
+    it.mesh.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; own.push(o.material); } });
+    pops.push({ m: it.mesh, t: 0, mats: own, dur });
+  }
+
+  const popTarget = new THREE.Vector3();
+  function animatePops(dt) {
+    for (let i = pops.length - 1; i >= 0; i--) {
+      const p = pops[i]; p.t += dt;
+      const k = Math.min(1, p.t / (p.dur || 0.16));
+      if (p.m.parent) {
+        popTarget.set(player.position.x, player.position.y + (st.slide > 0 ? 0.5 : 1.15), player.position.z);
+        p.m.parent.worldToLocal(popTarget);
+        p.m.position.lerp(popTarget, Math.min(1, dt * (p.dur > 0.2 ? 14 : 28)));
+      }
+      const sc = Math.max(0.01, 1 - (p.dur > 0.2 ? k * k : k) * 0.95); p.m.scale.set(sc, sc, sc);
+      for (const m of p.mats) m.opacity = 1 - k;
+      if (k >= 1) { p.m.visible = false; for (const m of p.mats) m.dispose(); pops.splice(i, 1); }
+    }
+  }
+
+  function update(dt) {
+    st.time += dt;
+    for (const f of flames) { const k = 0.85 + Math.sin(st.time * 13 + f.userData.phase) * 0.12 + Math.sin(st.time * 7.3 + f.userData.phase * 2) * 0.08; f.scale.set(k, k * 1.1, k); }
+    for (const s of segs) for (const it of s.items) if (!it.taken) { it.mesh.rotation.y += dt * 3; }
+    if (st.mode !== 'paused') animateSnakes(st.time);
+
+    if (st.mode === 'play') {
+      const s = cur();
+      st.speed = Math.min(25, 11 + st.run / 110);
+      const step = st.speed * dt * (st.rush ? 2.6 : st.cart ? 1.15 : 1);
+      st.dist += step; st.run += step;
+
+      // Minecart: boarding, switches and hopping out.
+      const ms = mineSec(s);
+      if (ms && !st.voidFall && !st.falling) cartUpdate(ms, dt);
+      // Lanes (in the cart, the rails decide).
+      if (st.cart) st.laneX = cartX(st.cart, st.dist);
+      else st.laneX = lerp(st.laneX, st.laneT * laneSpacing(s), 1 - Math.exp(-dt * 14));
+      // Jump and slide.
+      const solid = supported(cur(), st.dist, st.laneX) && !(st.cart && cartOverGap(st.cart, st.dist));
+      if (st.voidFall || st.y > 0 || st.vy > 0 || !solid) {
+        st.vy -= (st.voidFall ? 30 : 24) * dt;
+        const ny = st.y + st.vy * dt;
+        if (ny <= 0 && solid && !st.voidFall) { st.y = 0; st.vy = 0; }
+        else { st.y = ny; if (ny < -0.3) { st.voidFall = 1; hideTurnHint(); } }
+      }
+      if (st.voidFall && st.y < -2.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver(st.cart ? 'Your cart dropped through a broken track. Swipe up to jump the gaps.' : 'You fell into the dark. Jump the gaps and keep to the planks and ledges.'); }
+      if (st.slide > 0) st.slide = Math.max(0, st.slide - dt);
+      if (st.magnet > 0) { st.magnet = Math.max(0, st.magnet - dt); $('magnetBar').style.transform = 'scaleX(' + (st.magnet / 8) + ')'; if (st.magnet === 0) $('magnet').hidden = true; }
+      if (st.shield > 0) { st.shield = Math.max(0, st.shield - dt); $('shieldBar').style.transform = 'scaleX(' + (st.shield / 6) + ')'; if (st.shield === 0) { shieldMesh.visible = false; $('shield').hidden = true; } }
+
+      // Corners.
+      if (!st.falling) {
+        if (st.dist > s.L - TURN_WINDOW) showTurnHint(s.turn);
+        if (st.turnQueued && st.dist >= s.L) doTurn();
+        else if (st.dist > s.L + 1.6) { st.falling = 1; hideTurnHint(); }
+      }
+      if (st.falling) {
+        const s2 = cur();
+        if (s2.end === 'chasm') {
+          if (st.dist > s2.L + W / 2 - 0.3) { st.vy -= 30 * dt; st.y += st.vy * dt; }
+          if (st.y < -1.5 && !st.dead) { st.dead = 1; sfx.fall(); gameOver('You missed the turn and fell into the chasm. Swipe toward the arrow at a corner.'); }
+        } else if (s2.end === 'wall' && st.dist > s2.L + W / 2 - 0.8) {
+          st.dist = s2.L + W / 2 - 0.8; st.dead = 1; sfx.crash();
+          gameOver('You missed the turn and ran into the wall. Swipe toward the arrow at a corner.');
+        } else if (s2.end === 'spikes' && st.dist > s2.L + W / 2 + 0.5) {
+          st.dist = s2.L + W / 2 + 0.5; st.dead = 1; sfx.spikes();
+          gameOver('You missed the turn and ran onto the spikes. Swipe toward the arrow at a corner.');
+        }
+      } else if (!st.voidFall) {
+        collide(cur());
+        collect(cur());
+      }
+      updateHud();
+    } else if (st.mode === 'over' && st.voidFall) {
+      st.dist += st.speed * dt * 0.4; st.vy -= 30 * dt; st.y += st.vy * dt;
+    } else if (st.mode === 'over' && st.falling && cur().end === 'chasm') {
+      st.dist += st.speed * dt * 0.5; st.vy -= 30 * dt; st.y += st.vy * dt;
+    }
+
+    // Place the explorer.
+    const s = cur();
+    if (s) {
+      const [px, pz] = worldPos(s, st.dist, st.laneX);
+      player.position.set(px, st.y, pz);
+      st.yaw = -s.h * Math.PI / 2;
+      player.rotation.y = angleLerp(player.rotation.y, st.yaw, 1 - Math.exp(-dt * 16));
+      const running = st.mode === 'play' && st.y > -0.05;
+      // Stride phase advances by the current rate, so speeding up never makes the legs jump.
+      legPhase += dt * (6 + st.speed * 0.45);
+      const ph = legPhase;
+      const swing = running && st.y <= 0 && st.slide <= 0 ? Math.sin(ph) * 0.9 : (st.y > 0 ? 0.5 : 0);
+      legL.rotation.x = swing; legR.rotation.x = -swing;
+      armL.rotation.x = -swing * 0.8;
+      armR.rotation.x = st.slide > 0 ? -0.9 : 0.7 - swing * 0.25;
+      rig.rotation.x = lerp(rig.rotation.x, st.slide > 0 ? 1.2 : (st.dead && (!st.falling || cur().end !== 'chasm') ? -1.25 : 0), 1 - Math.exp(-dt * 18));
+      rig.rotation.z = lerp(rig.rotation.z, st.rush ? -cur().turn * 0.3 : 0, 1 - Math.exp(-dt * 14));
+      armL.rotation.x = st.slide > 0 ? -1.6 : armL.rotation.x;
+      rig.position.y = st.slide > 0 ? 0.22 : (running && !reduceMotion ? Math.abs(Math.sin(ph)) * 0.08 : 0);
+      if (st.cart) {
+        // Standing in the cart, hands on the rim, leaning into hops.
+        const k = st.cart, sw = k.hop < 1 ? (k.lane - k.from) * Math.sin(Math.PI * k.hop) : 0;
+        legL.rotation.x = 0; legR.rotation.x = 0;
+        armL.rotation.x = -0.75; armR.rotation.x = 0.35;
+        rig.rotation.x = -0.06; rig.position.y = 0.42;
+        rig.rotation.z = lerp(rig.rotation.z, -sw * 0.25, 1 - Math.exp(-dt * 10));
+        playerCart.rotation.z = -sw * 0.08 + (reduceMotion ? 0 : Math.sin(st.time * 19) * 0.012);
+      }
+      lanternLight.intensity = (isDarkNow ? 1.2 : 0.8) + (reduceMotion ? 0 : Math.sin(st.time * 11) * 0.08);
+
+      // Camera.
+      st.camRush = Math.max(0, st.camRush - dt);
+      st.camYaw = angleLerp(st.camYaw, st.yaw, 1 - Math.exp(-dt * (st.camRush > 0 ? 16 : 10)));
+      const fx = -Math.sin(st.camYaw), fz = -Math.cos(st.camYaw);
+      camLift = lerp(camLift, st.cart ? 0.9 : 0, 1 - Math.exp(-dt * 3)); // see over the cart
+      const cy = Math.max(st.y, 0) * 0.5 + camLift;
+      const back = st.mode === 'menu' ? 5.2 : 6.2;
+      camera.position.set(px - fx * back - (st.laneX * 0.25) * Math.cos(st.camYaw), 3.3 + cy, pz - fz * back + (st.laneX * 0.25) * Math.sin(st.camYaw));
+      camera.lookAt(px + fx * 8, 1.3 + cy * 0.6, pz + fz * 8);
+    }
+    animatePops(dt);
+  }
+
+
+  // ---------- Model viewer (debug) ----------
+  // Every model on its own on a turntable, to check how it looks up close.
+  const viewer = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(38, 1, 0.05, 200), holder: new THREE.Group(), i: 0, yaw: 0.7, pitch: 0.3, zoom: 1, r: 1, anim: null, ptrs: new Map(), pinch: 0, idle: 0 };
+  viewer.scene.background = new THREE.Color(0x1a120c);
+  viewer.scene.add(new THREE.HemisphereLight(0xffe6c0, 0x2a1a10, 0.85), viewer.holder);
+  { const l = new THREE.DirectionalLight(0xfff0d8, 0.9); l.position.set(3, 6, 4); viewer.scene.add(l); const l2 = new THREE.DirectionalLight(0xffb070, 0.35); l2.position.set(-4, 2, -3); viewer.scene.add(l2); }
+  const viewerFloor = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), mats.floor);
+  viewer.scene.add(viewerFloor);
+  const fakeSeg = () => ({ group: new THREE.Group(), items: [], obs: [], flames: [] });
+  const itemModel = (kind) => () => { const f = fakeSeg(); addItem(f, kind, 0, 0, 0); return { obj: f.group }; };
+  const MODELS = [
+    ['Pickaxe', itemModel('pick')],
+    ['Antivenom', itemModel('anti')],
+    ['Magnet', itemModel('magnet')],
+    ['Golden idol', itemModel('gold')],
+    ['Idol', itemModel('idol')],
+    ['Scroll', itemModel('scroll')],
+    ['Coin', itemModel('coin')],
+    ['Explorer', () => { const g = new THREE.Group(), r = rig.clone(); r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); g.add(r); return { obj: g }; }],
+    ['Minecart', () => ({ obj: buildCart() })],
+    ['Snake', () => { const f = fakeSeg(), o = buildSnake(f, 0, 0.5); return { obj: f.group, anim: (t) => { placeSnake(o, t); o.mesh.position.x = -o.xs[6]; } }; }],
+    ['Scorpion', () => { const f = fakeSeg(), o = buildScorpion(f, 0, 0.5); return { obj: f.group, anim: (t) => { placeScorpion(o, t); o.crit.position.x = 0; } }; }],
+    ['Rubble', () => { const f = fakeSeg(); buildRubble(f, 0, 0, false); return { obj: f.group }; }],
+    ['Rubble heap', () => { const f = fakeSeg(); buildRubble(f, 0, 1, true); return { obj: f.group }; }],
+    ['Fallen beam', () => {
+      const g = new THREE.Group(); const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; g.add(b);
+      for (const sd of [-1, 1]) { const q = new THREE.Mesh(geos.beamPost, mats.stone); q.position.set(sd * (W / 2 - 0.5), 0.25, 0); g.add(q); }
+      return { obj: g };
+    }],
+    ['Low beam', () => { const f = fakeSeg(); buildArch(f, 0, []); return { obj: f.group }; }],
+    ['Low beam, side caved in', () => { const f = fakeSeg(); buildArch(f, 0, [-1]); return { obj: f.group }; }],
+  ];
+  function viewerShow(i) {
+    viewer.i = (i + MODELS.length) % MODELS.length;
+    viewer.holder.traverse((o) => { if (o.userData.own && o.geometry) o.geometry.dispose(); });
+    viewer.holder.clear();
+    const [name, make] = MODELS[viewer.i];
+    const { obj, anim } = make();
+    viewer.anim = anim || null;
+    if (anim) anim(0);
+    viewer.holder.add(obj);
+    const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box.min.y;
+    viewer.r = Math.max(0.3, size.length() / 2);
+    viewerFloor.scale.setScalar(viewer.r * 1.6);
+    viewer.zoom = 1;
+    $('vName').textContent = name + ' (' + (viewer.i + 1) + '/' + MODELS.length + ')';
+  }
+  function viewerOpen() {
+    closeAllCards(); st.mode = 'viewer'; $('viewer').hidden = false; viewerShow(viewer.i);
+  }
+  function viewerClose() {
+    $('viewer').hidden = true; viewer.holder.clear(); st.mode = 'menu'; openCard($('startCard'));
+  }
+  function viewerUpdate(dt) {
+    viewer.idle += dt;
+    if (viewer.idle > 2.5 && !reduceMotion) viewer.yaw += dt * 0.4; // slow turntable when left alone
+    if (viewer.anim) viewer.anim(st.time += dt);
+    // Back off far enough that the model fits the narrower side of the screen.
+    const c = viewer.cam, half = Math.min(c.fov / 2 * Math.PI / 180, Math.atan(Math.tan(c.fov / 2 * Math.PI / 180) * c.aspect));
+    const d = viewer.r / Math.sin(half) * 1.1 / viewer.zoom, cy = viewer.r * 0.5;
+    viewer.cam.position.set(Math.sin(viewer.yaw) * Math.cos(viewer.pitch) * d, cy + Math.sin(viewer.pitch) * d, Math.cos(viewer.yaw) * Math.cos(viewer.pitch) * d);
+    viewer.cam.lookAt(0, cy, 0);
+  }
+  const viewerResize = () => { viewer.cam.aspect = window.innerWidth / window.innerHeight; viewer.cam.updateProjectionMatrix(); };
+  window.addEventListener('resize', viewerResize); viewerResize();
+  $('dbgViewer').addEventListener('click', viewerOpen);
+  $('vPrev').addEventListener('click', () => viewerShow(viewer.i - 1));
+  $('vNext').addEventListener('click', () => viewerShow(viewer.i + 1));
+  $('vClose').addEventListener('click', viewerClose);
+  canvas.addEventListener('pointerdown', (e) => { if (st.mode !== 'viewer') return; viewer.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); viewer.pinch = 0; viewer.idle = 0; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (st.mode !== 'viewer' || !viewer.ptrs.has(e.pointerId)) return;
+    const prev = viewer.ptrs.get(e.pointerId);
+    viewer.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); viewer.idle = 0;
+    if (viewer.ptrs.size === 1) {
+      viewer.yaw -= (e.clientX - prev.x) * 0.01;
+      viewer.pitch = Math.max(-0.2, Math.min(1.4, viewer.pitch + (e.clientY - prev.y) * 0.008));
+    } else {
+      const [a, b] = [...viewer.ptrs.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (viewer.pinch) viewer.zoom = Math.max(0.5, Math.min(5, viewer.zoom * dist / viewer.pinch));
+      viewer.pinch = dist;
+    }
+  });
+  const viewerUp = (e) => { viewer.ptrs.delete(e.pointerId); viewer.pinch = 0; };
+  canvas.addEventListener('pointerup', viewerUp); canvas.addEventListener('pointercancel', viewerUp);
+  canvas.addEventListener('wheel', (e) => { if (st.mode !== 'viewer') return; e.preventDefault(); viewer.idle = 0; viewer.zoom = Math.max(0.5, Math.min(5, viewer.zoom * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+
+  // ---------- Loop ----------
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w < h ? 78 : 66;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (st.mode === 'viewer') { viewerUpdate(dt); renderer.render(viewer.scene, viewer.cam); requestAnimationFrame(frame); return; }
+    if (st.mode !== 'paused') update(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  newRun();
+  showBest();
+  openCard($('startCard'));
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
