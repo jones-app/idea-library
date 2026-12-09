@@ -52,6 +52,9 @@ to `scripts/`, `tools/`, `skills/` and `.github/` are under the [MIT License](LI
 - `id` is lowercase words joined by hyphens, and matches the folder name.
 - `region` is one of the ids in `regions.json`.
 - `title` stays under 40 characters, and `summary` under 120.
+- `"featured": true` (optional, set by a maintainer) lists the idea first in
+  its region in Jones, ahead of the confidence order. Keep it for a few
+  standout examples.
 - Every `{{key}}` in the prompt has a blank, and every blank is used.
 
 `ideas/<id>/example.html` is optional: a page an AI made from the prompt, as one
