@@ -41,7 +41,9 @@ export function validateIdea(idea, regionIds) {
     problems.push('"tags" must be a list of text');
   if (idea.source !== undefined && !(typeof idea.source?.label === 'string' && /^https:\/\//.test(idea.source?.url ?? '')))
     problems.push('"source" needs a "label" and an https "url"');
-  const known = ['id', 'region', 'title', 'summary', 'confidence', 'caveat', 'prompt', 'blanks', 'tags', 'source'];
+  // Set by a maintainer: featured ideas come first in their region in Jones.
+  if (idea.featured !== undefined && idea.featured !== true) problems.push('"featured" can only be true; leave it out otherwise');
+  const known = ['id', 'region', 'title', 'summary', 'confidence', 'caveat', 'prompt', 'blanks', 'tags', 'source', 'featured'];
   for (const k of Object.keys(idea)) if (!known.includes(k)) problems.push(`unknown field "${k}"`);
   return problems;
 }
