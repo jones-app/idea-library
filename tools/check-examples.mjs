@@ -13,6 +13,8 @@
  *   --warnings                                # also list warnings
  *   --strict-only-changed <ref>               # errors in examples changed since <ref>
  *                                             # fail; the rest are reported, not failed
+ *   --list-changed <ref>                      # just print the changed ids, comma-separated
+ * A change to only the icon or category line doesn't count as changed.
  *
  * Errors break the contract; warnings are worth a look but have reasons to exist.
  */
@@ -22,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HtmlValidate } from 'html-validate';
 import { IDEAS_DIR } from '../scripts/lib.mjs';
+import { hashOf } from './manifest.mjs';
 
 export const MAX_KB = 150;
 const CDN = /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\//;
@@ -74,6 +77,13 @@ export async function checkExample(file) {
   const icon = metaNamed(html, 'jones:icon');
   if (icon == null) errors.push('needs <meta name="jones:icon" content="…"> with one emoji');
   else { const g = graphemes(icon.trim()); if (g.length !== 1 || !isEmoji(g[0])) errors.push(`jones:icon must be exactly one emoji, not "${icon}"`); }
+  // The category Jones imports as a tag. A library example names its idea's region.
+  const category = metaNamed(html, 'jones:category');
+  const ideaFile = path.join(path.dirname(file), 'idea.json');
+  const region = fs.existsSync(ideaFile) ? JSON.parse(fs.readFileSync(ideaFile, 'utf8')).region : null;
+  if (category == null) errors.push(`needs <meta name="jones:category" content="${region ?? '…'}"> with one lowercase word for its kind`);
+  else if (region && category !== region) errors.push(`jones:category should be its idea's region, "${region}", not "${category}"`);
+  else if (!/^[a-z][a-z0-9-]{0,23}$/.test(category)) errors.push(`jones:category must be one lowercase word, not "${category}"`);
 
   // Offline and self-contained.
   for (const s of scripts) {
@@ -113,13 +123,34 @@ function changedSince(ref) {
   return [...new Set(out.split('\n').map((f) => f.match(/^ideas\/([^/]+)\/example\.html$/)?.[1]).filter(Boolean))];
 }
 
+/**
+ * Examples whose content changed since `ref`: a change to only the icon or
+ * category line leaves the version fingerprint alone, so it doesn't count.
+ */
+export function contentChangedSince(ref) {
+  const base = execFileSync('git', ['merge-base', ref, 'HEAD'], { encoding: 'utf8' }).trim();
+  return changedSince(ref).filter((id) => {
+    const file = path.join(IDEAS_DIR, id, 'example.html');
+    if (!fs.existsSync(file)) return false;
+    let before;
+    try { before = execFileSync('git', ['show', `${base}:ideas/${id}/example.html`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }); }
+    catch { return true; }
+    return hashOf(before) !== hashOf(fs.readFileSync(file, 'utf8'));
+  });
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const opt = (n) => { const i = args.indexOf(n); return i > -1 ? args[i + 1] : null; };
   const valued = new Set(['--changed', '--strict-only-changed']);
   const named = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
   const strictRef = opt('--strict-only-changed');
-  const strict = strictRef ? new Set(changedSince(strictRef)) : null;
+  if (args.includes('--list-changed')) {
+    // For CI: the examples whose content changed since the ref, comma-separated.
+    console.log(contentChangedSince(opt('--list-changed')).join(','));
+    process.exit(0);
+  }
+  const strict = strictRef ? new Set(contentChangedSince(strictRef)) : null;
   let ids = named.length ? named : opt('--changed') ? changedSince(opt('--changed')) : fs.readdirSync(IDEAS_DIR).sort();
   // An argument ending in .html is a file anywhere; anything else is an idea id.
   const fileOf = (id) => (id.endsWith('.html') ? path.resolve(id) : path.join(IDEAS_DIR, id, 'example.html'));

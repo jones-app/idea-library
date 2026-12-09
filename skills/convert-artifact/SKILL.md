@@ -34,7 +34,11 @@ Each one is small; do them all, then check again.
    Keep pinch zoom unless the page is a full-screen game or drawing surface.
 2. **Jones metadata.** `<meta name="description">`: one specific sentence,
    under 120 characters, on what it does (Jones shows it on the card).
-   `<meta name="jones:icon" content="…">`: exactly one emoji that fits. When
+   `<meta name="jones:icon" content="…">`: exactly one emoji that fits.
+   `<meta name="jones:category" content="…">`: one lowercase word for its
+   kind (games, tools, planning, cards, learning, stories, music, design,
+   data, home or motion; a library example uses its idea's `region`), which
+   Jones imports as a searchable tag. When
    updating a page someone may already keep, add or raise
    `<meta name="jones:version">`.
 3. **Offline.** Scripts only as classic `<script src>` from

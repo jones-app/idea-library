@@ -60,9 +60,15 @@ Building from scratch is the expensive part, so check before each one:
 2. Follow `skills/jones-artifacts/SKILL.md` for everything about the page:
    one self-contained HTML file under 150 KB, `<meta name="description">`
    (one specific sentence under 120 characters), `<meta name="jones:icon">`
-   with one emoji, saved state in `localStorage`, light and dark, no
+   with one emoji, `<meta name="jones:category">` with the idea's `region`
+   on the line after it, saved state in `localStorage`, light and dark, no
    sideways scrolling at 390px, tap targets about 40px, reduced motion.
    Libraries only as classic `<script src>` from cdnjs.
+   Scale saved data to the kind of idea (see "Data people can shape" in
+   that skill): a tool that keeps records gets editing, export and import;
+   a one-off piece such as a greeting card or invitation shows what the
+   prompt describes, with no editor or import; a game saves progress and
+   settings.
 3. If the idea needs the network (a public API, map tiles), make it work
    online and show a clear offline state with the last saved data. Never
    use an API that needs a key.
@@ -71,7 +77,8 @@ Building from scratch is the expensive part, so check before each one:
 ## 3. Check
 
 1. `npm run check:examples -- <id> <id> --warnings`: valid HTML and the Jones
-   contract (description, one-emoji `jones:icon`, viewport width, offline, no
+   contract (description, one-emoji `jones:icon`, `jones:category` matching
+   the idea's region, viewport width, offline, no
    alert/confirm/prompt, theme marker). Fix every error; fix warnings unless
    there's a reason. CI fails a pull request on these errors.
 2. `EXAMPLES=<id>,<id> npm run test:examples`: both engines, no errors, light
