@@ -8,56 +8,124 @@
 <meta name="jones:category" content="design">
 <title>Carousel Builder</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f3f2ef; --panel: #ffffff; --ink: #1d1c1a; --muted: #75716a; --line: #e2dfd8; --accent: #e8590c; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0d; --panel: #1a1917; --ink: #ecE9e3; --muted: #9e988e; --line: #2d2b28; --accent: #ff922b; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f2ef; --surface: #ffffff; --fg: #1d1c1a; --muted: #6b675f; --border: #e2dfd8;
+    --accent: #c2410c; --on-accent: #ffffff; --danger: #b42318;
+    --shadow: 0 8px 24px rgba(0, 0, 0, .16); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0d; --panel: #1a1917; --ink: #ece9e3; --muted: #9e988e; --line: #2d2b28; --accent: #ff922b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0e0d; --surface: #1a1917; --fg: #ece9e3; --muted: #9e988e; --border: #2d2b28; --accent: #ff922b; --on-accent: #2a1503; --danger: #ff8a7a; --shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0e0d; --surface: #1a1917; --fg: #ece9e3; --muted: #9e988e; --border: #2d2b28; --accent: #ff922b; --on-accent: #2a1503; --danger: #ff8a7a; --shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  /* The editor follows Jones's theme when it is shared; the slides keep their own palettes. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --danger: var(--j-oxide);
+    --font: var(--j-font-body); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; gap: 12px; }
   main > * { min-width: 0; }
-  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } h1 { margin: 0; font-size: 20px; flex: 1; }
-  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
-  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  /* Room on every side for the selected slide's outline (3px, 2px out) and below for the scroll bar. */
-  .strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 10px 14px; scroll-padding-inline: 10px; }
-  .slide { flex: none; width: min(78vw, 320px); scroll-snap-align: center; display: grid; gap: 6px; }
-  .slide canvas { width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; box-shadow: 0 8px 20px rgba(0,0,0,.15); display: block; cursor: pointer; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 22px; font-weight: 700; line-height: 1.2; padding: 0 4px; }
+  .title { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); text-align: center; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; font: 600 16px/1.2 var(--font); color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .card .btn { background: var(--bg); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .btn.danger { color: var(--danger); }
+  .btn.icon { flex: none; width: 44px; padding: 0; }
+  .btn:active { transform: scale(.97); }
+  button:disabled { opacity: .5; cursor: default; }
+  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Room on every side for the selected slide's ring and the focus ring, and below for the scroll bar. */
+  .strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 12px 14px; scroll-padding-inline: 12px; }
+  .slide { flex: none; width: min(78vw, 320px); scroll-snap-align: center; display: grid; gap: 10px; }
+  .slide button { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+  .slide button:active { opacity: .85; }
+  .slide canvas { width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; box-shadow: var(--shadow); display: block; }
   .slide.sel canvas { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .slide small { color: var(--muted); text-align: center; }
-  .edit { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
-  .edit label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
-  .edit input, .edit textarea, .edit select { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; width: 100%; }
-  .edit textarea { min-height: 70px; padding: 8px 10px; resize: vertical; }
+  .slide small { font-size: 13px; color: var(--muted); text-align: center; }
+  .slide.sel small { color: var(--fg); font-weight: 600; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+  .card > * { min-width: 0; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .shapes { display: flex; gap: 6px; flex-wrap: wrap; } .shapes button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; min-height: 34px; padding: 0 11px; } .shapes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .themes { display: flex; gap: 8px; flex-wrap: wrap; } .themes button { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; padding: 0; } .themes button[aria-pressed="true"] { border-color: var(--ink); }
-  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row.split > .btn { flex: 1; }
+  .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .field input, .field textarea, .field select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; font: 16px/1.4 var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+  .field textarea { height: auto; min-height: 92px; padding: 10px 12px; resize: vertical; display: block; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  .field select { -webkit-appearance: none; appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chips button { flex: 1 0 auto; min-height: 36px; padding: 0 10px; font: 600 13px/1.2 var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 999px; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  /* Swatches show the slides' own colours; the chosen one gets a ring in the text colour, which reads on all of them. */
+  .themes { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px; }
+  .themes button { flex: none; width: 40px; height: 40px; padding: 0; border: 3px solid var(--surface); border-radius: 50%; box-shadow: 0 0 0 1px var(--border); cursor: pointer; }
+  .themes button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg); }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .slide.sel button:focus-visible { outline-offset: 7px; }
+
+  .toasts { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; pointer-events: none; }
+  .toast { display: flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 4px 16px; font-size: 13px; background: var(--fg); color: var(--bg); border-radius: 999px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.out { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow-wrap: anywhere; }
+  .toast button { flex: none; min-height: 36px; margin-right: -10px; padding: 0 12px; font: 700 13px/1.2 var(--font); color: inherit; background: none; border: 0; border-radius: 999px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation-name: fade !important; }
+    .toast.out { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>🎠 Carousel builder</h1><button type="button" class="btn" id="addSlide">+ Slide</button><button type="button" class="btn primary" id="export">Save all slides</button></header>
+  <header><h1>🎠 Carousel builder</h1></header>
   <div class="strip" id="strip"></div>
-  <section class="edit"><div class="row"><b id="which" style="flex:1"></b><button type="button" class="btn" id="left" aria-label="Move slide left">←</button><button type="button" class="btn" id="right" aria-label="Move slide right">→</button><button type="button" class="btn" id="del">Delete</button></div>
-    <label>Layout<select id="kind"><option value="cover">Cover</option><option value="point">Numbered point</option><option value="quote">Quote</option><option value="cta">Call to action</option><option value="photo">Photo</option></select></label>
-    <div class="row" id="photoRow" hidden><button type="button" class="btn" id="pick">Choose photo</button><button type="button" class="btn" id="unpick">Remove photo</button><input type="file" id="photoFile" accept="image/*" hidden></div>
-    <label>Headline<input id="head" maxlength="70"></label><label>Body<textarea id="body" maxlength="220"></textarea></label>
-    <div class="row"><span style="color:var(--muted);font-size:12px">Theme for all slides</span><div class="themes" id="themes"></div></div>
-    <div class="row" id="shapeRow"><span style="color:var(--muted);font-size:12px">Cover shape</span><div class="shapes" id="shapes"></div></div>
-    <label>Handle<input id="handle" maxlength="30"></label></section>
+  <div class="actions"><button type="button" class="btn" id="addSlide">Add slide</button><button type="button" class="btn primary" id="export">Save all slides</button></div>
+  <p class="hint" id="full" hidden>A carousel holds up to 10 slides.</p>
+  <section class="card" aria-labelledby="which">
+    <div class="row"><h2 class="title" id="which"></h2><button type="button" class="btn icon" id="left" aria-label="Move slide left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button type="button" class="btn icon" id="right" aria-label="Move slide right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><button type="button" class="btn danger" id="del">Delete</button></div>
+    <label class="field">Layout<select id="kind"><option value="cover">Cover</option><option value="point">Numbered point</option><option value="quote">Quote</option><option value="cta">Call to action</option><option value="photo">Photo</option></select></label>
+    <div class="row split" id="photoRow" hidden><button type="button" class="btn" id="pick">Choose photo</button><button type="button" class="btn" id="unpick">Remove photo</button><input type="file" id="photoFile" accept="image/*" hidden></div>
+    <label class="field">Headline<input id="head" maxlength="70" autocomplete="off"></label>
+    <label class="field">Body<textarea id="body" maxlength="220"></textarea></label>
+    <div class="group" id="shapeRow" role="group" aria-labelledby="shapeCap"><span id="shapeCap">Cover shape</span><div class="chips" id="shapes"></div></div>
+  </section>
+  <section class="card" aria-labelledby="allCap">
+    <h2 class="label" id="allCap">All slides</h2>
+    <div class="group" role="group" aria-labelledby="themeCap"><span id="themeCap">Theme</span><div class="themes" id="themes"></div></div>
+    <label class="field">Handle<input id="handle" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  </section>
 </main>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 (function () {
   // The whole carousel (slides, theme, handle) is one key — it's one piece of work.
   var KEY = 'carousel:deck', MAXS = 10, W = 1080, H = 1350;
   var THEMES = [['#fff4e6', '#1d1c1a', '#e8590c'], ['#0b132b', '#f1f3f5', '#5bc0be'], ['#f3f0ff', '#2b1b5a', '#7048e8'], ['#e6fcf5', '#0b3d2e', '#0ca678'], ['#1d1c1a', '#fff9db', '#fcc419'], ['#fff0f6', '#3b0a24', '#e64980'], ['#e7f5ff', '#0b1f33', '#1c7ed6']];
+  var THEME_NAMES = ['Peach', 'Midnight', 'Lilac', 'Mint', 'Charcoal', 'Rose', 'Sky'];
   var SHAPES = [['circle', 'Circle'], ['arch', 'Arch'], ['stripes', 'Stripes'], ['dots', 'Dots'], ['blob', 'Blob']];
   var $ = function (id) { return document.getElementById(id); };
   var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
@@ -113,37 +181,86 @@
     // Dots showing position in the carousel.
     for (var k = 0; k < n; k++) { ctx.fillStyle = t[k === i ? 2 : 1]; ctx.globalAlpha = k === i ? 1 : .25; ctx.beginPath(); ctx.arc(W / 2 - (n - 1) * 18 + k * 36, H - 170, 9, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
   }
+  var calm = matchMedia('(prefers-reduced-motion: reduce)'), shown = null, first = true;
+  // One message at a time, above the bottom edge; with an Undo button after something was removed.
+  var toastEl = null, toastT = 0;
+  function closeToast(el) { if (el !== toastEl) return; toastEl = null; clearTimeout(toastT); el.classList.add('out'); var gone = function () { el.remove(); }; el.addEventListener('animationend', gone); setTimeout(gone, 300); }
+  function toast(msg, undo) {
+    clearTimeout(toastT); if (toastEl) toastEl.remove();
+    var el = toastEl = document.createElement('div'), sp = document.createElement('span'); el.className = 'toast'; sp.textContent = msg; el.append(sp);
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.addEventListener('click', function () { closeToast(el); undo(); }); el.append(b); }
+    $('toasts').append(el); toastT = setTimeout(function () { closeToast(el); }, undo ? 7000 : 4000);
+  }
+  // A removed photo is kept in memory while its Undo is on offer, and written back if it is taken.
+  function photoData(id) { try { return id ? localStorage.getItem(IMG + id) : null; } catch (e) { return null; } }
+  function putBack(id, data) { if (!id || !data) return false; try { if (localStorage.getItem(IMG + id) == null) localStorage.setItem(IMG + id, data); return true; } catch (e) { return false; } }
+  // The theme and shape buttons are built once; render() only updates which one is pressed, so focus stays put.
+  THEMES.forEach(function (t, i) { var b = document.createElement('button'); b.type = 'button'; b.style.background = 'linear-gradient(135deg,' + t[0] + ' 50%,' + t[2] + ' 50%)'; b.setAttribute('aria-label', THEME_NAMES[i] + ' theme'); b.addEventListener('click', function () { d.theme = i; save(); render(false); }); $('themes').append(b); });
+  SHAPES.forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.addEventListener('click', function () { d.shape = x[0]; save(); render(false); }); $('shapes').append(b); });
   function render(scroll) {
-    var strip = $('strip'); strip.textContent = '';
-    d.slides.forEach(function (s, i) { var wrapEl = document.createElement('div'); wrapEl.className = 'slide' + (i === sel ? ' sel' : ''); var cv = document.createElement('canvas'); cv.width = W / 2; cv.height = H / 2; var cx = cv.getContext('2d'); cx.scale(.5, .5); paint(cv, i); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Slide ' + (i + 1) + ': ' + s.head); cv.addEventListener('click', function () { sel = i; render(false); }); var sm = document.createElement('small'); sm.textContent = 'Slide ' + (i + 1); wrapEl.append(cv, sm); strip.append(wrapEl); });
-    if (scroll !== false) { var el = strip.children[sel]; if (el) strip.scrollLeft = el.offsetLeft - (strip.clientWidth - el.clientWidth) / 2; }
-    var s = d.slides[sel]; $('which').textContent = 'Editing slide ' + (sel + 1) + ' of ' + d.slides.length; $('kind').value = s.kind; if (document.activeElement !== $('head')) $('head').value = s.head; if (document.activeElement !== $('body')) $('body').value = s.body; if (document.activeElement !== $('handle')) $('handle').value = d.handle;
-    $('left').disabled = sel === 0; $('right').disabled = sel === d.slides.length - 1; $('del').disabled = d.slides.length <= 1; $('addSlide').disabled = d.slides.length >= MAXS;
-    var th = $('themes'); th.textContent = ''; THEMES.forEach(function (t, i) { var b = document.createElement('button'); b.type = 'button'; b.style.background = 'linear-gradient(135deg,' + t[0] + ' 50%,' + t[2] + ' 50%)'; b.setAttribute('aria-label', 'Theme ' + (i + 1)); b.setAttribute('aria-pressed', d.theme === i); b.addEventListener('click', function () { d.theme = i; save(); render(false); }); th.append(b); });
+    // Slides are repainted in place (one button per position), so typing doesn't rebuild the strip.
+    var strip = $('strip');
+    while (strip.children.length > d.slides.length) strip.lastChild.remove();
+    d.slides.forEach(function (s, i) {
+      var el = strip.children[i];
+      if (!el) { el = document.createElement('div'); var bt = document.createElement('button'); bt.type = 'button'; var cv = document.createElement('canvas'); cv.width = W / 2; cv.height = H / 2; cv.getContext('2d').scale(.5, .5); cv.setAttribute('aria-hidden', 'true'); bt.append(cv); bt.addEventListener('click', function () { sel = i; render(); }); var sm = document.createElement('small'); sm.textContent = 'Slide ' + (i + 1); el.append(bt, sm); strip.append(el); }
+      el.className = 'slide' + (i === sel ? ' sel' : ''); el.firstChild.setAttribute('aria-pressed', i === sel); el.firstChild.setAttribute('aria-label', 'Slide ' + (i + 1) + (s.head ? ': ' + s.head : '')); paint(el.firstChild.firstChild, i);
+    });
+    if (scroll !== false) { var cur = strip.children[sel]; if (cur) { var x = cur.offsetLeft - strip.offsetLeft - (strip.clientWidth - cur.clientWidth) / 2; if (first || calm.matches || !strip.scrollTo) strip.scrollLeft = x; else strip.scrollTo({ left: x, behavior: 'smooth' }); } }
+    first = false;
+    // A focused field keeps what is being typed, but only while it still belongs to the slide on show:
+    // on phones a tap on a button leaves the field focused.
+    var s = d.slides[sel], same = shown === s, act = document.activeElement; shown = s;
+    $('which').textContent = 'Slide ' + (sel + 1) + ' of ' + d.slides.length; $('kind').value = s.kind; if (!(same && act === $('head'))) $('head').value = s.head; if (!(same && act === $('body'))) $('body').value = s.body; if (act !== $('handle')) $('handle').value = d.handle;
+    $('left').disabled = sel === 0; $('right').disabled = sel === d.slides.length - 1; $('del').disabled = d.slides.length <= 1; var full = d.slides.length >= MAXS; $('addSlide').disabled = full; $('full').hidden = !full;
+    [].forEach.call($('themes').children, function (b, i) { b.setAttribute('aria-pressed', (THEMES[d.theme] ? d.theme : 0) === i); });
     // Only the cover draws a shape; only a photo slide takes a photo.
     $('shapeRow').hidden = s.kind !== 'cover'; $('photoRow').hidden = s.kind !== 'photo'; $('unpick').disabled = !s.img;
-    var sh = $('shapes'); sh.textContent = ''; SHAPES.forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x[1]; b.setAttribute('aria-pressed', (d.shape || 'circle') === x[0]); b.addEventListener('click', function () { d.shape = x[0]; save(); render(false); }); sh.append(b); });
+    [].forEach.call($('shapes').children, function (b, i) { b.setAttribute('aria-pressed', (d.shape || 'circle') === SHAPES[i][0]); });
   }
+  // A button that just disabled itself would drop keyboard focus; hand it to the selected slide.
+  function refocus(b) { if (b.disabled) { var cur = $('strip').children[sel]; if (cur) cur.firstChild.focus({ preventScroll: true }); } }
   $('kind').addEventListener('change', function () { d.slides[sel].kind = $('kind').value; save(); render(false); });
   $('pick').addEventListener('click', function () { $('photoFile').click(); });
   $('photoFile').addEventListener('change', function () {
     var file = this.files && this.files[0], slide = d.slides[sel]; this.value = ''; if (!file) return;
     shrink(file, function (data) {
-      if (!data) { alert('That photo couldn’t be opened.'); return; }
+      if (!data) { toast('That photo couldn’t be opened.'); return; }
       var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      try { localStorage.setItem(IMG + id, data); } catch (e) { alert('There’s no room for another photo. Remove one from another slide first.'); return; }
+      try { localStorage.setItem(IMG + id, data); } catch (e) { toast('No room for another photo. Remove one from another slide first.'); return; }
       slide.img = id; save(); dropUnusedPhotos(); render(false);
     });
   });
-  $('unpick').addEventListener('click', function () { delete d.slides[sel].img; save(); dropUnusedPhotos(); render(false); });
+  $('unpick').addEventListener('click', function () {
+    var s = d.slides[sel], id = s.img, data = photoData(id); if (!id) return;
+    delete s.img; save(); dropUnusedPhotos(); render(false); refocus($('unpick'));
+    if (data) toast('Photo removed', function () { if (d.slides.indexOf(s) < 0 || s.img) return; if (!putBack(id, data)) { toast('No room to bring the photo back.'); return; } s.img = id; save(); render(false); });
+  });
   $('head').addEventListener('input', function () { d.slides[sel].head = $('head').value; save(); render(false); });
   $('body').addEventListener('input', function () { d.slides[sel].body = $('body').value; save(); render(false); });
   $('handle').addEventListener('input', function () { d.handle = $('handle').value; save(); render(false); });
-  $('addSlide').addEventListener('click', function () { d.slides.splice(sel + 1, 0, { kind: 'point', head: 'New point', body: 'Say something useful here.' }); sel++; save(); render(); });
-  $('del').addEventListener('click', function () { if (d.slides.length <= 1 || !confirm('Delete slide ' + (sel + 1) + '?')) return; d.slides.splice(sel, 1); sel = Math.min(sel, d.slides.length - 1); save(); dropUnusedPhotos(); render(); });
-  function move(dir) { var j = sel + dir; if (j < 0 || j >= d.slides.length) return; var t = d.slides[sel]; d.slides[sel] = d.slides[j]; d.slides[j] = t; sel = j; save(); render(); }
+  $('addSlide').addEventListener('click', function () { if (d.slides.length >= MAXS) return; d.slides.splice(sel + 1, 0, { kind: 'point', head: 'New point', body: 'Say something useful here.' }); sel++; save(); render(); refocus($('addSlide')); });
+  // Deleting acts at once and offers Undo, which puts the slide (and its photo) back where it was.
+  $('del').addEventListener('click', function () {
+    if (d.slides.length <= 1) return;
+    var at = sel, s = d.slides[at], data = photoData(s.img);
+    d.slides.splice(at, 1); sel = Math.min(sel, d.slides.length - 1); save(); dropUnusedPhotos(); render(); refocus($('del'));
+    toast('Slide ' + (at + 1) + ' deleted', function () {
+      if (d.slides.length >= MAXS) { toast('No room: the carousel is full again.'); return; }
+      if (s.img && !putBack(s.img, data)) delete s.img;
+      sel = Math.min(at, d.slides.length); d.slides.splice(sel, 0, s); save(); render();
+    });
+  });
+  function move(dir) { var j = sel + dir; if (j < 0 || j >= d.slides.length) return; var t = d.slides[sel]; d.slides[sel] = d.slides[j]; d.slides[j] = t; sel = j; save(); render(); refocus($(dir < 0 ? 'left' : 'right')); }
   $('left').addEventListener('click', function () { move(-1); }); $('right').addEventListener('click', function () { move(1); });
-  $('export').addEventListener('click', function () { d.slides.forEach(function (_, i) { setTimeout(function () { var cv = document.createElement('canvas'); cv.width = W; cv.height = H; paint(cv, i); var a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'carousel-' + String(i + 1).padStart(2, '0') + '.png'; document.body.append(a); a.click(); a.remove(); }, i * 350); }); });
+  // One download per slide, spaced out; the button says how far it is.
+  var saving = false;
+  $('export').addEventListener('click', function () {
+    if (saving) return; saving = true;
+    var b = $('export'), n = d.slides.length;
+    d.slides.forEach(function (_, i) { setTimeout(function () { if (!d.slides[i]) return; b.textContent = 'Saving ' + (i + 1) + ' of ' + n + '…'; var cv = document.createElement('canvas'); cv.width = W; cv.height = H; paint(cv, i); var a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'carousel-' + String(i + 1).padStart(2, '0') + '.png'; document.body.append(a); a.click(); a.remove(); }, i * 350); });
+    setTimeout(function () { saving = false; b.textContent = 'Save all slides'; }, n * 350 + 250);
+  });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf(IMG) === 0) { delete imgs[e.key.slice(IMG.length)]; render(false); } });
   addEventListener('storage', function (e) { if (e.key === KEY && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { try { var n = JSON.parse(e.newValue); if (n && Array.isArray(n.slides) && n.slides.length) { d = n; sel = Math.min(sel, d.slides.length - 1); render(false); } } catch (x) {} } });
   render();
