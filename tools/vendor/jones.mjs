@@ -57,7 +57,7 @@ For tools that keep records:
 
 ## Appearance and interaction
 
-Recommend light and dark palettes that follow the app automatically. Use CSS variables for page, surface, text, border, and accent colors, and style form controls and backgrounds in both modes. Honor html[data-relic-color-scheme="light"] and html[data-relic-color-scheme="dark"] first, with prefers-color-scheme as the fallback outside Jones. Use color-scheme so native controls match. For example:
+Recommend light and dark palettes that follow the app automatically. Use CSS variables for page, surface, text, border, and accent colors, and style form controls and backgrounds in both modes. Name them --bg, --surface, --fg, --muted, --border, --accent and --on-accent, with --good, --warn and --danger for status, so one theme rule reaches every artifact. Text on an accent fill uses --on-accent, never a fixed white. Honor html[data-relic-color-scheme="light"] and html[data-relic-color-scheme="dark"] first, with prefers-color-scheme as the fallback outside Jones. Use color-scheme so native controls match. For example:
 
     :root { color-scheme: light dark; --bg: #fafafa; --fg: #171717; }
     @media (prefers-color-scheme: dark) {
@@ -88,13 +88,15 @@ In "dress", Jones applies the theme only where the page left it unset (no backgr
 
 Use responsive layouts, readable text, labeled controls, keyboard focus, comfortable touch targets, and reduced-motion support. Avoid hover-only actions and fixed desktop widths. Support portrait, landscape, and the on-screen keyboard. The artifact need not copy Jones's decorative styling.
 
+Use one accent color, for the main action and the selected state; keep green, amber and red for status. Give controls that share a row the same height (44px, 48px for the one main button), and keep to a few corner radii: about 10px for controls, 16px for cards and sheets, fully round for chips.
+
 It should feel like an app, not a web page that zooms. Set touch-action: manipulation on the page so a quick double tap on a button does not zoom in. Give every input, select, and textarea a font size of at least 16px, since a phone zooms into smaller text fields when they are focused and does not zoom back out. Keep the viewport meta at width=device-width, initial-scale=1. Leave pinch zoom on for pages people read or fill in, so people who need to zoom still can. Turning it off (user-scalable=no, maximum-scale=1) suits a full-screen game, canvas or drawing surface where a stray pinch would zoom the whole app; touch-action: none on the area people touch is often enough on its own.
 
 Handle touch the way phone apps do. Use pointer events so touch, mouse, and pen share one code path, and set touch-action: none (or pan-y for sideways swipes) on areas people drag, draw, or swipe in, so the page does not scroll or zoom under the gesture. Where content can be moved or scaled, such as canvases, maps, diagrams, boards, and 3D views, support one-finger drag plus two-finger pinch to zoom and two-finger drag to pan, with wheel and buttons doing the same on a computer. Meet the common expectations: swipe between cards or pages, drag a sheet down or tap its backdrop to close it, and long-press only for extras that also have a visible button. Tell a tap from a drag by a few pixels of movement, and make draggable things grabbable over their whole visible area. Keep fixed headers and bottom bars clear of the notch and home indicator with env(safe-area-inset-*). On full-screen games and drawing surfaces, stop pull-to-refresh and edge bounce with overscroll-behavior: none, and stop long presses from selecting text or opening the callout with user-select: none and -webkit-touch-callout: none.
 
 Games and simulations need a visible pause (also pause while the page is hidden) and a way to restart or reset to the starting state. In games with levels or waves, make later ones clearly harder (tougher, faster, or more varied opponents, or rising costs) so they take a plan rather than repeating whatever won the first.
 
-Don't rely on alert(), confirm(), or prompt(). Previews and embedded browsers often block them, and a blocked confirm() returns false, so a button that asks first appears to do nothing. Ask inside the page with a small dialog (a <dialog> element works), or act at once and offer Undo.
+Don't rely on alert(), confirm(), or prompt(). Previews and embedded browsers often block them, and a blocked confirm() returns false, so a button that asks first appears to do nothing. Ask inside the page with a small dialog (a <dialog> element works), or act at once and offer Undo. Deleting one record acts at once with Undo; clearing everything asks first, in a dialog that names what will be removed.
 
 These details go wrong often; check each one at 390px wide in both themes:
 
@@ -112,7 +114,7 @@ These details go wrong often; check each one at 390px wide in both themes:
 - Contrast: text on colored chips, swatches, and canvases stays readable in both themes; don't fade active pieces with opacity in light mode.
 - Text from data: render or strip markup such as Markdown and wiki links instead of showing its raw syntax.
 
-Animate changes of state so they feel native rather than abrupt. Dialogs and popovers fade and scale in; bottom sheets slide up over a dimming backdrop; both animate out before they are removed or hidden instead of vanishing. Steps and screens can slide or cross-fade between each other, and items added to or removed from a list can grow or shrink into place. Keep these short (about 150 to 250 ms, easing out on entry), animate only transform and opacity, and under reduced motion replace movement with a brief fade.
+Animate changes of state so they feel native rather than abrupt. Dialogs and popovers fade and scale in; bottom sheets slide up over a dimming backdrop; both animate out before they are removed or hidden instead of vanishing. Steps and screens can slide or cross-fade between each other, and items added to or removed from a list can grow or shrink into place. Keep these short: about 120ms for feedback on a control, 200ms for things that appear or disappear, 280ms for sheets. Ease out on entry; leave a little faster, easing in. Animate only transform and opacity, and under reduced motion replace movement with a brief fade. An element rebuilt with innerHTML starts in its new state and never animates, so change the attribute or variable on the existing element instead.
 
 ## Printing
 
