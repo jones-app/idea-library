@@ -8,50 +8,241 @@
 <meta name="jones:category" content="motion">
 <title>Mandelbrot Explorer</title>
 <style>
-  :root { color-scheme: light dark; --panel: rgba(255,255,255,.86); --fg: #1a1410; --muted: #6d6257; --line: rgba(26,20,16,.14); --accent: #d4541c; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --panel: rgba(12,9,7,.8); --fg: #f5ece3; --muted: #aa9d90; --line: rgba(245,236,227,.14); --accent: #ff8a4c; }
+  /* Chrome tokens. The fractal's own palettes live in the shader. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f2e8; --surface: #fffdf9; --fg: #1a1410; --muted: #6d6257; --border: rgba(26,20,16,.16);
+    --accent: #c2410c; --on-accent: #fff; --danger: #b42318; --on-danger: #fff;
+    --glass: rgba(255,253,249,.92); --shadow: 0 8px 28px rgba(26,20,16,.2);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --panel: rgba(12,9,7,.8); --fg: #f5ece3; --muted: #aa9d90; --line: rgba(245,236,227,.14); --accent: #ff8a4c; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-  @media (prefers-color-scheme: light) { :root:not([data-relic-color-scheme="dark"]) body { background: #f7f2e8; } }
-  :root[data-relic-color-scheme="light"] body { background: #f7f2e8; }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
-  .ui { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  button, select { font: inherit; color: var(--fg); min-height: 40px; border-radius: 9px; border: 1px solid var(--line); background: transparent; padding: 0 10px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  label { display: flex; align-items: center; gap: 8px; color: var(--muted); flex: 1; min-width: 160px; }
-  input[type="range"] { flex: 1; accent-color: var(--accent); }
-  .zoom { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; font-size: 13px; }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  /* Room below for the scroll bar, and around the chips for their focus rings. */
-  .marks { display: flex; gap: 6px; overflow-x: auto; padding: 3px 3px 12px; margin: -3px -3px 0; }
-  .marks button { white-space: nowrap; font-size: 13px; min-height: 34px; }
-  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0f0b08; --surface: #1c1612; --fg: #f5ece3; --muted: #aa9d90; --border: rgba(245,236,227,.18);
+      --accent: #ff8a4c; --on-accent: #1a0d05; --danger: #ff8f85; --on-danger: #2a0907;
+      --glass: rgba(28,22,18,.92); --shadow: 0 8px 28px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0f0b08; --surface: #1c1612; --fg: #f5ece3; --muted: #aa9d90; --border: rgba(245,236,227,.18);
+    --accent: #ff8a4c; --on-accent: #1a0d05; --danger: #ff8f85; --on-danger: #2a0907;
+    --glass: rgba(28,22,18,.92); --shadow: 0 8px 28px rgba(0,0,0,.5);
+  }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop {
+    --backdrop: rgba(10,8,6,.5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  html { touch-action: manipulation; }
+  body { color: var(--fg); font: 16px/1.45 var(--font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .sprite { position: absolute; width: 0; height: 0; }
+  .icon { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Readout: a translucent pill, clear of the notch. */
+  .hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; pointer-events: none; }
+  .pill { display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 6px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .pill-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .pill-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Controls along the bottom, clear of the home indicator. */
+  .dock { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+  .dock > * { pointer-events: auto; }
+  /* A phone on its side: the controls move to the right edge so the scene stays visible. */
+  @media (max-height: 480px) and (min-width: 640px) { .dock { left: auto; width: 360px; margin: 0; } }
+  .zoomers { align-self: flex-end; display: flex; gap: 8px; }
+  .round { width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--glass); color: var(--fg); border: 1px solid var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .panel { background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .caption { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .5; pointer-events: none; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--surface); color: var(--fg); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger-fill { background: var(--danger); color: var(--on-danger); border-color: transparent; font-weight: 600; }
+  .quiet { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); }
+  .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* Segmented control: one pill slides behind the buttons. */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 40px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 4); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  .seg button:active { transform: none; opacity: .6; }
+  @media (max-width: 359px) { .seg button { font-size: 12px; } }
+
+  input[type="range"] { width: 100%; height: 36px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+  input[type="text"] { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text; }
+
+  /* Dialogs and the places sheet. */
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); overflow: hidden; }
+  dialog::backdrop { background: var(--backdrop); animation: fade-in var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+  .dialog { width: calc(100% - 32px); max-width: 340px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: auto; border-radius: var(--radius); }
+  .dialog.top { margin-top: max(24px, calc(env(safe-area-inset-top) + 16px)); }
+  .dialog[open] { animation: dialog-in var(--dur) var(--ease-out); }
+  .dialog.closing { animation: dialog-out 150ms var(--ease-in) forwards; }
+  .dialog .box { padding: 18px; display: flex; flex-direction: column; gap: 14px; max-height: inherit; overflow-y: auto; }
+  .dialog p { margin: 0; font-size: 13px; color: var(--muted); }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .sheet { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: auto auto 0; border-radius: var(--radius) var(--radius) 0 0; }
+  .sheet[open] { animation: sheet-in var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-out var(--dur) var(--ease-in) forwards; }
+  .sheet .box { display: flex; flex-direction: column; max-height: inherit; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 8px 6px 18px; }
+  .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px; }
+  .sheet-foot { display: flex; justify-content: flex-end; padding: 12px 18px 0; border-top: 1px solid var(--border); }
+  @media (min-width: 600px) {
+    .sheet { margin: auto; border-radius: var(--radius); }
+    .sheet[open] { animation: dialog-in var(--dur) var(--ease-out); }
+    .sheet.closing { animation: dialog-out 150ms var(--ease-in) forwards; }
+  }
+
+  /* Saved places. */
+  .list { list-style: none; margin: 0; padding: 0; }
+  .place { display: flex; align-items: center; gap: 4px; min-height: 56px; border-bottom: 1px solid var(--border); }
+  .place:last-child { border-bottom: 0; }
+  .place-main { flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 8px 0; border: 0; border-radius: 10px; background: none; text-align: left; display: flex; flex-direction: column; justify-content: center; }
+  .place-main:active { transform: none; opacity: .6; }
+  .place-title { overflow-wrap: anywhere; }
+  .place-sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .place-in { animation: row-in var(--dur) var(--ease-out); }
+  .place-out { animation: fade-out 150ms var(--ease-in) forwards; }
+  /* Room below for the Undo toast after removing the last place. */
+  .empty { margin: 4px 0 56px; padding: 24px 16px; border: 1px dashed var(--border); border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+  .empty p { margin: 0; }
+  .empty .hint { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+
+  /* Toast: sits just above the controls, or above the sheet's foot. */
+  .toast-slot { position: relative; height: 0; margin: 0 12px; }
+  .dock > .toast-slot { margin: -10px 0 0; }
+  .toast { position: absolute; left: 0; right: 0; bottom: 8px; width: fit-content; max-width: 100%; margin: 0 auto; min-height: 44px; padding: 0 4px 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 14px; display: flex; align-items: center; gap: 4px; box-shadow: var(--shadow); pointer-events: auto; opacity: 0; transform: translateY(10px); }
+  .toast.show { opacity: 1; transform: none; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+  .toast.leave { opacity: 0; transform: translateY(8px); transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in); }
+  .toast-msg { padding: 8px 12px 8px 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+  .toast button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font-weight: 700; }
+  .toast button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+
+  .notice { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 32px); padding: 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+  .no-gl .hud, .no-gl .dock { display: none; }
+
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes dialog-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* The scene only moves when touched, so there is nothing ambient to stop; the chrome fades instead of travelling. */
+  @media (prefers-reduced-motion: reduce) {
+    .dialog[open], .sheet[open], .place-in { animation-name: fade-in !important; }
+    .dialog.closing, .sheet.closing { animation-name: fade-out !important; }
+    .toast, .toast.leave { transform: none; }
+    button:active { transform: none; opacity: .7; }
+    .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="The Mandelbrot set. Pinch or double-tap to zoom, drag to pan."></canvas>
-<div class="ui">
-  <div class="row">
-    <select id="palette" aria-label="Palette"><option value="0">Fire</option><option value="1">Ocean</option><option value="2">Psychedelic</option><option value="3">Greyscale</option></select>
-    <button type="button" id="home">Reset</button>
-    <button type="button" class="primary" id="mark">★ Bookmark</button>
-    <span class="zoom" id="zoom"></span>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"></path></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8"></path></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01"></path></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"></path></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></symbol>
+</svg>
+<canvas id="gl" role="img" aria-label="The Mandelbrot set. Pinch or double-tap to zoom, drag to pan."></canvas>
+<p class="notice" id="nogl" hidden>WebGL is not available on this device, so the fractal cannot be drawn.</p>
+<div class="hud"><div class="pill"><span class="pill-label">Zoom</span><span class="pill-value" id="zoom"></span></div></div>
+<div class="dock">
+  <div class="toast-slot" id="dockSlot">
+    <div class="toast" id="toast" role="status" hidden><span class="toast-msg" id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
   </div>
-  <label>Detail <input type="range" id="iter" min="50" max="1000" step="10" value="250" aria-label="Iterations"></label>
-  <div class="marks" id="marks" aria-label="Bookmarks"></div>
+  <div class="zoomers" role="group" aria-label="View">
+    <button type="button" class="round" id="home" aria-label="Reset view"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-reset"></use></svg></button>
+    <button type="button" class="round" id="zoomOut" aria-label="Zoom out"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-minus"></use></svg></button>
+    <button type="button" class="round" id="zoomIn" aria-label="Zoom in"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg></button>
+  </div>
+  <div class="panel">
+    <div class="field">
+      <span class="caption" id="palCap">Palette</span>
+      <div class="seg" id="palette" role="group" aria-labelledby="palCap">
+        <button type="button" data-pal="0" aria-pressed="false">Fire</button>
+        <button type="button" data-pal="1" aria-pressed="false">Ocean</button>
+        <button type="button" data-pal="2" aria-pressed="false">Psychedelic</button>
+        <button type="button" data-pal="3" aria-pressed="false">Greyscale</button>
+      </div>
+    </div>
+    <label class="field"><span class="caption"><span>Detail</span><span class="num" id="iterVal"></span></span>
+      <input type="range" id="iter" min="50" max="1000" step="10" value="250"></label>
+    <div class="row">
+      <button type="button" class="btn" id="openPlaces"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-list"></use></svg>Places <span class="count" id="count"></span></button>
+      <button type="button" class="btn" id="mark"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-star"></use></svg>Save place</button>
+    </div>
+  </div>
 </div>
+
+<dialog class="dialog top" id="nameDlg" aria-labelledby="nameTitle">
+  <form class="box" id="nameForm">
+    <h2 id="nameTitle">Save this place</h2>
+    <label class="field"><span class="caption">Name</span>
+      <input type="text" id="nameInput" maxlength="30" autocomplete="off" enterkeyhint="done"></label>
+    <div class="actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary" id="nameSave">Save place</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="placesDlg" aria-labelledby="placesTitle">
+  <div class="box">
+    <div class="sheet-head"><h2 id="placesTitle">Saved places</h2>
+      <button type="button" class="quiet" data-close aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button></div>
+    <div class="sheet-body">
+      <ul class="list" id="marks"></ul>
+      <div class="empty" id="empty" hidden>
+        <p>No saved places yet</p>
+        <p class="hint">Find a spot you like, then save it to come back to it.</p>
+        <button type="button" class="btn" id="emptySave">Save this place</button>
+      </div>
+    </div>
+    <div class="toast-slot" id="sheetSlot"></div>
+    <div class="sheet-foot" id="sheetFoot"><button type="button" class="btn danger" id="clearAll">Remove all places</button></div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="clearDlg" aria-labelledby="clearTitle" aria-describedby="clearText">
+  <div class="box">
+    <h2 id="clearTitle">Remove all saved places?</h2>
+    <p id="clearText">Every place in the list is removed, including the ones that came with the explorer. Your current view, palette and detail stay.</p>
+    <div class="actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn danger-fill" id="clearYes">Remove all</button>
+    </div>
+  </div>
+</dialog>
 <script>
 (function () {
   var KEY = 'mandelbrot:state', MARKS = 'mandelbrot:bookmarks';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), gl = canvas.getContext('webgl');
-  if (!gl) { document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff;font:16px sans-serif;padding:24px">WebGL is not available on this device.</p>'); return; }
+  if (!gl) { document.documentElement.classList.add('no-gl'); $('nogl').hidden = false; return; }
   var HOME = { x: -0.6, y: 0, scale: 1.4 };
   var view = Object.assign({}, HOME), iter = 250, pal = 0;
   function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
@@ -60,12 +251,14 @@
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
   var saved = read(KEY, null);
   if (saved && isFinite(saved.x) && saved.scale > 0) { view = { x: saved.x, y: saved.y, scale: saved.scale }; iter = saved.iter || 250; pal = saved.pal || 0; }
-  var marks = read(MARKS, [
+  var STARTERS = [
     { name: 'Seahorse valley', x: -0.7463, y: 0.1102, scale: 0.005 },
     { name: 'Elephant valley', x: 0.2855, y: 0.0115, scale: 0.012 },
     { name: 'Mini Mandelbrot', x: -1.7687, y: 0.0017, scale: 0.0035 },
-  ]);
-  $('iter').value = iter; $('palette').value = pal;
+  ];
+  var marks = read(MARKS, STARTERS);
+  if (!Array.isArray(marks)) { try { keepUnreadable(MARKS, localStorage.getItem(MARKS)); } catch (e) {} marks = STARTERS; }
+  $('iter').value = iter;
 
   var vs = 'attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
   var fs = [
@@ -103,13 +296,14 @@
 
   var dpr = Math.min(2, window.devicePixelRatio || 1), pending = false;
   function resize() { canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr; gl.viewport(0, 0, canvas.width, canvas.height); render(); }
+  function fmtZoom(scale) { var z = HOME.scale / scale; return (z < 1000 ? z.toFixed(1) : z.toExponential(1)) + '×'; }
   function render() {
     if (pending) return; pending = true;
     requestAnimationFrame(function () {
       pending = false;
       gl.uniform2f(U.res, canvas.width, canvas.height); gl.uniform2f(U.center, view.x, view.y); gl.uniform1f(U.scale, view.scale);
       gl.uniform1i(U.maxIter, iter); gl.uniform1i(U.pal, pal); gl.uniform1f(U.light, isDark() ? 0 : 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      var z = HOME.scale / view.scale; $('zoom').textContent = (z < 1000 ? z.toFixed(1) : z.toExponential(1)) + '×' + (view.scale < 2e-5 ? ' · precision limit' : '');
+      $('zoom').textContent = fmtZoom(view.scale) + (view.scale < 2e-5 ? ' · precision limit' : '');
     });
   }
   var saveTimer; function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { write(KEY, { x: view.x, y: view.y, scale: view.scale, iter: iter, pal: pal }); }, 300); }
@@ -121,49 +315,149 @@
     var after = toPlane(px, py); view.x += before[0] - after[0]; view.y += before[1] - after[1]; render(); persist();
   }
 
-  var pointers = new Map(), lastDist = 0, lastTap = 0;
+  var pointers = new Map(), lastDist = 0, lastMid = null, lastTap = 0;
   canvas.addEventListener('pointerdown', function (e) {
     canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     var now = Date.now(); if (pointers.size === 1 && now - lastTap < 300) zoomAt(e.clientX, e.clientY, 0.4); lastTap = now;
   });
   canvas.addEventListener('pointermove', function (e) {
     var p = pointers.get(e.pointerId); if (!p) return;
+    var m = Math.min(innerWidth, innerHeight) / 2;
     if (pointers.size === 1) {
-      var m = Math.min(innerWidth, innerHeight) / 2;
       view.x -= (e.clientX - p.x) / m * view.scale; view.y += (e.clientY - p.y) / m * view.scale; render(); persist();
     }
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 2) {
       var ps = Array.from(pointers.values()), d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
-      if (lastDist) zoomAt((ps[0].x + ps[1].x) / 2, (ps[0].y + ps[1].y) / 2, lastDist / d);
-      lastDist = d;
+      var mid = { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 };
+      if (lastDist && d > 0) {
+        // Two fingers moving together pan; moving apart or together zoom about their midpoint.
+        view.x -= (mid.x - lastMid.x) / m * view.scale; view.y += (mid.y - lastMid.y) / m * view.scale;
+        zoomAt(mid.x, mid.y, lastDist / d);
+      }
+      lastDist = d; lastMid = mid;
     }
   });
-  function up(e) { pointers.delete(e.pointerId); if (pointers.size < 2) lastDist = 0; }
+  function up(e) { pointers.delete(e.pointerId); if (pointers.size < 2) { lastDist = 0; lastMid = null; } }
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0015)); }, { passive: false });
 
-  function renderMarks() {
-    var box = $('marks'); box.textContent = '';
-    marks.forEach(function (m, i) {
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = m.name;
-      b.addEventListener('click', function () { view = { x: m.x, y: m.y, scale: m.scale }; render(); persist(); });
-      b.addEventListener('contextmenu', function (e) { e.preventDefault(); if (confirm('Delete bookmark “' + m.name + '”?')) { marks.splice(i, 1); write(MARKS, marks); renderMarks(); } });
-      box.append(b);
-    });
+  // Dialogs: animate out before closing, with a timeout in case animationend never fires.
+  var closers = new Map();
+  function stopClosing(d) { var c = closers.get(d); if (c) { clearTimeout(c.timer); d.removeEventListener('animationend', c.fin); closers.delete(d); } d.classList.remove('closing'); }
+  function openDlg(d) { stopClosing(d); if (!d.open) d.showModal(); }
+  function closeDlg(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    stopClosing(d);
+    function fin(e) {
+      if (e && e.target !== d) return;
+      stopClosing(d); d.close();
+      if (toast.parentNode !== dockSlot && !placesDlg.open) dockSlot.append(toast);
+      if (then) then();
+    }
+    closers.set(d, { fin: fin, timer: setTimeout(fin, 320) });
+    d.addEventListener('animationend', fin); d.classList.add('closing');
   }
-  $('mark').addEventListener('click', function () {
-    var name = prompt('Name this place', 'Spot ' + (marks.length + 1)); if (!name) return;
-    marks.push({ name: name.slice(0, 30), x: view.x, y: view.y, scale: view.scale }); write(MARKS, marks); renderMarks();
+  Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (d) {
+    var downOutside = false;
+    d.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(d); });
+    d.addEventListener('pointerdown', function (e) { downOutside = e.target === d; });
+    d.addEventListener('click', function (e) { if (e.target === d && downOutside) closeDlg(d); else if (e.target.closest('[data-close]')) closeDlg(d); });
   });
+
+  // Toast with an optional Undo. It lives above the controls, or inside the sheet while that is open.
+  var toast = $('toast'), dockSlot = $('dockSlot'), sheetSlot = $('sheetSlot'), placesDlg = $('placesDlg'), nameDlg = $('nameDlg'), clearDlg = $('clearDlg');
+  var toastTimer, toastGone, undoFn = null;
+  function showToast(msg, undo) {
+    clearTimeout(toastTimer); clearTimeout(toastGone);
+    undoFn = undo || null; $('toastMsg').textContent = msg; $('toastUndo').hidden = !undo;
+    var slot = placesDlg.open && !placesDlg.classList.contains('closing') ? sheetSlot : dockSlot;
+    if (toast.parentNode !== slot) slot.append(toast);
+    toast.classList.remove('leave'); toast.hidden = false; void toast.offsetWidth; toast.classList.add('show');
+    toastTimer = setTimeout(hideToast, undo ? 7000 : 4000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer); clearTimeout(toastGone); undoFn = null;
+    if (!toast.classList.contains('show')) return;
+    toast.classList.remove('show'); toast.classList.add('leave');
+    toastGone = setTimeout(function () { toast.classList.remove('leave'); toast.hidden = true; }, 180);
+  }
+  $('toastUndo').addEventListener('click', function () { var fn = undoFn; hideToast(); if (fn) fn(); });
+
+  // Saved places.
+  var ICON_TRASH = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-trash"><\/use><\/svg>';
+  function el(tag, cls, text) { var n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; }
+  function coord(v) { return (v < 0 ? '−' : '') + Math.abs(v).toFixed(4); }
+  function renderMarks(added) {
+    var box = $('marks'); box.textContent = '';
+    marks.forEach(function (m) {
+      if (!m || !isFinite(m.x) || !isFinite(m.y) || !(m.scale > 0)) return;
+      var name = String(m.name == null ? 'Unnamed place' : m.name);
+      var li = el('li', 'place' + (m === added ? ' place-in' : ''));
+      var go = el('button', 'place-main'); go.type = 'button';
+      go.append(el('span', 'place-title', name), el('span', 'place-sub', 'Zoom ' + fmtZoom(m.scale) + ' · ' + coord(m.x) + ', ' + coord(m.y)));
+      go.addEventListener('click', function () { view = { x: m.x, y: m.y, scale: m.scale }; render(); persist(); closeDlg(placesDlg); });
+      var del = el('button', 'quiet'); del.type = 'button'; del.setAttribute('aria-label', 'Remove “' + name + '”'); del.innerHTML = ICON_TRASH;
+      del.addEventListener('click', function () { removeMark(m, name, li); });
+      li.append(go, del); box.append(li);
+    });
+    var none = !box.children.length;
+    box.hidden = none; $('empty').hidden = !none; $('sheetFoot').hidden = none; $('count').textContent = box.children.length;
+  }
+  // Deleting one place acts at once and offers Undo.
+  function removeMark(m, name, li) {
+    var i = marks.indexOf(m); if (i < 0) return;
+    marks.splice(i, 1); write(MARKS, marks);
+    showToast('Removed “' + name + '”', function () { marks.splice(Math.min(i, marks.length), 0, m); write(MARKS, marks); renderMarks(m); });
+    li.classList.add('place-out');
+    setTimeout(function () {
+      var at = Array.prototype.indexOf.call(li.parentNode ? li.parentNode.children : [], li);
+      renderMarks();
+      var rows = $('marks').querySelectorAll('.place-main'), next = rows[Math.min(Math.max(at, 0), rows.length - 1)];
+      if (placesDlg.open) (next || placesDlg.querySelector('[data-close]')).focus();
+    }, 150);
+  }
+  function openName() {
+    var input = $('nameInput'); input.value = 'Spot ' + (marks.length + 1); $('nameSave').disabled = false;
+    openDlg(nameDlg); input.focus(); input.select();
+  }
+  $('nameInput').addEventListener('input', function () { $('nameSave').disabled = !this.value.trim(); });
+  $('nameForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('nameInput').value.trim(); if (!name) return;
+    marks.push({ name: name.slice(0, 30), x: view.x, y: view.y, scale: view.scale }); write(MARKS, marks); renderMarks();
+    closeDlg(nameDlg); showToast('Saved “' + name.slice(0, 30) + '”');
+  });
+  $('mark').addEventListener('click', openName);
+  $('emptySave').addEventListener('click', function () { closeDlg(placesDlg, openName); });
+  $('openPlaces').addEventListener('click', function () { openDlg(placesDlg); });
+  // Clearing everything asks first, and names what goes.
+  $('clearAll').addEventListener('click', function () {
+    var n = $('marks').children.length;
+    $('clearTitle').textContent = n === 1 ? 'Remove your saved place?' : 'Remove all ' + n + ' saved places?';
+    openDlg(clearDlg); clearDlg.querySelector('[data-close]').focus();
+  });
+  $('clearYes').addEventListener('click', function () {
+    var old = marks, n = $('marks').children.length; marks = []; write(MARKS, marks); renderMarks();
+    closeDlg(clearDlg, function () { if (placesDlg.open) placesDlg.querySelector('[data-close]').focus(); });
+    showToast('Removed ' + n + (n === 1 ? ' place' : ' places'), function () { marks = old; write(MARKS, marks); renderMarks(); });
+  });
+
+  function setPalette() {
+    var seg = $('palette'), i = pal >= 0 && pal <= 3 ? Math.floor(pal) : 0; seg.style.setProperty('--i', i);
+    Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.pal) === i)); });
+  }
+  function setIter() { $('iterVal').textContent = iter + ' iterations'; }
   $('home').addEventListener('click', function () { view = Object.assign({}, HOME); render(); persist(); });
-  $('iter').addEventListener('input', function () { iter = Number(this.value); render(); persist(); });
-  $('palette').addEventListener('change', function () { pal = Number(this.value); render(); persist(); });
+  $('zoomIn').addEventListener('click', function () { zoomAt(innerWidth / 2, innerHeight / 2, 0.5); });
+  $('zoomOut').addEventListener('click', function () { zoomAt(innerWidth / 2, innerHeight / 2, 2); });
+  $('iter').addEventListener('input', function () { iter = Number(this.value); setIter(); render(); persist(); });
+  $('palette').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; pal = Number(b.dataset.pal); setPalette(); render(); persist(); });
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   window.addEventListener('reliccolorschemechange', render);
   window.addEventListener('resize', resize);
-  renderMarks(); resize();
+  setPalette(); setIter(); renderMarks(); resize();
 })();
 </script>
 </body>

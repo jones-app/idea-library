@@ -8,52 +8,167 @@
 <meta name="jones:category" content="games">
 <title>Snake vs. Rival</title>
 <style>
-  :root { color-scheme: light dark; --bg: #c7d18e; --screen: #9bbc0f; --ink: #0f380f; --mid: #306230; --light: #8bac0f; --fg: #0f380f; --rival: #8a2b0e; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #10160a; --screen: #1d2a10; --ink: #c9e87a; --mid: #7ea33a; --light: #2c3d18; --fg: #c9e87a; --rival: #ff8a5c; }
+  /* Chrome tokens first, then the game's own colours (the LCD board and the two snakes). */
+  :root {
+    color-scheme: light dark;
+    --bg: #c7d18e; --surface: #f6f8e8; --fg: #0f380f; --muted: #3a5226; --border: #9aaa5c; --accent: #1f5a1f; --on-accent: #f6f8e8;
+    --board: #9bbc0f; --board-check: #8bac0f; --snake: #0f380f; --snake-body: #306230; --rival: #8a2b0e;
+    --scrim: rgba(8, 14, 4, .5); --float: 0 8px 28px rgba(0, 0, 0, .28);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --heading-font: "Courier New", ui-monospace, monospace;
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #10160a; --screen: #1d2a10; --ink: #c9e87a; --mid: #7ea33a; --light: #2c3d18; --fg: #c9e87a; --rival: #ff8a5c; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #10160a; --surface: #1c2612; --fg: #e3efc4; --muted: #a3b77a; --border: #3a4c22; --accent: #b9dd62; --on-accent: #10160a;
+      --board: #1d2a10; --board-check: #2c3d18; --snake: #c9e87a; --snake-body: #7ea33a; --rival: #ff8a5c;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #10160a; --surface: #1c2612; --fg: #e3efc4; --muted: #a3b77a; --border: #3a4c22; --accent: #b9dd62; --on-accent: #10160a;
+    --board: #1d2a10; --board-check: #2c3d18; --snake: #c9e87a; --snake-body: #7ea33a; --rival: #ff8a5c;
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overscroll-behavior: none; }
-  body { background: var(--bg); color: var(--fg); font: 700 14px/1.3 "Courier New", ui-monospace, monospace; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
-  .hud { width: 100%; max-width: 420px; display: flex; justify-content: space-between; text-transform: uppercase; letter-spacing: .08em; }
-  .hud .rival { color: var(--rival); }
-  .screen { position: relative; width: min(94vw, 420px, 62vh); aspect-ratio: 1; background: var(--screen); border: 6px solid var(--ink); border-radius: 8px; touch-action: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible, .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); overflow: auto; }
+
+  /* HUD */
+  .hud { flex: none; width: 100%; max-width: 420px; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+  .pill { display: flex; align-items: baseline; gap: 5px; height: 32px; line-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 65%, transparent); white-space: nowrap; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { display: inline-block; font: 700 16px/32px var(--heading-font); font-variant-numeric: tabular-nums; }
+  .pill.rival span, .pill.rival b { color: var(--rival); }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+  .hud .quiet { margin-left: auto; }
+
+  /* The scene */
+  .play { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px; }
+  .screen { flex: none; width: min(100vw - 24px, 420px, 100vh - 300px); width: min(100vw - 24px, 420px, 100dvh - 300px); aspect-ratio: 1; background: var(--board); border: 6px solid var(--snake); border-radius: 10px; overflow: hidden; touch-action: none; }
   canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
-  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; background: color-mix(in srgb, var(--screen) 85%, transparent); padding: 16px; }
-  .overlay[hidden] { display: none; }
-  .overlay h1 { margin: 0; font-size: 30px; letter-spacing: .1em; }
-  .overlay p { margin: 0; max-width: 28ch; font-weight: 400; }
-  button { font: inherit; color: var(--screen); background: var(--ink); border: 0; border-radius: 8px; min-height: 44px; padding: 0 18px; text-transform: uppercase; letter-spacing: .08em; }
-  button:focus-visible { outline: 3px solid var(--rival); outline-offset: 2px; }
-  .pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; }
-  .pad button { padding: 0; font-size: 22px; min-height: 0; }
-  .pad .up { grid-column: 2; } .pad .left { grid-column: 1; grid-row: 2; } .pad .right { grid-column: 3; grid-row: 2; } .pad .down { grid-column: 2; grid-row: 3; }
-  .pad .mute { grid-column: 3; grid-row: 3; font-size: 16px; background: transparent; color: var(--ink); border: 2px solid var(--ink); }
-  .pad .pause { grid-column: 1; grid-row: 3; font-size: 16px; background: transparent; color: var(--ink); border: 2px solid var(--ink); }
-  .scores { width: 100%; max-width: 420px; font-weight: 400; }
-  .scores ol { margin: 4px 0 0; padding-left: 22px; }
+
+  /* On-screen controls */
+  .pad { flex: none; display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 4px; touch-action: none; }
+  .pad button { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 60%, transparent); display: grid; place-items: center; touch-action: none; transition: transform var(--dur-fast) var(--ease-out); }
+  .pad button:active { transform: scale(.97); background: var(--surface); }
+  .pad .up { grid-column: 2; grid-row: 1; }
+  .pad .left { grid-column: 1; grid-row: 2; } .pad .left svg { transform: rotate(-90deg); }
+  .pad .right { grid-column: 3; grid-row: 2; } .pad .right svg { transform: rotate(90deg); }
+  .pad .down { grid-column: 2; grid-row: 3; } .pad .down svg { transform: rotate(180deg); }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .play { flex-direction: row; justify-content: center; gap: 24px; }
+    .screen { width: min(100vw - 250px, 420px, 100vh - 90px); width: min(100vw - 250px, 420px, 100dvh - 90px); }
+  }
+
+  /* Buttons */
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; width: 100%; border: 0; background: var(--accent); color: var(--on-accent); }
+
+  /* Game overlay: one card for start, pause and game over */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--float); }
+  .card h1 { margin: 0; font: 700 22px/1.2 var(--heading-font); }
+  .card p { margin: 0; font-variant-numeric: tabular-nums; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .card .primary { margin-top: 8px; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { flex: 1; min-width: 0; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 4px; text-align: left; cursor: pointer; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 44px; height: 26px; border-radius: 999px; position: relative; background: color-mix(in srgb, var(--muted) 55%, var(--surface)); transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
+  /* High scores sheet */
+  .sheet { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); background: var(--surface); color: var(--fg); border-radius: var(--radius) var(--radius) 0 0; box-shadow: var(--float); flex-direction: column; overflow: hidden; }
+  .sheet[open] { display: flex; animation: rise var(--dur-slow) var(--ease-out); }
+  .sheet::backdrop { background: var(--scrim, rgba(8, 14, 4, .5)); animation: fade var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sink var(--dur) var(--ease-in) forwards; }
+  .sheet.closing::backdrop { animation: fade-out var(--dur) var(--ease-in) forwards; }
+  .sheet header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0 16px; }
+  .sheet h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
+  .sheet .quiet { color: var(--muted); }
+  .sheet ol { list-style: none; margin: 0; padding: 0 16px max(16px, env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; }
+  .sheet li { display: flex; align-items: baseline; gap: 10px; min-height: 48px; padding: 13px 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  .sheet li:last-child { border-bottom: 0; }
+  .sheet li .rank { width: 22px; font-size: 13px; color: var(--muted); }
+  .sheet li b { min-width: 28px; font: 700 16px/1.3 var(--heading-font); }
+  .sheet li small { font-size: 13px; color: var(--muted); }
+  .sheet li .when { margin-left: auto; white-space: nowrap; }
+  .sheet li.empty { display: block; text-align: center; padding: 24px 0 12px; }
+  .sheet li.empty small { display: block; margin-top: 4px; }
+  @media (min-width: 600px) {
+    .sheet { margin: auto; border-radius: var(--radius); }
+    .sheet[open] { animation-name: pop; animation-duration: var(--dur); }
+    .sheet.closing { animation-name: pop-out; }
+  }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes rise { from { transform: translateY(100%); } }
+  @keyframes sink { to { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, .sheet[open] { animation-name: fade; }
+    .overlay.out .card, .sheet.closing { animation-name: fade-out; }
+    .btn:active, .quiet:active, .pad button:active { transform: none; }
+    .switch input::after { transition: none; }
+  }
 </style>
 </head>
 <body>
-<div class="hud"><span>You <b id="score">0</b></span><span>Best <b id="best">0</b></span><span class="rival">Rival <b id="rivalScore">0</b></span></div>
-<div class="screen" id="screen">
-  <canvas id="c" width="360" height="360" aria-label="Snake game board"></canvas>
-  <div class="overlay" id="overlay">
-    <h1>SNAKE</h1>
-    <p>Beat the orange rival snake to the food. Swipe, use the pad, or the arrow keys. Don’t hit walls, yourself, or the rival.</p>
-    <button type="button" id="play">Play</button>
+<div class="app" id="app">
+  <header class="hud">
+    <div class="pill"><span>You</span><b id="score">0</b></div>
+    <div class="pill"><span>Best</span><b id="best">0</b></div>
+    <div class="pill rival"><span>Rival</span><b id="rivalScore">0</b></div>
+    <button type="button" class="quiet" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  </header>
+  <main class="play">
+    <div class="screen" id="screen">
+      <canvas id="c" width="360" height="360" role="img" aria-label="Snake game board"></canvas>
+    </div>
+    <div class="pad" role="group" aria-label="Direction pad">
+      <button type="button" class="up" data-dir="up" aria-label="Up"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button type="button" class="left" data-dir="left" aria-label="Left"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button type="button" class="right" data-dir="right" aria-label="Right"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button type="button" class="down" data-dir="down" aria-label="Down"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    </div>
+  </main>
+</div>
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="card">
+    <h1 id="ovTitle">Snake vs. Rival</h1>
+    <p id="ovText">Beat the orange rival to the food.</p>
+    <p class="hint" id="ovHint">Swipe, pad or arrow keys. Space pauses.</p>
+    <button type="button" class="btn primary" id="play">Start</button>
+    <div class="row">
+      <button type="button" class="btn" id="restart" hidden>Restart</button>
+      <button type="button" class="btn" id="showScores">High scores</button>
+    </div>
+    <label class="switch">Sound<input type="checkbox" role="switch" id="sound"></label>
   </div>
 </div>
-<div class="pad" aria-label="Direction pad">
-  <button type="button" class="up" data-dir="up" aria-label="Up">▲</button>
-  <button type="button" class="left" data-dir="left" aria-label="Left">◀</button>
-  <button type="button" class="right" data-dir="right" aria-label="Right">▶</button>
-  <button type="button" class="down" data-dir="down" aria-label="Down">▼</button>
-  <button type="button" class="pause" id="pause" aria-label="Pause">II</button>
-  <button type="button" class="mute" id="mute" aria-label="Sound on">♪</button>
-</div>
-<section class="scores"><div>HIGH SCORES</div><ol id="table"></ol></section>
+<dialog class="sheet" id="scores" aria-labelledby="scoresTitle">
+  <header>
+    <h2 id="scoresTitle">High scores</h2>
+    <button type="button" class="quiet" id="closeScores" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <ol id="table"></ol>
+</dialog>
 <script>
 (function () {
   var N = 18, KEY = 'snake:scores', MUTE = 'snake:muted';
@@ -67,6 +182,7 @@
   var scores = read(KEY, []); if (!Array.isArray(scores)) scores = [];
   var muted = !!read(MUTE, false);
   var you, rival, food, dir, queue, score, rivalScore, running, paused, speed, last, acc;
+  var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
   // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
@@ -110,7 +226,14 @@
     rival = { body: [[13, 8], [14, 8], [15, 8]], dir: 'left', alive: true, respawn: 0 };
     score = 0; rivalScore = 0; speed = 7; acc = 0; placeFood(); hud();
   }
-  function hud() { $('score').textContent = score; $('rivalScore').textContent = rivalScore; $('best').textContent = scores[0] ? scores[0].score : 0; }
+  // The HUD holds still; only a number that just went up gives a short pop.
+  function setNumber(id, value) {
+    var el = $(id), text = String(value), grew = running && Number(text) > Number(el.textContent);
+    if (el.textContent === text) return;
+    el.textContent = text;
+    if (grew && el.animate && !reduceMotion.matches) el.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+  function hud() { setNumber('score', score); setNumber('rivalScore', rivalScore); setNumber('best', scores[0] ? scores[0].score : 0); }
 
   // The rival steers greedily toward the food, avoiding any square that would
   // kill it, and prefers moves that leave it the most room.
@@ -155,8 +278,8 @@
   }
 
   function draw() {
-    var ink = css('--ink'), mid = css('--mid'), light = css('--light'), riv = css('--rival');
-    ctx.fillStyle = css('--screen'); ctx.fillRect(0, 0, canvas.width, canvas.height);
+    var ink = css('--snake'), mid = css('--snake-body'), light = css('--board-check'), riv = css('--rival');
+    ctx.fillStyle = css('--board'); ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = light; for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) if ((i + j) % 2) ctx.fillRect(i * cell, j * cell, cell, cell);
     ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(food[0] * cell + cell / 2, food[1] * cell + cell / 2, cell * 0.32, 0, Math.PI * 2); ctx.fill();
     you.forEach(function (p, k) { ctx.fillStyle = k ? mid : ink; ctx.fillRect(p[0] * cell + 1, p[1] * cell + 1, cell - 2, cell - 2); });
@@ -175,32 +298,83 @@
     requestAnimationFrame(loop);
   }
 
-  function start() { if (!muted) sfx(); reset(); running = true; paused = false; last = 0; $('overlay').hidden = true; draw(); requestAnimationFrame(loop); }
+  // One card for start, pause and game over: only the words change. It arrives and leaves like a dialog,
+  // and the rest of the page is inert while it shows.
+  var overlay = $('overlay'), app = $('app'), overlayTimer = 0;
+  function showOverlay(title, text, hint, action, canRestart) {
+    clearTimeout(overlayTimer);
+    $('ovTitle').textContent = title; $('ovText').textContent = text; $('ovHint').hidden = !hint;
+    $('play').textContent = action; $('restart').hidden = !canRestart;
+    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; app.inert = true;
+    try { $('play').focus({ preventScroll: true }); } catch (e) {}
+  }
+  function hideOverlay() {
+    if (overlay.hidden) return;
+    clearTimeout(overlayTimer); app.inert = false;
+    overlay.classList.remove('in'); overlay.classList.add('out');
+    overlayTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 160);
+  }
+  function tally() { return 'You ' + score + ' · Rival ' + rivalScore; }
+
+  function start() { if (!muted) sfx(); reset(); running = true; paused = false; last = 0; hideOverlay(); draw(); requestAnimationFrame(loop); }
+  function setPaused(p) {
+    if (!running || paused === p) return;
+    paused = p;
+    if (p) showOverlay('Paused', tally(), true, 'Resume', true); else hideOverlay();
+  }
   function gameOver() {
     running = false; beep(110, 0.4);
     var previousBest = scores[0] ? scores[0].score : 0;
     scores.push({ score: score, rival: rivalScore, at: Date.now() });
     scores.sort(function (a, b) { return b.score - a.score; }); scores = scores.slice(0, 10); write(KEY, scores);
-    renderTable(); hud();
-    $('overlay').hidden = false;
-    $('overlay').querySelector('h1').textContent = score > rivalScore ? 'YOU WIN' : score === rivalScore ? 'DRAW' : 'GAME OVER';
-    $('overlay').querySelector('p').textContent = 'You ' + score + ' · Rival ' + rivalScore + (score > previousBest ? ' · New best!' : '');
-    $('play').textContent = 'Again';
+    hud();
+    showOverlay(score > rivalScore ? 'You win' : score === rivalScore ? 'Draw' : 'Game over', tally() + (score > previousBest ? ' · New best!' : ''), false, 'Play again', false);
   }
   function renderTable() {
     var t = $('table'); t.textContent = '';
-    scores.forEach(function (s) { var li = document.createElement('li'); li.textContent = s.score + ' (rival ' + s.rival + ') · ' + new Date(s.at).toLocaleDateString(); t.append(li); });
-    if (!scores.length) { var li = document.createElement('li'); li.textContent = 'No games yet'; t.append(li); }
+    function part(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; el.textContent = text; return el; }
+    scores.forEach(function (s, i) {
+      var li = document.createElement('li');
+      li.append(part('span', 'rank', (i + 1) + '.'), part('b', '', s.score), part('small', '', 'Rival ' + s.rival), part('small', 'when', new Date(s.at).toLocaleDateString()));
+      t.append(li);
+    });
+    if (!scores.length) { var li = document.createElement('li'); li.className = 'empty'; li.append('No games yet', part('small', '', 'Finish a game and it is listed here.')); t.append(li); }
   }
-  function turn(d) { if (!running) return; if (queue.length < 3) queue.push(d); }
+  function turn(d) { if (!running || paused) return; if (queue.length < 3) queue.push(d); }
 
-  $('play').addEventListener('click', start);
+  // High scores open in a sheet that slides up and animates out before it closes.
+  var sheet = $('scores'), sheetTimer = 0;
+  function openScores() {
+    clearTimeout(sheetTimer); renderTable(); sheet.classList.remove('closing');
+    if (sheet.open) return;
+    if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
+  }
+  function closeScores() {
+    if (!sheet.open || sheet.classList.contains('closing')) return;
+    sheet.classList.add('closing');
+    sheetTimer = setTimeout(function () { sheet.classList.remove('closing'); if (sheet.close) sheet.close(); else sheet.removeAttribute('open'); }, 200);
+  }
+  $('showScores').addEventListener('click', openScores);
+  $('closeScores').addEventListener('click', closeScores);
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeScores(); });
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) closeScores(); });
+
+  $('play').addEventListener('click', function () { if (running && paused) setPaused(false); else start(); });
+  $('restart').addEventListener('click', start);
   document.querySelectorAll('.pad [data-dir]').forEach(function (b) { b.addEventListener('pointerdown', function (e) { e.preventDefault(); turn(b.dataset.dir); }); });
-  $('pause').addEventListener('click', function () { if (!running) return; paused = !paused; this.textContent = paused ? '▶' : 'II'; });
-  $('mute').addEventListener('click', function () { muted = !muted; write(MUTE, muted); this.textContent = muted ? '×' : '♪'; this.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); });
-  $('mute').textContent = muted ? '×' : '♪';
+  $('pause').addEventListener('click', function () { setPaused(true); });
+  $('sound').checked = !muted;
+  $('sound').addEventListener('change', function () { muted = !this.checked; write(MUTE, muted); if (!muted) beep(660, 0.06); });
   var keys = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
-  document.addEventListener('keydown', function (e) { if (keys[e.key]) { e.preventDefault(); turn(keys[e.key]); } else if (e.key === ' ' && !running) start(); });
+  document.addEventListener('keydown', function (e) {
+    if (sheet.open) return;
+    if (keys[e.key]) { e.preventDefault(); turn(keys[e.key]); return; }
+    // Space or P pauses and resumes; on a focused button Space keeps doing what that button does.
+    var onControl = e.target && e.target.closest && e.target.closest('button, input');
+    if (e.key === ' ' && !onControl) { e.preventDefault(); if (running) setPaused(!paused); else start(); }
+    else if ((e.key === 'p' || e.key === 'P') && running) setPaused(!paused);
+    else if (e.key === 'Escape' && running) setPaused(!paused);
+  });
   var sx, sy;
   $('screen').addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
   $('screen').addEventListener('pointermove', function (e) {
@@ -209,8 +383,17 @@
     turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')); sx = e.clientX; sy = e.clientY;
   });
   $('screen').addEventListener('pointerup', function () { sx = null; });
-  document.addEventListener('visibilitychange', function () { if (document.hidden && running) { paused = true; $('pause').textContent = '▶'; } });
-  reset(); draw(); renderTable();
+  $('screen').addEventListener('pointercancel', function () { sx = null; });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) setPaused(true); });
+
+  // The board is drawn from the colour tokens, so it is redrawn whenever the scheme changes, also while paused.
+  function retheme() { draw(); }
+  window.addEventListener('reliccolorschemechange', retheme);
+  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', retheme); else if (mq.addListener) mq.addListener(retheme); }
+  if (window.MutationObserver) new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
+
+  app.inert = true;
+  reset(); draw();
 })();
 </script>
 </body>

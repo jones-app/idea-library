@@ -22,7 +22,7 @@ Contents: [Page header](#page-header) · [Card](#card) ·
 - **Use:** every utility page, once, at the top. Expressive and full-screen
   pages have none.
 - **Looks:** one row. The title on the left (`<h1>`, 22px, 700, may start with
-  the page's emoji), at most two controls on the right: a quiet icon button
+  the page's emoji), at most two controls on the right: an outlined icon button
   for the data menu or settings, and a unit or period picker if the whole page
   depends on it.
 - **Behaves:** the title wraps instead of pushing controls off screen
@@ -53,13 +53,14 @@ Contents: [Page header](#page-header) · [Card](#card) ·
 
 ### Buttons
 
-Three kinds, and a page uses each for one job:
+Four kinds, and a page uses each for one job:
 
 | Kind | Looks | Use |
 | --- | --- | --- |
 | **Primary** | `--accent` fill, `--on-accent` text, 600, 48px tall, no border | The one main action of a view: Add, Save, Start. One per view |
 | **Secondary** | `--surface` fill, 1px `--border`, `--fg` text, 44px | Everything else that is an action |
-| **Quiet** | No fill or border, `--muted` text or icon, 44px square tap area | Row actions, close, more (⋯), the header's menu |
+| **Icon** | A 44px square with the secondary button's fill and border, an SVG icon in `--fg`, and an `aria-label` | Controls in the page header: the data menu (⋯), settings |
+| **Quiet** | No fill or border, `--muted` text or icon, 44px square tap area | Row actions, close, a row's more (⋯) |
 
 - **Shape:** 10px radius, 16px side padding. A primary button under a form
   spans its width; in a dialog buttons sit at the right, primary last.
@@ -231,7 +232,7 @@ Three kinds, and a page uses each for one job:
 
 ### Data menu
 
-- **Use:** every page that keeps records. It opens from the quiet ⋯ or
+- **Use:** every page that keeps records. It opens from the outlined ⋯ or
   settings button in the header, as a sheet.
 - **Holds**, in this order: Export, Import, the page's settings, Remove
   sample data (while there is any), and Clear all data last, in `--danger`,
