@@ -58,12 +58,22 @@
   @media (max-height: 480px) and (min-width: 640px) { .dock { left: auto; width: 360px; margin: 0; } }
   .zoomers { align-self: flex-end; display: flex; gap: 8px; }
   .round { width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--glass); color: var(--fg); border: 1px solid var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-  .panel { background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .panel { background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; touch-action: none; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .caption { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+  .caption { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.25; color: var(--muted); }
   .num { font-variant-numeric: tabular-nums; }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1 1 0; min-width: 0; }
+  .row > .quiet { flex: 0 0 44px; }
+  .bar .btn { padding: 0 10px; }
+  /* Palette and detail fold away: the row collapses (grid 0fr) while it fades, and the round buttons follow the panel's top edge. */
+  .more { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--dur-slow) var(--ease-move), opacity var(--dur-slow) var(--ease-move), visibility 0s; }
+  /* The padding keeps focus rings inside the clipped area. */
+  .more-in { min-height: 0; overflow: hidden; margin: -4px -4px 0; }
+  .more-pad { display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 12px; }
+  .collapsed .more { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--dur-slow) var(--ease-move), opacity var(--dur-slow) var(--ease-move), visibility 0s linear var(--dur-slow); }
+  #toggle .icon { transition: transform var(--dur-slow) var(--ease-move); }
+  .collapsed #toggle .icon { transform: rotate(180deg); }
 
   button { font: inherit; color: inherit; margin: 0; cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
   button:active { transform: scale(.97); }
@@ -76,7 +86,7 @@
   .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
   /* Segmented control: one pill slides behind the buttons. */
-  .seg { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 40px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 36px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
   .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 4); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
   .seg button { position: relative; min-width: 0; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .seg button[aria-pressed="true"] { color: var(--fg); }
@@ -154,6 +164,10 @@
     .toast, .toast.leave { transform: none; }
     button:active { transform: none; opacity: .7; }
     .seg::before { transition: none; }
+    /* The panel cross-fades instead of sliding. */
+    .more { transition: opacity var(--dur) var(--ease-out), visibility 0s; }
+    .collapsed .more { transition: opacity var(--dur) var(--ease-in), visibility 0s linear var(--dur); }
+    #toggle .icon { transition: none; }
   }
 </style>
 </head>
@@ -165,6 +179,7 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01"></path></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"></path></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></symbol>
 </svg>
 <canvas id="gl" role="img" aria-label="The Mandelbrot set. Pinch or double-tap to zoom, drag to pan."></canvas>
@@ -179,7 +194,8 @@
     <button type="button" class="round" id="zoomOut" aria-label="Zoom out"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-minus"></use></svg></button>
     <button type="button" class="round" id="zoomIn" aria-label="Zoom in"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg></button>
   </div>
-  <div class="panel">
+  <div class="panel" id="panel">
+    <div class="more" id="more"><div class="more-in"><div class="more-pad">
     <div class="field">
       <span class="caption" id="palCap">Palette</span>
       <div class="seg" id="palette" role="group" aria-labelledby="palCap">
@@ -191,9 +207,11 @@
     </div>
     <label class="field"><span class="caption"><span>Detail</span><span class="num" id="iterVal"></span></span>
       <input type="range" id="iter" min="50" max="1000" step="10" value="250"></label>
-    <div class="row">
+    </div></div></div>
+    <div class="row bar">
       <button type="button" class="btn" id="openPlaces"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-list"></use></svg>Places <span class="count" id="count"></span></button>
       <button type="button" class="btn" id="mark"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-star"></use></svg>Save place</button>
+      <button type="button" class="quiet" id="toggle" aria-controls="more" aria-expanded="true" aria-label="Hide palette and detail"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-down"></use></svg></button>
     </div>
   </div>
 </div>
@@ -239,7 +257,7 @@
 </dialog>
 <script>
 (function () {
-  var KEY = 'mandelbrot:state', MARKS = 'mandelbrot:bookmarks';
+  var KEY = 'mandelbrot:state', MARKS = 'mandelbrot:bookmarks', PANEL = 'mandelbrot:panel';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), gl = canvas.getContext('webgl');
   if (!gl) { document.documentElement.classList.add('no-gl'); $('nogl').hidden = false; return; }
@@ -457,6 +475,31 @@
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   window.addEventListener('reliccolorschemechange', render);
   window.addEventListener('resize', resize);
+
+  // The panel folds down to its bottom row. The button is the visible way; a swipe on the panel does the same.
+  var panelPref = read(PANEL, null), collapsed = false;
+  function setCollapsed(c, save) {
+    var t = $('toggle'), more = $('more'); collapsed = c;
+    if (c && more.contains(document.activeElement)) t.focus();
+    $('panel').classList.toggle('collapsed', c); more.toggleAttribute('inert', c);
+    t.setAttribute('aria-expanded', String(!c)); t.setAttribute('aria-label', c ? 'Show palette and detail' : 'Hide palette and detail');
+    if (save) write(PANEL, { collapsed: c });
+  }
+  $('toggle').addEventListener('click', function () { setCollapsed(!collapsed, true); });
+  var swipe = null, swallowClick = false;
+  $('panel').addEventListener('pointerdown', function (e) { swallowClick = false; swipe = e.target.closest('input') ? null : { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  window.addEventListener('pointermove', function (e) {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.abs(dy) < 24 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    if ((dy > 0) !== collapsed) setCollapsed(dy > 0, true);
+    swipe = null; swallowClick = true;
+  });
+  function endSwipe() { swipe = null; setTimeout(function () { swallowClick = false; }, 80); }
+  window.addEventListener('pointerup', endSwipe); window.addEventListener('pointercancel', endSwipe);
+  // A swipe that started on a button must not also press it.
+  $('panel').addEventListener('click', function (e) { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  setCollapsed(!!(panelPref && panelPref.collapsed === true), false);
   setPalette(); setIter(); renderMarks(); resize();
 })();
 </script>

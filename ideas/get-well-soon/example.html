@@ -56,8 +56,6 @@
   .coupon b, .coupon span { display: block; transition: opacity var(--dur) var(--ease-out); }
   .coupon b { font-size: 26px; font-weight: 400; } .coupon span { font-size: 14px; line-height: 1.35; }
   .coupon::after { content: 'USED'; position: absolute; inset: 0; display: grid; place-items: center; font: 800 22px var(--font); color: var(--accent); letter-spacing: .1em; opacity: 0; transform: rotate(-12deg) scale(1.3); transition: transform var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); pointer-events: none; }
-  .coupon.used { cursor: default; }
-  .coupon.used:active { transform: none; }
   .coupon.used b, .coupon.used span { opacity: .5; }
   .coupon.used::after { opacity: 1; transform: rotate(-12deg) scale(1); }
 
@@ -85,6 +83,14 @@
   dialog p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
+  /* Toast: the inverse of the page, above the bottom edge */
+  .toast { position: fixed; z-index: 5; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font: 14px/1.3 var(--font); box-shadow: var(--shadow); animation: toast-in var(--dur) var(--ease-out); }
+  .toast.leaving { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { padding: 8px 8px 8px 0; overflow-wrap: anywhere; }
+  .toast button { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: 600 14px/1 var(--font); cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
   @keyframes steam { 0% { transform: translateY(6px); opacity: 0; } 40% { opacity: .6; } 100% { transform: translateY(-10px); opacity: 0; } }
   @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
   @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
@@ -95,7 +101,7 @@
     /* The breathing circle keeps its rhythm as a slow glow instead of growing */
     .ball, .ball.in { transform: scale(.85); transition: opacity 4s ease-in-out; }
     .ball { opacity: .45; } .ball.in { opacity: 1; }
-    dialog[open] { animation-name: fade-in; } dialog.closing { animation-name: fade-out; }
+    dialog[open], .toast { animation-name: fade-in; } dialog.closing, .toast.leaving { animation-name: fade-out; }
     .btn:active, .coupon:active { transform: none; }
     .coupon::after, .coupon.used::after { transform: rotate(-12deg); transition: opacity var(--dur) var(--ease-out); }
     .box::after { transition: none; } .progress i { transition: none; }
@@ -110,20 +116,21 @@
     <p>A little care package for the sofa days. Rest up — everything else can wait.</p>
   </section>
   <section class="card todo"><h2>Rest-day checklist</h2><p class="sub">Tick them off at your own (slow) pace.</p><div id="todo"></div><div class="tally"><div class="progress" id="bar" role="progressbar" aria-label="Checklist progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><i id="prog"></i></div><span class="count" id="count" aria-hidden="true"></span></div></section>
-  <section class="card"><h2>Coupons</h2><p class="sub">Tap one to redeem — I’ll get the message.</p><div class="coupons" id="coupons"></div></section>
+  <section class="card"><h2>Coupons</h2><p class="sub">Tap one to redeem, then send it to me.</p><div class="coupons" id="coupons"></div></section>
   <section class="card breathe"><h2>One minute of calm</h2><div class="ball" id="ball"></div><div id="bText" class="sub" aria-live="polite">Breathe along with the circle</div><button type="button" class="btn" id="bBtn">Start</button></section>
   <section class="card"><h2>A note</h2><div class="note">Sorry you’re feeling rubbish. The plants are watered, the cat is fed, and there’s soup in the freezer with your name on it.
 Take all the naps.</div><div class="sig">— Jonas x</div></section>
 </main>
 <dialog id="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgText">
   <h2 id="dlgTitle">Redeem this coupon?</h2>
-  <p id="dlgText">It gets stamped as used. Each coupon can be redeemed once.</p>
+  <p id="dlgText">It gets stamped as used, then you can send it to me. Each coupon can be redeemed once.</p>
   <div class="actions"><button type="button" class="btn" id="dlgCancel">Cancel</button><button type="button" class="btn primary" id="dlgOk">Redeem</button></div>
 </dialog>
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastBtn" hidden></button></div>
 <script>
 (function () {
-  // Ticked items and redeemed coupons are saved; if this card is shared
-  // with sync, the sender sees which coupons were used.
+  // Ticked items and redeemed coupons are saved on this device only, so a
+  // redeemed coupon is sent to the sender as a message (share sheet or copy).
   var KEY = 'getwell:state';
   var TODO = [['🍵', 'Drink something warm'], ['😴', 'Nap without guilt'], ['📺', 'Watch one comfort film'], ['🥣', 'Eat the freezer soup'], ['🪟', 'Open a window for five minutes'], ['💬', 'Send one “I’m OK” text']];
   var COUPONS = [['🍲', 'Soup delivery'], ['🐕', 'Dog walk, done'], ['🛒', 'One grocery run'], ['🎬', 'Film night when you’re better']];
@@ -142,10 +149,39 @@ Take all the naps.</div><div class="sig">— Jonas x</div></section>
     $('prog').style.transform = 'scaleX(' + (n / TODO.length) + ')';
     $('bar').setAttribute('aria-valuenow', n); $('bar').setAttribute('aria-valuetext', n + ' of ' + TODO.length + ' done');
     $('count').textContent = n + ' of ' + TODO.length;
-    tickets.forEach(function (b, i) { var used = isUsed(i); b.classList.toggle('used', used); if (used) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); b.setAttribute('aria-label', COUPONS[i][1] + (used ? ' — already redeemed' : ' — tap to redeem')); });
+    tickets.forEach(function (b, i) { var used = isUsed(i); b.classList.toggle('used', used); b.setAttribute('aria-label', COUPONS[i][1] + (used ? ' — redeemed, tap to send it again' : ' — tap to redeem')); });
   }
   TODO.forEach(function (x, i) { var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.addEventListener('change', function () { st.done = st.done.filter(function (d) { return d !== i; }); if (c.checked) st.done.push(i); save(); render(); if (c.checked && navigator.vibrate) navigator.vibrate(15); }); var k = document.createElement('span'); k.className = 'box'; k.setAttribute('aria-hidden', 'true'); var e = document.createElement('span'); e.className = 'e'; e.setAttribute('aria-hidden', 'true'); e.textContent = x[0]; var s = document.createElement('span'); s.className = 't'; s.textContent = x[1]; l.append(c, k, e, s); $('todo').append(l); boxes.push(c); });
-  COUPONS.forEach(function (x, i) { var b = document.createElement('button'); b.type = 'button'; b.className = 'coupon'; b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = x[0]; b.lastChild.textContent = x[1]; b.addEventListener('click', function () { if (!isUsed(i)) ask(i); }); $('coupons').append(b); tickets.push(b); });
+  COUPONS.forEach(function (x, i) { var b = document.createElement('button'); b.type = 'button'; b.className = 'coupon'; b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = x[0]; b.lastChild.textContent = x[1]; b.addEventListener('click', function () { if (isUsed(i)) send(i); else ask(i); }); $('coupons').append(b); tickets.push(b); });
+
+  // Toast: one at a time, with an optional text button; animates out before hiding.
+  var toast = $('toast'), toastT = 0, toastOutT = 0, toastFn = null;
+  function hideToast() { clearTimeout(toastT); if (toast.hidden || toast.classList.contains('leaving')) return; toast.classList.add('leaving'); toastOutT = setTimeout(function () { toast.hidden = true; toast.classList.remove('leaving'); }, 170); }
+  function showToast(msg, label, fn) {
+    clearTimeout(toastT); clearTimeout(toastOutT); toastFn = fn || null;
+    $('toastText').textContent = msg; $('toastBtn').textContent = label || ''; $('toastBtn').hidden = !label;
+    toast.classList.remove('leaving'); toast.hidden = true; void toast.offsetWidth; toast.hidden = false;
+    toastT = setTimeout(hideToast, label ? 8000 : 4000);
+  }
+  $('toastBtn').addEventListener('click', function () { if (toastFn) toastFn(); });
+
+  // Telling the sender: the share sheet where there is one, otherwise a
+  // message to copy. Closing the share sheet is fine; the coupon stays used.
+  function copy(text) {
+    var old = function () { return new Promise(function (ok, no) { var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'; document.body.append(t); t.select(); t.setSelectionRange(0, text.length); var done = false; try { done = document.execCommand('copy'); } catch (e) {} t.remove(); if (done) ok(); else no(); }); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(old); } catch (e) {}
+    return old();
+  }
+  function offerCopy(text) {
+    showToast('Ready to send', 'Copy message', function () {
+      copy(text).then(function () { showToast('Copied. Paste it into a message to me.'); }, function () { showToast(text); });
+    });
+  }
+  function send(i) {
+    var text = 'I’m redeeming my coupon: ' + COUPONS[i][1] + ' ' + COUPONS[i][0];
+    if (typeof navigator.share !== 'function') { offerCopy(text); return; }
+    try { navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') offerCopy(text); }); } catch (e) { offerCopy(text); }
+  }
 
   // Redeeming asks first, in the page: it can't be taken back.
   var dlg = $('dlg'), asking = -1, closeT = 0;
@@ -165,8 +201,10 @@ Take all the naps.</div><div class="sig">— Jonas x</div></section>
   $('dlgCancel').addEventListener('click', shut);
   $('dlgOk').addEventListener('click', function () {
     var i = asking;
-    if (i >= 0 && !isUsed(i)) { st.used.push({ i: i, at: Date.now() }); save(); render(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+    var fresh = i >= 0 && !isUsed(i);
+    if (fresh) { st.used.push({ i: i, at: Date.now() }); save(); render(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
     shut();
+    if (fresh) send(i);
   });
   dlg.addEventListener('cancel', function (e) { e.preventDefault(); shut(); });
   dlg.addEventListener('click', function (e) { if (e.target !== dlg) return; var r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) shut(); });

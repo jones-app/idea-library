@@ -51,8 +51,11 @@
 
   /* The scene */
   .play { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px; }
-  .screen { flex: none; width: min(100vw - 24px, 420px, 100vh - 300px); width: min(100vw - 24px, 420px, 100dvh - 300px); aspect-ratio: 1; background: var(--board); border: 6px solid var(--snake); border-radius: 10px; overflow: hidden; touch-action: none; }
+  .screen { flex: none; width: min(100vw - 24px, 420px, 100vh - 300px); width: min(100vw - 24px, 420px, 100dvh - 300px); aspect-ratio: 1; position: relative; background: var(--board); border: 6px solid var(--snake); border-radius: 10px; overflow: hidden; touch-action: none; }
   canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  /* The beat before the snakes move: a small label that fades in and out, nothing counts down. */
+  .ready { position: absolute; top: 12px; left: 0; right: 0; margin: 0 auto; width: max-content; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 13px; font-weight: 600; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-in); }
+  .ready.on { opacity: 1; transition: opacity var(--dur) var(--ease-out); }
 
   /* On-screen controls */
   .pad { flex: none; display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 4px; touch-action: none; }
@@ -140,6 +143,7 @@
   <main class="play">
     <div class="screen" id="screen">
       <canvas id="c" width="360" height="360" role="img" aria-label="Snake game board"></canvas>
+      <div class="ready" id="ready" role="status">Get ready</div>
     </div>
     <div class="pad" role="group" aria-label="Direction pad">
       <button type="button" class="up" data-dir="up" aria-label="Up"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -181,7 +185,7 @@
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
   var scores = read(KEY, []); if (!Array.isArray(scores)) scores = [];
   var muted = !!read(MUTE, false);
-  var you, rival, food, dir, queue, score, rivalScore, running, paused, speed, last, acc;
+  var you, rival, food, dir, queue, score, rivalScore, running, paused, speed, last, acc, ticks, ready = 0;
   var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
@@ -221,10 +225,13 @@
     var x, y; do { x = Math.floor(Math.random() * N); y = Math.floor(Math.random() * N); } while (occupied(x, y));
     food = [x, y];
   }
+  // Cells per second: a gentle 4.8 at the start, 0.4 faster with every food, up to 16 from 28 foods on.
+  function speedFor(n) { return Math.min(16, 4.8 + n * 0.4); }
+  function opposite(a, b) { return DIRS[a][0] === -DIRS[b][0] && DIRS[a][1] === -DIRS[b][1]; }
   function reset() {
     you = [[4, 9], [3, 9], [2, 9]]; dir = 'right'; queue = [];
     rival = { body: [[13, 8], [14, 8], [15, 8]], dir: 'left', alive: true, respawn: 0 };
-    score = 0; rivalScore = 0; speed = 7; acc = 0; placeFood(); hud();
+    score = 0; rivalScore = 0; speed = speedFor(0); acc = 0; ticks = 0; placeFood(); hud();
   }
   // The HUD holds still; only a number that just went up gives a short pop.
   function setNumber(id, value) {
@@ -254,16 +261,18 @@
   }
 
   function step() {
-    if (queue.length) { var nd = queue.shift(); if (!(DIRS[nd][0] === -DIRS[dir][0] && DIRS[nd][1] === -DIRS[dir][1])) dir = nd; }
+    if (queue.length) { var nd = queue.shift(); if (!opposite(nd, dir)) dir = nd; }
     var h = you[0], nx = h[0] + DIRS[dir][0], ny = h[1] + DIRS[dir][1];
     var ate = nx === food[0] && ny === food[1];
     var hitSelf = you.slice(0, ate ? you.length : -1).some(function (p) { return p[0] === nx && p[1] === ny; });
     var hitRival = rival.alive && rival.body.some(function (p) { return p[0] === nx && p[1] === ny; });
     if (nx < 0 || ny < 0 || nx >= N || ny >= N || hitSelf || hitRival) return gameOver();
     you.unshift([nx, ny]);
-    if (ate) { score++; speed = Math.min(16, 7 + score * 0.35); beep(880, 0.08); placeFood(); } else you.pop();
+    if (ate) { score++; speed = speedFor(score); beep(880, 0.08); placeFood(); } else you.pop();
 
-    if (rival.alive) {
+    // Until the player has three foods the rival sits out every third tick, so the first races can be won.
+    if (rival.alive && score < 3 && ++ticks % 3 === 0) { /* rests */ }
+    else if (rival.alive) {
       var d = rivalMove();
       if (!d) { rival.alive = false; rival.respawn = 25; beep(160, 0.2); }
       else {
@@ -287,10 +296,15 @@
     ctx.globalAlpha = 1;
   }
 
+  // Get ready: after Start, Play again or Resume nothing moves for 650ms, or until the first turn.
+  // Then both snakes take their first step at once.
+  function getReady() { ready = 650; $('ready').classList.add('on'); }
+  function go() { ready = 0; acc = 1000 / speed; $('ready').classList.remove('on'); }
   function loop(t) {
     if (!running) return;
     if (!paused) {
-      acc += Math.min(200, t - (last || t)); last = t;
+      var dt = Math.min(200, t - (last || t)); last = t;
+      if (ready > 0) { ready -= dt; if (ready <= 0) go(); } else acc += dt;
       var interval = 1000 / speed;
       while (acc >= interval && running) { acc -= interval; step(); }
       draw();
@@ -305,7 +319,7 @@
     clearTimeout(overlayTimer);
     $('ovTitle').textContent = title; $('ovText').textContent = text; $('ovHint').hidden = !hint;
     $('play').textContent = action; $('restart').hidden = !canRestart;
-    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; app.inert = true;
+    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; app.inert = true; $('ready').classList.remove('on');
     try { $('play').focus({ preventScroll: true }); } catch (e) {}
   }
   function hideOverlay() {
@@ -316,11 +330,11 @@
   }
   function tally() { return 'You ' + score + ' · Rival ' + rivalScore; }
 
-  function start() { if (!muted) sfx(); reset(); running = true; paused = false; last = 0; hideOverlay(); draw(); requestAnimationFrame(loop); }
+  function start() { if (!muted) sfx(); reset(); running = true; paused = false; last = 0; hideOverlay(); getReady(); draw(); requestAnimationFrame(loop); }
   function setPaused(p) {
     if (!running || paused === p) return;
     paused = p;
-    if (p) showOverlay('Paused', tally(), true, 'Resume', true); else hideOverlay();
+    if (p) showOverlay('Paused', tally(), true, 'Resume', true); else { hideOverlay(); getReady(); }
   }
   function gameOver() {
     running = false; beep(110, 0.4);
@@ -340,7 +354,15 @@
     });
     if (!scores.length) { var li = document.createElement('li'); li.className = 'empty'; li.append('No games yet', part('small', '', 'Finish a game and it is listed here.')); t.append(li); }
   }
-  function turn(d) { if (!running || paused) return; if (queue.length < 3) queue.push(d); }
+  // Turns are buffered (up to three) and applied one per step, in order. A reversal, or a repeat of the
+  // direction already set, is dropped here so it cannot use up a step.
+  function turn(d) {
+    if (!running || paused) return;
+    var prev = queue.length ? queue[queue.length - 1] : dir;
+    if (opposite(d, prev)) return;
+    if (d !== prev && queue.length < 3) queue.push(d);
+    if (ready > 0) go();
+  }
 
   // High scores open in a sheet that slides up and animates out before it closes.
   var sheet = $('scores'), sheetTimer = 0;
