@@ -75,7 +75,10 @@ Each one is small; do them all, then check again.
    instead).
 
 Leave alone what works: the layout, the copy, the features and the visual
-style. This is a port, not a redesign.
+style. This is a port, not a redesign. For a library example, what you add
+(a dialog in place of `confirm()`, an Undo toast, a second theme) follows the
+library's design guidelines in `design/`: its components, its token names
+and its transitions.
 
 ## 3. Check
 

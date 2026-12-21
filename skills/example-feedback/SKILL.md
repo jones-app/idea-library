@@ -135,6 +135,15 @@ Follow the Jones artifact contract the examples already follow:
   scrolling at 390px, `[hidden] { display: none !important }` when using
   `hidden`, reduced motion respected, tap targets about 40px or more.
 
+What a fix adds or redraws (a dialog, a toast, a button, a rewritten colour
+block, a transition) follows the library's design guidelines in `design/`:
+`README.md` for tokens and sizes, `components.md` for the parts, `motion.md`
+for transitions. Use their token names (`--bg`, `--surface`, `--fg`,
+`--muted`, `--border`, `--accent`, `--on-accent`) in what you write, and
+rename an example's older ones (`--ink`, `--card`, `--panel`, `--line`) only
+while you are editing that file anyway. Don't restyle parts the feedback
+doesn't concern.
+
 Pitfalls that caused real bugs here:
 
 - CSS variables in SVG presentation attributes (`stroke="var(--x)"`) don't

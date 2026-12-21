@@ -69,10 +69,18 @@ Building from scratch is the expensive part, so check before each one:
    a one-off piece such as a greeting card or invitation shows what the
    prompt describes, with no editor or import; a game saves progress and
    settings.
-3. If the idea needs the network (a public API, map tiles), make it work
+3. Follow `design/` for the look, so the example belongs to the library:
+   [`design/README.md`](../../design/README.md) for the kind of page
+   (utility, expressive, full-screen) and the tokens,
+   [`components.md`](../../design/components.md) for the parts, and
+   [`motion.md`](../../design/motion.md) for transitions. Use its token
+   names (`--bg`, `--surface`, `--fg`, `--muted`, `--border`, `--accent`,
+   `--on-accent`, `--dur`, `--ease-out`); pick the accent to suit the
+   subject.
+4. If the idea needs the network (a public API, map tiles), make it work
    online and show a clear offline state with the last saved data. Never
    use an API that needs a key.
-4. Write it to `ideas/<id>/example.html`.
+5. Write it to `ideas/<id>/example.html`.
 
 ## 3. Check
 
