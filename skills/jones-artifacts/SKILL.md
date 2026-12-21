@@ -21,8 +21,12 @@ Call standard web APIs; where the WebView lacks one, Jones supplies it under the
 - element.requestFullscreen() fills the screen and hides Jones's controls; listen for fullscreenchange, because the person can leave at any time.
 - <a download> and blob: or data: links open the share sheet to save the file.
 - navigator.geolocation asks with the artifact's name.
+- navigator.wakeLock.request('screen') keeps the display awake while the artifact is open (auto-released on exit or background; handle rejection as a fallback).
+- window.jones.notify schedules local-only reminders: schedule({ id, title, body?, at }) (at as ISO string, epoch ms, or Date; 1s to 1 year ahead; max 32 per artifact, title ≤ 80, body ≤ 240), cancel(id), cancelAll(), list(), and permission(). Ask only from a user action; Jones prompts for permission per visit and cancels reminders when the artifact is archived or removed. Always guard with if (window.jones && window.jones.notify) so the page still works in browsers.
+- window.jones.sensors exposes native device sensors: available() returns the supported kinds present on the device (accelerometer, gyroscope, magnetometer, barometer, pedometer, light); subscribe(kind, fn, { intervalMs?, onError? }) streams throttled readings (50–2000 ms) and returns a stop() function; steps({ start, end }) queries pedometer step counts (up to 7 days); permission() prompts early. All readings and step counts require explicit per-visit user consent (plus OS permissions where needed), and streams auto-stop on exit or background. Always guard with if (window.jones && window.jones.sensors).
+- window.jones.platform is set to "ios" or "android" (and html[data-jones-platform="ios"|"android"] is set on the root element) so artifacts can adapt platform-specific deep links, presets, or CSS without User-Agent sniffing. Always guard with window.jones && window.jones.platform (or :root[data-jones-platform="..."]) so the page still works in normal browsers.
 
-Notifications and speech recognition are unavailable; screen wake lock and orientation lock vary by device, so give them a fallback.
+Speech recognition and orientation lock vary by device, so give them a fallback.
 
 ## Saved data and sharing
 

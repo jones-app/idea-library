@@ -17,8 +17,12 @@ Call standard web APIs; where the WebView lacks one, Jones supplies it under the
 - element.requestFullscreen() fills the screen and hides Jones's controls; listen for fullscreenchange, because the person can leave at any time.
 - <a download> and blob: or data: links open the share sheet to save the file.
 - navigator.geolocation asks with the artifact's name.
+- navigator.wakeLock.request('screen') keeps the display awake while the artifact is open (auto-released on exit or background; handle rejection as a fallback).
+- window.jones.notify schedules local-only reminders: schedule({ id, title, body?, at }) (at as ISO string, epoch ms, or Date; 1s to 1 year ahead; max 32 per artifact, title \u2264 80, body \u2264 240), cancel(id), cancelAll(), list(), and permission(). Ask only from a user action; Jones prompts for permission per visit and cancels reminders when the artifact is archived or removed. Always guard with if (window.jones && window.jones.notify) so the page still works in browsers.
+- window.jones.sensors exposes native device sensors: available() returns the supported kinds present on the device (accelerometer, gyroscope, magnetometer, barometer, pedometer, light); subscribe(kind, fn, { intervalMs?, onError? }) streams throttled readings (50\u20132000 ms) and returns a stop() function; steps({ start, end }) queries pedometer step counts (up to 7 days); permission() prompts early. All readings and step counts require explicit per-visit user consent (plus OS permissions where needed), and streams auto-stop on exit or background. Always guard with if (window.jones && window.jones.sensors).
+- window.jones.platform is set to "ios" or "android" (and html[data-jones-platform="ios"|"android"] is set on the root element) so artifacts can adapt platform-specific deep links, presets, or CSS without User-Agent sniffing. Always guard with window.jones && window.jones.platform (or :root[data-jones-platform="..."]) so the page still works in normal browsers.
 
-Notifications and speech recognition are unavailable; screen wake lock and orientation lock vary by device, so give them a fallback.
+Speech recognition and orientation lock vary by device, so give them a fallback.
 
 ## Saved data and sharing
 
@@ -163,14 +167,42 @@ var MINIMAL_HEAD = `Create or modify the artifact described below for Jones. If 
 
 ${JONES_BRIEF}
 `;
-function artifactPromptHead(design, compact = false) {
+var WIDGET_AUTHORING = `## Home Screen widget (optional)
+
+When this artifact should appear on the iOS or Android Home Screen, publish a small declarative JSON layout with window.jones?.widget?.publish(spec) whenever state changes (or embed <script type="application/jones-widget+json">{...}</script> for an initial snapshot). Always guard with optional chaining so the file still works in a normal browser.
+
+Shape (8 KB max, plain text only, up to 12 blocks):
+- version: 1, optional accent ("#RRGGBB"), optional state ({ key: number | string | boolean }, max 24 keys), optional updatedAt (ISO-8601).
+- blocks: array of:
+  - { type: "text", text, stateKey?, style?: "display" | "hero" | "title" | "body" | "caption" | "mono", tone?: "primary" | "muted" | "accent" | "success" | "danger" } ("display" = large 34pt focal numbers/temps; "hero" = 26pt; reads live state[stateKey] when set)
+  - { type: "metrics", items: [{ label, value, stateKey?, suffix?, tone? }] } (up to 3 tiles; reads live state[stateKey] when set)
+  - { type: "progress", value, max?, stateKey?, label?, style?: "bar" | "ring" }
+  - { type: "timer", target?: ISO-8601, stateKey?, fallback?, mode: "countdown" | "countup" | "relative", label?, size?: "sm" | "md" | "lg" } (ticks natively on iOS; size: "lg" renders large stacked countdown numbers; when stateKey is set, ticks toward state[stateKey] or shows fallback when empty)
+  - { type: "checklist", items: [{ id, label, checked }] } (up to 6 interactive checkable rows)
+  - { type: "list", items: [{ label, detail?, badge? }] } (up to 6 read-only rows)
+  - { type: "actions", shape?: "pill" | "square", items: [{ id, label, icon?, style?: "primary" | "secondary", op: "increment" | "toggle" | "cycle" | "set" | "open" | "refresh", stateKey?, step?, min?, max?, values?, value?, url? }] } (up to 3 pill buttons or 4 square icon/tile buttons; op: "set" assigns value \u2014 or "$now" / "$now+1500" for a live future ISO timestamp \u2014 directly in-place without opening the app; op: "open" with url opens that external URL or app deep link directly; op: "refresh" immediately runs spec.refresh in place)
+  - { type: "grid", columns: 2..14, label?, square?: true, cells: [{ id?, label?, icon?, level?: 0..4, active?, color?, op?, stateKey?, url? }] } (up to 49 cells for activity heatmaps, habit trackers, or interactive square tile grids; cells may also be shorthand numbers 0..4 or booleans)
+  - { type: "graphic", icon?, viewBox?: "0 0 24 24", paths?: [{ d, fill?, stroke?, strokeWidth? }], size?: "sm" | "md" | "lg", tone?, label? } (up to 8 SVG paths for small custom vector icons/emblems/bar charts/sparklines; icon on graphic/metrics/list/actions/grid accepts a curated name like "flame", "droplet", "play", "pause", "check", "star", "heart", "clock", "trophy", "bolt", "leaf", "coffee", "run", "sparkle", a native emoji like "\u2600\uFE0F", or a compact 24\xD724 SVG path "M...")
+- Optional responsive visibility on any block: add \`sizes: ["small"]\`, \`["medium", "large"]\`, or \`["large"]\` so a block only renders at those widget sizes (omit to show on all sizes). Remember Medium is the same height as Small (just 2\xD7 wider), so keep Medium to 2\u20133 compact vertical blocks and put taller lists/grids/charts on Large.
+- Optional timeline: [{ at: ISO-8601, blocks, state? }] (up to 24 future snapshots for scheduled transitions without opening the app).
+- Optional background refresh: refresh: { url: "https://...", intervalMinutes?: 60, extract: [{ stateKey, path: "a.b.0", round?, prefix?, suffix?, map? }] } \u2014 lets iOS WidgetKit and Android WorkManager fetch public read-only HTTPS JSON endpoints in the background and update state keys without opening the app.
+- Full reference & recipes: https://jones.expo.app/widgets.md
+
+Interactive taps on the Home Screen mutate state/checklist locally while Jones is closed and queue events; buttons with op: "open" launch the artifact directly and deliver { actionId, op: "open", at } so the artifact can immediately start a timer or trigger an action. Subscribe with window.jones?.widget?.onAction(event => { ... }) on startup to reconcile { actionId, op, targetKey, value, at } into localStorage and re-publish the updated spec. Call window.jones?.widget?.clear() to revert the widget to the artifact's seal tile.
+`;
+var WIDGET_AUTHORING_COMPACT = `- Home Screen widget: call window.jones?.widget?.publish({ version: 1, state?, blocks, timeline?, refresh? }) (blocks: text, metrics, progress, timer, checklist, list, actions [pill|square], grid, graphic; optional sizes: ["small"|"medium"|"large"] per block; optional refresh: { url, intervalMinutes?, extract: [{ stateKey, path, round?, prefix?, suffix?, map? }] } for background HTTPS JSON updates; 8 KB max; full docs: https://jones.expo.app/widgets.md) whenever state changes, and reconcile Home Screen taps with window.jones?.widget?.onAction(ev => ...).
+`;
+function artifactPromptHead(design, compact = false, widget = false) {
   const head = compact ? MINIMAL_HEAD : PROMPT_HEAD;
+  const widgetSection = widget ? compact ? `
+${WIDGET_AUTHORING_COMPACT}` : `
+${WIDGET_AUTHORING}` : "";
   return `${head}${design ? `
-${design}${compact ? "\n" : ""}` : ""}
+${design}${compact ? "\n" : ""}` : ""}${widgetSection}
 ${REQUEST_INTRO}`;
 }
-function artifactPrompt(design, compact = false) {
-  return `${artifactPromptHead(design, compact)}[Describe what to build or change, and attach the existing HTML when modifying an artifact.]
+function artifactPrompt(design, compact = false, widget = false) {
+  return `${artifactPromptHead(design, compact, widget)}[Describe what to build or change, and attach the existing HTML when modifying an artifact.]
 `;
 }
 var ARTIFACT_PROMPT = artifactPrompt();
@@ -186,6 +218,16 @@ Build or update the user's artifact for Jones. Preserve the requested features a
 
 ${compatibility}
 ${skillHandoff}`;
+var WIDGET_PROMPT = `Create or update a native iOS & Android Home Screen widget for the Jones app.
+
+${WIDGET_AUTHORING}
+If I attach an existing artifact's HTML, preserve its features and localStorage keys, wire up window.jones?.widget?.publish(...) and window.jones?.widget?.onAction(...), and reply with only the updated HTML document in one html code block.
+
+If I only describe a widget (without HTML), reply with only the valid widget JSON object (in one json code block) so I can paste it straight into Jones \u2192 Source \u2192 Widget.
+
+My widget or artifact:
+[Describe the Home Screen widget you want, and optionally attach an existing artifact's HTML.]
+`;
 
 // src/lib/ideas/prompt.ts
 var BLANK_RE = /\{\{(\w+)\}\}/g;
@@ -273,7 +315,7 @@ var RELIC_STORAGE_MAX_VALUE = 128 * 1024;
 var RELIC_STORAGE_MAX_BYTES = 512 * 1024;
 var MESSAGE_TYPE = "relic-storage";
 function jsLiteral(entries) {
-  return `JSON.parse(${JSON.stringify(JSON.stringify(entries)).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")})`;
+  return `JSON.parse(${JSON.stringify(JSON.stringify(entries)).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")})`;
 }
 function relicStorageScript(seed, session = "") {
   return `
@@ -325,6 +367,10 @@ function relicStorageScript(seed, session = "") {
     } catch (e) {
       /* the page keeps working whether or not the app is listening */
     }
+  }
+
+  function flushPending() {
+    if (pending !== null) flush();
   }
 
   function schedule() {
@@ -431,6 +477,7 @@ function relicStorageScript(seed, session = "") {
   }
 
   window.__RELIC_STORAGE__ = store;
+  window.__RELIC_STORAGE_FLUSH__ = flushPending;
   // Arbitrary pages may keep their own React state. Refresh only after verifying
   // that no unflushed storage write or focused editor would be interrupted.
   window.__RELIC_SYNC_REFRESH__ = function (expected) {
@@ -456,7 +503,8 @@ function relicStorageScript(seed, session = "") {
     });
   }
   if (typeof window.addEventListener === 'function') {
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', flushPending);
+    window.addEventListener('beforeunload', flushPending);
   }
 })();
 true;

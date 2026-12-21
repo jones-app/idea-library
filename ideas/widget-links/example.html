@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Configure quick links and app deep links that appear as tappable buttons on your Home Screen widget.">
+<meta name="jones:icon" content="🔗">
+<meta name="jones:category" content="tools">
+<title>Widget Links</title>
+<script type="application/jones-widget+json">
+{"version":1,"accent":"#1C7ED6","blocks":[{"type":"text","sizes":["large"],"text":"Quick links","style":"caption","tone":"muted"},{"type":"actions","sizes":["small"],"shape":"square","items":[{"id":"l1","label":"News","icon":"📰","style":"secondary","op":"open","url":"https://news.ycombinator.com"},{"id":"l2","label":"Weather","icon":"☀️","style":"secondary","op":"open","url":"https://wttr.in"},{"id":"l3","label":"Maps","icon":"🗺️","style":"secondary","op":"open","url":"https://maps.apple.com"}]},{"type":"actions","sizes":["medium"],"shape":"square","items":[{"id":"l1","label":"News","icon":"📰","style":"secondary","op":"open","url":"https://news.ycombinator.com"},{"id":"l2","label":"Weather","icon":"☀️","style":"secondary","op":"open","url":"https://wttr.in"},{"id":"l3","label":"Maps","icon":"🗺️","style":"secondary","op":"open","url":"https://maps.apple.com"},{"id":"l4","label":"Music","icon":"🎵","style":"secondary","op":"open","url":"https://music.youtube.com"}]}]}
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --fg: #131b24;
+    --muted: #5d6a78;
+    --line: #d8e0e8;
+    --accent: #1c7ed6;
+    --danger: #d9480f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0c1117;
+      --surface: #151c24;
+      --fg: #e8eef5;
+      --muted: #93a1b0;
+      --line: #243140;
+      --accent: #5aa2ff;
+      --danger: #ff7a59;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0c1117;
+    --surface: #151c24;
+    --fg: #e8eef5;
+    --muted: #93a1b0;
+    --line: #243140;
+    --accent: #5aa2ff;
+    --danger: #ff7a59;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  :root[data-jones-platform="android"] .ios-only { display: none; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 620px; margin: 0 auto; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .card h2 { margin: 0; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .swatch {
+    width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; padding: 0;
+  }
+  .swatch[aria-pressed="true"] { border-color: var(--fg); transform: scale(1.08); }
+  .links { display: grid; gap: 8px; }
+  .row {
+    display: grid;
+    grid-template-columns: 36px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+  }
+  .badge {
+    width: 36px; height: 36px; border-radius: 10px;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-size: 18px;
+    text-decoration: none;
+  }
+  .meta { min-width: 0; }
+  .meta a {
+    color: var(--fg); font-weight: 600; text-decoration: none; display: block;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .meta small {
+    color: var(--muted); font-size: 12px; display: block;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .acts { display: flex; gap: 4px; }
+  .acts button {
+    border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+    border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 14px;
+  }
+  .acts button.del { color: var(--danger); }
+  form { display: grid; gap: 10px; }
+  .field { display: grid; gap: 4px; }
+  label { font-size: 13px; color: var(--muted); font-weight: 600; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+    font: inherit;
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button {
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+  }
+  .btn-row { display: flex; gap: 8px; }
+  button.primary {
+    flex: 1; border: 0; border-radius: 11px; padding: 11px 14px;
+    background: var(--accent); color: #fff; font: 600 15px/1.2 inherit; cursor: pointer;
+  }
+  button.ghost {
+    border: 1px solid var(--line); border-radius: 11px; padding: 11px 14px;
+    background: transparent; color: var(--fg); font: 600 15px/1.2 inherit; cursor: pointer;
+  }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .err { margin: 0; font-size: 13px; color: var(--danger); }
+  .empty { margin: 0; color: var(--muted); font-size: 14px; text-align: center; padding: 12px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>🔗 Widget Links</h1>
+      <p class="sub">Pin URLs &amp; app deep links straight to your Home Screen.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Your links</h2>
+    <div class="links" id="list"></div>
+    <p class="hint">Small widget shows 3 buttons · Medium shows 4 tiles (or up to 8 in a grid) · Large shows up to 12 links.</p>
+  </section>
+
+  <section class="card">
+    <h2 id="formHeading">Add a link</h2>
+    <form id="form">
+      <div class="grid2">
+        <div class="field">
+          <label for="label">Button label</label>
+          <input id="label" maxlength="20" placeholder="e.g. Maps, Email, Shortcut" required>
+        </div>
+        <div class="field">
+          <label for="icon">Emoji</label>
+          <select id="icon"></select>
+        </div>
+      </div>
+      <div class="field" id="customIconField" hidden>
+        <label for="customIcon">Custom emoji</label>
+        <input id="customIcon" maxlength="12" placeholder="Tap to pick any emoji (e.g. 🚀)" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="url">URL or deep link</label>
+        <input id="url" maxlength="500" placeholder="https://… or shortcuts://… or tel:…" required>
+      </div>
+      <div class="presets" id="presets">
+        <button type="button" data-p="https://">https://</button>
+        <button type="button" data-p="mailto:">mailto:</button>
+        <button type="button" data-p="tel:">tel:</button>
+        <button type="button" data-p="sms:">sms:</button>
+        <button type="button" class="ios-only" data-p="shortcuts://run-shortcut?name=">shortcuts://</button>
+      </div>
+      <p class="err" id="err" hidden></p>
+      <div class="btn-row">
+        <button class="primary" type="submit" id="saveBtn">Add link</button>
+        <button class="ghost" type="button" id="cancelBtn" hidden>Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Widget accent &amp; title</h2>
+    <div class="field">
+      <label for="wTitle">Header caption (optional)</label>
+      <input id="wTitle" maxlength="32" placeholder="Quick links">
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+      <input id="showLabels" type="checkbox" style="width:auto;margin:0;">
+      <span>Show button labels on widget</span>
+    </label>
+    <div class="swatches" id="swatches" aria-label="Accent color"></div>
+  </section>
+</main>
+<script>
+(function () {
+  var KEY = 'widget-links:state';
+  var ICONS = [
+    ['🔗', '🔗 Link'], ['📰', '📰 News'], ['☀️', '☀️ Weather'], ['🗺️', '🗺️ Maps'],
+    ['🎵', '🎵 Music'], ['🏠', '🏠 Home'], ['📅', '📅 Calendar'], ['✉️', '✉️ Mail'],
+    ['💬', '💬 Messages'], ['📞', '📞 Call'], ['⚡', '⚡ Shortcut'], ['📖', '📖 Reading'],
+    ['☕', '☕ Coffee'], ['⭐', '⭐ Favorite'], ['❤️', '❤️ Heart'], ['🕒', '🕒 Clock'],
+    ['▶️', '▶️ Play'], ['🎯', '🎯 Focus'], ['🪙', '🪙 Finance'], ['🌿', '🌿 Nature'],
+    ['🔥', '🔥 Streak'], ['🏃', '🏃 Run'], ['🔒', '🔒 Lock'], ['✨', '✨ Sparkle']
+  ];
+  var LEGACY_EMOJI = {
+    sparkle: '✨', home: '🏠', pin: '🗺️', book: '📰', sun: '☀️', music: '🎵',
+    calendar: '📅', bell: '🔔', bolt: '⚡', coffee: '☕', star: '⭐', heart: '❤️',
+    clock: '🕒', play: '▶️', target: '🎯', coin: '🪙', leaf: '🌿', flame: '🔥',
+    run: '🏃', tag: '🏷️', lock: '🔒', grid: '▦'
+  };
+  function iconFor(v) { return LEGACY_EMOJI[v] || v || '🔗'; }
+  var COLORS = ['#1C7ED6', '#2F9E44', '#E8590C', '#7048E8', '#D6336C', '#B7791F', '#0B7285', '#495057'];
+  var BLOCKED = { javascript: 1, vbscript: 1, data: 1, file: 1, blob: 1, about: 1, content: 1 };
+  var IS_ANDROID = (window.jones && window.jones.platform === 'android') ||
+    document.documentElement.getAttribute('data-jones-platform') === 'android';
+  var DEFAULT = {
+    title: 'Quick links',
+    accent: '#1C7ED6',
+    showLabels: true,
+    links: [
+      { id: 'l1', label: 'News', icon: '📰', url: 'https://news.ycombinator.com' },
+      { id: 'l2', label: 'Weather', icon: '☀️', url: 'https://wttr.in' },
+      { id: 'l3', label: 'Maps', icon: '🗺️', url: IS_ANDROID ? 'https://maps.google.com' : 'https://maps.apple.com' },
+      { id: 'l4', label: 'Music', icon: '🎵', url: 'https://music.youtube.com' }
+    ]
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function read() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && Array.isArray(parsed.links)) return parsed;
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT));
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    publishWidget();
+  }
+  function validUrl(raw) {
+    var s = String(raw || '').trim();
+    if (!s || s.length > 500 || /\s/.test(s)) return null;
+    var m = /^([a-z][a-z0-9+.-]{1,30}):(.*)$/i.exec(s);
+    if (!m) {
+      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(s)) return 'https://' + s;
+      return null;
+    }
+    var scheme = m[1].toLowerCase(), rest = m[2];
+    if (BLOCKED[scheme]) return null;
+    if (scheme === 'http' || scheme === 'https') {
+      try { return new URL(s).hostname ? s : null; } catch (e) { return null; }
+    }
+    if (scheme === 'mailto' || scheme === 'tel' || scheme === 'sms' || scheme === 'geo') {
+      return rest.length > 0 ? s : null;
+    }
+    return rest.indexOf('//') === 0 ? s : null;
+  }
+
+  var CUSTOM_ICON = '__custom__';
+  function validEmoji(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return null;
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      var segs = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s));
+      if (segs.length) s = segs[0].segment;
+    }
+    if (s.length > 12 || /[A-Za-z0-9\s<>]/.test(s)) return null;
+    return s;
+  }
+  function isPresetIcon(v) {
+    return ICONS.some(function (x) { return x[0] === v; });
+  }
+  function setIconControl(iconValue) {
+    var resolved = iconFor(iconValue);
+    if (isPresetIcon(resolved)) {
+      $('icon').value = resolved;
+      $('customIcon').value = '';
+      $('customIconField').hidden = true;
+    } else {
+      $('icon').value = CUSTOM_ICON;
+      $('customIcon').value = resolved;
+      $('customIconField').hidden = false;
+    }
+  }
+
+  var state = read();
+  var editingId = null;
+
+  ICONS.forEach(function (x) {
+    var o = document.createElement('option');
+    o.value = x[0];
+    o.textContent = x[1];
+    $('icon').append(o);
+  });
+  var customOpt = document.createElement('option');
+  customOpt.value = CUSTOM_ICON;
+  customOpt.textContent = '✏️ Custom emoji…';
+  $('icon').append(customOpt);
+
+  $('icon').addEventListener('change', function () {
+    var isCustom = this.value === CUSTOM_ICON;
+    $('customIconField').hidden = !isCustom;
+    if (isCustom) {
+      $('customIcon').focus();
+    } else {
+      $('err').hidden = true;
+    }
+  });
+
+  function renderSwatches() {
+    var box = $('swatches');
+    box.textContent = '';
+    COLORS.forEach(function (hex) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = hex;
+      b.setAttribute('aria-label', hex);
+      b.setAttribute('aria-pressed', String(state.accent.toUpperCase() === hex.toUpperCase()));
+      b.addEventListener('click', function () {
+        state.accent = hex;
+        document.documentElement.style.setProperty('--accent', hex);
+        renderSwatches();
+        save();
+      });
+      box.append(b);
+    });
+  }
+
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    var links = state.links.slice(0, 12);
+    if (!links.length) {
+      window.jones.widget.publish({
+        version: 1,
+        accent: state.accent || '#1C7ED6',
+        blocks: [
+          { type: 'text', text: state.title || 'Widget Links', style: 'title' },
+          { type: 'text', text: 'Open to add links', style: 'caption', tone: 'muted' }
+        ],
+        updatedAt: new Date().toISOString()
+      });
+      return;
+    }
+
+    var showLabels = state.showLabels !== false;
+    var blocks = [];
+    if (state.title && state.title.trim()) {
+      blocks.push({ type: 'text', sizes: ['large'], text: state.title.trim(), style: 'caption', tone: 'muted' });
+    }
+
+    // Small: labelled pill buttons when labels are on, or up to 3 square icon buttons when off
+    blocks.push({
+      type: 'actions',
+      sizes: ['small'],
+      shape: showLabels ? 'pill' : 'square',
+      items: links.slice(0, showLabels ? 2 : 3).map(function (l) {
+        return { id: l.id, label: l.label, icon: iconFor(l.icon), style: 'secondary', op: 'open', url: l.url };
+      })
+    });
+
+    // Medium: labelled pill buttons (up to 3) or square icon tiles (up to 4) when <= 4 links, or a 4-column grid for 5..8 links
+    if (links.length <= 4) {
+      blocks.push({
+        type: 'actions',
+        sizes: ['medium'],
+        shape: showLabels ? 'pill' : 'square',
+        items: links.slice(0, showLabels ? 3 : 4).map(function (l) {
+          return { id: l.id, label: l.label, icon: iconFor(l.icon), style: 'secondary', op: 'open', url: l.url };
+        })
+      });
+    } else {
+      blocks.push({
+        type: 'grid',
+        sizes: ['medium'],
+        columns: 4,
+        cells: links.slice(0, 8).map(function (l) {
+          var cell = { id: l.id, icon: iconFor(l.icon), op: 'open', url: l.url };
+          if (showLabels) cell.label = l.label.slice(0, 8);
+          return cell;
+        })
+      });
+    }
+
+    // Large: interactive tile grid (up to 12 links) + edit shortcut
+    blocks.push({
+      type: 'grid',
+      sizes: ['large'],
+      columns: links.length <= 6 ? 3 : 4,
+      cells: links.map(function (l) {
+        var cell = { id: l.id, icon: iconFor(l.icon), op: 'open', url: l.url };
+        if (showLabels) cell.label = l.label.slice(0, 8);
+        return cell;
+      })
+    });
+    blocks.push({
+      type: 'actions',
+      sizes: ['large'],
+      items: [{ id: 'edit', label: 'Edit links', icon: 'plus', style: 'secondary', op: 'open' }]
+    });
+
+    window.jones.widget.publish({
+      version: 1,
+      accent: state.accent || '#1C7ED6',
+      blocks: blocks,
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  function resetForm() {
+    editingId = null;
+    $('form').reset();
+    setIconControl('🔗');
+    $('formHeading').textContent = 'Add a link';
+    $('saveBtn').textContent = 'Add link';
+    $('cancelBtn').hidden = true;
+    $('err').hidden = true;
+  }
+
+  function render() {
+    document.documentElement.style.setProperty('--accent', state.accent || '#1C7ED6');
+    $('wTitle').value = state.title || '';
+    $('showLabels').checked = state.showLabels !== false;
+    renderSwatches();
+    var list = $('list');
+    list.textContent = '';
+    if (!state.links.length) {
+      list.innerHTML = '<p class="empty">No links yet — add one below.</p>';
+    }
+    state.links.forEach(function (l, i) {
+      var row = document.createElement('div');
+      row.className = 'row';
+      var badge = document.createElement('a');
+      badge.className = 'badge';
+      badge.href = l.url;
+      badge.target = '_blank';
+      badge.rel = 'noopener';
+      badge.textContent = iconFor(l.icon);
+      badge.setAttribute('aria-label', 'Open ' + l.label);
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var a = document.createElement('a');
+      a.href = l.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = l.label;
+      var sm = document.createElement('small');
+      sm.textContent = l.url;
+      meta.append(a, sm);
+
+      var acts = document.createElement('div');
+      acts.className = 'acts';
+      if (i > 0) {
+        var up = document.createElement('button');
+        up.type = 'button'; up.textContent = '↑'; up.setAttribute('aria-label', 'Move up');
+        up.addEventListener('click', function () {
+          var tmp = state.links[i - 1]; state.links[i - 1] = l; state.links[i] = tmp;
+          save(); render();
+        });
+        acts.append(up);
+      }
+      var ed = document.createElement('button');
+      ed.type = 'button'; ed.textContent = '✎'; ed.setAttribute('aria-label', 'Edit ' + l.label);
+      ed.addEventListener('click', function () {
+        editingId = l.id;
+        $('label').value = l.label;
+        setIconControl(l.icon);
+        $('url').value = l.url;
+        $('formHeading').textContent = 'Edit link';
+        $('saveBtn').textContent = 'Save changes';
+        $('cancelBtn').hidden = false;
+        $('err').hidden = true;
+        $('label').focus();
+      });
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×'; del.setAttribute('aria-label', 'Delete ' + l.label);
+      del.addEventListener('click', function () {
+        state.links = state.links.filter(function (x) { return x.id !== l.id; });
+        if (editingId === l.id) resetForm();
+        save(); render();
+      });
+      acts.append(ed, del);
+      row.append(badge, meta, acts);
+      list.append(row);
+    });
+  }
+
+  if (IS_ANDROID) {
+    $('url').placeholder = 'https://… or mailto:… or tel:…';
+  }
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var label = $('label').value.trim().slice(0, 20);
+    var url = validUrl($('url').value);
+    if (!label) return;
+    if (!url) {
+      $('err').textContent = IS_ANDROID
+        ? 'Enter a valid URL or deep link (e.g. https://…, mailto:…, tel:…, sms:…).'
+        : 'Enter a valid URL or deep link (e.g. https://…, mailto:…, tel:…, shortcuts://…).';
+      $('err').hidden = false;
+      return;
+    }
+    var icon = $('icon').value || '🔗';
+    if (icon === CUSTOM_ICON) {
+      icon = validEmoji($('customIcon').value);
+      if (!icon) {
+        $('err').textContent = 'Enter a custom emoji or symbol (no letters or numbers).';
+        $('err').hidden = false;
+        $('customIcon').focus();
+        return;
+      }
+    }
+    if (editingId) {
+      var target = state.links.find(function (x) { return x.id === editingId; });
+      if (target) { target.label = label; target.icon = icon; target.url = url; }
+    } else if (state.links.length < 12) {
+      state.links.push({ id: 'l' + Date.now().toString(36), label: label, icon: icon, url: url });
+    }
+    resetForm();
+    save();
+    render();
+  });
+
+  $('cancelBtn').addEventListener('click', resetForm);
+  $('wTitle').addEventListener('input', function () { state.title = this.value.slice(0, 32); save(); });
+  $('showLabels').addEventListener('change', function () { state.showLabels = this.checked; save(); });
+  $('presets').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-p]');
+    if (!b) return;
+    $('url').value = b.dataset.p;
+    $('url').focus();
+  });
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      if (ev && ev.op === 'open' && ev.actionId === 'edit') $('label').focus();
+    });
+  }
+  window.addEventListener('storage', function (e) { if (e.key === KEY) { state = read(); render(); publishWidget(); } });
+  render();
+})();
+</script>
+</body>
+</html>
