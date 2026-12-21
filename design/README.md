@@ -49,6 +49,16 @@ the system applies.
 The region is a hint, not a rule: a quiz game with a list of categories is a
 utility page; a generative-art toy in `design` is full-screen.
 
+Two notes on the edges:
+
+- **Mixed pages** have an expressive look but keep the person's records (a
+  gratitude jar, a pet's care log). Their look follows the expressive rules,
+  their behaviour follows the utility rules, and they may have a header.
+- **Expressive pages** bend three rules. Artwork may use its own colour token
+  when `--accent` has to be darker for contrast; the piece's own writing or
+  drawing surface is exempt from the field rules; and the type scale and the
+  muted section labels are advisory there.
+
 ## Tokens
 
 Name tokens the same way on every page, so a fix or a theme reaches all of
@@ -64,11 +74,19 @@ them. These are the names the Jones skill uses in its own example.
 | `--accent` | Primary action, selection, focus ring |
 | `--on-accent` | Text and icons on an accent fill |
 | `--good`, `--warn`, `--danger` | Status, only when the page has status to show |
+| `--on-danger` | Text on a danger fill (the confirming button of a dialog) |
+| `--scrim` | The dimmed backdrop behind dialogs, sheets and overlays |
+| `--shadow` | The one shadow, for things that float |
 | `--radius` | Corner radius of cards and sheets |
 | `--font`, `--heading-font` | Body and heading font stacks |
 
 Extra tokens are fine when a page needs them (`--board`, `--sky`, a chart
 series). Name them for what they are, not for a colour (`--over`, not `--red`).
+On a full-screen page `--bg` may be the scene's own colour.
+
+`--scrim` and the motion tokens (durations and easings) are declared in a
+`:root, ::backdrop` rule, because older WebViews do not let `::backdrop`
+inherit from `:root`.
 
 Every page defines the tokens three times, as the skill shows: light on
 `:root`, dark under `prefers-color-scheme` guarded by
@@ -92,7 +110,9 @@ today; every utility page should.
   slightly less saturated step of the same hue, with dark `--on-accent` when
   that reads better.
 - **Status.** Green, amber and red mean good, warning and danger everywhere.
-  Never use them as a page's accent on a page that also shows status.
+  If the accent is warm or red on a page that shows status, tell the two
+  apart by icon or label, not by colour alone. Series colours in a chart may
+  sit near status hues.
 - **No hard-coded colours below the token rules.** `color: #fff` on a button
   breaks under a theme; use `--on-accent`.
 
@@ -138,7 +158,7 @@ today; every utility page should.
   and avatars. Nothing in between.
 - **Borders before shadows.** A card is a surface with a 1px `--border`.
   Shadows are for things that float above the page: dialogs, sheets, toasts,
-  a floating action button. One shadow recipe, soft and low.
+  a floating action button. One shadow recipe, soft and low, in `--shadow`.
 - Gradients belong to expressive and full-screen pages and to charts, not to
   utility chrome.
 
@@ -147,8 +167,10 @@ today; every utility page should.
 - **Tap targets** are at least 44px tall. A compact control inside a dense
   row (a stepper, a segmented control, a chip) may go down to 36px when it has
   8px of clear space around it.
-- **Primary button** 48px; other buttons and all fields 44px. Controls that
-  share a row share a height.
+- **Buttons and fields** are 44px, and buttons that share a row are all
+  44px. 48px is only for a primary button that spans the full width by
+  itself.
+- **Map-style buttons** over a canvas (zoom, reset) are 48px.
 
 ### Motion
 
@@ -159,12 +181,14 @@ The full rules, with a transition for every change of state, are in
   200ms for things that appear or disappear, `--dur-slow` 280ms for sheets
   and other large surfaces. Entering eases out; leaving eases in and is a
   little faster.
-- Only `transform` and `opacity` animate.
+- Anything that moves animates `transform` and `opacity` only. Colour may
+  transition for state fills on chips, switches, checkboxes and segments.
 - Dialogs fade and scale in; sheets slide up; toasts rise and fade. All of
   them animate out before they are removed.
 - Under `prefers-reduced-motion`, movement becomes a short fade. Every page
   that animates checks it; ambient animation (a lava lamp, a starfield) stops,
-  with a visible way to start it again.
+  with a visible way to start it again. A decorative loop on an expressive
+  page simply stops.
 
 ### Icons and emoji
 

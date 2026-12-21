@@ -17,8 +17,10 @@ always leaves the same way. Tokens and components are in
    quarters of the time arriving did.
 4. **One thing moves at a time.** The thing that changed moves; the rest of
    the page holds still. No staggered cascades when a list re-renders.
-5. **Only `transform` and `opacity`.** They stay smooth on a phone. Animating
-   width, height, top or margin makes the page stutter.
+5. **Movement is `transform` and `opacity` only.** They stay smooth on a
+   phone. Animating width, height, top or margin makes the page stutter.
+   Colour (`background-color`, `color`, `border-color`) may transition for
+   the state fill of a chip, switch, checkbox or segment.
 6. **Reduced motion keeps the change, drops the travel.** Under
    `prefers-reduced-motion`, slides and scales become a short fade. Nothing
    becomes instant and nothing keeps looping.
@@ -36,6 +38,9 @@ Three durations and three curves cover everything.
 | `--ease-in` | `cubic-bezier(.4, 0, 1, 1)` | Leaving: starts gently, gets out of the way |
 | `--ease-move` | `cubic-bezier(.4, 0, .2, 1)` | Moving from one place to another and staying on screen |
 
+Declare them in a `:root, ::backdrop` rule, together with `--scrim`: older
+WebViews do not let `::backdrop` inherit from `:root`.
+
 Leaving uses `--ease-in` and the next shorter duration (a dialog leaves in
 about 150ms, a sheet in 200ms). Never use `linear` for interface movement, and
 never `transition: all`: name the properties.
@@ -45,6 +50,7 @@ never `transition: all`: name the properties.
 | Change | Transition | Duration | Curve |
 | --- | --- | --- | --- |
 | Button pressed | Scales to 0.97, back on release | `--dur-fast` | `--ease-out` |
+| Full-width row pressed | Dims; it does not scale | `--dur-fast` | `--ease-out` |
 | Segment selected | The selected pill slides to the new segment | `--dur` | `--ease-move` |
 | Switch toggled | The thumb slides across and the track changes colour | `--dur-fast` | `--ease-out` |
 | Checkbox ticked, chip selected | The fill cross-fades; the tick scales in | `--dur-fast` | `--ease-out` |
@@ -81,7 +87,9 @@ never `transition: all`: name the properties.
   the piece (a card opening, confetti). It runs for at most about two
   seconds, a tap skips it, the first frame is never blank, and under reduced
   motion the piece appears in its final state. Their controls follow the
-  table.
+  table. A decorative loop simply stops under reduced motion. Motion that is
+  the content (a breathing exercise) runs at its own pace and gets a
+  reduced-motion alternative.
 - **Full-screen pages** run their own game loop. The start, pause and
   game-over overlay uses the dialog transition; the HUD does not animate
   except for the number that changed. The loop pauses while an overlay shows
