@@ -2,50 +2,97 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Four in a row against the computer, from easy to hard, with undo.">
 <meta name="jones:icon" content="♟️">
 <meta name="jones:category" content="games">
 <title>Four in a Row</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef2f8; --ink: #1c2436; --muted: #6a7389; --board: #2f5bd3; --hole: #eef2f8; --you: #f03e3e; --ai: #fcc419; --panel: #ffffff; --line: #d9dfeb; }
+  :root { color-scheme: light dark; --bg: #eef2f8; --surface: #ffffff; --fg: #1c2436; --muted: #596177; --border: #d9dfeb; --accent: #2f5bd3; --on-accent: #ffffff; --danger: #c0291f; --on-danger: #ffffff; --shadow: 0 10px 30px rgba(20, 30, 60, .18); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    /* The board is the page's own piece: it keeps its colours under any theme. */
+    --board: #2f5bd3; --hole: var(--bg); --you: #f03e3e; --ai: #fcc419; --shine: #fff; --gloss: rgba(255, 255, 255, .33); --hole-shade: rgba(0, 0, 0, .3); --board-shadow: 0 12px 30px rgba(0, 0, 0, .2); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1019; --ink: #e5e9f2; --muted: #8e97ad; --board: #22418f; --hole: #0c1019; --you: #ff6b6b; --ai: #ffd43b; --panel: #161b27; --line: #262d3d; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1019; --surface: #161b27; --fg: #e5e9f2; --muted: #8e97ad; --border: #262d3d; --accent: #8eaaf7; --on-accent: #0c1019; --danger: #ff8a80; --on-danger: #2a0b08; --shadow: 0 10px 30px rgba(0, 0, 0, .5); --board: #22418f; --you: #ff6b6b; --ai: #ffd43b; }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0c1019; --ink: #e5e9f2; --muted: #8e97ad; --board: #22418f; --hole: #0c1019; --you: #ff6b6b; --ai: #ffd43b; --panel: #161b27; --line: #262d3d; }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1019; --surface: #161b27; --fg: #e5e9f2; --muted: #8e97ad; --border: #262d3d; --accent: #8eaaf7; --on-accent: #0c1019; --danger: #ff8a80; --on-danger: #2a0b08; --shadow: 0 10px 30px rgba(0, 0, 0, .5); --board: #22418f; --you: #ff6b6b; --ai: #ffd43b; }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --danger: var(--j-oxide); --font: var(--j-font-body); --radius: var(--j-radius); }
+  :root, ::backdrop { --scrim: rgba(8, 12, 22, .55); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(16px, env(safe-area-inset-top)) 10px max(20px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
-  h1 { margin: 0; font-size: 22px; }
-  .status { font-weight: 700; min-height: 22px; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
-  .board { position: relative; width: min(96vw, 460px); background: var(--board); border-radius: 16px; padding: clamp(6px, 2vw, 10px); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 8px); box-shadow: 0 12px 30px rgba(0,0,0,.2); }
+  html { touch-action: manipulation; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  main { max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; min-height: 44px; }
+  h1 { margin: 0; min-width: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .status { font-weight: 600; min-height: 24px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+  .dot.y { background: var(--you); } .dot.a { background: var(--ai); }
+  .board { position: relative; width: 100%; background: var(--board); border-radius: var(--radius); padding: clamp(6px, 2vw, 10px); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 8px); box-shadow: var(--board-shadow); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   /* Holes take their size from the column width, so they stay round at any board size. */
   .col { display: grid; grid-template-rows: repeat(6, auto); gap: clamp(4px, 1.6vw, 8px); cursor: pointer; border: 0; padding: 0; background: none; border-radius: 10px; }
-  .col:hover .cell:empty, .col:focus-visible .cell:empty { box-shadow: inset 0 0 0 3px rgba(255,255,255,.25); }
-  .col:focus-visible { outline: 3px solid var(--ai); outline-offset: 2px; }
-  .cell { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--hole); box-shadow: inset 0 3px 6px rgba(0,0,0,.3); position: relative; overflow: hidden; }
-  .cell i { position: absolute; inset: 6%; border-radius: 50%; animation: drop .35s cubic-bezier(.4,1.5,.6,1); }
-  .cell i.y { background: radial-gradient(circle at 35% 30%, #fff5, transparent 40%), var(--you); } .cell i.a { background: radial-gradient(circle at 35% 30%, #fff5, transparent 40%), var(--ai); }
-  .cell i.win { box-shadow: 0 0 0 4px #fff, 0 0 16px 4px #fff; animation: pulse .8s ease-in-out infinite; }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-  .bar button, .bar select { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 14px; }
-  .score { display: flex; gap: 18px; color: var(--muted); font-variant-numeric: tabular-nums; } .score b { color: var(--ink); }
+  /* The focus ring sits on the blue board, where the accent would vanish: it uses the board's yellow. */
+  .col:focus-visible { outline-color: var(--ai); }
+  .col:focus-visible .cell.next { box-shadow: inset 0 0 0 3px var(--ai); }
+  @media (hover: hover) { .col:hover .cell.next { box-shadow: inset 0 0 0 3px var(--you); } }
+  .cell { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--hole); box-shadow: inset 0 3px 6px var(--hole-shade); position: relative; overflow: hidden; }
+  .cell i { position: absolute; inset: 6%; border-radius: 50%; animation: drop .35s cubic-bezier(.4, 1.5, .6, 1); }
+  .cell i.y { background: radial-gradient(circle at 35% 30%, var(--gloss), transparent 40%), var(--you); } .cell i.a { background: radial-gradient(circle at 35% 30%, var(--gloss), transparent 40%), var(--ai); }
+  .cell i.win { box-shadow: 0 0 0 4px var(--shine), 0 0 16px 4px var(--shine); animation: pulse .8s ease-in-out infinite; }
+  .bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { font: 600 16px var(--font); color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; height: 44px; padding: 0 16px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .btn.in-card { background: var(--bg); }
+  .btn.danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+  .tile span { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); } .tile .dot { width: 10px; height: 10px; }
+  .tile b { display: block; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .label { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .seg { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 40px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); transform: translateX(calc(var(--i, 1) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg.none::before { display: none; }
+  .seg button { position: relative; border: 0; padding: 0; background: none; border-radius: 999px; font: 600 16px var(--font); color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  dialog { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing { animation: popout 150ms var(--ease-in) forwards; } dialog.closing::backdrop { animation: fadeout 150ms var(--ease-in) forwards; }
+  dialog h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; line-height: 1.2; } dialog p { margin: 0; font-size: 13px; color: var(--muted); }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
   @keyframes drop { from { transform: translateY(-600%); } }
   @keyframes pulse { 50% { transform: scale(.9); } }
-  @media (prefers-reduced-motion: reduce) { .cell i { animation: none !important; } }
-  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes popout { to { opacity: 0; transform: scale(.97); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fadeout { to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .cell i { animation: none !important; }
+    dialog { animation-name: fade; } dialog.closing { animation-name: fadeout; }
+    .btn:active { transform: none; } .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
-<h1>🔴 Four in a Row 🟡</h1>
+<main>
+<header><h1>🔴 Four in a row</h1></header>
 <div class="status" id="status" aria-live="polite"></div>
-<div class="board" id="board" role="group" aria-label="Board — pick a column"></div>
-<div class="score" id="score"></div>
-<div class="bar"><select id="level" aria-label="Difficulty"><option value="2">Easy</option><option value="4">Medium</option><option value="7">Hard</option></select><button type="button" id="undo">Undo</button><button type="button" id="new">New game</button></div>
+<div class="board" id="board" role="group" aria-label="Board: pick a column"></div>
+<div class="bar"><button type="button" class="btn" id="undo">Undo</button><button type="button" class="btn" id="new">New game</button></div>
+<div class="tiles" role="group" aria-label="Record">
+  <div class="tile"><span><i class="dot y"></i>You</span><b id="recW">0</b></div>
+  <div class="tile"><span><i class="dot a"></i>Computer</span><b id="recL">0</b></div>
+  <div class="tile"><span>Draws</span><b id="recD">0</b></div>
+</div>
+<h2 class="label" id="levelLabel">Difficulty</h2>
+<div class="seg" id="level" role="group" aria-labelledby="levelLabel"><button type="button" data-v="2" aria-pressed="false">Easy</button><button type="button" data-v="4" aria-pressed="false">Medium</button><button type="button" data-v="7" aria-pressed="false">Hard</button></div>
+</main>
+<dialog id="resign" aria-labelledby="resignTitle">
+  <h2 id="resignTitle">Resign this game?</h2>
+  <p>It counts as a win for the computer, and a new game starts.</p>
+  <div class="actions"><button type="button" class="btn in-card" id="resignNo">Keep playing</button><button type="button" class="btn danger" id="resignYes">Resign</button></div>
+</dialog>
 <script>
 (function () {
   // The game in progress, difficulty and win/loss record are saved.
@@ -54,8 +101,7 @@
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   var st = read(KEY, null); if (!st || !Array.isArray(st.moves)) st = { moves: [], depth: 4, rec: { w: 0, l: 0, d: 0 }, first: 1 };
-  $('level').value = String(st.depth);
-  var grid, over = false, winLine = null, thinking = false;
+  var grid, over = false, winLine = null, thinking = false, aiTimer = 0;
   function replay() { grid = []; for (var c = 0; c < COLS; c++) grid.push([]); st.moves.forEach(function (c, i) { grid[c].push(((i + (st.first === 1 ? 0 : 1)) % 2) ? 2 : 1); }); }
   function turn() { return ((st.moves.length + (st.first === 1 ? 0 : 1)) % 2) ? 2 : 1; } // 1 = you, 2 = computer
   function at(g, c, r) { return g[c] && g[c][r] || 0; }
@@ -89,31 +135,59 @@
     else if (st.moves.length === ROWS * COLS) { over = true; st.rec.d++; }
     write(KEY, st); render(); return true;
   }
+  // The computer's reply waits a beat; a new game cancels a reply that is still pending.
+  function aiTurn(ms) { thinking = true; render(); clearTimeout(aiTimer); aiTimer = setTimeout(function () { thinking = false; if (!play(aiMove())) render(); }, ms); }
   function you(c) {
     if (thinking || over || turn() !== 1) return; if (!play(c)) return; if (navigator.vibrate) navigator.vibrate(8);
-    if (!over) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 350); }
+    if (!over) aiTurn(350);
   }
   function render() {
-    var b = $('board'); b.textContent = '';
+    var b = $('board'), act = document.activeElement, focused = act && act.parentNode === b ? +act.dataset.c : -1; b.textContent = '';
+    var open = !over && !thinking && turn() === 1;
     for (var c = 0; c < COLS; c++) { var col = document.createElement('button'); col.type = 'button'; col.className = 'col'; col.dataset.c = c; col.setAttribute('aria-label', 'Column ' + (c + 1) + (grid[c].length >= ROWS ? ' (full)' : ''));
-      for (var r = ROWS - 1; r >= 0; r--) { var cell = document.createElement('div'); cell.className = 'cell'; var v = at(grid, c, r); if (v) { var i = document.createElement('i'); i.className = (v === 1 ? 'y' : 'a') + (winLine && winLine.some(function (p) { return p[0] === c && p[1] === r; }) ? ' win' : ''); if (!(st.moves.length && st.moves[st.moves.length - 1] === c && r === grid[c].length - 1)) i.style.animation = winLine && i.className.indexOf('win') > 0 ? '' : 'none'; cell.append(i); } col.append(cell); }
+      for (var r = ROWS - 1; r >= 0; r--) { var cell = document.createElement('div'); cell.className = 'cell' + (open && r === grid[c].length ? ' next' : ''); var v = at(grid, c, r); if (v) { var i = document.createElement('i'); i.className = (v === 1 ? 'y' : 'a') + (winLine && winLine.some(function (p) { return p[0] === c && p[1] === r; }) ? ' win' : ''); if (!(st.moves.length && st.moves[st.moves.length - 1] === c && r === grid[c].length - 1)) i.style.animation = winLine && i.className.indexOf('win') > 0 ? '' : 'none'; cell.append(i); } col.append(cell); }
       col.addEventListener('click', function () { you(+this.dataset.c); }); b.append(col); }
-    var s = $('status'); s.innerHTML = ''; var dot = document.createElement('span'); dot.className = 'dot';
+    // The board is rebuilt on every move: keep keyboard focus on the column it was on.
+    if (focused >= 0) b.children[focused].focus();
+    var s = $('status'); s.textContent = ''; var dot = document.createElement('span');
     var w = winner(grid);
-    if (w) { dot.style.background = w.p === 1 ? 'var(--you)' : 'var(--ai)'; s.append(dot, w.p === 1 ? ' You win! 🎉' : ' The computer wins'); }
-    else if (over) s.textContent = 'A draw — well played';
-    else if (thinking || turn() === 2) { dot.style.background = 'var(--ai)'; s.append(dot, ' Thinking…'); }
-    else { dot.style.background = 'var(--you)'; s.append(dot, ' Your move — tap a column'); }
-    $('score').innerHTML = ''; [['You', st.rec.w], ['Computer', st.rec.l], ['Draws', st.rec.d]].forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x[0] + ' '; var bb = document.createElement('b'); bb.textContent = x[1]; sp.append(bb); $('score').append(sp); });
+    if (w) { dot.className = 'dot ' + (w.p === 1 ? 'y' : 'a'); s.append(dot, w.p === 1 ? 'You win! 🎉' : 'The computer wins'); }
+    else if (over) s.textContent = 'A draw. Well played';
+    else if (thinking || turn() === 2) { dot.className = 'dot a'; s.append(dot, 'Thinking…'); }
+    else { dot.className = 'dot y'; s.append(dot, 'Your move: tap a column'); }
+    $('recW').textContent = st.rec.w; $('recL').textContent = st.rec.l; $('recD').textContent = st.rec.d;
     $('undo').disabled = over || thinking || st.moves.length < 2;
+    $('new').classList.toggle('primary', over);
   }
-  $('new').addEventListener('click', function () { if (!over && st.moves.length > 2 && !confirm('Resign this game?')) return; if (!over && st.moves.length > 2) st.rec.l++; st.moves = []; st.first = st.first === 1 ? 2 : 1; over = false; winLine = null; replay(); write(KEY, st); render(); if (turn() === 2) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 400); } });
-  $('undo').addEventListener('click', function () { if (st.moves.length < 2 || over) return; st.moves.splice(-2); replay(); write(KEY, st); render(); });
-  $('level').addEventListener('change', function () { st.depth = +$('level').value; write(KEY, st); });
-  document.addEventListener('keydown', function (e) { if (/^[1-7]$/.test(e.key)) you(+e.key - 1); });
+  function newGame(resigned) {
+    clearTimeout(aiTimer); thinking = false;
+    if (resigned) st.rec.l++; st.moves = []; st.first = st.first === 1 ? 2 : 1; over = false; winLine = null; replay(); write(KEY, st); render();
+    if (turn() === 2) aiTurn(400);
+  }
+  // Resigning is asked in the page; the dialog animates out before it closes.
+  var dlg = $('resign'), dlgTimer = 0;
+  function closeDlg(yes) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    var done = function () { clearTimeout(dlgTimer); dlg.removeEventListener('animationend', done); dlg.classList.remove('closing'); dlg.close(); $('new').focus(); if (yes) newGame(true); };
+    dlg.classList.add('closing'); dlg.addEventListener('animationend', done); dlgTimer = setTimeout(done, 220);
+  }
+  dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(false); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDlg(false); });
+  $('resignNo').addEventListener('click', function () { closeDlg(false); });
+  $('resignYes').addEventListener('click', function () { closeDlg(true); });
+  $('new').addEventListener('click', function () {
+    if (!over && st.moves.length > 2) { if (dlg.showModal) { dlg.showModal(); $('resignNo').focus(); } else newGame(true); return; }
+    newGame(false);
+  });
+  $('undo').addEventListener('click', function () { if (st.moves.length < 2 || over || thinking) return; st.moves.splice(-2); replay(); write(KEY, st); render(); });
+  var segs = [].slice.call($('level').children);
+  function showLevel() { var sel = -1; segs.forEach(function (b, i) { var on = +b.dataset.v === st.depth; b.setAttribute("aria-pressed", on); if (on) sel = i; }); $("level").classList.toggle("none", sel < 0); if (sel >= 0) $("level").style.setProperty("--i", sel); }
+  segs.forEach(function (b) { b.addEventListener('click', function () { st.depth = +b.dataset.v; write(KEY, st); showLevel(); }); });
+  showLevel();
+  document.addEventListener('keydown', function (e) { if (dlg.open || e.ctrlKey || e.metaKey || e.altKey) return; if (/^[1-7]$/.test(e.key)) you(+e.key - 1); });
   replay(); var w0 = winner(grid); if (w0) { over = true; winLine = w0.line; } else if (st.moves.length === ROWS * COLS) over = true;
   render();
-  if (!over && turn() === 2) { thinking = true; render(); setTimeout(function () { play(aiMove()); thinking = false; render(); }, 400); }
+  if (!over && turn() === 2) aiTurn(400);
 })();
 </script>
 </body>
