@@ -2,94 +2,161 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A steady metronome and a guitar tuner in one pocket tool.">
 <meta name="jones:icon" content="🎚️">
 <meta name="jones:category" content="music">
 <title>Metronome &amp; Tuner</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f2f0ec; --card: #ffffff; --ink: #1e1b18; --muted: #8a837a; --line: #e4ded5; --accent: #d9480f; --good: #2b8a3e; --beat: #ffe8cc; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #121110; --card: #1c1a18; --ink: #f1ece6; --muted: #a39b91; --line: #2f2b27; --accent: #ff8a4c; --good: #69db7c; --beat: #3a2412; }
+  /* --beat is the wash behind the page on beat one; --dot is a resting beat dot. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f0ec; --surface: #ffffff; --fg: #1e1b18; --muted: #6b655d; --border: #e4ded5;
+    --accent: #c2410c; --on-accent: #ffffff; --good: #1f7a34; --danger: #c92a2a; --beat: #ffe8cc; --dot: #8f887e;
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #121110; --card: #1c1a18; --ink: #f1ece6; --muted: #a39b91; --line: #2f2b27; --accent: #ff8a4c; --good: #69db7c; --beat: #3a2412; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #121110; --surface: #1c1a18; --fg: #f1ece6; --muted: #a39b91; --border: #2f2b27;
+      --accent: #ff8a4c; --on-accent: #2a1203; --good: #69db7c; --danger: #ff8787; --beat: #3a2412; --dot: #7d766d;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #121110; --surface: #1c1a18; --fg: #f1ece6; --muted: #a39b91; --border: #2f2b27;
+    --accent: #ff8a4c; --on-accent: #2a1203; --good: #69db7c; --danger: #ff8787; --beat: #3a2412; --dot: #7d766d;
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --good: var(--j-jade); --danger: var(--j-oxide); --beat: var(--j-brass-glow); --dot: var(--j-dust);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  *, ::before, ::after { box-sizing: border-box; }
+  * { -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
-  main { max-width: 480px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
-  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
-  .seg button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 42px; }
-  .seg button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: grid; gap: 14px; justify-items: center; }
-  .bpm { font: 700 84px/1 -apple-system, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-  .bpm small { display: block; text-align: center; font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: .1em; margin-top: 4px; }
-  .dots { display: flex; gap: 10px; }
-  .dot { width: 26px; height: 26px; border-radius: 50%; background: var(--line); border: 0; transition: transform .06s, background .06s; padding: 0; cursor: pointer; }
-  .dot.accent { box-shadow: inset 0 0 0 3px var(--accent); }
-  .dot.mute { opacity: .35; }
-  .dot.on { background: var(--accent); transform: scale(1.25); }
-  .row { display: flex; gap: 10px; align-items: center; width: 100%; }
-  .row input[type=range] { flex: 1; accent-color: var(--accent); height: 30px; }
-  .step { font: 700 22px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; width: 52px; height: 48px; }
-  .go { font: 700 18px -apple-system, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 99px; min-height: 60px; width: 100%; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-  .chips button, .chips select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
-  .tempo { color: var(--muted); font-style: italic; min-height: 20px; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); user-select: none; -webkit-user-select: none; }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: grid; gap: 12px; }
+  h1 { margin: 0; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* The page's main switch: one pill that slides between the two segments. */
+  .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  .seg::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; min-height: 38px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 400 16px/1.2 var(--font); cursor: pointer; transition: color var(--dur) var(--ease-move); }
+  .seg button[aria-selected="true"] { color: var(--on-accent); font-weight: 600; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; justify-items: center; }
+  .card.in { animation: fade var(--dur) var(--ease-out); }
+  @keyframes fade { from { opacity: 0; } }
+  .label { margin: 4px 0 -4px; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { margin: -6px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+
+  .btn { min-width: 0; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 600 16px/1.2 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; transform: none; }
+  .btn.wide { width: 100%; }
+  .btn.go { width: 100%; min-height: 48px; border: 0; background: var(--accent); color: var(--on-accent); }
+  .step { flex: none; width: 44px; padding: 0; font-size: 22px; }
+
+  /* The metronome's own piece: the tempo and the beat dots. */
+  .bpm { font: 700 84px/1 var(--heading-font); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .bpm small { display: block; text-align: center; font: 600 12px/1.2 var(--font); color: var(--muted); letter-spacing: .08em; margin-top: 6px; }
+  .tempo { color: var(--muted); font-style: italic; min-height: 22px; }
+  .dots { display: flex; gap: 4px; justify-content: center; width: 100%; }
+  .dot { flex: 0 1 44px; min-width: 0; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; cursor: pointer; }
+  .dot::before { content: ''; width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--dot); transition: transform 60ms, background-color 60ms; }
+  .dot.accent::before { background: var(--border); box-shadow: inset 0 0 0 3px var(--accent); border: 0; }
+  .dot.mute::before { background: none; border: 2px dashed var(--dot); }
+  .dot.on::before { background: var(--accent); box-shadow: none; transform: scale(1.25); }
+  .dot.mute.on::before { background: none; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; width: 100%; }
+  .row input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+  .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; width: 100%; }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 44px; padding: 0 34px 0 12px; border: 1px solid var(--border); border-radius: 10px; background-color: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
   .flash { position: fixed; inset: 0; pointer-events: none; background: var(--beat); opacity: 0; transition: opacity .15s; z-index: -1; }
-  .note { font: 700 96px/1 -apple-system, sans-serif; }
+
+  /* The tuner's own piece: the note and the needle. */
+  .note { font: 700 96px/1 var(--heading-font); }
   .note sub { font-size: 30px; color: var(--muted); font-weight: 500; }
   .gauge { position: relative; width: 100%; max-width: 320px; height: 70px; }
-  .gauge .scale { position: absolute; left: 0; right: 0; top: 30px; height: 2px; background: var(--line); }
-  .gauge .tick { position: absolute; top: 20px; width: 2px; height: 22px; background: var(--line); transform: translateX(-1px); }
+  .gauge .scale { position: absolute; left: 0; right: 0; top: 30px; height: 2px; background: var(--border); }
+  .gauge .tick { position: absolute; top: 20px; width: 2px; height: 22px; margin-left: -1px; background: var(--border); }
   .gauge .tick.mid { background: var(--good); height: 30px; top: 16px; }
-  .gauge .needle { position: absolute; top: 8px; width: 4px; height: 46px; border-radius: 2px; background: var(--accent); transform: translateX(-2px); transition: left .12s; left: 50%; }
+  .gauge .needle { position: absolute; top: 8px; left: 50%; width: 4px; height: 46px; margin-left: -2px; border-radius: 2px; background: var(--accent); transition: transform .12s; }
   .gauge.ok .needle { background: var(--good); }
-  .gauge .lbl { position: absolute; top: 54px; font-size: 11px; color: var(--muted); transform: translateX(-50%); }
-  .cents { font-variant-numeric: tabular-nums; color: var(--muted); }
-  .hz { font-size: 13px; color: var(--muted); }
-  .strings { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; width: 100%; }
-  .strings button { font: 700 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 48px; }
-  .strings button.near { border-color: var(--good); color: var(--good); }
-  .err { color: var(--accent); font-size: 13px; text-align: center; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  .gauge .lbl { position: absolute; top: 54px; font-size: 12px; line-height: 1.3; color: var(--muted); transform: translateX(-50%); }
+  .cents { font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; }
+  .gauge.ok + .cents { color: var(--good); font-weight: 600; }
+  .hz { font-size: 13px; color: var(--muted); min-height: 18px; margin-top: -8px; }
+  .strings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .strings .btn { padding: 0; }
+  .strings .btn.near { border-color: var(--good); color: var(--good); }
+  .err { color: var(--danger); font-size: 13px; text-align: center; }
+  .err:empty { display: none; }
+
+  /* Reduced motion: the beat still shows on the dots, as a change of fill; nothing pulses, flashes or slides. */
+  @media (prefers-reduced-motion: reduce) {
+    .seg::before, .gauge .needle, .dot::before { transition: none; }
+    .dot.on::before { transform: none; }
+    .flash { display: none; }
+    .btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <div class="flash" id="flash"></div>
 <main>
-  <div class="seg" role="tablist"><button type="button" role="tab" id="tabM" aria-selected="true">Metronome</button><button type="button" role="tab" id="tabT" aria-selected="false">Tuner</button></div>
-  <section class="card" id="metro">
+  <header><h1>🎚️ Metronome &amp; tuner</h1></header>
+  <div class="seg" id="seg" role="tablist" aria-label="Tool"><button type="button" role="tab" id="tabM" aria-controls="metro" aria-selected="true">Metronome</button><button type="button" role="tab" id="tabT" aria-controls="tuner" aria-selected="false" tabindex="-1">Tuner</button></div>
+  <section class="card" id="metro" role="tabpanel" aria-labelledby="tabM">
     <div class="bpm" id="bpm" aria-live="polite">96<small>BPM</small></div>
     <div class="tempo" id="tempoName"></div>
-    <div class="dots" id="dots" aria-label="Beats — tap to accent or mute"></div>
-    <div class="row"><button type="button" class="step" id="minus" aria-label="Slower">−</button><input type="range" id="slider" min="30" max="240" value="96" aria-label="Tempo"><button type="button" class="step" id="plus" aria-label="Faster">+</button></div>
-    <div class="chips"><select id="meter" aria-label="Beats per bar"><option value="2">2/4</option><option value="3">3/4</option><option value="4" selected>4/4</option><option value="5">5/4</option><option value="6">6/8</option><option value="7">7/8</option></select><select id="sub" aria-label="Subdivision"><option value="1">♩ quarters</option><option value="2">♪♪ eighths</option><option value="3">triplets</option><option value="4">sixteenths</option></select><button type="button" id="tap">Tap tempo</button></div>
-    <button type="button" class="go" id="go">Start</button>
+    <div class="dots" id="dots" role="group" aria-label="Beats"></div>
+    <p class="hint">Tap a beat to accent or mute it</p>
+    <div class="row"><button type="button" class="btn step" id="minus" aria-label="Slower">−</button><input type="range" id="slider" min="30" max="240" value="96" aria-label="Tempo"><button type="button" class="btn step" id="plus" aria-label="Faster">+</button></div>
+    <div class="fields"><select id="meter" aria-label="Beats per bar"><option value="2">2/4</option><option value="3">3/4</option><option value="4" selected>4/4</option><option value="5">5/4</option><option value="6">6/8</option><option value="7">7/8</option></select><select id="sub" aria-label="Subdivision"><option value="1">♩ quarters</option><option value="2">♪♪ eighths</option><option value="3">triplets</option><option value="4">sixteenths</option></select></div>
+    <button type="button" class="btn wide" id="tap">Tap tempo</button>
+    <button type="button" class="btn go" id="go">Start</button>
   </section>
-  <section class="card" id="tuner" hidden>
+  <section class="card" id="tuner" role="tabpanel" aria-labelledby="tabT" hidden>
     <div class="note" id="note">–</div>
     <div class="gauge" id="gauge"><div class="scale"></div><div class="needle" id="needle"></div></div>
-    <div class="cents" id="cents">Play a note</div>
+    <div class="cents" id="cents">Start listening, then play a note</div>
     <div class="hz" id="hz"></div>
-    <div class="strings" id="strings" aria-label="Reference tones — tap to hear"></div>
-    <div class="chips"><select id="a4" aria-label="Reference pitch"><option value="440" selected>A = 440 Hz</option><option value="442">A = 442 Hz</option><option value="432">A = 432 Hz</option></select></div>
-    <button type="button" class="go" id="listen">Start listening</button>
-    <div class="err" id="err"></div>
+    <h2 class="label" id="stringsLabel">Reference tones</h2>
+    <div class="strings" id="strings" role="group" aria-labelledby="stringsLabel"></div>
+    <select id="a4" aria-label="Reference pitch"><option value="440" selected>A = 440 Hz</option><option value="442">A = 442 Hz</option><option value="432">A = 432 Hz</option></select>
+    <button type="button" class="btn go" id="listen">Start listening</button>
+    <div class="err" id="err" role="alert"></div>
   </section>
 </main>
 <script>
 (function () {
-  // Settings only (tempo, meter, accents, reference pitch) — one key.
-  var KEY = 'metronome:settings';
+  // Settings only (tempo, meter, accents, reference pitch) in one key; the tab last used in another.
+  var KEY = 'metronome:settings', TAB_KEY = 'metronome:tab';
   var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
-  var s = read(KEY, null); if (!s || typeof s.bpm !== 'number') s = { bpm: 96, meter: 4, sub: 1, marks: [2, 1, 1, 1], a4: 440 };
-  s.bpm = Math.min(240, Math.max(30, Math.round(s.bpm)));
+  function usable(v) { return v && typeof v === 'object' && typeof v.bpm === 'number' && isFinite(v.bpm); }
+  // Makes whatever was saved safe to play from, in memory only: nothing is written until the person changes something.
+  function tidy() {
+    s.bpm = Math.min(240, Math.max(30, Math.round(s.bpm)));
+    if (!(s.meter >= 2 && s.meter <= 7)) s.meter = 4; s.meter = Math.round(s.meter);
+    if (!(s.sub >= 1 && s.sub <= 4)) s.sub = 1; s.sub = Math.round(s.sub);
+    fitMarks();
+  }
+  function fitMarks() { var old = Array.isArray(s.marks) ? s.marks : []; s.marks = []; for (var i = 0; i < s.meter; i++) s.marks.push(old[i] === 0 || old[i] === 1 || old[i] === 2 ? old[i] : i === 0 ? 2 : 1); }
+  var s = read(KEY, null); if (!usable(s)) s = { bpm: 96, meter: 4, sub: 1, marks: [2, 1, 1, 1], a4: 440 };
+  tidy();
   function save() { write(KEY, s); }
   // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
   // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
@@ -115,15 +182,18 @@
 
   // --- metronome (look-ahead scheduler, so clicks stay tight) ---
   var NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+  // The dots are kept and updated in place, so the lit beat and the keyboard focus survive a change of tempo or accent.
   function paintM() {
     $('bpm').firstChild.nodeValue = s.bpm; $('slider').value = s.bpm; $('meter').value = s.meter; $('sub').value = s.sub;
+    $('minus').disabled = s.bpm <= 30; $('plus').disabled = s.bpm >= 240;
     $('tempoName').textContent = NAMES.filter(function (n) { return s.bpm < n[0]; })[0][1];
-    var d = $('dots'); d.textContent = '';
-    for (var i = 0; i < s.meter; i++) { var b = document.createElement('button'); b.type = 'button'; b.className = 'dot' + (s.marks[i] === 2 ? ' accent' : s.marks[i] === 0 ? ' mute' : ''); b.dataset.i = i; b.setAttribute('aria-label', 'Beat ' + (i + 1) + ': ' + ['muted', 'normal', 'accented'][s.marks[i]]); d.append(b); }
+    var d = $('dots'), b;
+    while (d.children.length > s.meter) d.lastChild.remove();
+    while (d.children.length < s.meter) { b = document.createElement('button'); b.type = 'button'; b.dataset.i = d.children.length; d.append(b); }
+    for (var i = 0; i < s.meter; i++) { b = d.children[i]; b.className = 'dot' + (s.marks[i] === 2 ? ' accent' : s.marks[i] === 0 ? ' mute' : '') + (b.classList.contains('on') ? ' on' : ''); b.setAttribute('aria-label', 'Beat ' + (i + 1) + ': ' + ['muted', 'normal', 'accented'][s.marks[i]]); }
   }
   function setBpm(v) { s.bpm = Math.min(240, Math.max(30, Math.round(v))); save(); paintM(); }
-  function setMeter(m) { s.meter = m; var old = s.marks; s.marks = []; for (var i = 0; i < m; i++) s.marks.push(old[i] != null ? old[i] : i === 0 ? 2 : 1); if (m === 6) s.marks[3] = Math.max(1, s.marks[3]); save(); paintM(); }
-  setMeter(s.meter);
+  function setMeter(m) { s.meter = m; fitMarks(); if (m === 6) s.marks[3] = Math.max(1, s.marks[3]); save(); paintM(); }
   var timer = null, nextT = 0, beat = 0, subi = 0;
   function click(t, kind) {
     var a = ac, o = a.createOscillator(), g = a.createGain(); o.frequency.value = kind === 2 ? 1760 : kind === 1 ? 1100 : 800;
@@ -140,7 +210,7 @@
       if (++subi >= s.sub) { subi = 0; beat = (beat + 1) % s.meter; }
     }
   }
-  function light(b) { var dots = $('dots').children; for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === b); if (b === 0 && s.marks[0]) { $('flash').style.opacity = .7; setTimeout(function () { $('flash').style.opacity = 0; }, 90); } }
+  function light(b) { if (b >= 0 && !timer) return; var dots = $('dots').children; for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === b); if (b === 0 && s.marks[0]) { $('flash').style.opacity = .7; setTimeout(function () { $('flash').style.opacity = 0; }, 90); } }
   function start() { if (!ctx()) return; beat = 0; subi = 0; nextT = ac.currentTime + .06; tick(); timer = setInterval(tick, 25); $('go').textContent = 'Stop'; }
   function stop() { clearInterval(timer); timer = null; $('go').textContent = 'Start'; light(-1); }
   $('go').addEventListener('click', function () { timer ? stop() : start(); });
@@ -152,14 +222,21 @@
   $('dots').addEventListener('click', function (e) { var b = e.target.closest('.dot'); if (!b) return; var i = +b.dataset.i; s.marks[i] = (s.marks[i] + 2) % 3; save(); paintM(); });
   var taps = [];
   $('tap').addEventListener('click', function () { var now = performance.now(); taps = taps.filter(function (t) { return now - t < 2500; }); taps.push(now); if (taps.length >= 2) { var gaps = []; for (var i = 1; i < taps.length; i++) gaps.push(taps[i] - taps[i - 1]); setBpm(60000 / (gaps.reduce(function (a, b) { return a + b; }) / gaps.length)); } });
-  document.addEventListener('keydown', function (e) { if (e.code === 'Space' && !$('metro').hidden) { e.preventDefault(); $('go').click(); } if (e.key === 'ArrowUp') setBpm(s.bpm + 1); if (e.key === 'ArrowDown') setBpm(s.bpm - 1); });
+  // Space starts and stops, the up and down arrows nudge the tempo: only on the metronome, and never on top of what a
+  // focused button, slider or select already does with the same key.
+  document.addEventListener('keydown', function (e) {
+    if ($('metro').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    var on = e.target && e.target.closest ? e.target.closest('button, select, input') : null;
+    if (e.code === 'Space' && !(on && on.tagName !== 'INPUT')) { e.preventDefault(); if (!e.repeat) $('go').click(); }
+    else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(on && on.tagName !== 'BUTTON')) { e.preventDefault(); setBpm(s.bpm + (e.key === 'ArrowUp' ? 1 : -1)); }
+  });
 
   // --- tuner (autocorrelation pitch detection) ---
   var NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'], GUITAR = [40, 45, 50, 55, 59, 64];
   $('a4').value = String(s.a4 || 440);
   for (var t = 0; t <= 100; t += 25) { var tk = document.createElement('div'); tk.className = 'tick' + (t === 50 ? ' mid' : ''); tk.style.left = t + '%'; $('gauge').append(tk); var lb = document.createElement('div'); lb.className = 'lbl'; lb.style.left = t + '%'; lb.textContent = (t - 50) + '¢'; $('gauge').append(lb); }
   function midiFreq(m) { return s.a4 * Math.pow(2, (m - 69) / 12); }
-  GUITAR.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.textContent = NOTE_NAMES[m % 12].replace('♯', '#') + (Math.floor(m / 12) - 1); b.dataset.m = m; b.setAttribute('aria-label', 'Play ' + b.textContent); b.addEventListener('click', function () { var a = ctx(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + .02; o.type = 'triangle'; o.frequency.value = midiFreq(m); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.3, t0 + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + 2.2); o.connect(g); g.connect(sfxAudio.out); o.start(t0); o.stop(t0 + 2.3); }); $('strings').append(b); });
+  GUITAR.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = NOTE_NAMES[m % 12].replace('♯', '#') + (Math.floor(m / 12) - 1); b.dataset.m = m; b.setAttribute('aria-label', 'Play ' + b.textContent); b.addEventListener('click', function () { var a = ctx(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + .02; o.type = 'triangle'; o.frequency.value = midiFreq(m); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.3, t0 + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + 2.2); o.connect(g); g.connect(sfxAudio.out); o.start(t0); o.stop(t0 + 2.3); }); $('strings').append(b); });
   $('a4').addEventListener('change', function () { s.a4 = +$('a4').value; save(); });
   var stream = null, analyser = null, buf = null, raf = 0;
   function detect(b, rate) {
@@ -173,6 +250,10 @@
     var y1 = corr[best - 1], y2 = corr[best], y3 = corr[best + 1], shift = (y3 - y1) / (2 * (2 * y2 - y1 - y3)) || 0;
     return rate / (best + shift);
   }
+  // The needle moves by transform: its offset is the cents (−50 to 50) as a share of the gauge's width.
+  var needleAt = 0;
+  function needle(c) { needleAt = c; $('needle').style.transform = 'translateX(' + (c / 100 * $('gauge').clientWidth).toFixed(1) + 'px)'; }
+  addEventListener('resize', function () { needle(needleAt); });
   var smooth = null;
   function loop() {
     analyser.getFloatTimeDomainData(buf); var f = detect(buf, ac.sampleRate);
@@ -180,7 +261,7 @@
       smooth = smooth && Math.abs(f - smooth) / smooth < .06 ? smooth * .7 + f * .3 : f;
       var m = 69 + 12 * Math.log2(smooth / s.a4), near = Math.round(m), cents = Math.round((m - near) * 100);
       $('note').innerHTML = ''; $('note').append(NOTE_NAMES[((near % 12) + 12) % 12]); var sb = document.createElement('sub'); sb.textContent = Math.floor(near / 12) - 1; $('note').append(sb);
-      $('needle').style.left = (50 + Math.max(-50, Math.min(50, cents))) + '%'; $('gauge').classList.toggle('ok', Math.abs(cents) <= 5);
+      needle(Math.max(-50, Math.min(50, cents))); $('gauge').classList.toggle('ok', Math.abs(cents) <= 5);
       $('cents').textContent = Math.abs(cents) <= 5 ? 'In tune ✓' : cents < 0 ? cents + '¢ · tune up ↑' : '+' + cents + '¢ · tune down ↓';
       $('hz').textContent = smooth.toFixed(1) + ' Hz';
       $('strings').querySelectorAll('button').forEach(function (b) { b.classList.toggle('near', +b.dataset.m === near); });
@@ -192,16 +273,30 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('err').textContent = 'This browser can’t use the microphone here — the reference tones still work.'; return; }
     if (!ctx()) return;
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (st) {
+      // Permission can arrive after the person has gone back to the metronome, or after a second tap: don't keep a microphone nobody sees.
+      if (stream || $('tuner').hidden) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = st; var src = ac.createMediaStreamSource(st); analyser = ac.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize); src.connect(analyser);
-      $('listen').textContent = 'Stop listening'; $('err').textContent = ''; loop();
+      $('listen').textContent = 'Stop listening'; $('err').textContent = ''; if ($('note').textContent === '–') $('cents').textContent = 'Play a note'; loop();
     }, function () { $('err').textContent = 'Microphone access was denied — the reference tones still work.'; });
   }
   $('listen').addEventListener('click', listen);
-  function tab(tuner) { $('tabM').setAttribute('aria-selected', !tuner); $('tabT').setAttribute('aria-selected', tuner); $('metro').hidden = tuner; $('tuner').hidden = !tuner; if (tuner && timer) stop(); if (!tuner && stream) listen(); }
-  $('tabM').addEventListener('click', function () { tab(false); });
-  $('tabT').addEventListener('click', function () { tab(true); });
-  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && typeof n.bpm === 'number') { s = n; setMeter(s.meter); $('a4').value = String(s.a4 || 440); } } });
+
+  // --- tabs ---
+  function tab(tuner, byHand) {
+    if ($('tuner').hidden === !tuner) return;
+    $('seg').style.setProperty('--i', tuner ? 1 : 0);
+    $('tabM').setAttribute('aria-selected', !tuner); $('tabT').setAttribute('aria-selected', tuner); $('tabM').tabIndex = tuner ? -1 : 0; $('tabT').tabIndex = tuner ? 0 : -1;
+    $('metro').hidden = tuner; $('tuner').hidden = !tuner;
+    if (tuner && timer) stop(); if (!tuner && stream) listen();
+    if (byHand) { var p = $(tuner ? 'tuner' : 'metro'); p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); write(TAB_KEY, tuner ? 'tuner' : 'metronome'); }
+    needle(needleAt);
+  }
+  $('tabM').addEventListener('click', function () { tab(false, true); });
+  $('tabT').addEventListener('click', function () { tab(true, true); });
+  $('seg').addEventListener('keydown', function (e) { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); var to = e.key === 'ArrowRight'; tab(to, true); $(to ? 'tabT' : 'tabM').focus(); });
+  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (usable(n)) { s = n; tidy(); paintM(); $('a4').value = String(s.a4 || 440); } } });
   paintM();
+  if (read(TAB_KEY, null) === 'tuner') tab(true);
 })();
 </script>
 </body>
