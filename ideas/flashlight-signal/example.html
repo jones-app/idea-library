@@ -2,88 +2,236 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A full-screen light, colour lamp, and Morse code signaller.">
 <meta name="jones:icon" content="🔦">
 <meta name="jones:category" content="tools">
 <title>Screen Light &amp; Signal</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f4f4f1; --card: #ffffff; --ink: #1c1c1e; --muted: #7c7c80; --line: #e2e2dd; --accent: #f08c00; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0d0f; --card: #19191c; --ink: #ececef; --muted: #8e8e93; --line: #2a2a2e; --accent: #ffc078; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f1; --surface: #ffffff; --fg: #1c1c1e; --muted: #66666b; --border: #e2e2dd;
+    --accent: #a65300; --on-accent: #ffffff;
+    --shadow: 0 6px 24px rgba(0,0,0,.16);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+    --mono: ui-monospace, Menlo, monospace;
+    --on-lamp: #1c1c1e; /* marks drawn on the lamp swatches, which are all light colours */
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0d0d0f; --card: #19191c; --ink: #ececef; --muted: #8e8e93; --line: #2a2a2e; --accent: #ffc078; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0d0d0f; --surface: #19191c; --fg: #ececef; --muted: #8e8e93; --border: #2a2a2e;
+      --accent: #ffc078; --on-accent: #1c1c1e; --shadow: 0 6px 24px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0d0d0f; --surface: #19191c; --fg: #ececef; --muted: #8e8e93; --border: #2a2a2e;
+    --accent: #ffc078; --on-accent: #1c1c1e; --shadow: 0 6px 24px rgba(0,0,0,.5);
+  }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop {
+    --scrim: rgba(0,0,0,.45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
-  main { max-width: 520px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  html, body { touch-action: manipulation; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: grid; gap: 12px; }
   main > * { min-width: 0; }
-  h1 { margin: 0; font-size: 22px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 10px; }
-  .card h2 { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .big { font: 700 18px -apple-system, sans-serif; border: 0; border-radius: 16px; min-height: 64px; color: #1c1c1e; background: #fff; box-shadow: inset 0 0 0 1px var(--line), 0 4px 18px rgba(0,0,0,.08); }
-  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-  .swatches button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
-  .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
-  .row { display: flex; gap: 10px; align-items: center; }
-  .row input[type=range] { flex: 1; accent-color: var(--accent); }
-  input[type=text] { width: 100%; font: 18px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 12px; text-transform: uppercase; }
-  .morse { font: 600 20px ui-monospace, Menlo, monospace; letter-spacing: .12em; color: var(--accent); overflow-wrap: anywhere; min-height: 28px; }
-  .btn { font: 600 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 46px; padding: 0 14px; }
-  .btn.primary { background: var(--accent); color: #1c1c1e; border-color: var(--accent); }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chips button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 36px; padding: 0 12px; }
-  .note { font-size: 12px; color: var(--muted); }
-  label.row.note { min-height: 44px; cursor: pointer; } label.row.note input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-  #light { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; padding-bottom: max(24px, env(safe-area-inset-bottom)); cursor: pointer; }
-  #light .hint { font: 600 13px -apple-system, sans-serif; color: rgba(0,0,0,.45); background: rgba(255,255,255,.35); border-radius: 99px; padding: 6px 12px; transition: opacity .6s; }
-  #light .cap { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font: 700 22px ui-monospace, monospace; color: rgba(0,0,0,.5); letter-spacing: .1em; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1 { margin: 0; font: 700 22px/1.2 var(--heading-font); min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+  .card h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  button { font: inherit; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  button:active { transform: scale(.97); }
+  /* The white light button is itself a little lamp: always white, whatever the theme. */
+  .big { font: 700 18px var(--font); border: 0; border-radius: var(--radius); min-height: 64px; color: #1c1c1e; background: #fff; box-shadow: inset 0 0 0 1px var(--border), 0 4px 18px rgba(0,0,0,.08); }
+  .swatches { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 8px; padding: 2px; }
+  .swatches button { position: relative; aspect-ratio: 1; min-width: 44px; min-height: 44px; border-radius: 50%; border: 2px solid var(--border); padding: 0; display: grid; place-items: center; color: var(--on-lamp); }
+  .swatches button svg { width: 20px; height: 20px; opacity: 0; transform: scale(.6); transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .swatches button[aria-pressed="true"] { border-color: var(--surface); box-shadow: 0 0 0 3px var(--accent); }
+  .swatches button[aria-pressed="true"] svg { opacity: 1; transform: none; }
+  .slider { display: grid; grid-template-columns: auto minmax(0, 1fr) 4.2em; gap: 12px; align-items: center; min-height: 44px; }
+  .slider input { width: 100%; height: 44px; margin: 0; accent-color: var(--accent); background: transparent; }
+  .slider .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .note, .slider span { font-size: 13px; color: var(--muted); }
+  .note { margin: 0; }
+  .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .field input { width: 100%; font: 16px var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; height: 44px; padding: 0 12px; text-transform: uppercase; user-select: text; -webkit-user-select: text; }
+  .morse { font: 600 20px var(--mono); letter-spacing: .12em; color: var(--accent); overflow-wrap: anywhere; min-height: 28px; }
+  .btn { font: 600 16px var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; height: 44px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chips button { font: 600 13px var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 999px; min-height: 36px; padding: 0 14px; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+  .warnline { display: flex; gap: 8px; align-items: flex-start; }
+  .warnline svg { flex: none; width: 18px; height: 18px; margin-top: 0; color: var(--fg); }
+
+  /* The lit screen: the lamp's own colour edge to edge, whatever the theme. */
+  #light { position: fixed; inset: 0; z-index: 10; cursor: pointer; overscroll-behavior: none; touch-action: none; }
+  #glow { position: absolute; inset: 0; background: #000; }
+  /* Controls over the light sit on their own opaque panel, so they read on any lamp colour. */
+  .panel { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; display: grid; gap: 8px; cursor: default; touch-action: manipulation; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+  .panel.away { opacity: 0; transform: translateY(16px); pointer-events: none; visibility: hidden; transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in), visibility 0s 150ms; }
+  .panel .head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
+  .panel .what { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .panel .what.mono { font-family: var(--mono); letter-spacing: .08em; }
+  .panel .tip { font-size: 13px; color: var(--muted); flex: none; }
+  .panel .code { font: 13px var(--mono); color: var(--muted); letter-spacing: .08em; overflow-wrap: anywhere; margin-top: -4px; }
+  .panel .slider { min-height: 44px; }
+  .panel .row .btn { flex: 1; min-width: 0; }
+  .pill { position: absolute; left: 16px; right: 16px; bottom: max(24px, env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; background: var(--surface); color: var(--fg); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 999px; padding: 10px 16px; font-size: 13px; text-align: center; pointer-events: none; transition: opacity var(--dur) var(--ease-out); }
+  .pill.gone { opacity: 0; transition: opacity 600ms var(--ease-in); }
+
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .swatches button:focus-visible { outline-offset: 4px; }
+  #light:focus-visible { outline-offset: -6px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    button:active { transform: none; opacity: .7; }
+    .panel, .panel.away { transform: none; }
+    .swatches button svg { transform: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>🔦 Screen light</h1>
   <button type="button" class="big" id="white">Turn on white light</button>
-  <section class="card"><h2>Colour lamp</h2><div class="swatches" id="sw"></div><label class="row"><span class="note">Dim</span><input type="range" id="dim" min="15" max="100" value="100" aria-label="Brightness"><span class="note">Bright</span></label><button type="button" class="btn" id="lamp">Turn on lamp</button><label class="row note"><input type="checkbox" id="cycle"> Slowly cycle through colours (party mode)</label></section>
-  <section class="card"><h2>Morse signal</h2><input type="text" id="msg" maxlength="60" aria-label="Message to signal" autocomplete="off"><div class="morse" id="code" aria-live="polite"></div><div class="row"><label class="note">Speed</label><input type="range" id="wpm" min="4" max="20" value="8" aria-label="Words per minute"><span class="note" id="wpmV"></span></div><div class="chips" id="recent"></div><div class="row"><button type="button" class="btn primary" id="send" style="flex:1">Flash it</button><label class="note row"><input type="checkbox" id="beep" checked> Beep</label></div><p class="note">Hold the screen towards someone far away — or at night, a friend across the street.</p></section>
+  <section class="card" aria-labelledby="lampH">
+    <h2 id="lampH">Colour lamp</h2>
+    <div class="swatches" id="sw" role="group" aria-label="Lamp colour"></div>
+    <label class="slider"><span>Brightness</span><input type="range" id="dim" min="15" max="100" value="100"><span class="val" id="dimV"></span></label>
+    <button type="button" class="btn" id="lamp">Turn on lamp</button>
+    <label class="check"><input type="checkbox" id="cycle"> Slowly cycle through colours (party mode)</label>
+  </section>
+  <section class="card" aria-labelledby="morseH">
+    <h2 id="morseH">Morse signal</h2>
+    <form id="msgForm" class="field" autocomplete="off"><label for="msg">Message</label><input type="text" id="msg" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send"></form>
+    <div class="morse" id="code" aria-live="polite"></div>
+    <label class="slider"><span>Speed</span><input type="range" id="wpm" min="4" max="20" value="8"><span class="val" id="wpmV"></span></label>
+    <div class="chips" id="recent" role="group" aria-label="Recent messages"></div>
+    <p class="note warnline" id="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg><span id="warnT"></span></p>
+    <div class="row"><button type="button" class="btn primary" id="send" style="flex:1">Flash message</button><label class="check"><input type="checkbox" id="beep" checked> Beep</label></div>
+    <p class="note">Hold the screen towards someone far away — or at night, a friend across the street.</p>
+  </section>
 </main>
-<div id="light" hidden><div class="cap" id="cap"></div><div class="hint" id="lightHint">Tap to turn off</div></div>
+<div id="light" hidden tabindex="-1" aria-label="Screen light">
+  <div id="glow"></div>
+  <div class="panel" id="panel" role="group" aria-label="Light controls">
+    <div class="head"><span class="what" id="what"></span><span class="tip">Tap the light to turn off</span></div>
+    <div class="code" id="pcode" hidden></div>
+    <label class="slider" id="pdimRow" hidden><span>Brightness</span><input type="range" id="pdim" min="15" max="100" value="100"><span class="val" id="pdimV"></span></label>
+    <div class="row">
+      <button type="button" class="btn" id="hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Hide controls</button>
+      <button type="button" class="btn primary" id="stop">Turn off</button>
+    </div>
+  </div>
+  <div class="pill gone" id="pill" role="status">Tap anywhere to show the controls</div>
+</div>
 <script>
 (function () {
   // Remembers lamp colour, brightness, signal speed and the last few
-  // messages — one small key.
-  var KEY = 'screenlight:settings';
+  // messages — one small key. Whether the light's controls were hidden is
+  // its own key, written only when the person hides or shows them.
+  var KEY = 'screenlight:settings', PANEL_KEY = 'screenlight:controls';
   var COLORS = ['#ffffff', '#ffd8a8', '#ff8787', '#69db7c', '#74c0fc', '#e599f7', '#ffe066', '#ff922b', '#3bc9db', '#f06595', '#b197fc', '#ff6b6b'];
+  var NAMES = ['White', 'Warm', 'Rose', 'Green', 'Sky blue', 'Lilac', 'Yellow', 'Orange', 'Cyan', 'Pink', 'Violet', 'Red'];
   var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..', 0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.', '.': '.-.-.-', ',': '--..--', '?': '..--..', '!': '-.-.--', '/': '-..-.', '@': '.--.-.' };
   var $ = function (id) { return document.getElementById(id); };
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/><\/svg>';
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   var s = read(KEY, null); if (!s || typeof s.color !== 'string') s = { color: '#ffd8a8', dim: 100, wpm: 8, msg: 'SOS', recent: ['SOS', 'HELLO', 'OK'], beep: true };
   function save() { write(KEY, s); }
-  COLORS.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', 'Colour ' + c); b.addEventListener('click', function () { s.color = c; save(); paint(); }); $('sw').append(b); });
+  var panelHidden = read(PANEL_KEY, 'shown') === 'hidden';
+  function colourName(c) { var i = COLORS.indexOf(c); return i < 0 ? c : NAMES[i]; }
+  COLORS.forEach(function (c, i) { var b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', NAMES[i]); b.innerHTML = CHECK; b.addEventListener('click', function () { s.color = c; save(); paint(); }); $('sw').append(b); });
   $('dim').value = s.dim; $('wpm').value = s.wpm; $('msg').value = s.msg; $('beep').checked = s.beep !== false;
   function paint() {
-    $('sw').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('aria-label') === 'Colour ' + s.color); });
-    $('wpmV').textContent = s.wpm + ' wpm'; $('code').textContent = encode($('msg').value).join('   ') || '…';
+    $('sw').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.c === s.color); });
+    $('dim').value = s.dim; $('dimV').textContent = $('dim').value + '%';
+    $('wpm').value = s.wpm; $('wpmV').textContent = s.wpm + ' wpm'; $('code').textContent = encode($('msg').value).join('   ') || '…';
+    // Short dots flash on and off once every two units (unit = 1200 / wpm ms).
+    var rate = Math.round(s.wpm / 2.4 * 10) / 10;
+    $('warnT').textContent = 'The screen flashes up to ' + rate + ' times a second at this speed. Take care if flashing light affects you.';
     var r = $('recent'); r.textContent = ''; (s.recent || []).forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.textContent = m; b.addEventListener('click', function () { $('msg').value = m; s.msg = m; save(); paint(); }); r.append(b); });
   }
   function encode(t) { return t.toUpperCase().split(' ').filter(Boolean).map(function (w) { return w.split('').map(function (ch) { return MORSE[ch] || ''; }).filter(Boolean).join(' '); }); }
   // Keep the screen awake while a light is on, where the browser allows it.
-  var lock = null; function wake(on) { try { if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; }, function () {}); else if (lock) { lock.release(); lock = null; } } catch (e) {} }
-  var cycleT = 0, signalT = [], hintT = 0;
-  function on(color, dim, caption) { var L = $('light'); L.hidden = false; L.style.background = color; L.style.filter = dim < 100 ? 'brightness(' + dim / 100 + ')' : ''; $('cap').textContent = caption || ''; $('lightHint').style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(function () { $('lightHint').style.opacity = 0; }, 2000); wake(true); }
-  function off() { $('light').hidden = true; clearInterval(cycleT); signalT.forEach(clearTimeout); signalT = []; wake(false); }
-  $('light').addEventListener('click', off);
-  $('white').addEventListener('click', function () { on('#ffffff', 100); });
-  $('lamp').addEventListener('click', function () {
-    on(s.color, s.dim);
-    if ($('cycle').checked) { var h = 0; cycleT = setInterval(function () { h = (h + 1) % 360; $('light').style.background = 'hsl(' + h + ',90%,65%)'; }, 60); }
+  // Asked for from the tap that turns the light on, let go when it goes off
+  // or the page is hidden, asked for again on return; failures stay quiet.
+  var lock = null, lit = false;
+  function wake(want) {
+    try {
+      if (want && !lock && !document.hidden && navigator.wakeLock) {
+        lock = 'pending';
+        navigator.wakeLock.request('screen').then(function (l) { if (!lit || document.hidden) { l.release().catch(function () {}); lock = null; return; } lock = l; l.addEventListener('release', function () { if (lock === l) lock = null; }); }, function () { lock = null; });
+      } else if (!want && lock && lock !== 'pending') { var l = lock; lock = null; l.release().catch(function () {}); }
+    } catch (e) { lock = null; }
+  }
+  var cycleT = 0, signalT = [], pillT = 0, mode = '', opener = null, tones = [];
+  var L = $('light'), G = $('glow'), P = $('panel');
+  function showPanel(show, remember) {
+    panelHidden = !show; P.classList.toggle('away', !show);
+    if (remember) write(PANEL_KEY, show ? 'shown' : 'hidden');
+    var pill = $('pill'); clearTimeout(pillT);
+    if (!show) { pill.classList.remove('gone'); pillT = setTimeout(function () { pill.classList.add('gone'); }, 2500); L.focus(); }
+    else { pill.classList.add('gone'); }
+  }
+  function on(color, dim, caption) {
+    if (!lit) opener = document.activeElement;
+    lit = true; L.hidden = false; document.querySelector('main').inert = true;
+    G.style.background = color; G.style.filter = dim < 100 ? 'brightness(' + dim / 100 + ')' : '';
+    $('what').textContent = caption; $('what').classList.toggle('mono', mode === 'morse');
+    $('pcode').hidden = mode !== 'morse'; $('pdimRow').hidden = mode !== 'lamp';
+    $('pdim').value = s.dim; $('pdimV').textContent = s.dim + '%';
+    $('stop').textContent = mode === 'morse' ? 'Stop signal' : 'Turn off';
+    showPanel(!panelHidden, false);
+    if (!panelHidden) $('stop').focus();
+    wake(true);
+  }
+  function stopTones() {
+    if (!sfxAudio) return; var now = sfxAudio.ctx.currentTime;
+    tones.forEach(function (x) { try { x.g.gain.cancelScheduledValues(now); x.g.gain.setTargetAtTime(0, now, .01); x.o.stop(now + .08); } catch (e) {} });
+    tones = [];
+  }
+  function off() {
+    var was = lit; lit = false; L.hidden = true; document.querySelector('main').inert = false;
+    clearInterval(cycleT); signalT.forEach(clearTimeout); signalT = []; stopTones(); wake(false); mode = '';
+    if (was && opener && opener.focus) { try { opener.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  L.addEventListener('click', function (e) {
+    if (P.contains(e.target) && !panelHidden) return;
+    if (panelHidden) { showPanel(true, true); $('stop').focus(); return; }
+    off();
   });
-  $('dim').addEventListener('input', function () { s.dim = +$('dim').value; save(); });
+  $('stop').addEventListener('click', off);
+  $('hide').addEventListener('click', function (e) { e.stopPropagation(); showPanel(false, true); });
+  document.addEventListener('keydown', function (e) { if (lit && e.key === 'Escape') { e.preventDefault(); off(); } });
+  $('white').addEventListener('click', function () { mode = 'white'; on('#ffffff', 100, 'White light'); });
+  $('lamp').addEventListener('click', function () {
+    var cyc = $('cycle').checked; mode = 'lamp';
+    on(s.color, s.dim, cyc ? 'Colour lamp · cycling' : 'Colour lamp · ' + colourName(s.color));
+    if (cyc) { var h = 0; cycleT = setInterval(function () { h = (h + 1) % 360; G.style.background = 'hsl(' + h + ',90%,65%)'; }, 60); }
+  });
+  function setDim(v) { s.dim = +v; save(); paint(); $('pdim').value = s.dim; $('pdimV').textContent = s.dim + '%'; if (lit && mode === 'lamp') G.style.filter = s.dim < 100 ? 'brightness(' + s.dim / 100 + ')' : ''; }
+  $('dim').addEventListener('input', function () { setDim($('dim').value); });
+  $('pdim').addEventListener('input', function () { setDim($('pdim').value); });
   $('wpm').addEventListener('input', function () { s.wpm = +$('wpm').value; save(); paint(); });
   $('beep').addEventListener('change', function () { s.beep = $('beep').checked; save(); });
   $('msg').addEventListener('input', function () { s.msg = $('msg').value; save(); paint(); });
+  $('msgForm').addEventListener('submit', function (e) { e.preventDefault(); $('msg').blur(); $('send').click(); });
   // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
   // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
   // and everything fades out and pauses while the page is hidden.
@@ -104,18 +252,26 @@
     if (sfxAudio.ctx.state !== 'running' && !document.hidden) sfxWake(sfxAudio.ctx);
     return sfxAudio;
   }
-  function tone(t, dur) { if (!sfxAudio) return; var ac = sfxAudio.ctx, o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.2, t + .005); g.gain.setValueAtTime(.2, t + dur - .01); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(sfxAudio.out); o.start(t); o.stop(t + dur + .02); }
+  function tone(t, dur) { if (!sfxAudio) return; var ac = sfxAudio.ctx, o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.2, t + .005); g.gain.setValueAtTime(.2, t + dur - .01); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(sfxAudio.out); o.start(t); o.stop(t + dur + .02); tones.push({ o: o, g: g }); }
   $('send').addEventListener('click', function () {
-    var text = $('msg').value.trim().toUpperCase(), words = encode(text); if (!words.length) return;
+    var text = $('msg').value.trim().toUpperCase(), words = encode(text); if (!words.join('')) { $('msg').focus(); return; }
+    if (lit) off();
     s.recent = [text].concat((s.recent || []).filter(function (m) { return m !== text; })).slice(0, 6); save(); paint();
     var ac = s.beep !== false && sfx() ? sfxAudio.ctx : null;
     // Standard timing: dot = 1 unit, dash = 3, gaps 1 / 3 / 7 units.
-    var unit = 1200 / s.wpm, t = 400, L = $('light'), t0 = ac ? ac.currentTime + .4 : 0;
-    on('#000000', 100, text); L.style.transition = 'none';
-    words.forEach(function (w, wi) { w.split('').forEach(function (sym) { if (sym === ' ') { t += unit * 2; return; } var d = sym === '.' ? unit : unit * 3; (function (start, dur) { signalT.push(setTimeout(function () { L.style.background = '#ffffff'; }, start)); signalT.push(setTimeout(function () { L.style.background = '#000000'; }, start + dur)); if (ac && s.beep !== false) tone(t0 + start / 1000 - .4, dur / 1000); })(t, d); t += d + unit; }); if (wi < words.length - 1) t += unit * 6; });
+    var unit = 1200 / s.wpm, t = 400, t0 = ac ? ac.currentTime + .4 : 0;
+    mode = 'morse'; $('pcode').textContent = words.join('   ');
+    on('#000000', 100, text); G.style.transition = 'none';
+    words.forEach(function (w, wi) { w.split('').forEach(function (sym) { if (sym === ' ') { t += unit * 2; return; } var d = sym === '.' ? unit : unit * 3; (function (start, dur) { signalT.push(setTimeout(function () { G.style.background = '#ffffff'; }, start)); signalT.push(setTimeout(function () { G.style.background = '#000000'; }, start + dur)); if (ac && s.beep !== false) tone(t0 + start / 1000 - .4, dur / 1000); })(t, d); t += d + unit; }); if (wi < words.length - 1) t += unit * 6; });
     signalT.push(setTimeout(off, t + 600));
   });
-  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && typeof n.color === 'string') { s = n; paint(); } } });
+  // A signal can't keep time in the background, so hiding the page stops it;
+  // a steady light stays on and gets its wake lock back on return.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (mode === 'morse') off(); else wake(false); }
+    else if (lit) wake(true);
+  });
+  addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && typeof n.color === 'string') { s = n; $('beep').checked = s.beep !== false; paint(); } } });
   paint();
 })();
 </script>
