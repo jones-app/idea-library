@@ -8,141 +8,250 @@
 <meta name="jones:category" content="design">
 <title>Résumé Builder</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef0f3; --panel: #ffffff; --ink: #1b1f27; --muted: #6b7280; --line: #dfe3e8; --accent: #1864ab; --paper: #ffffff; --pink: #1b1f27; --pmuted: #5f6673; --prule: #d7dce3; }
+  :root { color-scheme: light dark; --bg: #eef0f3; --surface: #ffffff; --fg: #1b1f27; --muted: #596170; --border: #dfe3e8; --accent: #1864ab; --on-accent: #ffffff; --danger: #b3261e; --on-danger: #ffffff; --shadow: 0 10px 30px rgba(0,0,0,.18); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+    /* The CV sheet is the piece: it keeps its own paper palette, whatever theme the editor follows. */
+    --paper: #ffffff; --paper-ink: #1b1f27; --paper-muted: #5f6673; --paper-rule: #d7dce3; --paper-accent: #1864ab; --paper-shadow: 0 10px 30px rgba(0,0,0,.15); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1115; --panel: #181b21; --ink: #e6e8ec; --muted: #9098a6; --line: #2a2f38; --accent: #74c0fc; --paper: #1d2129; --pink: #e6e8ec; --pmuted: #a3abb8; --prule: #333a46; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1115; --surface: #181b21; --fg: #e6e8ec; --muted: #9098a6; --border: #2a2f38; --accent: #74c0fc; --on-accent: #0f1115; --danger: #ff8a80; --on-danger: #2a0b08; --shadow: 0 10px 30px rgba(0,0,0,.5); --paper: #1d2129; --paper-ink: #e6e8ec; --paper-muted: #a3abb8; --paper-rule: #333a46; --paper-accent: #74c0fc; }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0f1115; --panel: #181b21; --ink: #e6e8ec; --muted: #9098a6; --line: #2a2f38; --accent: #74c0fc; --paper: #1d2129; --pink: #e6e8ec; --pmuted: #a3abb8; --prule: #333a46; }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f1115; --surface: #181b21; --fg: #e6e8ec; --muted: #9098a6; --border: #2a2f38; --accent: #74c0fc; --on-accent: #0f1115; --danger: #ff8a80; --on-danger: #2a0b08; --shadow: 0 10px 30px rgba(0,0,0,.5); --paper: #1d2129; --paper-ink: #e6e8ec; --paper-muted: #a3abb8; --paper-rule: #333a46; --paper-accent: #74c0fc; }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --danger: var(--j-oxide);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop { --scrim: rgba(8,10,14,.5); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  .top { max-width: 1100px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 12px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .top h1 { margin: 0; font-size: 20px; flex: 1; }
-  .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; } .actions .btn { flex: 1 1 auto; min-height: 42px; }
-  .card .hint { margin: 0; font-size: 13px; color: var(--muted); }
-  .printBottom { display: block; width: calc(100% - 24px); max-width: 1076px; min-height: 48px; margin: 0 auto max(20px, env(safe-area-inset-bottom)); }
-  .btn.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
-  .seg { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; } .seg button { font: 600 12px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 7px; min-height: 30px; padding: 0 10px; } .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 12px max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); }
+  .top { max-width: 1100px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left)); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .top h1 { margin: 0; font: 700 22px/1.2 var(--heading-font); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 400 16px/1.2 var(--font); color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 0 16px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.icon { width: 44px; padding: 0; flex: none; }
+  .btn.quiet { border: 0; background: none; color: var(--muted); padding: 0 8px; min-width: 44px; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border: 0; font-weight: 600; }
+  .btn.danger { background: var(--danger); color: var(--on-danger); border: 0; font-weight: 600; }
+  .btn svg, .rowbtn svg { flex: none; }
+  .printBottom { display: flex; width: calc(100% - 24px); max-width: 1076px; min-height: 48px; margin: 0 auto max(20px, env(safe-area-inset-bottom)); }
+  /* Segmented controls: one pill slides behind the buttons. */
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; font: 600 13px/1 var(--font); color: var(--muted); background: none; border: 0; border-radius: 999px; min-height: 36px; padding: 0 12px; cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  .tabs::before { background: var(--accent); box-shadow: none; }
+  .tabs button { font-size: 15px; min-height: 40px; }
+  .tabs button[aria-selected="true"] { color: var(--on-accent); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left)); display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
   .tabs { display: none; }
-  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin: 0 12px 10px; } .tabs button { font: 600 14px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 9px; min-height: 40px; } .tabs button[aria-selected="true"] { background: var(--accent); color: var(--panel); } .wrap.show-preview .form { display: none; } .wrap:not(.show-preview) .preview { display: none; } }
-  .form { display: grid; gap: 10px; min-width: 0; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
-  .card h2 { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-  .card h2 button { font: 600 12px -apple-system, sans-serif; color: var(--accent); background: none; border: 0; min-height: 28px; text-transform: none; letter-spacing: 0; }
-  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
-  input, textarea { font: 15px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; min-height: 38px; padding: 0 9px; width: 100%; min-width: 0; }
-  textarea { min-height: 64px; padding: 7px 9px; resize: vertical; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .item { border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 6px; } .item .x { justify-self: end; font: 600 12px -apple-system, sans-serif; color: var(--muted); background: none; border: 0; min-height: 26px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } .tabs { display: grid; margin: 0 max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left)); } .wrap.show-preview .form { display: none; } .wrap:not(.show-preview) .preview { display: none; } }
+  @media (max-width: 560px) { .top .seg { order: 3; flex: 1 0 100%; } }
+  .form { display: grid; gap: 12px; min-width: 0; }
+  .swapped { animation: fade var(--dur) var(--ease-out); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: grid; gap: 10px; }
+  .card h2 { margin: 0; font: 600 12px/1.2 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h2 .btn { font: 600 14px/1.2 var(--font); color: var(--accent); text-transform: none; letter-spacing: 0; margin: -14px -8px; }
+  .note { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--border); border-radius: var(--radius); padding: 4px 6px 4px 14px; font-size: 13px; color: var(--muted); }
+  .note span { flex: 1; min-width: 0; } .note .btn { flex: none; background: var(--surface); font-size: 14px; padding: 0 12px; }
+  .empty { border: 1px dashed var(--border); border-radius: 10px; padding: 12px; text-align: center; } .empty p { margin: 0; } .empty .hint { font-size: 13px; color: var(--muted); }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+  input, textarea { font: 16px/1.4 var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 0 12px; width: 100%; min-width: 0; }
+  textarea { min-height: 92px; padding: 10px 12px; resize: vertical; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .item { border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 8px; } .item .btn { justify-self: end; font-size: 14px; margin: -4px -8px -10px 0; }
+  .item.enter { animation: row-in var(--dur) var(--ease-out); } .item.leaving { animation: fade-out 150ms var(--ease-in) forwards; }
   .preview { min-width: 0; }
-  .cv { background: var(--paper); color: var(--pink); border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.15); padding: 36px 40px; font: 13px/1.5 var(--body); max-width: 794px; margin: 0 auto; }
-  .cv h1 { margin: 0; font: 700 28px/1.1 var(--head); letter-spacing: -.01em; } .cv .role { color: var(--accent); font: 600 15px var(--body); margin-top: 2px; }
-  .cv .contact { color: var(--pmuted); margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
-  .cv h3 { font: 700 12px var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--prule); }
-  .cv .job { margin-bottom: 10px; } .cv .job header { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .cv .job b { font-weight: 700; } .cv .job span { color: var(--pmuted); font-size: 12px; white-space: nowrap; }
+  .cv { background: var(--paper); color: var(--paper-ink); border-radius: 6px; box-shadow: var(--paper-shadow); padding: 36px 40px; font: 13px/1.5 var(--body); max-width: 794px; margin: 0 auto; overflow-wrap: break-word; }
+  .cv h1 { margin: 0; font: 700 28px/1.1 var(--head); letter-spacing: -.01em; } .cv .role { color: var(--paper-accent); font: 600 15px var(--body); margin-top: 2px; }
+  .cv .contact { color: var(--paper-muted); margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+  .cv h3 { font: 700 12px var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--paper-accent); margin: 20px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--paper-rule); }
+  .cv .job { margin-bottom: 10px; } .cv .job header { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .cv .job b { font-weight: 700; } .cv .job span { color: var(--paper-muted); font-size: 12px; white-space: nowrap; }
   .cv ul { margin: 4px 0 0; padding-left: 18px; } .cv li { margin: 2px 0; }
-  .cv .skills { display: flex; flex-wrap: wrap; gap: 6px; } .cv .skills span { border: 1px solid var(--prule); border-radius: 99px; padding: 1px 9px; font-size: 12px; }
+  .cv .skills { display: flex; flex-wrap: wrap; gap: 6px; } .cv .skills span { border: 1px solid var(--paper-rule); border-radius: 99px; padding: 1px 9px; font-size: 12px; }
   .cv.classic { --head: Georgia, "Times New Roman", serif; --body: Georgia, serif; } .cv.classic h1 { text-align: center; } .cv.classic .role, .cv.classic .contact { justify-content: center; text-align: center; }
-  .cv.modern { --head: "Helvetica Neue", Helvetica, Arial, sans-serif; --body: -apple-system, "Segoe UI", sans-serif; border-top: 8px solid var(--accent); }
+  .cv.modern { --head: "Helvetica Neue", Helvetica, Arial, sans-serif; --body: -apple-system, "Segoe UI", sans-serif; border-top: 8px solid var(--paper-accent); }
   @media (max-width: 560px) { .cv { padding: 24px 20px; } }
   .cv.compact { --head: -apple-system, sans-serif; --body: -apple-system, sans-serif; font-size: 12px; padding: 26px 30px; } .cv.compact h3 { margin-top: 14px; }
-  @media print { body { background: #fff; } .top, .form, .tabs, .printBottom { display: none !important; } .wrap { display: block; padding: 0; } .preview { display: block !important; } .cv { --paper: #fff; --pink: #1b1f27; --pmuted: #5f6673; --prule: #d7dce3; --accent: #1864ab; box-shadow: none; border-radius: 0; max-width: none; padding: 0; } }
-  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* In-page dialogs (see ask() in the script). */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
-  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
-  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
-  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
-  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
-  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
-  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  @media print { body { background: #fff; } .top, .form, .tabs, .printBottom, .toasts, dialog { display: none !important; } .wrap { display: block; padding: 0; } .preview { display: block !important; animation: none; } .cv { --paper: #fff; --paper-ink: #1b1f27; --paper-muted: #5f6673; --paper-rule: #d7dce3; --paper-accent: #1864ab; box-shadow: none; border-radius: 0; max-width: none; padding: 0; } }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Dialogs (see ask() in the script) and the data sheet. */
+  dialog { padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  .ask { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
+  .ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .ask-in { display: grid; gap: 16px; padding: 18px; } .ask p { margin: 0; overflow-wrap: anywhere; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .ask-row .btn:not(.primary, .danger) { background: var(--bg); }
+  .sheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); margin: auto auto 0; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet[open] { display: flex; flex-direction: column; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); } .sheet-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 18px/1.2 var(--heading-font); }
+  .sheet-body { padding: 12px 16px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; } .sheet-body .hint { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+  .rowbtn { display: block; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--fg); font: 16px/1.3 var(--font); text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+  .rowbtn:last-child { border-bottom: 0; } .rowbtn:active { opacity: .6; } .rowbtn:focus-visible { outline-offset: -2px; border-radius: 10px; }
+  .rowbtn small { display: block; font-size: 13px; color: var(--muted); } .rowbtn.warn { color: var(--danger); }
+  @media (min-width: 600px) { .sheet { margin: auto; border-bottom: 1px solid var(--border); border-radius: var(--radius); animation-name: pop; } .sheet.closing { animation-name: pop-out; animation-duration: 150ms; } }
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 36px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+  @keyframes fade { from { opacity: 0; } } @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } } @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } } @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } } @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .item.enter { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .seg::before { transition: none; } .btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<div class="top"><h1>📄 Résumé builder</h1><div class="seg" id="tpl"></div></div>
-<div class="tabs" role="tablist"><button type="button" role="tab" id="tabForm" aria-selected="true">Edit</button><button type="button" role="tab" id="tabPrev" aria-selected="false">Preview</button></div>
+<header class="top"><h1>📄 Résumé builder</h1><div class="seg" id="tpl" role="group" aria-label="Template"></div><button type="button" class="btn icon" id="more" aria-label="Data" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg></button></header>
+<div class="seg tabs" id="tabs" role="tablist" style="--n: 2"><button type="button" role="tab" id="tabForm" aria-selected="true" aria-controls="form">Edit</button><button type="button" role="tab" id="tabPrev" aria-selected="false" aria-controls="preview">Preview</button></div>
 <div class="wrap" id="wrap">
   <div class="form" id="form"></div>
-  <div class="preview"><div class="cv" id="cv"></div></div>
+  <div class="preview" id="preview"><div class="cv" id="cv"></div></div>
 </div>
 <button type="button" class="btn primary printBottom" id="print">Print / PDF</button>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
+<dialog class="sheet" id="menu" aria-labelledby="menuTitle">
+  <div class="sheet-head"><h2 id="menuTitle">Data</h2><button type="button" class="btn quiet" id="menuClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+  <div class="sheet-body">
+    <p class="hint">JSON Resume is the open format other résumé tools read and write.</p>
+    <button type="button" class="rowbtn" data-act="export">Export JSON Resume<small>Saves your CV as a .json file</small></button>
+    <button type="button" class="rowbtn" data-act="import">Import a file<small>Replaces your CV, after asking</small></button>
+    <button type="button" class="rowbtn" data-act="paste">Paste from the clipboard<small>JSON Resume text you copied elsewhere</small></button>
+    <button type="button" class="rowbtn" data-act="example">Use the example<small>Brings back the sample CV</small></button>
+    <button type="button" class="rowbtn warn" data-act="clear">Clear all fields<small>Empties every section</small></button>
+  </div>
+</dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 (function () {
-  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  // Plays a dialog's or toast's leaving animation, then calls after(); the timeout covers a missing animationend.
+  function leave(node, after) {
+    if (node.classList.contains('closing')) return;
+    node.classList.add('closing'); var over = false;
+    function fin() { if (over) return; over = true; node.classList.remove('closing'); after(); }
+    node.addEventListener('animationend', function h(e) { if (e.target === node && !e.pseudoElement) { node.removeEventListener('animationend', h); fin(); } });
+    setTimeout(fin, 300);
+  }
+  // Asks inside the page: previews and embedded browsers often block the native confirm and alert dialogs,
   // and a blocked confirm returns false, which made buttons that ask first look dead.
-  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
-  // value is given; cancel: false shows a single button.
+  // ask({ text, ok, cancel, danger }) resolves true or false; cancel: false shows a single Close button.
   function ask(o) {
     return new Promise(function (done) {
-      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
-      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
-      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
-      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
-      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
-      f.append(row); d.append(f);
-      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
-      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
-      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+      var d = el('dialog', 'ask'), box = el('div', 'ask-in'), row = el('div', 'ask-row'), back = document.activeElement, ok = false, no = null;
+      box.append(el('p', '', o.text));
+      function shut(v) { ok = v; leave(d, function () { d.close(); }); }
+      if (o.cancel !== false) { no = el('button', 'btn', o.cancel || 'Cancel'); no.type = 'button'; no.addEventListener('click', function () { shut(false); }); row.append(no); }
+      var yes = el('button', 'btn ' + (o.danger ? 'danger' : o.cancel === false ? '' : 'primary'), o.ok || (o.cancel === false ? 'Close' : 'OK')); yes.type = 'button'; yes.addEventListener('click', function () { shut(true); }); row.append(yes);
+      box.append(row); d.append(box);
+      d.addEventListener('click', function (e) { if (e.target === d) shut(false); });
+      d.addEventListener('cancel', function (e) { e.preventDefault(); shut(false); });
+      d.addEventListener('close', function () { d.remove(); if (back && back.isConnected && back.focus) back.focus(); done(ok); });
+      document.body.append(d); d.showModal(); (no || yes).focus();
     });
+  }
+  // Toast: one at a time, with an optional Undo.
+  var toastTimer = 0;
+  function dropToast() { var t = $('toasts').firstElementChild; if (t) leave(t, function () { t.remove(); }); }
+  function toast(msg, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', 'toast'); t.append(el('span', '', msg));
+    if (undo) { var b = el('button', '', 'Undo'); b.type = 'button'; b.addEventListener('click', function () { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
   }
   // Each section of the CV is its own key ("resume:<section>"), so editing
   // experience on a laptop and skills on a phone never overwrite each other.
-  var P = 'resume:', TPL = 'resume:template';
+  var P = 'resume:', TPL = 'resume:template', SECS = ['basics', 'jobs', 'edu', 'skills'], TPLS = ['classic', 'modern', 'compact'];
   var DEF = {
     basics: { name: 'Alex Morgan', role: 'Product Designer', email: 'alex@example.com', phone: '+44 7700 900456', place: 'Manchester, UK', web: 'alexmorgan.example', summary: 'Designer with seven years of experience turning messy problems into calm, useful products. Happiest working closely with engineers and talking to real users.' },
     jobs: [{ title: 'Senior Product Designer', org: 'Tidewater Health', when: '2022 – now', points: 'Led the redesign of the patient app, lifting weekly active users by 38%\nBuilt the design system now used by four product teams\nMentor two junior designers' }, { title: 'Product Designer', org: 'Brightside Bank', when: '2019 – 2022', points: 'Designed the savings goals feature used by 400k customers\nRan monthly usability sessions with customers' }],
     edu: [{ title: 'BA Graphic Design', org: 'Manchester School of Art', when: '2014 – 2017', points: 'First-class honours' }],
     skills: { list: 'Figma, Prototyping, User research, Design systems, Accessibility, HTML & CSS, Workshop facilitation' }
   };
-  var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   function get(s) { var v = read(P + s, null); return v == null ? JSON.parse(JSON.stringify(DEF[s])) : v; }
-  var tpl = read(TPL, 'modern'); if (['classic', 'modern', 'compact'].indexOf(tpl) < 0) tpl = 'modern';
-  function field(label, val, onInput, opts) { var l = document.createElement('label'); l.textContent = label; var i = document.createElement(opts && opts.area ? 'textarea' : 'input'); i.value = val || ''; i.maxLength = opts && opts.max || 200; i.addEventListener('input', function () { onInput(i.value); preview(); }); l.append(i); return l; }
-  function buildForm() {
-    var f = $('form'); f.textContent = '';
+  // Undo works on the saved text of the four sections, so it puts back exactly what was there (or nothing).
+  function snap() { var o = {}; SECS.forEach(function (s) { try { o[s] = localStorage.getItem(P + s); } catch (e) { o[s] = null; } }); return o; }
+  function restore(o) { SECS.forEach(function (s) { try { if (o[s] == null) localStorage.removeItem(P + s); else if (localStorage.getItem(P + s) !== o[s]) localStorage.setItem(P + s, o[s]); } catch (e) {} }); buildForm(); preview(); }
+  function untouched() { return SECS.every(function (s) { try { return localStorage.getItem(P + s) == null; } catch (e) { return false; } }); }
+  var EMPTY = { name: '', role: '', email: '', phone: '', place: '', web: '', summary: '' };
+  function clearAll() { var was = snap(); setAll(JSON.parse(JSON.stringify(EMPTY)), [], [], ''); toast('All fields emptied', function () { restore(was); }); }
+  var tpl = read(TPL, 'modern'); if (TPLS.indexOf(tpl) < 0) tpl = 'modern';
+  var note = null;
+  function field(label, val, onInput, opts) {
+    var l = document.createElement('label'); l.textContent = label; var i = document.createElement(opts && opts.area ? 'textarea' : 'input'); i.value = val || ''; i.maxLength = opts && opts.max || 200;
+    if (opts && opts.mode) { i.inputMode = opts.mode; i.autocapitalize = 'off'; i.spellcheck = false; }
+    i.addEventListener('input', function () { onInput(i.value); if (note) note.hidden = true; preview(); }); l.append(i); return l;
+  }
+  // focus: { sec, added } puts the keyboard where the change happened after a rebuild.
+  function buildForm(focus) {
+    var f = $('form'), target = null; f.textContent = ''; note = null;
+    if (untouched()) {
+      // The example is sample data: say so, and let it go in one tap (with Undo).
+      note = el('div', 'note'); note.append(el('span', '', 'This is an example CV. Type over it, or start from nothing.'));
+      var go = el('button', 'btn', 'Start empty'); go.type = 'button'; go.addEventListener('click', clearAll); note.append(go); f.append(note);
+    }
     var b = get('basics'), c1 = document.createElement('section'); c1.className = 'card'; c1.innerHTML = '<h2>About you</h2>';
     function sb(k) { return function (v) { var x = get('basics'); x[k] = v; write(P + 'basics', x); }; }
     var two1 = document.createElement('div'); two1.className = 'two'; two1.append(field('Name', b.name, sb('name')), field('Role', b.role, sb('role'))); c1.append(two1);
-    var two2 = document.createElement('div'); two2.className = 'two'; two2.append(field('Email', b.email, sb('email')), field('Phone', b.phone, sb('phone')), field('Location', b.place, sb('place')), field('Website', b.web, sb('web'))); c1.append(two2);
+    var two2 = document.createElement('div'); two2.className = 'two'; two2.append(field('Email', b.email, sb('email'), { mode: 'email' }), field('Phone', b.phone, sb('phone'), { mode: 'tel' }), field('Location', b.place, sb('place')), field('Website', b.web, sb('web'), { mode: 'url' })); c1.append(two2);
     c1.append(field('Summary', b.summary, sb('summary'), { area: 1, max: 600 })); f.append(c1);
-    [['jobs', 'Experience', 'Job title', 'Company'], ['edu', 'Education', 'Qualification', 'School']].forEach(function (sec) {
-      var card = document.createElement('section'); card.className = 'card'; var h = document.createElement('h2'); h.innerHTML = '<span></span><button type="button">+ Add</button>'; h.firstChild.textContent = sec[1]; card.append(h);
-      h.querySelector('button').addEventListener('click', function () { var l = get(sec[0]); if (l.length >= 12) return; l.unshift({ title: '', org: '', when: '', points: '' }); write(P + sec[0], l); buildForm(); preview(); });
-      get(sec[0]).forEach(function (it, i) {
+    [['jobs', 'Experience', 'Job title', 'Company', 'No jobs yet', 'job'], ['edu', 'Education', 'Qualification', 'School', 'No education yet', 'qualification']].forEach(function (sec) {
+      var card = document.createElement('section'); card.className = 'card'; var h = document.createElement('h2'); h.innerHTML = '<span></span><button type="button" class="btn quiet">+ Add</button>'; h.firstChild.textContent = sec[1]; card.append(h);
+      var add = h.querySelector('button'), mine = focus && focus.sec === sec[0], list = get(sec[0]); add.setAttribute('aria-label', 'Add a ' + sec[5]);
+      add.addEventListener('click', function () { var l = get(sec[0]); if (l.length >= 12) { toast('That’s the limit: 12 entries in ' + sec[1].toLowerCase()); return; } l.unshift({ title: '', org: '', when: '', points: '' }); write(P + sec[0], l); buildForm({ sec: sec[0], added: true }); preview(); });
+      if (mine && !focus.added) target = add;
+      if (!list.length) { var e = el('div', 'empty'); e.append(el('p', '', sec[4]), el('p', 'hint', 'Tap + Add to put your first ' + sec[5] + ' on the CV.')); card.append(e); }
+      list.forEach(function (it, i) {
         function up(k) { return function (v) { var l = get(sec[0]); if (l[i]) { l[i][k] = v; write(P + sec[0], l); } }; }
         var d = document.createElement('div'); d.className = 'item'; var tw = document.createElement('div'); tw.className = 'two'; tw.append(field(sec[2], it.title, up('title')), field(sec[3], it.org, up('org'))); d.append(tw, field('When', it.when, up('when')), field('Highlights (one per line)', it.points, up('points'), { area: 1, max: 1200 }));
-        var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = 'Remove'; x.addEventListener('click', function () { var l = get(sec[0]); l.splice(i, 1); write(P + sec[0], l); buildForm(); preview(); }); d.append(x); card.append(d);
+        if (mine && focus.added && i === 0) { d.classList.add('enter'); target = d.querySelector('input'); }
+        var x = el('button', 'btn quiet', 'Remove'); x.type = 'button';
+        // Removing acts at once and offers Undo.
+        x.addEventListener('click', function () {
+          if (d.classList.contains('leaving')) return; d.classList.add('leaving');
+          setTimeout(function () { var was = snap(), l = get(sec[0]), gone = l.splice(i, 1)[0] || {}; write(P + sec[0], l); buildForm({ sec: sec[0] }); preview(); toast('Removed ' + (gone.title || gone.org ? '“' + (gone.title || gone.org) + '”' : 'the entry'), function () { restore(was); }); }, 150);
+        });
+        d.append(x); card.append(d);
       });
       f.append(card);
     });
     var c4 = document.createElement('section'); c4.className = 'card'; c4.innerHTML = '<h2>Skills</h2>'; c4.append(field('Comma-separated', get('skills').list, function (v) { write(P + 'skills', { list: v }); }, { area: 1, max: 600 })); f.append(c4);
-    // JSON Resume in its own section, with buttons that say only what they do; starting over below it.
-    var io = document.createElement('section'); io.className = 'card'; io.innerHTML = '<h2>JSON Resume</h2><p class="hint">The open format other résumé tools read and write.</p>';
-    var row = document.createElement('div'); row.className = 'actions';
-    var reset = document.createElement('div'); reset.className = 'actions';
-    function action(text, fn, into) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = text; b.addEventListener('click', fn); (into || row).append(b); }
-    action('Use the example', function () { ask({ text: 'Replace everything with the example CV?', ok: 'Replace' }).then(function (yes) { if (!yes) return; ['basics', 'jobs', 'edu', 'skills'].forEach(function (s) { try { localStorage.removeItem(P + s); } catch (e) {} }); buildForm(); preview(); }); }, reset);
-    action('Clear all fields', function () { ask({ text: 'Empty every field? The example will not come back unless you ask for it.', ok: 'Empty' }).then(function (yes) { if (!yes) return; setAll({ name: '', role: '', email: '', phone: '', place: '', web: '', summary: '' }, [], [], ''); }); }, reset);
-    action('Export', exportJson);
-    action('Import file', function () { $('importFile').click(); });
-    action('Paste', function () {
-      if (!navigator.clipboard || !navigator.clipboard.readText) { ask({ cancel: false, text: 'This device can’t read the clipboard here — save the JSON as a file and use Import instead.' }); return; }
-      navigator.clipboard.readText().then(function (t) { importText(t, 'the clipboard'); }, function () { ask({ cancel: false, text: 'Couldn’t read the clipboard. Save the JSON as a file and use Import instead.' }); });
-    });
-    io.append(row); f.append(io, reset);
+    if (target) target.focus();
   }
   function setAll(basics, jobs, edu, skills) { write(P + 'basics', basics); write(P + 'jobs', jobs); write(P + 'edu', edu); write(P + 'skills', { list: skills }); buildForm(); preview(); }
+
+  // The data sheet (header ⋯). A question asked from it waits until the sheet has closed.
+  var menu = $('menu');
+  function closeMenu() { return new Promise(function (done) { if (!menu.open) return done(); leave(menu, function () { menu.close(); done(); }); }); }
+  $('more').addEventListener('click', function () { menu.showModal(); });
+  $('menuClose').addEventListener('click', closeMenu);
+  menu.addEventListener('click', function (e) { if (e.target === menu) closeMenu(); });
+  menu.addEventListener('cancel', function (e) { e.preventDefault(); closeMenu(); });
+  var acts = {
+    'export': function () { exportJson(); closeMenu(); },
+    // The file picker and the clipboard need the tap itself, so they start before the sheet has gone.
+    'import': function () { $('importFile').click(); closeMenu(); },
+    paste: function () {
+      var shut = closeMenu(), sorry = function (msg) { return function () { shut.then(function () { ask({ cancel: false, text: msg }); }); }; };
+      if (!navigator.clipboard || !navigator.clipboard.readText) { sorry('This device can’t read the clipboard here. Save the JSON as a file and use Import a file instead.')(); return; }
+      navigator.clipboard.readText().then(function (t) { shut.then(function () { importText(t, 'the clipboard'); }); }, sorry('Couldn’t read the clipboard. Save the JSON as a file and use Import a file instead.'));
+    },
+    example: function () { closeMenu().then(function () { return ask({ text: 'Replace everything with the example CV?', ok: 'Replace', danger: true }); }).then(function (yes) { if (!yes) return; var was = snap(); SECS.forEach(function (s) { try { localStorage.removeItem(P + s); } catch (e) {} }); buildForm(); preview(); toast('Example CV loaded', function () { restore(was); }); }); },
+    clear: function () { closeMenu().then(function () { return ask({ text: 'Empty every field? The example will not come back unless you ask for it.', ok: 'Empty', danger: true }); }).then(function (yes) { if (yes) clearAll(); }); }
+  };
+  menu.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act](); });
 
   // JSON Resume (jsonresume.org, schema v1): the "When" field becomes startDate/endDate where it splits cleanly
   // ("2019 – 2022", "2022 – now"); anything else is kept whole as the start.
@@ -172,16 +281,16 @@
   function importText(raw, from) {
       var doc; try { doc = JSON.parse(String(raw || '').trim()); } catch (e) { ask({ cancel: false, text: 'There’s no valid JSON in ' + from + '.' }); return; }
       if (!doc || typeof doc !== 'object' || (!doc.basics && !Array.isArray(doc.work))) { ask({ cancel: false, text: 'That doesn’t look like a JSON Resume.' }); return; }
-      ask({ text: 'Replace your CV with “' + (text(doc.basics && doc.basics.name) || from) + '”?', ok: 'Replace' }).then(function (yes) { if (!yes) return;
+      ask({ text: 'Replace your CV with “' + (text(doc.basics && doc.basics.name) || from) + '”?', ok: 'Replace', danger: true }).then(function (yes) { if (!yes) return;
       var bs = doc.basics || {}, loc = bs.location || {};
       var basics = { name: text(bs.name), role: text(bs.label), email: text(bs.email), phone: text(bs.phone), place: [loc.city, loc.region, loc.countryCode].filter(function (x) { return typeof x === 'string' && x; }).join(', ').slice(0, 200), web: text(bs.url || (bs.profiles && bs.profiles[0] && bs.profiles[0].url)), summary: text(bs.summary, 600) };
       var jobs = (Array.isArray(doc.work) ? doc.work : []).slice(0, 12).map(function (w) { var pts = Array.isArray(w.highlights) && w.highlights.length ? w.highlights : lines(w.summary); return { title: text(w.position), org: text(w.name || w.company), when: text(joinWhen(w.startDate, w.endDate)), points: pts.filter(function (x) { return typeof x === 'string'; }).join('\n').slice(0, 1200) }; });
       var edu = (Array.isArray(doc.education) ? doc.education : []).slice(0, 12).map(function (e) { return { title: [e.studyType, e.area].filter(function (x) { return typeof x === 'string' && x; }).join(' ').slice(0, 200), org: text(e.institution), when: text(joinWhen(e.startDate, e.endDate)), points: (Array.isArray(e.courses) ? e.courses : []).concat(e.score ? ['Grade: ' + e.score] : []).filter(function (x) { return typeof x === 'string'; }).join('\n').slice(0, 1200) }; });
       var skills = (Array.isArray(doc.skills) ? doc.skills : []).map(function (k) { return text(k && k.name); }).filter(Boolean).join(', ').slice(0, 600);
-      setAll(basics, jobs, edu, skills);
+      var was = snap(); setAll(basics, jobs, edu, skills); toast('Imported “' + (basics.name || from) + '”', function () { restore(was); });
       });
   }
-  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  var tplBtns = TPLS.map(function (k) { var bt = el('button', '', k[0].toUpperCase() + k.slice(1)); bt.type = 'button'; bt.addEventListener('click', function () { tpl = k; write(TPL, tpl); preview(); }); $('tpl').append(bt); return bt; });
   function preview() {
     var cv = $('cv'); cv.className = 'cv ' + tpl; cv.textContent = ''; var b = get('basics');
     cv.append(el('h1', '', b.name || 'Your name'), el('div', 'role', b.role || ''));
@@ -189,11 +298,17 @@
     if (b.summary) { cv.append(el('h3', '', 'Profile'), el('p', '', b.summary)); }
     [['jobs', 'Experience'], ['edu', 'Education']].forEach(function (sec) { var l = get(sec[0]).filter(function (x) { return x.title || x.org; }); if (!l.length) return; cv.append(el('h3', '', sec[1])); l.forEach(function (it) { var j = el('div', 'job'), h = el('header'); h.append(el('b', '', [it.title, it.org].filter(Boolean).join(' · ')), el('span', '', it.when || '')); j.append(h); var pts = (it.points || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); if (pts.length) { var ul = el('ul'); pts.forEach(function (p) { ul.append(el('li', '', p)); }); j.append(ul); } cv.append(j); }); });
     var sk = (get('skills').list || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); if (sk.length) { cv.append(el('h3', '', 'Skills')); var box = el('div', 'skills'); sk.forEach(function (s) { box.append(el('span', '', s)); }); cv.append(box); }
-    var t = $('tpl'); t.textContent = ''; ['classic', 'modern', 'compact'].forEach(function (k) { var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = k[0].toUpperCase() + k.slice(1); bt.setAttribute('aria-pressed', tpl === k); bt.addEventListener('click', function () { tpl = k; write(TPL, tpl); preview(); }); t.append(bt); });
+    // The template buttons stay in place (only their state changes), so the pill can slide and focus is kept.
+    tplBtns.forEach(function (bt, n) { bt.setAttribute('aria-pressed', TPLS[n] === tpl); }); $('tpl').style.setProperty('--i', TPLS.indexOf(tpl));
   }
-  function tab(prev) { $('wrap').classList.toggle('show-preview', prev); $('tabForm').setAttribute('aria-selected', !prev); $('tabPrev').setAttribute('aria-selected', prev); }
+  function tab(prev) {
+    var w = $('wrap'), shown = $(prev ? 'preview' : 'form'); if (w.classList.contains('show-preview') === prev) return;
+    w.classList.toggle('show-preview', prev); $('tabForm').setAttribute('aria-selected', !prev); $('tabPrev').setAttribute('aria-selected', prev); $('tabs').style.setProperty('--i', prev ? 1 : 0);
+    shown.classList.remove('swapped'); void shown.offsetWidth; shown.classList.add('swapped');
+  }
   $('tabForm').addEventListener('click', function () { tab(false); }); $('tabPrev').addEventListener('click', function () { tab(true); });
-  $('print').addEventListener('click', function () { window.print(); });
+  $('tabs').addEventListener('keydown', function (e) { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; var prev = e.key === 'ArrowRight'; tab(prev); $(prev ? 'tabPrev' : 'tabForm').focus(); e.preventDefault(); });
+  if (typeof window.print === 'function') $('print').addEventListener('click', function () { window.print(); }); else $('print').hidden = true;
   $('importFile').addEventListener('change', function () { var file = this.files && this.files[0]; this.value = ''; if (file) importJson(file); });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf(P) === 0 && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { tpl = read(TPL, tpl); buildForm(); preview(); } });
   buildForm(); preview();
