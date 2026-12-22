@@ -8,34 +8,69 @@
 <meta name="jones:category" content="motion">
 <title>Lava Lamp</title>
 <style>
-  :root { color-scheme: light dark; --ink: rgba(40,20,10,.72); }
-  @media (prefers-color-scheme: dark) { :root:not([data-relic-color-scheme="light"]) { --ink: rgba(255,240,225,.8); } }
-  :root[data-relic-color-scheme="dark"] { --ink: rgba(255,240,225,.8); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0b16; }
-  canvas { position: fixed; inset: -40px; width: calc(100vw + 80px); height: calc(100vh + 80px); display: block; filter: blur(18px) saturate(1.15); }
-  .clock { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; color: var(--ink); font: 200 clamp(40px, 14vw, 84px)/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; pointer-events: none; mix-blend-mode: overlay; }
+  /* Chrome tokens. --bg is the lamp's own ground; the script keeps it in step with the time of day. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f0dcd2; --surface: #fffaf6; --fg: #24150d; --border: rgba(36,21,13,.18);
+    --accent: #b3400e; --on-accent: #fff; --glass: rgba(255,250,246,.8);
+    --ink: rgba(36,21,13,.8); --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #1a0b16; --surface: #22161b; --fg: #f8eee8; --border: rgba(248,238,232,.2);
+      --accent: #ff9b6e; --on-accent: #2a0f04; --glass: rgba(26,16,20,.72); --ink: rgba(255,244,236,.86);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #1a0b16; --surface: #22161b; --fg: #f8eee8; --border: rgba(248,238,232,.2);
+    --accent: #ff9b6e; --on-accent: #2a0f04; --glass: rgba(26,16,20,.72); --ink: rgba(255,244,236,.86);
+  }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  html { touch-action: manipulation; }
+  body { font: 16px/1.4 var(--font); color: var(--fg); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: -40px; width: calc(100vw + 80px); height: calc(100vh + 80px); height: calc(100dvh + 80px); display: block; filter: blur(18px) saturate(1.15); }
+  /* A soft halo in the lamp's ground colour keeps the clock legible where a blob drifts behind it. */
+  .clock { position: fixed; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); bottom: max(28px, calc(env(safe-area-inset-bottom) + 12px)); text-align: center; color: var(--ink); font: 200 clamp(40px, 14vw, 84px)/1 var(--font); letter-spacing: .02em; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 14px var(--bg), 0 0 28px var(--bg); }
   .clock small { display: block; font-size: 15px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; margin-top: 8px; }
-  button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; min-width: 44px; min-height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,.2); color: #fff; font: 600 13px -apple-system, sans-serif; padding: 0 14px; }
-  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .bar { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--glass); color: var(--fg); font: 600 15px/1 var(--font); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* A surface ring behind the outline keeps it visible over any lamp colour. */
+  .btn:focus-visible { box-shadow: 0 0 0 6px var(--surface); }
+  @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
 </style>
 </head>
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
 <div class="clock" id="clock" aria-live="off"></div>
-<button type="button" id="toggle">Clock</button>
+<div class="bar">
+  <button type="button" class="btn" id="motion" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path id="motion-icon" d="M8 5v14l11-7z"/></svg><span id="motion-label">Start motion</span></button>
+  <button type="button" class="btn" id="toggle">Hide clock</button>
+</div>
 <script>
 (function () {
   var KEY = 'lava-lamp:clock';
-  var canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+  var root = document.documentElement, canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+  var motionBtn = document.getElementById('motion'), toggleBtn = document.getElementById('toggle');
   // Blobs are drawn small and scaled up under a CSS blur, which melts
   // neighbouring blobs together like wax (and works in every web view).
-  var S = 0.25, W, H, blobs = [], hidden = false, t = 0;
-  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var S = 0.25, W, H, blobs = [], t = 0, raf = 0, lastDraw = 0, lastBg = '';
+  // Under reduced motion the lamp holds still until the person starts it.
+  var reducedMq = matchMedia('(prefers-reduced-motion: reduce)'), started = false;
   var show = true; try { show = localStorage.getItem(KEY) !== 'false'; } catch (e) {}
-  function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function isDark() { var m = root.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function running() { return !reducedMq.matches || started; }
   function resize() {
     W = Math.ceil(innerWidth * S); H = Math.ceil(innerHeight * S); canvas.width = W; canvas.height = H;
     if (!blobs.length) for (var i = 0; i < 7; i++) blobs.push({ x: Math.random() * W, y: Math.random() * H, r: (0.05 + Math.random() * 0.07) * Math.min(W, H) * 1.6, vy: (Math.random() < .5 ? -1 : 1) * (0.05 + Math.random() * 0.1), phase: Math.random() * 6 });
+    draw();
   }
   // Colours drift through the day: dawn peach, midday coral, evening violet, night indigo.
   function palette() {
@@ -43,32 +78,56 @@
     var hue = (h / 24) * 360 + 300, bg = dark ? 'hsl(' + (hue + 200) % 360 + ',45%,8%)' : 'hsl(' + (hue + 200) % 360 + ',40%,88%)';
     return { bg: bg, a: 'hsl(' + hue % 360 + ',90%,' + (dark ? 55 : 60) + '%)', b: 'hsl(' + (hue + 40) % 360 + ',95%,' + (dark ? 50 : 55) + '%)' };
   }
-  var lastDraw = 0;
-  function frame(now) {
-    requestAnimationFrame(frame);
-    if (hidden || now - lastDraw < 33) return; // ~30 fps is plenty and saves battery
-    var dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now; if (!reduced) t += dt;
+  function draw() {
     var p = palette();
+    if (p.bg !== lastBg) { lastBg = p.bg; root.style.setProperty('--bg', p.bg); }
     ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
     var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, p.a); g.addColorStop(1, p.b);
     ctx.fillStyle = g;
     blobs.forEach(function (b) {
-      if (!reduced) { b.y += b.vy * 60 * dt * (1 + Math.sin(t * 0.3 + b.phase) * 0.5); if (b.y < -b.r) b.vy = Math.abs(b.vy); if (b.y > H + b.r) b.vy = -Math.abs(b.vy); }
       var x = b.x + Math.sin(t * 0.2 + b.phase) * W * 0.08, r = b.r * (1 + Math.sin(t * 0.5 + b.phase) * 0.12);
       ctx.beginPath(); ctx.ellipse(x, b.y, r, r * 1.15, 0, 0, Math.PI * 2); ctx.fill();
     });
   }
+  function frame(now) {
+    raf = 0;
+    if (!running() || document.hidden) return; // stopped or hidden: no more frames until something starts it
+    raf = requestAnimationFrame(frame);
+    if (now - lastDraw < 33) return; // ~30 fps is plenty and saves battery
+    var dt = Math.min(0.1, (now - lastDraw) / 1000); lastDraw = now; t += dt;
+    blobs.forEach(function (b) {
+      b.y += b.vy * 60 * dt * (1 + Math.sin(t * 0.3 + b.phase) * 0.5);
+      if (b.y < -b.r) b.vy = Math.abs(b.vy); if (b.y > H + b.r) b.vy = -Math.abs(b.vy);
+    });
+    draw();
+  }
+  function sync() {
+    var reduced = reducedMq.matches;
+    motionBtn.hidden = !reduced;
+    document.getElementById('motion-label').textContent = started ? 'Stop motion' : 'Start motion';
+    document.getElementById('motion-icon').setAttribute('d', started ? 'M8 5v14M16 5v14' : 'M8 5v14l11-7z');
+    if (running() && !document.hidden) { if (!raf) { lastDraw = performance.now(); raf = requestAnimationFrame(frame); } }
+    else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  }
   function tick() {
     var d = new Date(), el = document.getElementById('clock');
-    el.style.display = show ? '' : 'none';
+    el.hidden = !show;
+    toggleBtn.textContent = show ? 'Hide clock' : 'Show clock';
     el.innerHTML = '';
     el.append(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     var small = document.createElement('small'); small.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); el.append(small);
+    if (!raf && W) draw(); // a still lamp keeps following the time of day
   }
-  document.getElementById('toggle').addEventListener('click', function () { show = !show; try { localStorage.setItem(KEY, String(show)); } catch (e) {} tick(); });
-  document.addEventListener('visibilitychange', function () { hidden = document.hidden; });
+  toggleBtn.addEventListener('click', function () { show = !show; try { localStorage.setItem(KEY, String(show)); } catch (e) {} tick(); });
+  motionBtn.addEventListener('click', function () { started = !started; sync(); });
+  function onChange(mq, fn) { if (mq.addEventListener) mq.addEventListener('change', fn); else if (mq.addListener) mq.addListener(fn); }
+  onChange(reducedMq, sync);
+  function retheme() { lastBg = ''; draw(); }
+  onChange(matchMedia('(prefers-color-scheme: dark)'), retheme);
+  window.addEventListener('reliccolorschemechange', function () { setTimeout(retheme, 0); });
+  document.addEventListener('visibilitychange', sync);
   window.addEventListener('resize', resize);
-  resize(); tick(); setInterval(tick, 5000); requestAnimationFrame(frame);
+  resize(); tick(); setInterval(tick, 5000); sync();
 })();
 </script>
 </body>

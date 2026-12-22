@@ -8,32 +8,112 @@
 <meta name="jones:category" content="motion">
 <title>Gravity Sandbox</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef1f7; --ink: #1d2233; --muted: #6b7390; --panel: rgba(255,255,255,.8); --line: #d6dbe8; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #05060d; --ink: #e6e9f5; --muted: #8a91ad; --panel: rgba(20,24,40,.8); --line: #262b44; }
+  /* Chrome tokens. The scene is --bg; the bodies keep their own palette in the script. */
+  :root {
+    color-scheme: light dark;
+    --bg: #eef1f7; --surface: #ffffff; --fg: #1d2233; --muted: #596180; --border: rgba(29,34,51,.16);
+    --accent: #3d4fc4; --on-accent: #ffffff;
+    --glass: rgba(255,255,255,.88); --shadow: 0 8px 28px rgba(29,34,51,.2);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #05060d; --ink: #e6e9f5; --muted: #8a91ad; --panel: rgba(20,24,40,.8); --line: #262b44; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #05060d; --surface: #151a2b; --fg: #e6e9f5; --muted: #9aa1bd; --border: rgba(230,233,245,.16);
+      --accent: #9aa8ff; --on-accent: #0b0f2a;
+      --glass: rgba(21,26,43,.88); --shadow: 0 8px 28px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #05060d; --surface: #151a2b; --fg: #e6e9f5; --muted: #9aa1bd; --border: rgba(230,233,245,.16);
+    --accent: #9aa8ff; --on-accent: #0b0f2a;
+    --glass: rgba(21,26,43,.88); --shadow: 0 8px 28px rgba(0,0,0,.5);
+  }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop {
+    --scrim: rgba(5,6,13,.5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  html { touch-action: manipulation; }
+  body { color: var(--fg); font: 16px/1.4 var(--font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
-  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
-  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
-  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .info { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; pointer-events: none; }
-  .info b { color: var(--ink); }
-  button:focus-visible { outline: 2px solid #748ffc; outline-offset: 2px; }
-  /* Sideways scrollers keep room below for the scroll bar (sideways). */
-  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+  .icon { width: 20px; height: 20px; flex-shrink: 0; fill: currentColor; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* HUD: the hint, a body count pill and Pause, clear of the notch. */
+  .hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .hint { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+  .hint b { color: var(--fg); font-weight: 600; }
+  .nw { white-space: nowrap; }
+  .pill { flex: none; display: flex; align-items: baseline; gap: 6px; min-height: 32px; padding: 6px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .pill-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .pill-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .round { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--glass); color: var(--fg); border: 1px solid var(--border); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); pointer-events: auto; }
+
+  /* Controls along the bottom: two compact rows (one on wide screens). */
+  .dock { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; pointer-events: none; }
+  .panel { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .row { display: flex; gap: 8px; min-width: 0; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  @media (min-width: 720px) {
+    .dock { max-width: 760px; }
+    .panel { flex-direction: row; }
+    .row { flex: 1 1 0; }
+  }
+
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  button:active { transform: scale(.97); }
+  .btn { min-height: 44px; padding: 0 10px; border-radius: 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Trails is an on/off chip: accent fill while on. */
+  .toggle { flex: 0 0 auto; padding: 0 14px; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .toggle[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+  /* Size of the next body: a segmented control whose accent pill slides. */
+  .seg { position: relative; flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 44px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .seg button:active { transform: none; opacity: .6; }
+
+  /* Toast: sits just above the controls. */
+  .toast-slot { position: relative; height: 0; }
+  .toast { position: absolute; left: 0; right: 0; bottom: 10px; width: fit-content; max-width: 100%; margin: 0 auto; min-height: 44px; padding: 0 4px 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; display: flex; align-items: center; gap: 4px; box-shadow: var(--shadow); pointer-events: auto; opacity: 0; transform: translateY(10px); }
+  .toast.show { opacity: 1; transform: none; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+  .toast.leave { opacity: 0; transform: translateY(8px); transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in); }
+  .toast-msg { padding: 8px 8px 8px 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+  .toast button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font-weight: 700; }
+  .toast button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+
+  /* Reduced motion: the simulation starts paused (in the script); the chrome fades instead of travelling. */
+  @media (prefers-reduced-motion: reduce) {
+    button:active, .seg button:active { transform: none; opacity: .7; }
+    .seg::before { transition: none; }
+    .toast, .toast.show, .toast.leave { transform: none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Gravity sandbox — drag to fling a planet"></canvas>
-<div class="info"><span><b>Drag</b> to fling a planet · longer drag = faster</span><span id="count"></span></div>
-<div class="bar" role="toolbar" aria-label="Controls">
-  <button type="button" data-size="4" aria-pressed="true">Moon</button><button type="button" data-size="9" aria-pressed="false">Planet</button><button type="button" data-size="22" aria-pressed="false">Star</button>
-  <button type="button" id="trails" aria-pressed="true">Trails</button><button type="button" id="pause" aria-pressed="false">Pause</button>
-  <button type="button" id="preset">Solar system</button><button type="button" id="binary">Binary stars</button><button type="button" id="clear">Clear</button>
+<div class="hud">
+  <p class="hint" id="hint"><b>Drag</b> to fling a planet · <span class="nw">longer drag = faster</span></p>
+  <div class="pill"><span class="pill-label">Bodies</span><span class="pill-value" id="count">0</span></div>
+  <button type="button" class="round" id="pause" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="pause-icon" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+</div>
+<div class="dock">
+  <div class="toast-slot"><div class="toast" id="toast" role="status" hidden><span class="toast-msg" id="toast-msg"></span><button type="button" id="toast-undo">Undo</button></div></div>
+  <div class="panel" role="group" aria-label="Controls">
+    <div class="row">
+      <div class="seg" id="sizes" role="group" aria-label="Size of the next body"><button type="button" data-size="4" aria-pressed="true">Moon</button><button type="button" data-size="9" aria-pressed="false">Planet</button><button type="button" data-size="22" aria-pressed="false">Star</button></div>
+      <button type="button" class="btn toggle" id="trails" aria-pressed="true">Trails</button>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="preset">Solar system</button><button type="button" class="btn" id="binary">Binary stars</button><button type="button" class="btn" id="clear">Clear</button>
+    </div>
+  </div>
 </div>
 <script>
 (function () {
@@ -57,6 +137,7 @@
     for (i = 0; i < bodies.length; i++) for (j = i + 1; j < bodies.length; j++) { a = bodies[i]; b = bodies[j]; if (!a || !b) continue; var dist = Math.hypot(b.x - a.x, b.y - a.y); if (dist < (a.r + b.r) * .8) { var big = a.m >= b.m ? a : b, small = big === a ? b : a, m = a.m + b.m; big.vx = (a.vx * a.m + b.vx * b.m) / m; big.vy = (a.vy * a.m + b.vy * b.m) / m; big.x = (a.x * a.m + b.x * b.m) / m; big.y = (a.y * a.m + b.y * b.m) / m; big.m = m; big.r = Math.cbrt(m / .08); bodies.splice(bodies.indexOf(small), 1); if (navigator.vibrate) navigator.vibrate(10); } }
     bodies = bodies.filter(function (b) { return Math.abs(b.x - W / 2) < W * 3 && Math.abs(b.y - H / 2) < H * 3; });
   }
+  var countEl = document.getElementById('count'), shownCount = -1;
   function draw() {
     ctx.clearRect(0, 0, W, H);
     bodies.forEach(function (b) {
@@ -64,23 +145,48 @@
       if (b.r > 14) { var g = ctx.createRadialGradient(b.x, b.y, b.r * .3, b.x, b.y, b.r * 2.6); g.addColorStop(0, b.col); g.addColorStop(1, 'transparent'); ctx.fillStyle = g; ctx.globalAlpha = .35; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.6, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
     });
-    if (drag) { ctx.strokeStyle = css('--ink'); ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(drag.x, drag.y); ctx.lineTo(drag.cx, drag.cy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = PALETTE[drag.col]; ctx.globalAlpha = .7; ctx.beginPath(); ctx.arc(drag.x, drag.y, size, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    if (drag) { ctx.strokeStyle = css('--fg'); ctx.lineWidth = 1; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(drag.x, drag.y); ctx.lineTo(drag.cx, drag.cy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = PALETTE[drag.col]; ctx.globalAlpha = .7; ctx.beginPath(); ctx.arc(drag.x, drag.y, size, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
       // Predicted path for the first second or so.
       var px = drag.x, py = drag.y, vx = (drag.x - drag.cx) * .05, vy = (drag.y - drag.cy) * .05; ctx.fillStyle = css('--muted'); for (var s = 0; s < 90; s++) { bodies.forEach(function (b) { var dx = b.x - px, dy = b.y - py, d2 = dx * dx + dy * dy + 25, d = Math.sqrt(d2); vx += G * b.m / d2 * dx / d; vy += G * b.m / d2 * dy / d; }); px += vx; py += vy; if (s % 4 === 0) ctx.fillRect(px - 1, py - 1, 2, 2); } }
-    document.getElementById('count').textContent = bodies.length + ' bod' + (bodies.length === 1 ? 'y' : 'ies');
+    if (bodies.length !== shownCount) { shownCount = bodies.length; countEl.textContent = shownCount; }
   }
-  function loop() { if (!paused) { for (var k = 0; k < 2; k++) step(.5); save(); } draw(); requestAnimationFrame(loop); }
+  // The simulation also holds still while the page is hidden.
+  function loop() { if (!paused && !document.hidden) { for (var k = 0; k < 2; k++) step(.5); save(); } draw(); requestAnimationFrame(loop); }
   c.addEventListener('pointerdown', function (e) { c.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, col: Math.floor(Math.random() * PALETTE.length) }; });
   c.addEventListener('pointermove', function (e) { if (drag) { drag.cx = e.clientX; drag.cy = e.clientY; } });
   c.addEventListener('pointerup', function () { if (!drag) return; if (bodies.length >= MAX) bodies.shift(); bodies.push(body(drag.x, drag.y, (drag.x - drag.cx) * .05, (drag.y - drag.cy) * .05, size, PALETTE[drag.col])); drag = null; save(true); });
   c.addEventListener('pointercancel', function () { drag = null; });
   document.querySelectorAll('[data-size]').forEach(function (b) { b.addEventListener('click', function () { size = +b.dataset.size; paint(); save(true); }); });
-  function paint() { document.querySelectorAll('[data-size]').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.size === size); }); document.getElementById('trails').setAttribute('aria-pressed', trails); document.getElementById('pause').setAttribute('aria-pressed', paused); document.getElementById('pause').textContent = paused ? 'Play' : 'Pause'; }
+  var pauseBtn = document.getElementById('pause'), hint = document.getElementById('hint');
+  var HINT = hint.innerHTML, PAUSE_D = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', PLAY_D = 'M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z';
+  function paint() {
+    var sizes = document.querySelectorAll('[data-size]'), idx = 0;
+    sizes.forEach(function (b, i) { var on = +b.dataset.size === size; b.setAttribute('aria-pressed', on); if (on) idx = i; });
+    document.getElementById('sizes').style.setProperty('--i', idx);
+    document.getElementById('trails').setAttribute('aria-pressed', trails);
+    pauseBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+    document.getElementById('pause-icon').setAttribute('d', paused ? PLAY_D : PAUSE_D);
+    hint.innerHTML = paused ? '<b>Paused</b> · press play to run' : HINT;
+  }
+  function togglePause() { paused = !paused; paint(); }
   document.getElementById('trails').addEventListener('click', function () { trails = !trails; bodies.forEach(function (b) { b.trail = []; }); paint(); save(true); });
-  document.getElementById('pause').addEventListener('click', function () { paused = !paused; paint(); });
+  pauseBtn.addEventListener('click', togglePause);
+  // Space or P pauses on a computer, unless a button has focus (Space presses it).
+  document.addEventListener('keydown', function (e) { if (e.ctrlKey || e.metaKey || e.altKey || (e.target && e.target.tagName === 'BUTTON')) return; if (e.key === ' ' || e.key === 'p' || e.key === 'P') { e.preventDefault(); togglePause(); } });
   document.getElementById('preset').addEventListener('click', function () { solar(); save(true); });
   document.getElementById('binary').addEventListener('click', function () { binary(); save(true); });
-  document.getElementById('clear').addEventListener('click', function () { bodies = []; save(true); });
+
+  // Clear acts at once and offers Undo for a few seconds.
+  var toast = document.getElementById('toast'), toastTimer = 0, undoBodies = null;
+  function hideToast() { clearTimeout(toastTimer); if (toast.hidden) return; toast.classList.remove('show'); toast.classList.add('leave'); toastTimer = setTimeout(function () { toast.hidden = true; toast.classList.remove('leave'); }, 160); }
+  function showToast(msg) { clearTimeout(toastTimer); document.getElementById('toast-msg').textContent = msg; toast.classList.remove('leave', 'show'); toast.hidden = false; void toast.offsetWidth; toast.classList.add('show'); toastTimer = setTimeout(hideToast, 6000); }
+  document.getElementById('clear').addEventListener('click', function () {
+    if (!bodies.length) return;
+    undoBodies = bodies; bodies = []; save(true);
+    showToast('Cleared ' + undoBodies.length + ' bod' + (undoBodies.length === 1 ? 'y' : 'ies'));
+  });
+  document.getElementById('toast-undo').addEventListener('click', function () { if (undoBodies) { bodies = undoBodies.concat(bodies).slice(-MAX); undoBodies = null; save(true); } hideToast(); });
+
   addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () { if (document.hidden) save(true); });
   resize(); if (!load() || !bodies.length) solar(); if (reduced) { paused = true; } paint(); loop();
