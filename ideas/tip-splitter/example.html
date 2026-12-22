@@ -8,107 +8,228 @@
 <meta name="jones:category" content="tools">
 <title>Bill Splitter</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f2f6f3; --surface: #ffffff; --fg: #14201a; --muted: #5f6f66; --line: #d9e3dc; --accent: #1f8a5b; --chip: #e6f2ea; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --line: #26322b; --accent: #4cc38a; --chip: #1f2d25; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f6f3; --surface: #ffffff; --fg: #14201a; --muted: #56665d; --border: #d9e3dc;
+    --accent: #17764c; --on-accent: #ffffff; --danger: #b3261e; --on-danger: #ffffff; --tint: #e6f2ea;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --line: #26322b; --accent: #4cc38a; --chip: #1f2d25; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --border: #26322b;
+      --accent: #4cc38a; --on-accent: #06231a; --danger: #ff8a80; --on-danger: #2b0808; --tint: #1f2d25;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0f1512; --surface: #18201c; --fg: #e9f2ec; --muted: #9bb0a3; --border: #26322b;
+    --accent: #4cc38a; --on-accent: #06231a; --danger: #ff8a80; --on-danger: #2b0808; --tint: #1f2d25;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --tint: var(--j-brass-glow);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(6, 14, 10, .55);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
-  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-  h1 { font-size: 22px; margin: 4px 0 0; }
-  .tabs { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
-  .tabs button { flex: 1; border: 0; background: none; font: inherit; color: var(--muted); min-height: 40px; border-radius: 9px; }
-  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
-  section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  section.card h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  input, select, button { font: inherit; color: var(--fg); }
-  input[type="text"], input[type="number"], input[inputmode] { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 8px 12px; width: 100%; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row > * { min-width: 0; }
-  button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; }
-  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .people .chip .x { margin-left: 6px; color: var(--muted); }
-  #items { display: flex; flex-direction: column; gap: 12px; }
-  .item { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  [hidden] { display: none !important; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font: 700 22px/1.2 var(--heading-font); margin: 4px 0 0; overflow-wrap: anywhere; }
+  h2, p { margin: 0; }
+  input, button { font: inherit; color: var(--fg); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Segmented control: one pill slides between the two modes. */
+  .tabs { --i: 0; position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+  .tabs::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 2); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .tabs button { position: relative; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .tabs button[aria-pressed="true"] { color: var(--on-accent); font-weight: 600; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font: 600 12px/1.2 var(--heading-font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .view-in { animation: fade var(--dur) var(--ease-out); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.on-page { background: var(--surface); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.wide { width: 100%; min-height: 48px; }
+  .btn.square { width: 44px; padding: 0; font-size: 20px; }
+  .btn.quiet { border: 0; background: none; color: var(--muted); }
+  .btn.fill-danger { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .icon { width: 44px; padding: 0; margin: -6px -12px -6px -4px; }
+
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .cap { font-size: 13px; color: var(--muted); }
+  input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 16px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .row > .field { flex: 1; }
+  .stepper input { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
+  .err { font-size: 13px; color: var(--danger); }
+  .hint { font-size: 13px; color: var(--muted); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); cursor: pointer; overflow-wrap: anywhere; text-align: left; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .chip:active { transform: scale(.97); }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .chip svg { flex: none; color: var(--muted); }
+
+  .sample { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 14px; border: 1px dashed var(--border); border-radius: 10px; }
+  .sample p { flex: 1; min-width: 0; }
+
+  #items { display: flex; flex-direction: column; }
+  .item { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); }
   .item:first-child { border-top: 0; padding-top: 0; }
-  .item .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-  .item .top b { overflow-wrap: anywhere; }
-  .muted { color: var(--muted); font-size: 14px; }
+  .item .top { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+  .item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .item .name b { display: block; font-weight: 600; }
+  .item .price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .add { padding-top: 14px; border-top: 1px solid var(--border); }
+  .empty { padding: 16px; border: 1px dashed var(--border); border-radius: 10px; text-align: center; }
+
   .totals { display: flex; flex-direction: column; gap: 6px; }
-  .totals .line { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .totals .line { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
   .owes { display: flex; flex-direction: column; gap: 8px; }
-  .owe { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--chip); font-size: 17px; }
-  .owe b { font-variant-numeric: tabular-nums; }
-  .hidden { display: none !important; }
+  .owe { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: 10px; background: var(--tint); }
+  .owe span { min-width: 0; overflow-wrap: anywhere; }
+  .owe b { font-size: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #copyText { white-space: pre-line; -webkit-user-select: text; user-select: text; }
+  .end { align-self: center; }
+
+  .enter { animation: row-in var(--dur) var(--ease-out); }
+  .leaving { animation: fade-out 150ms var(--ease-in) forwards; }
+
+  dialog { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin: auto; padding: 18px; overflow-y: auto; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog h2 { font: 600 18px/1.2 var(--heading-font); }
+  dialog p { margin-top: 8px; color: var(--muted); }
+  dialog .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -6px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .enter { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active, .chip:active { transform: none; }
+    .tabs::before { transition: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>Split the bill</h1>
-  <div class="tabs" role="group" aria-label="Split mode">
+  <div class="tabs" id="tabs" role="group" aria-label="Split mode">
     <button type="button" data-mode="items" aria-pressed="true">By item</button>
     <button type="button" data-mode="even" aria-pressed="false">Evenly</button>
   </div>
 
-  <section class="card" id="evenCard">
-    <h2>Bill total</h2>
-    <input inputmode="decimal" id="evenTotal" placeholder="0.00" aria-label="Bill total">
-    <h2>How many people</h2>
-    <div class="row">
-      <button type="button" id="fewer" aria-label="Fewer people">−</button>
-      <input type="number" id="evenCount" min="1" max="50" value="2" aria-label="Number of people" style="text-align:center">
-      <button type="button" id="more" aria-label="More people">+</button>
+  <div class="sample" id="sample" hidden>
+    <p class="hint">This is a sample bill.</p>
+    <button type="button" class="btn quiet" id="sampleClear">Clear sample</button>
+  </div>
+
+  <section class="card" id="evenCard" aria-labelledby="evenHead">
+    <h2 id="evenHead">Even split</h2>
+    <label class="field"><span class="cap">Bill total</span>
+      <input inputmode="decimal" id="evenTotal" placeholder="0.00" autocomplete="off">
+    </label>
+    <div class="field">
+      <span class="cap" id="countCap">How many people</span>
+      <div class="row stepper">
+        <button type="button" class="btn square" id="fewer" aria-label="Fewer people">−</button>
+        <input type="number" id="evenCount" min="1" max="50" value="2" aria-labelledby="countCap">
+        <button type="button" class="btn square" id="more" aria-label="More people">+</button>
+      </div>
     </div>
   </section>
 
-  <section class="card" id="peopleCard">
-    <h2>People</h2>
-    <div class="chips people" id="people"></div>
+  <section class="card" id="peopleCard" aria-labelledby="peopleHead">
+    <h2 id="peopleHead">People</h2>
+    <div class="chips" id="people"></div>
     <form class="row" id="personForm">
-      <input type="text" id="personName" placeholder="Add a name" maxlength="20" autocomplete="off" aria-label="Person's name">
-      <button type="submit">Add</button>
+      <label class="field"><span class="cap">Name</span>
+        <input type="text" id="personName" placeholder="Add a name" maxlength="20" autocomplete="off" enterkeyhint="done">
+      </label>
+      <button type="submit" class="btn">Add</button>
     </form>
+    <p class="err" id="personErr" role="alert" hidden></p>
   </section>
 
-  <section class="card" id="itemsCard">
-    <h2>Items</h2>
+  <section class="card" id="itemsCard" aria-labelledby="itemsHead">
+    <h2 id="itemsHead">Items</h2>
     <div id="items"></div>
-    <form class="row" id="itemForm">
-      <input type="text" id="itemName" placeholder="Item" maxlength="40" autocomplete="off" aria-label="Item name" style="flex:2">
-      <input inputmode="decimal" id="itemPrice" placeholder="Price" aria-label="Item price" style="flex:1">
-      <button type="submit">Add</button>
+    <form class="row add" id="itemForm">
+      <label class="field" style="flex:2"><span class="cap">Item</span>
+        <input type="text" id="itemName" placeholder="Pasta" maxlength="40" autocomplete="off" enterkeyhint="next">
+      </label>
+      <label class="field"><span class="cap">Price</span>
+        <input inputmode="decimal" id="itemPrice" placeholder="0.00" autocomplete="off" enterkeyhint="done">
+      </label>
+      <button type="submit" class="btn">Add</button>
     </form>
-    <p class="muted" id="itemHint">Tap names under an item to choose who shared it. Nobody chosen means everyone.</p>
+    <p class="err" id="itemErr" role="alert" hidden></p>
+    <p class="hint" id="itemHint">Tap names under an item to choose who shared it. Nobody chosen means everyone.</p>
   </section>
 
-  <section class="card">
-    <h2>Tax &amp; tip</h2>
-    <div class="row">
-      <label class="muted" for="tax" style="flex:1">Tax %</label>
-      <input inputmode="decimal" id="tax" value="0" style="flex:1" aria-label="Tax percent">
-    </div>
-    <div class="chips" id="tips" role="group" aria-label="Tip">
-      <button type="button" class="chip" data-tip="0">No tip</button>
-      <button type="button" class="chip" data-tip="10">10%</button>
-      <button type="button" class="chip" data-tip="15">15%</button>
-      <button type="button" class="chip" data-tip="20">20%</button>
+  <section class="card" aria-labelledby="taxHead">
+    <h2 id="taxHead">Tax &amp; tip</h2>
+    <label class="field"><span class="cap">Tax %</span>
+      <input inputmode="decimal" id="tax" value="0" autocomplete="off">
+    </label>
+    <div class="field">
+      <span class="cap" id="tipCap">Tip</span>
+      <div class="chips" id="tips" role="group" aria-labelledby="tipCap">
+        <button type="button" class="chip" data-tip="0">No tip</button>
+        <button type="button" class="chip" data-tip="10">10%</button>
+        <button type="button" class="chip" data-tip="15">15%</button>
+        <button type="button" class="chip" data-tip="20">20%</button>
+      </div>
     </div>
   </section>
 
-  <section class="card">
-    <h2>Who owes what</h2>
+  <section class="card" aria-labelledby="owesHead">
+    <h2 id="owesHead">Who owes what</h2>
     <div class="totals" id="totals"></div>
     <div class="owes" id="owes"></div>
-    <button type="button" class="primary" id="copy">Copy summary</button>
-    <span class="muted" id="copyStatus" role="status"></span>
-    <button type="button" id="clear">Start a new bill</button>
+    <button type="button" class="btn primary wide" id="copy">Copy summary</button>
+    <p class="hint" id="copyText" hidden></p>
   </section>
+
+  <button type="button" class="btn quiet end" id="clear" aria-haspopup="dialog">Start a new bill</button>
 </main>
+
+<dialog id="ask" aria-labelledby="askTitle" aria-describedby="askText">
+  <h2 id="askTitle">Start a new bill?</h2>
+  <p id="askText"></p>
+  <div class="actions"><button type="button" class="btn" id="askCancel">Cancel</button><button type="button" class="btn fill-danger" id="askOk">Start new bill</button></div>
+</dialog>
+<div class="toasts" id="toasts" role="status"></div>
 <script>
 (function () {
   var KEY = 'bill-splitter:bill';
@@ -121,6 +242,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n >= 0 ? n : 0; }
   function el(tag, props, children) { var e = document.createElement(tag); Object.assign(e, props || {}); (children || []).forEach(function (c) { e.append(c); }); return e; }
+  function cross(size) { var s = el('span'); s.innerHTML = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'; return s.firstChild; }
 
   // Shares are worked out in cents and the leftover cents handed out one by
   // one, so the parts always add up to the total exactly.
@@ -155,42 +277,79 @@
     return { subtotal: sub, total: tot, rows: people.map(function (p, i) { return [p, final[i]]; }) };
   }
 
-  function render() {
-    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === bill.mode)); });
-    var even = bill.mode === 'even';
-    $('evenCard').classList.toggle('hidden', !even);
-    $('peopleCard').classList.toggle('hidden', even);
-    $('itemsCard').classList.toggle('hidden', even);
-    $('evenTotal').value = bill.evenTotal; $('evenCount').value = bill.evenCount; $('tax').value = bill.tax;
-    document.querySelectorAll('#tips .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(Number(c.dataset.tip) === Number(bill.tip))); });
+  // The bill a first visit starts with counts as the sample until its people or items change.
+  function isSample() {
+    var f = fresh(), key = function (b) { return JSON.stringify([b.people, b.items.map(function (i) { return [i.id, i.name, i.price]; })]); };
+    return key(bill) === key(f);
+  }
+  function sharedBy(item) {
+    var n = item.who.filter(function (p) { return bill.people.indexOf(p) >= 0; }).length;
+    return !bill.people.length ? '' : n ? n + ' of ' + bill.people.length + ' share it' : 'Everyone shares it';
+  }
 
+  var newPerson = null, newItem = null;   // the one just added settles in
+  function leave(node, then) { node.classList.add('leaving'); setTimeout(then, 150); }
+
+  function renderControls() {
+    var even = bill.mode === 'even';
+    $('tabs').style.setProperty('--i', even ? 1 : 0);
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === bill.mode)); });
+    $('evenCard').hidden = !even; $('peopleCard').hidden = even; $('itemsCard').hidden = even;
+    $('sample').hidden = even || !isSample();
+    $('evenTotal').value = bill.evenTotal; $('evenCount').value = bill.evenCount; $('tax').value = bill.tax;
+    $('fewer').disabled = !(bill.evenCount > 1); $('more').disabled = !(bill.evenCount < 50);
+    document.querySelectorAll('#tips .chip').forEach(function (c) { c.setAttribute('aria-pressed', String(Number(c.dataset.tip) === Number(bill.tip))); });
+  }
+
+  function renderLists() {
     var people = $('people'); people.textContent = '';
-    bill.people.forEach(function (p) {
-      var b = el('button', { type: 'button', className: 'chip', title: 'Remove ' + p }, [p, el('span', { className: 'x', textContent: '✕' })]);
+    bill.people.forEach(function (p, at) {
+      var b = el('button', { type: 'button', className: 'chip' + (p === newPerson ? ' enter' : ''), title: 'Remove ' + p }, [p, cross(14)]);
       b.setAttribute('aria-label', 'Remove ' + p);
-      b.addEventListener('click', function () { bill.people = bill.people.filter(function (x) { return x !== p; }); save(); render(); });
+      b.addEventListener('click', function () {
+        if (b.classList.contains('leaving')) return;
+        bill.people = bill.people.filter(function (x) { return x !== p; }); save(); renderControls(); renderResult();
+        leave(b, renderLists);
+        toast('Removed ' + p, function () { if (bill.people.indexOf(p) < 0) bill.people.splice(Math.min(at, bill.people.length), 0, p); newPerson = p; save(); render(); });
+      });
       people.append(b);
     });
+    if (!bill.people.length) people.append(el('p', { className: 'hint', textContent: 'Nobody yet. Add everyone who shared the bill.' }));
+    newPerson = null;
 
     var items = $('items'); items.textContent = '';
-    bill.items.forEach(function (item) {
-      var remove = el('button', { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Remove ' + item.name);
-      remove.addEventListener('click', function () { bill.items = bill.items.filter(function (x) { return x.id !== item.id; }); save(); render(); });
+    bill.items.forEach(function (item, at) {
+      var remove = el('button', { type: 'button', className: 'btn quiet icon' }, [cross(18)]); remove.setAttribute('aria-label', 'Remove ' + item.name);
+      var shared = el('span', { className: 'hint', textContent: sharedBy(item) });
       var chips = el('div', { className: 'chips' });
       bill.people.forEach(function (p) {
-        var on = item.who.indexOf(p) >= 0;
         var c = el('button', { type: 'button', className: 'chip', textContent: p });
-        c.setAttribute('aria-pressed', String(on));
-        c.addEventListener('click', function () { item.who = on ? item.who.filter(function (x) { return x !== p; }) : item.who.concat(p); save(); render(); });
+        c.setAttribute('aria-pressed', String(item.who.indexOf(p) >= 0));
+        c.addEventListener('click', function () {
+          var on = item.who.indexOf(p) >= 0;
+          item.who = on ? item.who.filter(function (x) { return x !== p; }) : item.who.concat(p);
+          c.setAttribute('aria-pressed', String(!on)); shared.textContent = sharedBy(item); save(); renderResult();
+        });
         chips.append(c);
       });
-      items.append(el('div', { className: 'item' }, [
-        el('div', { className: 'top' }, [el('b', { textContent: item.name }), el('div', { className: 'row' }, [el('span', { textContent: money.format(num(item.price)) }), remove])]),
-        chips,
-      ]));
+      var row = el('div', { className: 'item' + (item.id === newItem ? ' enter' : '') }, [
+        el('div', { className: 'top' }, [el('div', { className: 'name' }, [el('b', { textContent: item.name }), shared]), el('span', { className: 'price', textContent: money.format(num(item.price)) }), remove]),
+      ]);
+      if (bill.people.length) row.append(chips);
+      remove.addEventListener('click', function () {
+        if (row.classList.contains('leaving')) return;
+        bill.items = bill.items.filter(function (x) { return x.id !== item.id; }); save(); renderControls(); renderResult();
+        leave(row, renderLists);
+        toast('Removed ' + item.name, function () { if (!bill.items.some(function (x) { return x.id === item.id; })) bill.items.splice(Math.min(at, bill.items.length), 0, item); newItem = item.id; save(); render(); });
+      });
+      items.append(row);
     });
-    if (!bill.items.length) items.append(el('p', { className: 'muted', textContent: 'No items yet.' }));
+    if (!bill.items.length) items.append(el('div', { className: 'empty' }, [el('p', { textContent: 'No items yet' }), el('p', { className: 'hint', textContent: 'Add what was ordered below, with its price.' })]));
+    $('itemHint').hidden = !bill.items.length || !bill.people.length;
+    newItem = null;
+  }
 
+  function renderResult() {
     var r = compute();
     $('totals').textContent = '';
     [['Subtotal', r.subtotal], ['Tax & tip', r.total - r.subtotal], ['Total', r.total]].forEach(function (l) {
@@ -198,37 +357,105 @@
     });
     $('owes').textContent = '';
     r.rows.forEach(function (row) { $('owes').append(el('div', { className: 'owe' }, [el('span', { textContent: row[0] }), el('b', { textContent: money.format(row[1] / 100) })])); });
+    if (!r.rows.length) $('owes').append(el('div', { className: 'empty' }, [el('p', { textContent: 'Nobody to split between' }), el('p', { className: 'hint', textContent: 'Add people above to see what each one owes.' })]));
+    $('copy').disabled = !r.rows.length; $('copyText').hidden = true;
   }
 
-  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { bill.mode = b.dataset.mode; save(); render(); }); });
-  $('evenTotal').addEventListener('input', function (e) { bill.evenTotal = e.target.value; save(); render(); $('evenTotal').focus(); });
+  function render() { renderControls(); renderLists(); renderResult(); }
+
+  // Toast: one at a time, with Undo after a removal.
+  var toastTimer;
+  function dropToast() { var t = $('toasts').firstChild; if (!t || t.classList.contains('closing')) return; t.classList.add('closing'); setTimeout(function () { t.remove(); }, 160); }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', { className: 'toast' }, [el('span', { textContent: text })]);
+    if (undo) { var b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', function () { clearTimeout(toastTimer); t.remove(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  // The dialog animates out before it closes; a timeout stands in if animationend never fires.
+  var ask = $('ask'), opener = null;
+  function closeAsk() {
+    if (!ask.open || ask.classList.contains('closing')) return;
+    ask.classList.add('closing');
+    var done = false, fin = function () { if (done) return; done = true; ask.classList.remove('closing'); ask.close(); if (opener) opener.focus(); };
+    ask.addEventListener('animationend', function (e) { if (e.target === ask) fin(); }, { once: true }); setTimeout(fin, 220);
+  }
+  ask.addEventListener('cancel', function (e) { e.preventDefault(); closeAsk(); });
+  ask.addEventListener('click', function (e) {
+    if (e.target !== ask) return;
+    var r = ask.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeAsk();
+  });
+  $('askCancel').addEventListener('click', closeAsk);
+  $('askOk').addEventListener('click', function () {
+    var keep = bill.people, mode = bill.mode; bill = fresh(); bill.people = keep; bill.items = []; bill.mode = mode; save(); render(); fail('personErr', ''); fail('itemErr', '');
+    closeAsk(); toast('New bill started');
+  });
+  $('clear').addEventListener('click', function () {
+    var n = bill.items.length, p = bill.people.length;
+    $('askText').textContent = (bill.mode === 'even' ? 'This clears the bill total, the tax and the tip' : 'This clears ' + (n === 1 ? 'the 1 item' : n ? 'all ' + n + ' items' : 'the items') + ', the tax and the tip') + (p ? '. The people stay.' : '.');
+    opener = $('clear'); ask.classList.remove('closing'); if (!ask.open) ask.showModal(); $('askCancel').focus();
+  });
+
+  $('sampleClear').addEventListener('click', function () {
+    var people = bill.people, items = bill.items;
+    bill.people = []; bill.items = []; save(); render();
+    toast('Sample cleared', function () {
+      bill.people = people.concat(bill.people.filter(function (p) { return people.indexOf(p) < 0; }));
+      bill.items = items.concat(bill.items); save(); render();
+    });
+  });
+
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () {
+    if (bill.mode === b.dataset.mode) return;
+    bill.mode = b.dataset.mode; save(); render();
+    document.querySelectorAll('main > .card').forEach(function (c) { c.classList.remove('view-in'); void c.offsetWidth; c.classList.add('view-in'); });
+  }); });
+  $('evenTotal').addEventListener('input', function (e) { bill.evenTotal = e.target.value; save(); renderResult(); });
   $('evenCount').addEventListener('change', function (e) { bill.evenCount = Math.max(1, Math.min(50, Math.round(num(e.target.value)) || 1)); save(); render(); });
-  $('fewer').addEventListener('click', function () { bill.evenCount = Math.max(1, bill.evenCount - 1); save(); render(); });
-  $('more').addEventListener('click', function () { bill.evenCount = Math.min(50, bill.evenCount + 1); save(); render(); });
+  $('fewer').addEventListener('click', function () { bill.evenCount = Math.max(1, bill.evenCount - 1); save(); renderControls(); renderResult(); });
+  $('more').addEventListener('click', function () { bill.evenCount = Math.min(50, bill.evenCount + 1); save(); renderControls(); renderResult(); });
+  // The split follows the tax as it is typed; the field itself is tidied when it is left.
+  $('tax').addEventListener('input', function (e) { bill.tax = num(e.target.value); save(); renderResult(); });
   $('tax').addEventListener('change', function (e) { bill.tax = num(e.target.value); save(); render(); });
-  document.querySelectorAll('#tips .chip').forEach(function (c) { c.addEventListener('click', function () { bill.tip = Number(c.dataset.tip); save(); render(); }); });
+  document.querySelectorAll('#tips .chip').forEach(function (c) { c.addEventListener('click', function () { bill.tip = Number(c.dataset.tip); save(); renderControls(); renderResult(); }); });
+
+  function fail(id, text) { $(id).textContent = text; $(id).hidden = !text; }
+  $('personName').addEventListener('input', function () { fail('personErr', ''); });
+  $('itemName').addEventListener('input', function () { fail('itemErr', ''); });
+  $('itemPrice').addEventListener('input', function () { fail('itemErr', ''); });
   $('personForm').addEventListener('submit', function (e) {
     e.preventDefault(); var n = $('personName').value.trim();
-    if (n && bill.people.indexOf(n) < 0) { bill.people.push(n); save(); render(); }
-    $('personName').value = '';
+    if (!n) { $('personName').value = ''; $('personName').focus(); return; }
+    if (bill.people.indexOf(n) >= 0) { fail('personErr', n + ' is already on the bill.'); $('personName').focus(); return; }
+    bill.people.push(n); newPerson = n; save(); render();
+    $('personName').value = ''; fail('personErr', '');
   });
   $('itemForm').addEventListener('submit', function (e) {
     e.preventDefault(); var n = $('itemName').value.trim(), p = num($('itemPrice').value);
-    if (!n || !p) return;
-    bill.items.push({ id: bill.nextId++, name: n, price: p, who: [] }); save(); render();
-    $('itemName').value = ''; $('itemPrice').value = ''; $('itemName').focus();
+    if (!n) { fail('itemErr', 'Give the item a name.'); $('itemName').focus(); return; }
+    if (!p) { fail('itemErr', 'Enter a price above 0.'); $('itemPrice').focus(); return; }
+    bill.items.push({ id: bill.nextId++, name: n, price: p, who: [] }); newItem = bill.nextId - 1; save(); render();
+    $('itemName').value = ''; $('itemPrice').value = ''; fail('itemErr', ''); $('itemName').focus();
   });
+
+  // Copy: the clipboard API, then a hidden textarea; if both are refused the summary is shown to select by hand.
+  function copyText(text) {
+    var viaArea = function () {
+      var t = el('textarea', { value: text }), ok = false; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+      document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); $('copy').focus();
+      return ok ? Promise.resolve() : Promise.reject();
+    };
+    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).catch(viaArea) : viaArea();
+  }
+  var copyTimer;
   $('copy').addEventListener('click', function () {
     var r = compute();
     var text = r.rows.map(function (row) { return row[0] + ': ' + money.format(row[1] / 100); }).join('\n') + '\nTotal: ' + money.format(r.total / 100);
-    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
-      function () { $('copyStatus').textContent = 'Copied — paste it into your group chat.'; },
-      function () { $('copyStatus').textContent = text; }
+    copyText(text).then(
+      function () { $('copy').textContent = 'Copied'; clearTimeout(copyTimer); copyTimer = setTimeout(function () { $('copy').textContent = 'Copy summary'; }, 1600); },
+      function () { $('copyText').textContent = 'Copying is blocked here. Select the summary instead:\n' + text; $('copyText').hidden = false; }
     );
-  });
-  $('clear').addEventListener('click', function () {
-    if (!confirm('Clear this bill?')) return;
-    var keep = bill.people; bill = fresh(); bill.people = keep; bill.items = []; save(); render();
   });
   render();
 })();
