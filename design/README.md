@@ -16,7 +16,8 @@ Where the two overlap, the skill wins.
 - **[motion.md](motion.md)**: how pages move between states: the principles,
   the duration and easing tokens, and one transition per change.
 - **[style-guide.html](style-guide.html)**: all of it as a page to try, with
-  theme controls and the open decisions.
+  theme controls, a live sample of every component, and a prompt to copy
+  that applies the guide to an existing artifact.
 
 ## Principles
 
