@@ -8,63 +8,143 @@
 <meta name="jones:category" content="games">
 <title>Little Red Car</title>
 <style>
-  :root { color-scheme: light dark; --sky: #9be3ff; --hill: #7ccf6b; --grass: #5cb85c; --road: #6c757d; --line: #ffffff; --btn: #ffffff; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; }
+  /* Card tokens first, then the scene's own colours (sky, hills, road, the big buttons). */
+  :root {
+    color-scheme: light dark;
+    --bg: #9be3ff; --surface: #ffffff; --fg: #1f2933; --muted: #52606d; --border: #d5dde5; --accent: #a61e1e; --on-accent: #ffffff;
+    --sky: #9be3ff; --hill: #7ccf6b; --grass: #5cb85c; --road: #6c757d; --line: #ffffff; --btn: #ffffff; --btn-edge: #ffffff; --horn: #ffd43b;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .25);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --heading-font: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
-  .controls { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
-  .controls button { pointer-events: auto; width: 96px; height: 96px; border-radius: 50%; border: 0; background: var(--btn); font-size: 46px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
-  .controls button:active { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
-  .controls .horn { width: 110px; height: 110px; font-size: 54px; background: #ffd43b; }
-  button:focus-visible { outline: 5px solid #ff6b6b; outline-offset: 3px; }
+  :root, ::backdrop {
+    --scrim: rgba(12, 28, 52, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #1b2a5a; --surface: #1c2438; --fg: #f1f3f8; --muted: #a9b4c8; --border: #34405a; --accent: #ff8787; --on-accent: #2a0d0d;
+      --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; --btn-edge: #c3cde0;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #1b2a5a; --surface: #1c2438; --fg: #f1f3f8; --muted: #a9b4c8; --border: #34405a; --accent: #ff8787; --on-accent: #2a0d0d;
+    --sky: #1b2a5a; --hill: #2b5a3a; --grass: #234a2c; --road: #3a3f44; --line: #ffe066; --btn: #2a3140; --btn-edge: #c3cde0;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  .done { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 18px; background: rgba(0,0,0,.35); animation: pop .3s ease-out; }
-  .done .big { font-size: 110px; line-height: 1; } .done .stars { font-size: 44px; letter-spacing: 6px; }
-  .done button { width: 150px; height: 110px; border-radius: 30px; border: 0; background: var(--btn); font-size: 60px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
-  @keyframes pop { from { opacity: 0; transform: scale(.9); } }
-  @media (prefers-reduced-motion: reduce) { .done { animation: none; } }
-  .count { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 22px; letter-spacing: 2px; pointer-events: none; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible, .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* HUD: the trip's dots and the house, and Pause at the top right. */
+  .hud { position: fixed; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
+  .hud::before { content: ""; flex: none; width: 44px; }
+  .count { flex: 1; min-width: 0; text-align: center; font-size: 19px; line-height: 44px; white-space: nowrap; overflow: hidden; }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--fg); display: grid; place-items: center; pointer-events: auto; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+
+  /* The big buttons: chunky and bright, pushed down when pressed. */
+  .controls { position: fixed; z-index: 2; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); pointer-events: none; }
+  .controls button { pointer-events: auto; touch-action: none; flex-shrink: 0; width: 96px; height: 96px; padding: 0; border-radius: 50%; border: 0; background: var(--btn); font-size: 46px; line-height: 1; box-shadow: inset 0 0 0 3px var(--btn-edge), 0 6px 0 rgba(0,0,0,.25); transition: transform var(--dur-fast) var(--ease-out); }
+  .controls button:active { transform: translateY(5px); box-shadow: inset 0 0 0 3px var(--btn-edge), 0 1px 0 rgba(0,0,0,.25); }
+  .controls .horn { width: 110px; height: 110px; font-size: 54px; background: var(--horn); box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+  .controls .horn:active { box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+
+  /* Game overlay: one card for start, pause and arriving home. */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card .art { font-size: 64px; line-height: 1.1; }
+  .card .stars { font-size: 36px; letter-spacing: 4px; line-height: 1.2; }
+  .card h1 { margin: 0; font: 700 22px/1.2 var(--heading-font); }
+  .card p { margin: 0; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; width: 100%; margin-top: 8px; border: 0; background: var(--accent); color: var(--on-accent); }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 4px; text-align: left; cursor: pointer; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 44px; height: 26px; border-radius: 999px; position: relative; background: color-mix(in srgb, var(--muted) 55%, var(--surface)); transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card { animation-name: fade; }
+    .overlay.out .card { animation-name: fade-out; }
+    .btn:active, .quiet:active, .controls button:active { transform: none; }
+    .switch input::after { transition: none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="A little red car driving along a road, collecting stars and balloons."></canvas>
-<div class="count" id="count" aria-live="polite"></div>
-<div class="done" id="done" hidden role="dialog" aria-label="Home! You collected everything."><div class="big" aria-hidden="true">🏠🎉</div><div class="stars" aria-hidden="true">⭐⭐⭐</div><button type="button" id="again" aria-label="Drive again">🚗</button></div>
-<div class="controls">
-  <button type="button" id="left" aria-label="Move left">⬅️</button>
-  <button type="button" class="horn" id="horn" aria-label="Honk the horn">📯</button>
-  <button type="button" id="right" aria-label="Move right">➡️</button>
+<div id="game">
+  <div class="hud">
+    <div class="count" id="count" role="img" aria-label="Trip home"></div>
+    <button type="button" class="quiet" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  </div>
+  <div class="controls">
+    <button type="button" id="left" aria-label="Move left">⬅️</button>
+    <button type="button" class="horn" id="horn" aria-label="Honk the horn">📯</button>
+    <button type="button" id="right" aria-label="Move right">➡️</button>
+  </div>
+</div>
+<div class="overlay in" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="card">
+    <div class="art" id="ovArt" aria-hidden="true">🚗</div>
+    <div class="stars" id="ovStars" aria-hidden="true" hidden>⭐⭐⭐</div>
+    <h1 id="ovTitle">Little Red Car</h1>
+    <p id="ovText">Tap left or right to steer, and the yellow button to honk. Collect stars to get home!</p>
+    <p class="hint" id="ovHint">Keys: ← → steer, Space honks, P pauses.</p>
+    <button type="button" class="btn primary" id="play">Start driving</button>
+    <label class="switch">Sound<input type="checkbox" role="switch" id="sound" checked></label>
+  </div>
 </div>
 <script>
 (function () {
-  // No way to lose, no text needed. Collected treasures are remembered.
-  var KEY = 'little-red-car:collected';
+  // No way to lose, no text needed to play. Collected treasures are remembered.
+  var KEY = 'little-red-car:collected', SOUND_KEY = 'little-red-car:sound';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('c'), ctx = canvas.getContext('2d'), W, H, t = 0, lane = 1, carX = 0, items = [], bursts = [], honk = 0, collected = 0;
   try { collected = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+  var soundOn = true;
+  try { soundOn = localStorage.getItem(SOUND_KEY) !== '0'; } catch (e) {}
+  $('sound').checked = soundOn;
   var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var playing = false, started = false, looping = false;
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
-  function resize() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); carX = laneX(lane); }
+  function resize() { var d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); carX = laneX(lane); kick(); }
   function road() { var top = H * .42, bot = H * .98; return { top: top, bot: bot, wTop: W * .22, wBot: W * .95 }; }
   function carYPos() { return Math.min(road().bot - 120, H - 250); }
   function laneX(l, y) { var r = road(), yy = y == null ? carYPos() : y, k = (yy - r.top) / (r.bot - r.top), w = r.wTop + (r.wBot - r.wTop) * k; return W / 2 + (l - 1) * w / 3; }
   // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
-  // between sounds so the speaker doesn't snap on and off, a limiter keeps overlapping sounds from clipping,
-  // and everything fades out and pauses while the page is hidden.
-  var sfxAudio = null;
+  // between sounds so the speaker doesn't snap on and off, a master gain and a limiter keep overlapping sounds
+  // from clipping, and everything fades out and pauses while the page is hidden.
+  var MASTER = .5, sfxAudio = null;
   function sfxWake(ctx) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
   function sfx() {
     if (!sfxAudio) {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), silent = ctx.createGain();
       lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
-      out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
+      out.gain.value = MASTER; out.connect(lim); lim.connect(ctx.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(ctx.destination); hold.start();
       document.addEventListener('visibilitychange', function () {
-        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : 1, t, .01);
+        var t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(document.hidden ? 0 : MASTER, t, .01);
         if (document.hidden) setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 80); else sfxWake(ctx);
       });
       sfxAudio = { ctx: ctx, out: out };
@@ -73,11 +153,13 @@
     return sfxAudio;
   }
   function sound(kind) {
+    if (!soundOn) return;
     try {
       var a = sfx(); if (!a) return; var audio = a.ctx;
       var tt = audio.currentTime + .02;
+      // Peaks are doubled to make up for the 0.5 master gain, so it sounds as loud as before; the square-wave honk stays quieter than the sine chime.
       var notes = kind === 'honk' ? [[392, .25, 'square'], [330, .25, 'square']] : [[784, .08, 'sine'], [1047, .12, 'sine'], [1319, .18, 'sine']];
-      notes.forEach(function (n, i) { var o = audio.createOscillator(), g = audio.createGain(); o.type = n[2]; o.frequency.value = n[0]; var st = tt + (kind === 'honk' ? i * .02 : i * .08); g.gain.setValueAtTime(.0001, st); g.gain.exponentialRampToValueAtTime(kind === 'honk' ? .08 : .12, st + .005); g.gain.exponentialRampToValueAtTime(.0001, st + n[1]); o.connect(g).connect(a.out); o.start(st); o.stop(st + n[1] + .02); });
+      notes.forEach(function (n, i) { var o = audio.createOscillator(), g = audio.createGain(); o.type = n[2]; o.frequency.value = n[0]; var st = tt + (kind === 'honk' ? i * .02 : i * .08); g.gain.setValueAtTime(.0001, st); g.gain.exponentialRampToValueAtTime(kind === 'honk' ? .16 : .24, st + .005); g.gain.exponentialRampToValueAtTime(.0001, st + n[1]); o.connect(g).connect(a.out); o.start(st); o.stop(st + n[1] + .02); });
     } catch (e) {}
   }
   // A trip: after GOAL treasures the house comes down the road, and arriving ends the drive.
@@ -98,8 +180,9 @@
     ctx.restore();
   }
   var last = performance.now(), spawnT = 0;
+  // The loop only runs while driving; behind the overlay the scene is drawn once, still (dt = 0).
   function frame(now) {
-    var dt = Math.min(.05, (now - last) / 1000); last = now; var speed = reduced ? .35 : 1; t += dt * speed; spawnT += dt * speed;
+    var dt = playing ? Math.min(.05, (now - last) / 1000) : 0; last = now; var speed = reduced ? .35 : 1; t += dt * speed; spawnT += dt * speed;
     if (spawnT > 1.4) { spawnT = 0; spawn(); }
     var r = road(), dark = isDark();
     ctx.fillStyle = css('--sky'); ctx.fillRect(0, 0, W, H);
@@ -110,11 +193,11 @@
     ctx.fillStyle = css('--road'); ctx.beginPath(); ctx.moveTo(W / 2 - r.wTop / 2, r.top); ctx.lineTo(W / 2 + r.wTop / 2, r.top); ctx.lineTo(W / 2 + r.wBot / 2, r.bot + 40); ctx.lineTo(W / 2 - r.wBot / 2, r.bot + 40); ctx.fill();
     ctx.fillStyle = css('--line');
     for (var k = 0; k < 12; k++) { var f = ((k / 12 + t * .5) % 1), y = r.top + (f * f) * (r.bot - r.top + 40), h = 8 + f * 26; [0, 2].forEach(function (li) { var lx = W / 2 + (li - 1) * ((r.wTop + (r.wBot - r.wTop) * ((y - r.top) / (r.bot - r.top))) / 6); ctx.fillRect(lx - (1 + f * 3), y, 2 + f * 6, h); }); }
-    carX += (laneX(lane) - carX) * Math.min(1, dt * 10);
+    carX += (laneX(lane) - carX) * (playing ? Math.min(1, dt * 10) : 1);
     items.forEach(function (it) { it.y += (60 + (it.y - r.top) * 1.2) * dt * speed; var s = .4 + (it.y - r.top) / (r.bot - r.top) * 1.1; ctx.font = (40 * s) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.kind, laneX(it.lane, it.y), it.y); });
     var carY = carYPos();
-    if (home && !arrived) { home.y += (60 + (home.y - r.top) * 1.2) * dt * speed; var hs = .4 + (home.y - r.top) / (r.bot - r.top) * 1.6; ctx.font = (60 * hs) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', W / 2, home.y); if (home.y >= carY - 50) arrive(); }
-    items = items.filter(function (it) { if (it.lane === lane && Math.abs(it.y - carY) < 40) { collected++; trip++; if (trip >= GOAL && !home) home = { y: r.top }; try { localStorage.setItem(KEY, String(collected)); } catch (e) {} bursts.push({ x: laneX(lane), y: carY - 40, life: 1, kind: it.kind }); sound('ding'); return false; } return it.y < H + 40; });
+    if (home && !arrived) { home.y += (60 + (home.y - r.top) * 1.2) * dt * speed; var hs = .4 + (home.y - r.top) / (r.bot - r.top) * 1.6; ctx.font = (60 * hs) + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', W / 2, home.y); if (playing && home.y >= carY - 50) arrive(); }
+    if (playing) items = items.filter(function (it) { if (it.lane === lane && Math.abs(it.y - carY) < 40) { collected++; trip++; if (trip >= GOAL && !home) home = { y: r.top }; try { localStorage.setItem(KEY, String(collected)); } catch (e) {} bursts.push({ x: laneX(lane), y: carY - 40, life: 1, kind: it.kind }); sound('ding'); return false; } return it.y < H + 40; });
     bursts.forEach(function (b) { b.life -= dt; b.y -= 80 * dt; ctx.globalAlpha = Math.max(0, b.life); ctx.font = '44px system-ui, sans-serif'; for (var q = 0; q < 6; q++) { var a = q / 6 * Math.PI * 2 + (1 - b.life) * 3; ctx.fillText('✨', b.x + Math.cos(a) * (1 - b.life) * 70, b.y + Math.sin(a) * (1 - b.life) * 70); } ctx.globalAlpha = 1; });
     bursts = bursts.filter(function (b) { return b.life > 0; });
     var bounce = reduced ? 0 : Math.sin(t * 14) * 2, sc = Math.min(1.1, W / 420);
@@ -122,22 +205,75 @@
     if (honk > 0) { honk -= dt; ctx.font = '40px system-ui'; ctx.fillText('🎵', carX + 70 * sc, carY - 70 * sc - (1 - honk) * 30); }
     // How far along the trip: ten dots fill up, then the house.
     var dots = Math.min(10, Math.floor(trip / 2)); var bar = '🟡'.repeat(dots) + '⚪'.repeat(10 - dots) + ' 🏠'; if ($('count').textContent !== bar) $('count').textContent = bar;
-    requestAnimationFrame(frame);
+    if (playing) requestAnimationFrame(frame); else looping = false;
   }
+  // Draw once more (after a resize or theme change), or start the loop if it isn't running.
+  function kick() { if (W == null || looping) return; looping = true; requestAnimationFrame(frame); }
+
+  // One card for start, pause and arriving home: only the words change. It arrives and leaves like a dialog.
+  var overlay = $('overlay'), game = $('game'), overlayTimer = 0;
+  function showOverlay(state) {
+    clearTimeout(overlayTimer);
+    var home = state === 'home';
+    $('ovArt').textContent = home ? '🏠🎉' : '🚗';
+    $('ovStars').hidden = !home;
+    $('ovTitle').textContent = home ? 'Home!' : state === 'pause' ? 'Paused' : 'Little Red Car';
+    $('ovText').textContent = home ? 'You collected everything on the way.' : 'Tap left or right to steer, and the yellow button to honk. Collect stars to get home!';
+    $('play').textContent = home ? 'Drive again' : state === 'pause' ? 'Keep driving' : 'Start driving';
+    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; game.inert = true;
+    $('play').focus();
+  }
+  function hideOverlay() {
+    if (overlay.hidden) return;
+    clearTimeout(overlayTimer); game.inert = false;
+    overlay.classList.remove('in'); overlay.classList.add('out');
+    overlayTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 160);
+  }
+  function drive() { if (soundOn) sfx(); playing = true; started = true; last = performance.now(); hideOverlay(); kick(); }
+  function pause() { if (!playing) return; playing = false; showOverlay('pause'); }
   function arrive() {
-    arrived = true; items = []; sound('ding'); setTimeout(function () { sound('honk'); }, 250); if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 80]);
-    $('done').hidden = false; $('again').focus();
+    arrived = true; playing = false; items = []; sound('ding'); setTimeout(function () { sound('honk'); }, 250); if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 80]);
+    showOverlay('home');
   }
-  $('again').addEventListener('click', function () { trip = 0; home = null; arrived = false; items = []; spawnT = 0; $('done').hidden = true; });
+  $('play').addEventListener('click', function () {
+    if (arrived) { trip = 0; home = null; arrived = false; items = []; spawnT = 0; }
+    drive();
+  });
+  $('pause').addEventListener('click', pause);
+  $('sound').addEventListener('change', function () {
+    soundOn = this.checked;
+    try { localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0'); } catch (e) {}
+    if (soundOn) sfx();
+  });
   // Little hands miss buttons: a tap anywhere on the left or right half of the road steers too.
-  canvas.addEventListener('pointerdown', function (e) { if (arrived) return; e.preventDefault(); move(e.clientX < W / 2 ? -1 : 1); });
-  function move(d) { lane = Math.max(0, Math.min(2, lane + d)); if (navigator.vibrate) navigator.vibrate(10); }
-  $('left').addEventListener('pointerdown', function (e) { e.preventDefault(); move(-1); });
-  $('right').addEventListener('pointerdown', function (e) { e.preventDefault(); move(1); });
-  $('horn').addEventListener('pointerdown', function (e) { e.preventDefault(); honk = 1; sound('honk'); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') move(-1); if (e.key === 'ArrowRight') move(1); if (e.key === ' ' || e.key === 'h') { honk = 1; sound('honk'); } });
+  canvas.addEventListener('pointerdown', function (e) { if (!playing) return; e.preventDefault(); move(e.clientX < W / 2 ? -1 : 1); });
+  function move(d) { if (!playing) return; lane = Math.max(0, Math.min(2, lane + d)); if (navigator.vibrate) navigator.vibrate(10); }
+  function beep() { if (!playing) return; honk = 1; sound('honk'); }
+  // Pointer for fingers and mice (acts on touch-down); click only for the keyboard (Enter or Space on a focused button).
+  [['left', function () { move(-1); }], ['right', function () { move(1); }], ['horn', beep]].forEach(function (b) {
+    $(b[0]).addEventListener('pointerdown', function (e) { e.preventDefault(); b[1](); });
+    $(b[0]).addEventListener('click', function (e) { if (e.detail === 0) b[1](); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!playing) {
+      // On the card: Escape resumes a paused drive; Enter or Space starts when no button has focus.
+      if (e.key === 'Escape' && started && !arrived) { e.preventDefault(); drive(); }
+      else if ((e.key === 'Enter' || e.key === ' ') && !overlay.hidden && e.target === document.body) { e.preventDefault(); $('play').click(); }
+      return;
+    }
+    var onButton = e.target && e.target.tagName === 'BUTTON';
+    if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); move(1); }
+    else if ((e.key === ' ' && !onButton) || e.key === 'h' || e.key === 'H') { e.preventDefault(); beep(); }
+    else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { e.preventDefault(); pause(); }
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
   window.addEventListener('resize', resize);
-  resize(); for (var s = 0; s < 3; s++) { spawn(); items[s].y += s * 60; } requestAnimationFrame(frame);
+  // The scene is drawn from the colour tokens, so it is redrawn when the scheme changes, also while paused.
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', kick); } catch (e) {}
+  window.addEventListener('reliccolorschemechange', function () { requestAnimationFrame(kick); });
+  resize(); for (var s = 0; s < 3; s++) { spawn(); items[s].y += s * 60; }
+  game.inert = true;
 })();
 </script>
 </body>
