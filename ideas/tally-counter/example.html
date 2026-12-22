@@ -8,102 +8,235 @@
 <meta name="jones:category" content="tools">
 <title>Tally Counter</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef3f8; --surface: #ffffff; --fg: #111c26; --muted: #5d6b78; --line: #d5dee7; --accent: #1d6fd6; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --line: #243140; --accent: #5aa2ff; }
+  :root {
+    color-scheme: light dark;
+    --bg: #eef3f8; --surface: #ffffff; --fg: #111c26; --muted: #5d6b78; --border: #d5dee7;
+    --accent: #1d6fd6; --on-accent: #ffffff; --danger: #c92a2a; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --line: #243140; --accent: #5aa2ff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --border: #243140;
+      --accent: #5aa2ff; --on-accent: #04172e; --danger: #ff8787; --on-danger: #2b0808;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0c1117; --surface: #151c24; --fg: #e8eef5; --muted: #95a3b1; --border: #243140;
+    --accent: #5aa2ff; --on-accent: #04172e; --danger: #ff8787; --on-danger: #2b0808;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
-  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-  h1 { margin: 4px 0; font-size: 22px; }
-  button, input, select { font: inherit; color: var(--fg); }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  #counters { display: flex; flex-direction: column; gap: 12px; }
-  .counter { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-  .counter .name { font-weight: 600; overflow-wrap: anywhere; align-self: center; }
-  .counter .today { color: var(--muted); font-size: 13px; text-align: right; align-self: center; }
-  .counter .pad { grid-column: 1 / -1; display: grid; grid-template-columns: 72px 1fr 72px; gap: 10px; align-items: stretch; }
-  .counter .value { font-size: 52px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; line-height: 1; padding: 10px 0; border-radius: 14px; transition: background .15s; }
-  .counter .value.bump { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .pad button { border: 0; border-radius: 14px; font-size: 30px; min-height: 76px; }
-  .pad button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-  .pad .minus { background: var(--bg); }
-  .pad .plus { background: var(--accent); color: #fff; }
-  .counter .tools { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .tools button, .tools select { min-height: 38px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 0 10px; font-size: 14px; }
-  .tools label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
-  form { display: flex; gap: 8px; }
-  form input { flex: 1; min-height: 46px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 0 12px; }
-  form button { min-height: 46px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; padding: 0 16px; font-weight: 600; }
-  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
-  summary { cursor: pointer; font-weight: 600; min-height: 32px; }
-  .log { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-  .log li { display: flex; justify-content: space-between; gap: 10px; }
-  .log time { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .muted { color: var(--muted); font-size: 14px; }
-  .clear { margin-top: 12px; width: 100%; min-height: 42px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; font-size: 14px; }
   [hidden] { display: none !important; }
-  @media (prefers-reduced-motion: reduce) { .counter .value { transition: none; } }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, p, ul { margin: 0; padding: 0; }
+  h1 { margin: 4px 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  button, input, select { font: inherit; color: var(--fg); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { min-width: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+
+  /* Counter cards: name and today's total, then − number +, then the counter's own tools. */
+  #counters { display: flex; flex-direction: column; gap: 12px; }
+  .counter { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .counter.enter { animation: row-in var(--dur) var(--ease-out); }
+  .counter.leaving { animation: fade-out 150ms var(--ease-in) forwards; pointer-events: none; }
+  .counter .name { font-weight: 600; overflow-wrap: anywhere; align-self: center; min-width: 0; }
+  .counter .tag { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+  .counter .today { color: var(--muted); font-size: 13px; text-align: right; align-self: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .counter .pad { grid-column: 1 / -1; display: grid; grid-template-columns: 76px minmax(0, 1fr) 76px; gap: 10px; align-items: stretch; }
+  /* The number is the hero: tabular figures in a fixed column, so added digits never move the buttons. */
+  /* Long numbers shrink to fit their column (--n is the digit count), so they never run under the buttons. */
+  .counter .value { --n: 1; position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; container-type: inline-size; border-radius: 10px; }
+  .counter .value span { font: 700 52px/1 var(--heading-font); font-size: min(52px, calc(100cqi / var(--n) / .64)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* A short tint behind the number on every change; opacity only, so it never holds up the next tap. */
+  .counter .value::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent); opacity: 0; pointer-events: none; }
+  .counter .value.bump::before { animation: bump 240ms var(--ease-out); }
+  @keyframes bump { from { opacity: .18; } to { opacity: 0; } }
+  .pad button { display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; min-height: 80px; padding: 0; cursor: pointer;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out); }
+  .pad button:active { transform: scale(.97); }
+  .pad button svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+  .pad .minus { background: var(--bg); border: 1px solid var(--border); color: var(--fg); }
+  .pad .plus { background: var(--accent); color: var(--on-accent); }
+  .counter .tools { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tools .btn { min-height: 44px; padding: 0 12px; background: var(--bg); font-size: 14px; }
+  .tools .btn:not(.quiet) { flex: 1 1 auto; }
+  .tools .btn.quiet { margin-left: auto; background: none; }
+  .tools label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .tools select { height: 44px; border: 1px solid var(--border); background-color: var(--bg); border-radius: 10px; padding-left: 12px; font-size: 16px; font-variant-numeric: tabular-nums; cursor: pointer; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* In-page dialogs (see ask() in the script). */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
+
+  /* Empty state */
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 12px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  .empty small { font-size: 13px; color: var(--muted); }
+
+  /* Adding a counter */
+  .add { display: flex; flex-direction: column; gap: 4px; }
+  .add > label { font-size: 13px; color: var(--muted); }
+  .add .row { display: flex; gap: 8px; }
+  .add input { flex: 1; min-width: 0; height: 44px; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 0 12px; font-size: 16px; }
+  .add input::placeholder { color: var(--muted); opacity: 1; }
+  .error { font-size: 13px; color: var(--danger); }
+
+  /* History: a collapsible card whose summary is a section label. */
+  .fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 14px; }
+  .fold[open] { padding-bottom: 14px; }
+  .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 4px; border-top: 1.75px solid var(--muted); border-right: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur) var(--ease-out); }
+  .fold[open] > summary::after { transform: rotate(135deg); }
+  .fold[open] > .body { animation: fade var(--dur) var(--ease-out); }
+  .log { list-style: none; display: flex; flex-direction: column; font-size: 14px; }
+  .log li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+  .log li + li { border-top: 1px solid var(--border); }
+  .log li span { min-width: 0; overflow-wrap: anywhere; }
+  .log time { flex: none; color: var(--muted); font-size: 13px; }
+  .log .muted { color: var(--muted); }
+  .clear { margin-top: 8px; padding: 0 4px; }
+
+  /* Dialog */
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin: auto; padding: 18px; overflow-y: auto; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
   dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
-  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
-  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
-  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
-  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
-  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
-  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
-     below it; the gap to the content only appears when it is open. */
-  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
-  details > summary::-webkit-details-marker { display: none; }
-  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
-  details[open] > summary::before { transform: rotate(90deg); }
-  details[open] > summary { margin-bottom: 8px; }
-  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask form { display: flex; flex-direction: column; gap: 12px; }
+  dialog.ask h2 { font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  dialog.ask p { color: var(--muted); overflow-wrap: anywhere; }
+  dialog.ask input { height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 16px; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  .ask-row .btn:not(.primary):not(.fill) { background: var(--bg); }
+  dialog.ask p.error { color: var(--danger); font-size: 13px; margin-top: -4px; }
+
+  /* Toast */
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* Reduced motion keeps the change and drops the travel: slides and scales become short fades, presses dim. */
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask, .toast, .counter.enter { animation-name: fade !important; }
+    dialog.ask.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+    .pad button { transition: opacity var(--dur-fast) var(--ease-out); }
+    .pad button:active { transform: none; opacity: .8; }
+    .fold > summary::after { transition: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>Tally</h1>
   <div id="counters"></div>
-  <form id="addForm">
-    <input id="newName" placeholder="New counter, e.g. Robins" maxlength="30" autocomplete="off" aria-label="New counter name">
-    <button type="submit">Add</button>
+  <form class="add" id="addForm" novalidate>
+    <label for="newName">New counter</label>
+    <div class="row">
+      <input id="newName" placeholder="e.g. Robins" maxlength="30" autocomplete="off" enterkeyhint="done" aria-describedby="addError">
+      <button type="submit" class="btn primary">Add</button>
+    </div>
+    <p class="error" id="addError" hidden></p>
   </form>
-  <details>
+  <details class="fold">
     <summary>History</summary>
-    <ul class="log" id="log"></ul>
-    <button type="button" class="clear" id="clearLog">Clear history</button>
+    <div class="body">
+      <ul class="log" id="log"></ul>
+      <button type="button" class="btn quiet danger clear" id="clearLog">Clear history</button>
+    </div>
   </details>
 </main>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 (function () {
-  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
-  // and a blocked confirm returns false, which made buttons that ask first look dead.
-  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
-  // value is given; cancel: false shows a single button.
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, props, kids) { var e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach(function (k) { e.append(k); }); return e; }
+  var SVG = 'http://www.w3.org/2000/svg';
+  function icon(paths, cls) {
+    var s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls);
+    paths.forEach(function (d) { var p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); }); return s;
+  }
+
+  // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs.
+  // ask({ title, text, ok, danger, value }) resolves true or false, or the typed text (null if cancelled) when value is given.
+  // It fades out before it is removed, and focus goes back to the button that opened it.
   function ask(o) {
     return new Promise(function (done) {
-      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
-      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
-      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
-      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
-      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
-      f.append(row); d.append(f);
-      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
-      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
-      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+      var from = document.activeElement, d = el('dialog', { className: 'ask' }), f = el('form'), field = null, err = null, result = false;
+      f.append(el('h2', { textContent: o.title }));
+      if (o.text) f.append(el('p', { textContent: o.text }));
+      if (o.value != null) {
+        field = el('input', { value: o.value, maxLength: 30, autocomplete: 'off' }); field.setAttribute('aria-label', o.title); f.append(field);
+        err = el('p', { className: 'error', hidden: true }); f.append(err);
+        field.addEventListener('input', function () { err.hidden = true; });
+      }
+      var no = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
+      var yes = el('button', { type: 'submit', className: 'btn ' + (o.danger ? 'danger fill' : 'primary'), textContent: o.ok });
+      f.append(el('div', { className: 'ask-row' }, [no, yes])); d.append(f);
+      function close(val) {
+        if (d.classList.contains('closing')) return; result = val; d.classList.add('closing');
+        var fin = function () { if (!d.open) return; d.close(); d.remove(); if (from && from.isConnected && from.focus) from.focus(); done(result); };
+        d.addEventListener('animationend', function (e) { if (e.target === d) fin(); }); setTimeout(fin, 220);
+      }
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (field) { var v = field.value.trim(); if (!v) { err.textContent = 'Type a name for the counter.'; err.hidden = false; field.focus(); return; } close(v); }
+        else close(true);
+      });
+      no.addEventListener('click', function () { close(field ? null : false); });
+      d.addEventListener('cancel', function (e) { e.preventDefault(); close(field ? null : false); });
+      d.addEventListener('click', function (e) { if (e.target === d) close(field ? null : false); });
+      document.body.append(d); d.showModal(); if (field) field.select(); else no.focus();
     });
   }
+
+  // One toast at a time; Undo puts back what the last action changed.
+  var toastTimer = 0;
+  function dropToast() {
+    var t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return;
+    t.classList.add('closing'); var fin = function () { t.remove(); }; t.addEventListener('animationend', fin); setTimeout(fin, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', { className: 'toast' }); t.append(el('span', { textContent: text }));
+    if (undo) { var b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', function () { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
   // Each counter is its own key and carries its own recent log, so two people
   // counting different things on paired phones never clash.
   var INDEX = 'tally:index', COUNTER = 'tally:counter:';
@@ -114,6 +247,7 @@
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
   function saveCounter(c) { var copy = Object.assign({}, c); delete copy.id; write(COUNTER + c.id, copy); }
   function saveIndex() { write(INDEX, counters.map(function (c) { return c.id; })); }
+  var SAMPLES = { a: 'Robins', b: 'Blackbirds' };
   var ids = read(INDEX, null), counters;
   if (Array.isArray(ids)) {
     counters = ids.map(function (id) { var c = read(COUNTER + id, null); if (!c || typeof c.name !== 'string') return null; c.id = id; if (!Array.isArray(c.log)) c.log = []; return c; }).filter(Boolean);
@@ -121,13 +255,14 @@
     counters = [{ id: 'a', name: 'Robins', value: 0, step: 1, log: [] }, { id: 'b', name: 'Blackbirds', value: 0, step: 1, log: [] }];
     counters.forEach(saveCounter); saveIndex();
   }
+  // A sample counter stays labelled until it is renamed or used.
+  function isSample(c) { return SAMPLES[c.id] === c.name && !c.value && !c.log.length; }
   function allLog() {
     return counters.reduce(function (all, c) { return all.concat(c.log.map(function (e) { return { name: c.name, delta: e.d, value: e.v, at: e.at }; })); }, [])
       .sort(function (a, b) { return b.at - a.at; });
   }
-  var $ = function (id) { return document.getElementById(id); };
-  function el(tag, props, kids) { var e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach(function (k) { e.append(k); }); return e; }
   function dayKey(t) { var d = new Date(t); return d.toDateString(); }
+  function clone(c) { return JSON.parse(JSON.stringify(c)); }
 
   // `run` groups the steps of one press-and-hold into a single history entry.
   function change(c, delta, run) {
@@ -138,7 +273,7 @@
     if (c.log.length > MAX_LOG) c.log.length = MAX_LOG;
     saveCounter(c);
     if (navigator.vibrate) navigator.vibrate(10);
-    render(c.id);
+    update(c, true); renderLog();
   }
 
   function todayTotal(c) {
@@ -146,59 +281,112 @@
     return c.log.filter(function (e) { return dayKey(e.at) === today; }).reduce(function (n, e) { return n + e.d; }, 0);
   }
 
-  function render(bumped) {
-    var box = $('counters'); box.textContent = '';
-    counters.forEach(function (c) {
-      var value = el('div', { className: 'value', textContent: String(c.value) });
-      value.setAttribute('aria-live', 'polite');
-      if (c.id === bumped) { value.classList.add('bump'); setTimeout(function () { value.classList.remove('bump'); }, 180); }
-      var minus = el('button', { type: 'button', className: 'minus', textContent: '−' }); minus.setAttribute('aria-label', 'Decrease ' + c.name);
-      var plus = el('button', { type: 'button', className: 'plus', textContent: '+' }); plus.setAttribute('aria-label', 'Increase ' + c.name + ' by ' + c.step);
-      minus.addEventListener('click', function () { if (!justHeld()) change(c, -c.step); });
-      plus.addEventListener('click', function () { if (!justHeld()) change(c, c.step); });
-      minus.addEventListener('pointerdown', function (e) { hold(e, c, -1); });
-      plus.addEventListener('pointerdown', function (e) { hold(e, c, 1); });
+  // Each counter's card is built once and then updated in place, so a focused button keeps its focus
+  // and a tap never lands on a button that is being replaced.
+  var views = {};
+  var PLUS = ['M12 5v14', 'M5 12h14'], MINUS = ['M5 12h14'];
+  var TRASH = ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'];
+  function build(c) {
+    var v = {};
+    v.name = el('span', { textContent: c.name }); v.tag = el('span', { className: 'tag', textContent: 'Sample' });
+    v.num = el('span'); v.value = el('div', { className: 'value' }, [v.num]); v.value.setAttribute('aria-live', 'polite'); v.value.setAttribute('aria-atomic', 'true');
+    v.minus = el('button', { type: 'button', className: 'minus' }, [icon(MINUS)]);
+    v.plus = el('button', { type: 'button', className: 'plus' }, [icon(PLUS)]);
+    v.minus.addEventListener('click', function () { if (!justHeld()) change(c, -c.step); });
+    v.plus.addEventListener('click', function () { if (!justHeld()) change(c, c.step); });
+    v.minus.addEventListener('pointerdown', function (e) { hold(e, c, -1); });
+    v.plus.addEventListener('pointerdown', function (e) { hold(e, c, 1); });
+    // Enter repeats while held; Space only clicks on release. One press counts once either way.
+    [v.minus, v.plus].forEach(function (b) { b.addEventListener('keydown', function (e) { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }); });
+    v.today = el('div', { className: 'today' });
 
-      var step = el('select', {}); step.setAttribute('aria-label', 'Step for ' + c.name);
-      [1, 2, 5, 10].forEach(function (s) { step.append(el('option', { value: s, textContent: '±' + s })); });
-      step.value = String(c.step);
-      step.addEventListener('change', function () { c.step = Number(step.value); saveCounter(c); render(); });
-      var reset = el('button', { type: 'button', textContent: 'Reset' });
-      reset.addEventListener('click', function () { if (!c.value) return; ask({ text: 'Reset ' + c.name + ' to 0? History is kept.', ok: 'Reset' }).then(function (yes) { if (yes) change(c, -c.value); }); });
-      var rename = el('button', { type: 'button', textContent: 'Rename' });
-      rename.addEventListener('click', function () { ask({ text: 'Rename counter', value: c.name, ok: 'Rename' }).then(function (n) { if (n && n.trim()) { c.name = n.trim().slice(0, 30); saveCounter(c); render(); } }); });
-      var remove = el('button', { type: 'button', textContent: 'Delete' });
-      remove.addEventListener('click', function () { ask({ text: 'Delete ' + c.name + '?', ok: 'Delete' }).then(function (yes) { if (!yes) return; counters = counters.filter(function (x) { return x !== c; }); saveIndex(); try { localStorage.removeItem(COUNTER + c.id); } catch (e) {} render(); }); });
-
-      var t = todayTotal(c);
-      box.append(el('section', { className: 'counter' }, [
-        el('div', { className: 'name', textContent: c.name }),
-        el('div', { className: 'today', textContent: 'Today ' + (t >= 0 ? '+' : '') + t }),
-        el('div', { className: 'pad' }, [minus, value, plus]),
-        el('div', { className: 'tools' }, [el('label', {}, ['Step', step]), rename, reset, remove]),
-      ]));
+    v.step = el('select', {});
+    [1, 2, 5, 10].forEach(function (s) { v.step.append(el('option', { value: s, textContent: '±' + s })); });
+    v.step.addEventListener('change', function () { c.step = Number(v.step.value); saveCounter(c); update(c); });
+    v.rename = el('button', { type: 'button', className: 'btn', textContent: 'Rename' });
+    v.rename.addEventListener('click', function () {
+      ask({ title: 'Rename counter', value: c.name, ok: 'Rename' }).then(function (n) { if (n && n.trim()) { c.name = n.trim().slice(0, 30); saveCounter(c); update(c); renderLog(); } });
     });
-    if (!counters.length) box.append(el('p', { className: 'muted', textContent: 'Add a counter to start tallying.' }));
+    v.reset = el('button', { type: 'button', className: 'btn', textContent: 'Reset' });
+    v.reset.addEventListener('click', function () {
+      if (!c.value) { toast(c.name + ' is already at 0'); return; }
+      var snap = clone(c); change(c, -c.value);
+      toast(c.name + ' reset to 0', function () { c.value = snap.value; c.log = snap.log; saveCounter(c); update(c); renderLog(); });
+    });
+    v.remove = el('button', { type: 'button', className: 'btn quiet' }, [icon(TRASH, 'icon')]);
+    v.remove.addEventListener('click', function () {
+      var at = counters.indexOf(c); if (at < 0) return;
+      counters.splice(at, 1); saveIndex(); try { localStorage.removeItem(COUNTER + c.id); } catch (e) {}
+      var root = v.root; delete views[c.id]; root.classList.add('leaving');
+      setTimeout(function () { root.remove(); render(); }, 150);
+      renderLog();
+      toast('Deleted “' + c.name + '”', function () {
+        if (counters.indexOf(c) >= 0) return;
+        counters.splice(Math.min(at, counters.length), 0, c); saveCounter(c); saveIndex(); render(c.id);
+      });
+    });
 
+    v.root = el('section', { className: 'counter' }, [
+      el('div', { className: 'name' }, [v.name, v.tag]),
+      v.today,
+      el('div', { className: 'pad' }, [v.minus, v.value, v.plus]),
+      el('div', { className: 'tools' }, [el('label', {}, ['Step', v.step]), v.rename, v.reset, v.remove]),
+    ]);
+    views[c.id] = v; update(c);
+    return v;
+  }
+
+  function update(c, bumped) {
+    var v = views[c.id]; if (!v) return;
+    var s = String(c.value);
+    v.name.textContent = c.name; v.tag.hidden = !isSample(c);
+    v.root.setAttribute('aria-label', c.name);
+    if (v.num.textContent !== s) { v.num.textContent = s; v.value.style.setProperty('--n', Math.max(2, s.length)); }
+    var t = todayTotal(c); v.today.textContent = 'Today ' + (t >= 0 ? '+' : '') + t;
+    v.minus.setAttribute('aria-label', 'Decrease ' + c.name + ' by ' + c.step);
+    v.plus.setAttribute('aria-label', 'Increase ' + c.name + ' by ' + c.step);
+    v.step.value = String(c.step); v.step.setAttribute('aria-label', 'Step for ' + c.name);
+    v.remove.setAttribute('aria-label', 'Delete ' + c.name);
+    if (bumped) { v.value.classList.remove('bump'); void v.value.offsetWidth; v.value.classList.add('bump'); }
+  }
+
+  // Puts the cards in order without moving ones already in place (moving a node drops its focus).
+  function render(added) {
+    var box = $('counters');
+    var empty = box.querySelector('.empty'); if (empty) empty.remove();
+    counters.forEach(function (c, i) {
+      var v = views[c.id] || build(c), live = box.querySelectorAll(':scope > .counter:not(.leaving)');
+      if (live[i] !== v.root) box.insertBefore(v.root, live[i] || null);
+      if (c.id === added) { v.root.classList.remove('enter'); void v.root.offsetWidth; v.root.classList.add('enter'); }
+    });
+    if (!counters.length && !box.querySelector('.counter')) {
+      box.append(el('div', { className: 'empty' }, [el('span', { textContent: 'No counters yet.' }), el('small', { textContent: 'Name one below and tap Add to start tallying.' })]));
+    }
+    renderLog();
+  }
+
+  function renderLog() {
     var list = $('log'), log = allLog(); list.textContent = '';
+    var fmt = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
     log.slice(0, 60).forEach(function (e) {
       list.append(el('li', {}, [
         el('span', { textContent: e.name + ' ' + (e.delta > 0 ? '+' : '') + e.delta + ' → ' + e.value }),
-        el('time', { textContent: new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }),
+        el('time', { dateTime: new Date(e.at).toISOString(), textContent: new Date(e.at).toLocaleString([], fmt) }),
       ]));
     });
-    if (!log.length) list.append(el('li', { className: 'muted', textContent: 'Nothing counted yet.' }));
+    if (!log.length) list.append(el('li', { className: 'muted', textContent: 'Nothing counted yet. Every tap on + or − shows up here.' }));
     $('clearLog').hidden = !log.length;
   }
 
   $('clearLog').addEventListener('click', function () {
-    ask({ text: 'Clear the history of every counter? Their counts stay, but today’s totals start again from zero.', ok: 'Clear' }).then(function (yes) {
-      if (!yes) return; counters.forEach(function (c) { if (c.log.length) { c.log = []; saveCounter(c); } }); render();
+    var n = allLog().length;
+    ask({ title: 'Clear the history of every counter?', text: 'This removes ' + n + (n === 1 ? ' entry' : ' entries') + '. The counts stay, but today’s totals start again from zero.', ok: 'Clear history', danger: true }).then(function (yes) {
+      if (!yes) return; counters.forEach(function (c) { if (c.log.length) { c.log = []; saveCounter(c); update(c); } }); renderLog();
     });
   });
 
-  // Press and hold + or − to keep counting, faster the longer it is held. Each step re-renders the
-  // buttons, so the hold ends on any pointer release, and the click that follows a hold is skipped.
+  // Press and hold + or − to keep counting, faster the longer it is held. The hold ends on any
+  // pointer release, and the click that follows a hold is skipped.
   var held = null, heldUntil = 0;
   function hold(e, c, sign) {
     if (e.button > 0) return; stopHold();
@@ -210,12 +398,15 @@
   ['pointerup', 'pointercancel', 'blur'].forEach(function (t) { addEventListener(t, stopHold); });
   document.addEventListener('visibilitychange', stopHold);
 
+  function addError(msg) { $('addError').textContent = msg; $('addError').hidden = !msg; $('newName').setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+  $('newName').addEventListener('input', function () { addError(''); });
   $('addForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var name = $('newName').value.trim(); if (!name) return;
-    if (counters.length >= MAX_COUNTERS) return;
+    var name = $('newName').value.trim();
+    if (!name) { addError('Type a name for the counter.'); $('newName').focus(); return; }
+    if (counters.length >= MAX_COUNTERS) { addError('This page keeps up to ' + MAX_COUNTERS + ' counters. Delete one to add another.'); return; }
     var c = { id: Date.now().toString(36), name: name.slice(0, 30), value: 0, step: 1, log: [] };
-    counters.push(c); saveCounter(c); saveIndex(); $('newName').value = ''; render();
+    counters.push(c); saveCounter(c); saveIndex(); $('newName').value = ''; addError(''); render(c.id);
   });
   render();
 })();
