@@ -8,25 +8,93 @@
 <meta name="jones:category" content="games">
 <title>Neon Breaker</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef0f7; --fg: #151827; --muted: #5d6178; --panel: rgba(255,255,255,.9); --glow: 0; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #05050c; --fg: #f0f2ff; --muted: #8a8fb0; --panel: rgba(10,10,24,.88); --glow: 1; }
+  /* Chrome tokens first; the neon colours of bricks, paddle and power-ups stay in the script. */
+  :root {
+    color-scheme: light dark;
+    --bg: #eef0f7; --surface: #ffffff; --fg: #151827; --muted: #555a72; --border: #cfd2e3;
+    --accent: #6045e8; --on-accent: #ffffff;
+    --neon: linear-gradient(90deg, #ff2bd6, #7b61ff, #00e0ff); --on-neon: #05050c;
+    --shadow: 0 0 40px rgba(120, 80, 255, .35); --glow: 0;
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --heading-font: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #05050c; --fg: #f0f2ff; --muted: #8a8fb0; --panel: rgba(10,10,24,.88); --glow: 1; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); user-select: none; -webkit-user-select: none; }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
-  .hud { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; color: var(--fg); font: 700 15px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; letter-spacing: .06em; }
-  .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); color: var(--fg); border-radius: 18px; padding: 20px; width: min(86vw, 320px); text-align: center; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-shadow: 0 0 40px rgba(120,80,255,.35); }
-  .card[hidden] { display: none; }
-  .card h1 { margin: 0 0 6px; font: 800 26px ui-monospace, monospace; letter-spacing: .12em; }
-  .card button { margin-top: 12px; min-height: 48px; min-width: 150px; border: 0; border-radius: 12px; background: linear-gradient(90deg, #ff2bd6, #7b61ff, #00e0ff); color: #fff; font: 700 16px -apple-system, sans-serif; }
-  .card button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  :root, ::backdrop {
+    --scrim: rgba(21, 24, 39, .3);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #05050c; --surface: #12122a; --fg: #f0f2ff; --muted: #9a9fc0; --border: #2b2b52; --accent: #9d8bff; --on-accent: #05050c; --scrim: rgba(0, 0, 0, .55); --glow: 1; }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #05050c; --surface: #12122a; --fg: #f0f2ff; --muted: #9a9fc0; --border: #2b2b52; --accent: #9d8bff; --on-accent: #05050c; --scrim: rgba(0, 0, 0, .55); --glow: 1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; display: block; }
+
+  /* HUD: translucent pills along the top, Pause always at the right */
+  .hud { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); height: 44px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+  .pill { display: flex; align-items: baseline; gap: 5px; height: 32px; line-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); background: color-mix(in srgb, var(--surface) 70%, transparent); white-space: nowrap; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { font: 700 15px/32px var(--heading-font); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+  .pill .hearts { letter-spacing: .02em; }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; pointer-events: auto; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+  .hud .quiet { margin-left: auto; }
+  /* The beat before play resumes, and the level label: a small pill, nothing counts down. */
+  .ready { position: fixed; top: 46%; left: 0; right: 0; margin: 0 auto; width: max-content; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font: 600 13px/1.4 var(--font); pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-in); }
+  .ready.on { opacity: 1; transition: opacity var(--dur) var(--ease-out); }
+
+  /* Game overlay: one card for start, pause and game over */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h1 { margin: 0 0 2px; font: 700 22px/1.2 var(--heading-font); letter-spacing: .12em; }
+  .card p { margin: 0; font-variant-numeric: tabular-nums; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .card .best { display: flex; justify-content: center; align-items: baseline; gap: 8px; }
+  .card .best span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .card .best b { font: 700 18px var(--heading-font); font-variant-numeric: tabular-nums; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; margin-top: 6px; border: 0; background: var(--accent); background: var(--neon); color: var(--on-neon); font-weight: 700; }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card { animation-name: fade; }
+    .overlay.out .card { animation-name: fade-out; }
+    .btn:active, .quiet:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Brick breaker. Drag anywhere to move the paddle."></canvas>
-<div class="hud"><span id="score">0</span><span id="level">LV 1</span><span id="lives">♥♥♥</span></div>
-<div class="card" id="card"><h1 id="title">NEON BREAKER</h1><p id="text">Drag anywhere to move the paddle. Catch the falling power-ups: <b>M</b> multi-ball, <b>W</b> wide paddle, <b>L</b> laser.</p><button type="button" id="go">Start</button></div>
+<canvas id="c" role="img" aria-label="Brick breaker. Drag anywhere to move the paddle, tap to launch."></canvas>
+<div class="hud" id="hud">
+  <div class="pill"><span>Score</span><b id="score">00000</b></div>
+  <div class="pill"><span>Lv</span><b id="level">1</b></div>
+  <div class="pill" role="img" id="livesPill" aria-label="3 lives"><b class="hearts" id="lives">♥♥♥</b></div>
+  <button type="button" class="quiet" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+</div>
+<div class="ready" id="ready" role="status"></div>
+<div class="overlay" id="card" role="dialog" aria-modal="true" aria-labelledby="title">
+  <div class="card">
+    <h1 id="title">NEON BREAKER</h1>
+    <p id="text">Drag anywhere to move the paddle, tap to launch. Catch <b>M</b> multi-ball, <b>W</b> wide paddle, <b>L</b> laser.</p>
+    <p class="best" id="bestRow" hidden><span>Best</span><b id="best">0</b></p>
+    <button type="button" class="btn primary" id="go">Start</button>
+    <button type="button" class="btn" id="restart" hidden>Restart</button>
+    <p class="hint">Keys: ← → move, Space launches, P pauses.</p>
+  </div>
+</div>
 <script>
 (function () {
   // Levels are drawn as text grids; digits are brick strength, '.' is empty.
@@ -46,28 +114,38 @@
   var KEY = 'neon-breaker:best';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('c'), ctx = canvas.getContext('2d');
-  var W, H, dpr, paddle, balls, bricks, drops, lasers, particles = [], score, lives, level, state = 'menu', wideUntil = 0, laserUntil = 0, now = 0, best = 0;
+  // state: 'menu', 'play', 'paused' or 'over'. ready > 0 is the get-ready beat after Resume, when nothing moves.
+  var W, H, dpr, paddle, balls, bricks, drops, lasers, particles = [], score, lives, level, state = 'menu', wideUntil = 0, laserUntil = 0, now = 0, best = 0, ready = 0, labelTimer = 0;
   try { best = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
   var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function glow() { return getComputedStyle(document.documentElement).getPropertyValue('--glow').trim() === '1'; }
+  // How far a notch pushes the HUD down beyond its usual place; the ceiling and the bricks move down with it.
+  var inset = 0;
+  function measureInset() { inset = Math.max(0, $('hud').getBoundingClientRect().bottom - 52); }
 
-  function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); if (bricks) layout(); }
+  function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); measureInset(); if (bricks) layout(); if (paddle) { paddle.y = H - Math.max(60, H * 0.1); clampPaddle(); } draw(); }
+  function clampPaddle() { if (paddle) paddle.x = Math.max(paddle.w / 2, Math.min(W - paddle.w / 2, paddle.x)); }
   function layout() {
-    var rows = LEVELS[level], cols = 10, gap = 4, top = Math.max(50, H * 0.1), bw = (Math.min(W, 600) - gap * (cols + 1)) / cols, left = (W - Math.min(W, 600)) / 2 + gap, bh = Math.max(14, Math.min(22, H * 0.028));
+    var rows = LEVELS[level], cols = 10, gap = 4, top = Math.max(50, H * 0.1) + inset, bw = (Math.min(W, 600) - gap * (cols + 1)) / cols, left = (W - Math.min(W, 600)) / 2 + gap, bh = Math.max(14, Math.min(22, H * 0.028));
     bricks.forEach(function (b) { b.x = left + b.c * (bw + gap); b.y = top + b.r * (bh + gap); b.w = bw; b.h = bh; });
   }
   function loadLevel() {
     bricks = [];
     LEVELS[level].forEach(function (row, r) { row.split('').forEach(function (ch, c) { if (ch !== '.') bricks.push({ r: r, c: c, hp: Number(ch), max: Number(ch) }); }); });
     layout(); drops = []; lasers = []; resetBall();
-    $('level').textContent = 'LV ' + (level + 1);
+    $('level').textContent = String(level + 1);
   }
+  function label(text, ms) {
+    clearTimeout(labelTimer); var el = $('ready'); el.textContent = text; el.classList.add('on');
+    if (ms) labelTimer = setTimeout(function () { el.classList.remove('on'); }, ms);
+  }
+  function unlabel() { clearTimeout(labelTimer); $('ready').classList.remove('on'); }
   function resetBall() {
     paddle = paddle || { x: W / 2, w: 90 }; paddle.y = H - Math.max(60, H * 0.1);
     balls = [{ x: paddle.x, y: paddle.y - 12, vx: 0, vy: 0, stuck: true }];
   }
-  function newGame() { score = 0; lives = 3; level = 0; particles = []; wideUntil = laserUntil = 0; paddle = null; loadLevel(); state = 'play'; $('card').hidden = true; hud(); }
-  function hud() { $('score').textContent = String(score).padStart(5, '0'); $('lives').textContent = '♥'.repeat(Math.max(0, lives)); }
+  function newGame() { score = 0; lives = 3; level = 0; particles = []; wideUntil = laserUntil = 0; ready = 0; paddle = null; loadLevel(); state = 'play'; hideOverlay(); unlabel(); hud(); }
+  function hud() { $('score').textContent = String(score).padStart(5, '0'); var n = Math.max(0, lives); $('lives').textContent = n ? '♥'.repeat(n) : '♡'; $('livesPill').setAttribute('aria-label', n + (n === 1 ? ' life' : ' lives')); }
   function launch() { balls.forEach(function (b) { if (b.stuck) { var a = -Math.PI / 2 + (Math.random() - .5) * 0.6, sp = speed(); b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.stuck = false; } }); }
   function speed() { return Math.min(W, H) * (0.75 + level * 0.05); }
   function burst(x, y, color) { if (reduced) return; for (var i = 0; i < 10; i++) particles.push({ x: x, y: y, vx: (Math.random() - .5) * 260, vy: (Math.random() - .5) * 260, life: 0.6, c: color }); }
@@ -88,7 +166,7 @@
       var steps = 3;
       for (var s = 0; s < steps; s++) {
         b.x += b.vx * dt / steps; b.y += b.vy * dt / steps;
-        if (b.x < 7) { b.x = 7; b.vx = Math.abs(b.vx); } if (b.x > W - 7) { b.x = W - 7; b.vx = -Math.abs(b.vx); } if (b.y < 40) { b.y = 40; b.vy = Math.abs(b.vy); }
+        if (b.x < 7) { b.x = 7; b.vx = Math.abs(b.vx); } if (b.x > W - 7) { b.x = W - 7; b.vx = -Math.abs(b.vx); } if (b.y < 40 + inset) { b.y = 40 + inset; b.vy = Math.abs(b.vy); }
         // The paddle bounce angle depends on where the ball lands.
         if (b.vy > 0 && b.y + 7 > paddle.y && b.y < paddle.y + 12 && Math.abs(b.x - paddle.x) < paddle.w / 2 + 7) {
           var k = (b.x - paddle.x) / (paddle.w / 2), a = -Math.PI / 2 + k * 1.05, sp = speed();
@@ -116,14 +194,38 @@
     });
     if (now < laserUntil && Math.floor(now * 4) !== Math.floor((now - dt) * 4)) { lasers.push({ x: paddle.x - paddle.w / 2 + 6, y: paddle.y }, { x: paddle.x + paddle.w / 2 - 6, y: paddle.y }); }
     lasers.forEach(function (l) { l.y -= 600 * dt; for (var i = 0; i < bricks.length; i++) { var br = bricks[i]; if (l.x > br.x && l.x < br.x + br.w && l.y > br.y && l.y < br.y + br.h) { hitBrick(br, l.x, l.y); l.dead = true; break; } } });
-    lasers = lasers.filter(function (l) { return !l.dead && l.y > 30; });
-    if (!bricks.length) { level++; if (level >= LEVELS.length) return end(true); score += 500; hud(); loadLevel(); }
+    lasers = lasers.filter(function (l) { return !l.dead && l.y > 30 + inset; });
+    if (!bricks.length) { level++; if (level >= LEVELS.length) return end(true); score += 500; hud(); loadLevel(); label('Level ' + (level + 1) + ' · +500', 1400); }
   }
   function end(won) {
-    state = 'over'; var isBest = score > best; if (isBest) { best = score; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
-    $('title').textContent = won ? 'YOU WIN' : 'GAME OVER';
-    $('text').textContent = 'Score ' + score + (isBest ? ' · new best!' : ' · best ' + best) + ' · reached level ' + Math.min(level + 1, LEVELS.length);
-    $('go').textContent = 'Play again'; $('card').hidden = false;
+    state = 'over'; unlabel(); var isBest = score > best; if (isBest) { best = score; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+    showOverlay(won ? 'YOU WIN' : 'GAME OVER', 'Score ' + score + (isBest ? ' · new best!' : '') + ' · reached level ' + Math.min(level + 1, LEVELS.length), 'Play again', false);
+  }
+
+  // One card for start, pause and game over: only the words change. It arrives and leaves like a dialog,
+  // and the HUD is inert while it shows.
+  var overlay = $('card'), overlayTimer = 0;
+  function showOverlay(title, text, action, canRestart) {
+    clearTimeout(overlayTimer);
+    $('title').textContent = title; $('text').textContent = text; $('go').textContent = action; $('restart').hidden = !canRestart;
+    $('best').textContent = best; $('bestRow').hidden = !best;
+    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; $('hud').inert = true;
+    $('go').focus({ preventScroll: true });
+  }
+  function hideOverlay() {
+    if (overlay.hidden) return;
+    clearTimeout(overlayTimer); $('hud').inert = false;
+    if (document.activeElement && overlay.contains(document.activeElement)) document.activeElement.blur();
+    overlay.classList.remove('in'); overlay.classList.add('out');
+    overlayTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 160);
+  }
+  function setPaused(p) {
+    if (p && state === 'play') { state = 'paused'; ready = 0; unlabel(); showOverlay('PAUSED', 'Score ' + score + ' · level ' + (level + 1), 'Resume', true); }
+    else if (!p && state === 'paused') {
+      state = 'play'; hideOverlay(); last = performance.now();
+      // A ball in flight waits a moment, so the player can find it again.
+      if (balls.some(function (b) { return !b.stuck; })) { ready = 0.65; label('Get ready'); }
+    }
   }
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
   function draw() {
@@ -134,21 +236,38 @@
     if (paddle) { ctx.shadowColor = '#7b61ff'; var pg = ctx.createLinearGradient(paddle.x - paddle.w / 2, 0, paddle.x + paddle.w / 2, 0); pg.addColorStop(0, '#ff2bd6'); pg.addColorStop(1, '#00e0ff'); ctx.fillStyle = pg; rr(paddle.x - paddle.w / 2, paddle.y, paddle.w, 12, 6); ctx.fill(); }
     (balls || []).forEach(function (b) { ctx.shadowColor = '#fff'; ctx.fillStyle = g ? '#fff' : '#151827'; ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, 7); ctx.fill(); });
     ctx.fillStyle = '#ffb800'; ctx.shadowColor = '#ffb800'; (lasers || []).forEach(function (l) { ctx.fillRect(l.x - 1.5, l.y - 10, 3, 12); });
-    (drops || []).forEach(function (d) { ctx.shadowColor = '#fff'; ctx.fillStyle = d.kind === 'M' ? '#00e0ff' : d.kind === 'W' ? '#7b61ff' : '#ffb800'; rr(d.x - 14, d.y - 8, 28, 16, 8); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#05050c'; ctx.font = '700 11px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(d.kind, d.x, d.y + 4); ctx.shadowBlur = g ? 14 : 0; });
+    (drops || []).forEach(function (d) { ctx.shadowColor = '#fff'; ctx.fillStyle = d.kind === 'M' ? '#00e0ff' : d.kind === 'W' ? '#7b61ff' : '#ffb800'; rr(d.x - 14, d.y - 8, 28, 16, 8); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#05050c'; ctx.font = '700 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText(d.kind, d.x, d.y + 4); ctx.shadowBlur = g ? 14 : 0; });
     ctx.shadowBlur = 0;
     particles.forEach(function (p) { ctx.globalAlpha = p.life / 0.6; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, 3, 3); }); ctx.globalAlpha = 1;
     if (state === 'play' && balls && balls[0] && balls[0].stuck) { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted'); ctx.font = '14px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Tap to launch', W / 2, paddle.y + 40); }
   }
   var last = performance.now();
-  function loop(t) { var dt = Math.min(0.033, (t - last) / 1000); last = t; update(dt); draw(); requestAnimationFrame(loop); }
+  function loop(t) {
+    var dt = Math.min(0.033, (t - last) / 1000); last = t;
+    // Paused: nothing moves, power-up timers included. Get ready: the same, for a moment.
+    if (state === 'paused') {} else if (ready > 0) { ready -= dt; if (ready <= 0) { ready = 0; unlabel(); } } else update(dt);
+    draw(); requestAnimationFrame(loop);
+  }
   var dragFrom = null;
   canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); dragFrom = { x: e.clientX, px: paddle ? paddle.x : 0, moved: false }; });
-  canvas.addEventListener('pointermove', function (e) { if (!paddle) return; if (dragFrom) { if (Math.abs(e.clientX - dragFrom.x) > 4) dragFrom.moved = true; paddle.x = dragFrom.px + (e.clientX - dragFrom.x) * 1.3; } else if (e.pointerType === 'mouse') paddle.x = e.clientX; });
-  canvas.addEventListener('pointerup', function () { if (dragFrom && !dragFrom.moved && state === 'play') launch(); dragFrom = null; });
-  document.addEventListener('keydown', function (e) { if (!paddle) return; if (e.key === 'ArrowLeft') paddle.x -= 30; if (e.key === 'ArrowRight') paddle.x += 30; if (e.code === 'Space') { e.preventDefault(); if (state === 'play') launch(); } });
-  $('go').addEventListener('click', newGame);
+  canvas.addEventListener('pointermove', function (e) { if (!paddle || state === 'paused') return; if (dragFrom) { if (Math.abs(e.clientX - dragFrom.x) > 4) dragFrom.moved = true; paddle.x = dragFrom.px + (e.clientX - dragFrom.x) * 1.3; } else if (e.pointerType === 'mouse') paddle.x = e.clientX; clampPaddle(); });
+  canvas.addEventListener('pointerup', function () { if (dragFrom && !dragFrom.moved && state === 'play' && !ready) launch(); dragFrom = null; });
+  canvas.addEventListener('pointercancel', function () { dragFrom = null; });
+  document.addEventListener('keydown', function (e) {
+    // P and Escape pause and resume; on a focused button Space and Enter keep doing what that button does.
+    var onControl = e.target && e.target.closest && e.target.closest('button');
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (state === 'play') setPaused(true); else if (state === 'paused') setPaused(false); return; }
+    if (!paddle || state === 'paused') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); paddle.x -= 30; clampPaddle(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); paddle.x += 30; clampPaddle(); }
+    if (e.code === 'Space' && !onControl) { e.preventDefault(); if (state === 'play' && !ready) launch(); }
+  });
+  $('go').addEventListener('click', function () { if (state === 'paused') setPaused(false); else newGame(); });
+  $('restart').addEventListener('click', newGame);
+  $('pause').addEventListener('click', function () { setPaused(true); });
   window.addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', function () { last = performance.now(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) setPaused(true); last = performance.now(); });
+  $('bestRow').hidden = !best; $('best').textContent = best;
   resize(); requestAnimationFrame(loop);
 })();
 </script>
