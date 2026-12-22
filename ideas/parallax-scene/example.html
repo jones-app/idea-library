@@ -2,37 +2,53 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="A layered postcard of the mountains at sunset that shifts in depth as you tilt the phone.">
 <meta name="jones:icon" content="🏔️">
 <meta name="jones:category" content="motion">
 <title>Greetings from the Mountains</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f1ece2; --ink: #2d2a24; --muted: #857e70; --sky1: #9ad0ec; --sky2: #fde2c4; --m1: #8aa6c1; --m2: #5e7f9e; --m3: #3f6b58; --m4: #2b4d3d; --snow: #ffffff; --sun: #ffd166; --paper: #fffaf0; }
+  /* Interface tokens, then the scene's own colours (--sky1 … --paper). */
+  :root { color-scheme: light dark; --bg: #f1ece2; --surface: #fffaf0; --fg: #2d2a24; --muted: #6b6558; --border: #d9d0bf; --accent: #2f5d78; --on-accent: #ffffff; --shadow: 0 8px 24px rgba(45,42,36,.14);
+    --sky1: #9ad0ec; --sky2: #fde2c4; --m1: #8aa6c1; --m2: #5e7f9e; --m3: #3f6b58; --m4: #2b4d3d; --snow: #ffffff; --sun: #ffd166; --paper: #fffaf0; --card-shadow: 0 30px 60px rgba(0,0,0,.25); --note-shadow: 0 6px 20px rgba(0,0,0,.08);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: Georgia, serif; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0f12; --ink: #ece7dc; --muted: #9b958a; --sky1: #0d1b3a; --sky2: #3b2d5c; --m1: #2d3a5c; --m2: #22304c; --m3: #1a2f2a; --m4: #10201b; --snow: #c9d3ea; --sun: #f1f3f5; --paper: #1d1c19; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0f12; --surface: #1d1c19; --fg: #ece7dc; --muted: #9b958a; --border: #3a3832; --accent: #8fb8d8; --on-accent: #0f0f12; --shadow: 0 8px 24px rgba(0,0,0,.5);
+      --sky1: #0d1b3a; --sky2: #3b2d5c; --m1: #2d3a5c; --m2: #22304c; --m3: #1a2f2a; --m4: #10201b; --snow: #c9d3ea; --sun: #f1f3f5; --paper: #1d1c19; }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0f0f12; --ink: #ece7dc; --muted: #9b958a; --sky1: #0d1b3a; --sky2: #3b2d5c; --m1: #2d3a5c; --m2: #22304c; --m3: #1a2f2a; --m4: #10201b; --snow: #c9d3ea; --sun: #f1f3f5; --paper: #1d1c19; }
+  :root[data-relic-color-scheme="dark"] { --bg: #0f0f12; --surface: #1d1c19; --fg: #ece7dc; --muted: #9b958a; --border: #3a3832; --accent: #8fb8d8; --on-accent: #0f0f12; --shadow: 0 8px 24px rgba(0,0,0,.5);
+    --sky1: #0d1b3a; --sky2: #3b2d5c; --m1: #2d3a5c; --m2: #22304c; --m3: #1a2f2a; --m4: #10201b; --snow: #c9d3ea; --sun: #f1f3f5; --paper: #1d1c19; }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); --scrim: rgba(0,0,0,.45); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; }
   html, body { min-height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 100vh; padding: max(16px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); overflow-x: hidden; }
-  .card { position: relative; width: min(92vw, 420px); aspect-ratio: 3 / 4; border-radius: 22px; overflow: hidden; box-shadow: 0 30px 60px rgba(0,0,0,.25); transform-style: preserve-3d; transition: transform .2s ease-out; background: linear-gradient(var(--sky1), var(--sky2)); border: 10px solid var(--paper); }
-  .layer { position: absolute; inset: -12%; will-change: transform; transition: transform .15s ease-out; }
+  /* The card and the note share one width, sized so both fit the screen without scrolling. */
+  body { --w: min(92vw, 420px, max(220px, calc((100vh - 230px) * .75))); background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 100vh; min-height: 100dvh; padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); overflow-x: hidden; }
+  @supports (height: 100dvh) { body { --w: min(92vw, 420px, max(220px, calc((100dvh - 230px) * .75))); } }
+  .card { position: relative; width: var(--w); aspect-ratio: 3 / 4; border-radius: 22px; overflow: hidden; box-shadow: var(--card-shadow); transform-style: preserve-3d; transition: transform var(--dur) var(--ease-out); background: linear-gradient(var(--sky1), var(--sky2)); border: 10px solid var(--paper); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+  .card.dragging { cursor: grabbing; }
+  .layer { position: absolute; inset: -12%; will-change: transform; transition: transform 150ms var(--ease-out); }
   .layer svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; }
-  .title { position: absolute; left: 0; right: 0; top: 10%; text-align: center; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.25); pointer-events: none; }
-  .title small { display: block; font: 600 11px -apple-system, sans-serif; letter-spacing: .35em; text-transform: uppercase; opacity: .9; }
-  .title b { display: block; font: 800 italic clamp(34px, 11vw, 48px)/1 Georgia, serif; }
+  .title { position: absolute; left: 0; right: 0; top: 10%; text-align: center; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.3), 0 0 2px rgba(0,0,0,.25); pointer-events: none; }
+  .title small { display: block; font: 600 12px var(--font); letter-spacing: .35em; text-transform: uppercase; opacity: .95; }
+  .title b { display: block; font: 800 italic clamp(34px, 11vw, 48px)/1 var(--heading-font); }
   .shine { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--sx, 50%) var(--sy, 30%), rgba(255,255,255,.28), transparent 45%); mix-blend-mode: soft-light; }
-  .note { width: min(92vw, 420px); background: var(--paper); border-radius: 14px; padding: 12px 14px; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
-  .note textarea { width: 100%; min-height: 70px; resize: none; border: 0; background: none; color: var(--ink); font: italic 17px/1.5 "Bradley Hand", "Segoe Print", Georgia, serif; outline: none; }
-  .note .row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
-  .note button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 99px; min-height: 34px; padding: 0 12px; }
-  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
-  @media (prefers-reduced-motion: reduce) { .layer, .card { transition: none; } }
+  /* The back of the postcard: the piece's own writing surface. */
+  .note { width: var(--w); background: var(--paper); border-radius: 14px; padding: 12px 14px; box-shadow: var(--note-shadow); }
+  .note textarea { display: block; width: 100%; min-height: 70px; resize: none; border: 0; border-radius: 6px; background: none; color: var(--fg); font: italic 17px/1.5 "Bradley Hand", "Segoe Print", Georgia, serif; outline: none; }
+  .note .row { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+  .note .row span { flex: 1; min-width: 0; }
+  .btn { flex-shrink: 0; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: 600 15px/1 var(--font); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn[hidden] { display: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
 </style>
 </head>
 <body>
-<div class="card" id="card" role="img" aria-label="Postcard of layered mountains that shift as you tilt your phone">
+<div class="card" id="card" role="img" aria-label="Postcard reading “Greetings from the Alps”: layered mountains at sunset that shift as you drag or tilt">
   <div class="layer" data-depth="4"><svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMax slice"><circle cx="74" cy="58" r="8" fill="var(--sun)"/></svg></div>
   <div class="layer" data-depth="8"><svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMax slice"><path d="M-10 90 L15 52 L28 66 L45 40 L60 62 L75 48 L110 92 V130 H-10Z" fill="var(--m1)"/><path d="M45 40 L50 47 L46 46 L41 49Z M15 52 L19 57 L12 58Z" fill="var(--snow)"/></svg></div>
   <div class="layer" data-depth="14"><svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMax slice"><path d="M-10 100 L10 72 L30 88 L52 60 L70 84 L88 70 L110 96 V130 H-10Z" fill="var(--m2)"/><path d="M52 60 L58 68 L53 67 L47 70Z" fill="var(--snow)"/></svg></div>
@@ -41,39 +57,89 @@
   <div class="title"><small>Greetings from</small><b>the Alps</b></div>
   <div class="shine" id="shine"></div>
 </div>
-<div class="note"><textarea id="msg" maxlength="280" aria-label="Your message on the back of the postcard"></textarea><div class="row"><span id="hint">Move your mouse or tilt your phone</span><button type="button" id="tilt">Enable tilt</button></div></div>
+<div class="note"><textarea id="msg" maxlength="280" aria-label="Your message on the back of the postcard"></textarea><div class="row"><span id="hint" role="status">Drag across the card</span><button type="button" class="btn" id="drift" aria-pressed="false" hidden>Start drift</button><button type="button" class="btn" id="tilt">Enable tilt</button></div></div>
 <script>
 (function () {
   // The handwritten message on the back is saved.
   var KEY = 'postcard:message';
-  var card = document.getElementById('card'), layers = [].slice.call(document.querySelectorAll('.layer')), shine = document.getElementById('shine'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var msg = document.getElementById('msg'); try { msg.value = localStorage.getItem(KEY) || 'Wish you were here! The air smells like pine and the cows wear bells. Back on Sunday — Mira'; } catch (e) {}
+  var card = document.getElementById('card'), layers = [].slice.call(document.querySelectorAll('.layer')), shine = document.getElementById('shine');
+  var hint = document.getElementById('hint'), btn = document.getElementById('tilt'), driftBtn = document.getElementById('drift');
+  var reducedMq = matchMedia('(prefers-reduced-motion: reduce)');
+  var msg = document.getElementById('msg'), saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  msg.value = saved != null ? saved : 'Wish you were here! The air smells like pine and the cows wear bells. Back on Sunday — Mira';
   msg.addEventListener('input', function () { try { localStorage.setItem(KEY, msg.value); } catch (e) {} });
   addEventListener('storage', function (e) { if (e.key === KEY && document.activeElement !== msg) msg.value = e.newValue || ''; });
-  var tx = 0, ty = 0;
+
+  var tiltOn = false, hover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  function setHint() {
+    hint.textContent = tiltOn ? 'Tilt your phone to look around' : hover ? 'Move your mouse over the card' : 'Drag across the card' + (btn.hidden ? '' : ', or enable tilt');
+  }
+
+  // Following the finger, mouse or tilt is direct manipulation, so it stays on under reduced motion.
+  function clamp(v) { return Math.max(-1, Math.min(1, v)); }
   function apply(x, y) { // x, y in -1..1
-    if (reduced) return; tx = x; ty = y;
     layers.forEach(function (l) { var d = +l.dataset.depth; l.style.transform = 'translate3d(' + (-x * d * .45) + 'px,' + (-y * d * .3) + 'px,0)'; });
     card.style.transform = 'rotateY(' + (x * 6) + 'deg) rotateX(' + (-y * 6) + 'deg)';
     shine.style.setProperty('--sx', (50 + x * 30) + '%'); shine.style.setProperty('--sy', (30 + y * 25) + '%');
   }
-  addEventListener('pointermove', function (e) { if (e.pointerType === 'touch') return; var r = card.getBoundingClientRect(); apply(Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (r.width / 2))), Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (r.height / 2)))); });
-  card.addEventListener('pointerleave', function () { apply(0, 0); });
-  var base = null;
-  function orient(e) { if (e.beta == null) return; if (!base) base = { b: e.beta, g: e.gamma }; apply(Math.max(-1, Math.min(1, (e.gamma - base.g) / 25)), Math.max(-1, Math.min(1, (e.beta - base.b) / 25))); }
-  var btn = document.getElementById('tilt');
+  function fromPoint(cx, cy) { var r = card.getBoundingClientRect(); apply(clamp((cx - r.left - r.width / 2) / (r.width / 2)), clamp((cy - r.top - r.height / 2) / (r.height / 2))); }
+
+  // A gentle ambient drift shows the depth before anyone interacts. It ends when the
+  // person takes over, pauses while the page is hidden, and under reduced motion waits for Start drift.
+  var drifting = false, raf = 0, t0 = performance.now();
+  function frame(t) { raf = 0; if (!drifting || document.hidden) return; apply(Math.sin((t - t0) / 1800) * .5, Math.sin((t - t0) / 2600) * .25); raf = requestAnimationFrame(frame); }
+  function setDrift(on) {
+    drifting = on;
+    driftBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); driftBtn.textContent = on ? 'Stop drift' : 'Start drift';
+    if (on && !raf && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+  }
+  function takeOver() { if (drifting) setDrift(false); }
+  function syncReduced() { driftBtn.hidden = !reducedMq.matches; if (reducedMq.matches && drifting) { setDrift(false); apply(0, 0); } }
+  driftBtn.addEventListener('click', function () { setDrift(!drifting); if (!drifting) apply(0, 0); });
+  document.addEventListener('visibilitychange', function () { if (drifting && !document.hidden && !raf) raf = requestAnimationFrame(frame); });
+  if (reducedMq.addEventListener) reducedMq.addEventListener('change', syncReduced); else if (reducedMq.addListener) reducedMq.addListener(syncReduced);
+
+  // Mouse: the card follows the pointer anywhere on the page once it has been over the card.
+  var mouseActive = false;
+  addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    if (!mouseActive) { var r = card.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; mouseActive = true; takeOver(); }
+    fromPoint(e.clientX, e.clientY);
+  });
+  card.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !drifting) apply(0, 0); });
+
+  // Touch and pen: drag across the card; it settles back when let go.
+  var dragId = null;
+  card.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') return;
+    dragId = e.pointerId; takeOver(); card.classList.add('dragging');
+    try { card.setPointerCapture(e.pointerId); } catch (err) {}
+    fromPoint(e.clientX, e.clientY);
+  });
+  card.addEventListener('pointermove', function (e) { if (e.pointerId === dragId) fromPoint(e.clientX, e.clientY); });
+  function endDrag(e) { if (e.pointerId !== dragId) return; dragId = null; card.classList.remove('dragging'); if (!tiltOn) apply(0, 0); }
+  card.addEventListener('pointerup', endDrag); card.addEventListener('pointercancel', endDrag);
+
+  // Tilt: asks for permission where the system needs it (iOS); Recentre makes the current angle level.
+  var base = null, heard = false, check = 0;
+  function orient(e) { if (e.beta == null) return; heard = true; if (dragId != null) return; if (!base) base = { b: e.beta, g: e.gamma }; apply(clamp((e.gamma - base.g) / 25), clamp((e.beta - base.b) / 25)); }
+  function unavailable() { tiltOn = false; btn.textContent = 'Enable tilt'; hint.textContent = 'Tilt isn’t available here — drag across the card instead'; }
+  function start() {
+    addEventListener('deviceorientation', orient); tiltOn = true; takeOver(); btn.textContent = 'Recentre'; setHint();
+    clearTimeout(check); check = setTimeout(function () { if (!heard) { removeEventListener('deviceorientation', orient); unavailable(); } }, 1500);
+  }
   if (!window.DeviceOrientationEvent) btn.hidden = true;
   btn.addEventListener('click', function () {
     base = null;
-    if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') { addEventListener('deviceorientation', orient); btn.textContent = 'Recentre'; } }, function () { document.getElementById('hint').textContent = 'Tilt isn’t available here — drag across the card instead'; });
-    else { addEventListener('deviceorientation', orient); btn.textContent = 'Recentre'; }
+    if (tiltOn) return; // Recentre: the next reading becomes level.
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') start(); else unavailable(); }, unavailable);
+    else start();
   });
-  // Touch fallback: drag across the card.
-  card.addEventListener('touchmove', function (e) { var t = e.touches[0], r = card.getBoundingClientRect(); apply(Math.max(-1, Math.min(1, (t.clientX - r.left - r.width / 2) / (r.width / 2))), Math.max(-1, Math.min(1, (t.clientY - r.top - r.height / 2) / (r.height / 2)))); }, { passive: true });
-  card.addEventListener('touchend', function () { apply(0, 0); });
-  // A gentle idle drift so the depth is visible before anyone interacts.
-  var t0 = performance.now(), idle = true; addEventListener('pointermove', function () { idle = false; }, { once: true }); card.addEventListener('touchstart', function () { idle = false; }, { once: true, passive: true });
-  (function drift(t) { if (!idle || reduced) return; apply(Math.sin((t - t0) / 1800) * .5, Math.sin((t - t0) / 2600) * .25); requestAnimationFrame(drift); })(t0);
+
+  setHint(); syncReduced();
+  if (!reducedMq.matches) setDrift(true);
 })();
 </script>
 </body>

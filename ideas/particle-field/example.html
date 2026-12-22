@@ -8,48 +8,104 @@
 <meta name="jones:category" content="motion">
 <title>Murmuration</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef1f6; --panel: rgba(255,255,255,.85); --fg: #172033; --muted: #5b6579; --line: rgba(23,32,51,.14); --accent: #3558d6; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #04060c; --panel: rgba(10,14,24,.8); --fg: #e6ecff; --muted: #8e98b3; --line: rgba(230,236,255,.14); --accent: #8aa4ff; }
+  /* Chrome tokens. --bg is the scene's own ground; the particles keep their palettes in the script. */
+  :root {
+    color-scheme: light dark;
+    --bg: #eef1f6; --surface: #ffffff; --fg: #172033; --muted: #5b6579; --border: rgba(23,32,51,.16);
+    --accent: #3558d6; --on-accent: #ffffff;
+    --glass: rgba(255,255,255,.9); --shadow: 0 8px 28px rgba(23,32,51,.18);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #04060c; --panel: rgba(10,14,24,.8); --fg: #e6ecff; --muted: #8e98b3; --line: rgba(230,236,255,.14); --accent: #8aa4ff; }
-  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
-  details { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 10px; left: 10px; max-width: 320px; margin-left: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-  summary { list-style: none; padding: 10px 14px; min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #04060c; --surface: #0e1322; --fg: #e6ecff; --muted: #8e98b3; --border: rgba(230,236,255,.16);
+      --accent: #8aa4ff; --on-accent: #04060c;
+      --glass: rgba(10,14,24,.88); --shadow: 0 8px 28px rgba(0,0,0,.5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #04060c; --surface: #0e1322; --fg: #e6ecff; --muted: #8e98b3; --border: rgba(230,236,255,.16);
+    --accent: #8aa4ff; --on-accent: #04060c;
+    --glass: rgba(10,14,24,.88); --shadow: 0 8px 28px rgba(0,0,0,.5);
+  }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
+  html { touch-action: manipulation; }
+  body { color: var(--fg); font: 16px/1.4 var(--font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; display: block; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Top bar: the settings panel, then Pause at the top right, clear of the notch. */
+  .hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+  .glass { background: var(--glass); border: 1px solid var(--border); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  details { flex: 0 1 320px; min-width: 0; border-radius: var(--radius); font-size: 15px; }
+  details[open] { box-shadow: var(--shadow); }
+  summary { list-style: none; padding: 0 12px 0 14px; min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; border-radius: var(--radius); }
   summary::-webkit-details-marker { display: none; }
-  .body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px; }
-  label { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
-  input[type="range"] { flex: 1; accent-color: var(--accent); }
-  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-  .seg button { flex: 1; min-height: 36px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
-  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
-  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .fps { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .title { flex: 1 1 auto; min-width: 0; }
+  .fps { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chev { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: var(--muted); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur) var(--ease-out); }
+  details[open] .chev { transform: rotate(180deg); }
+  .body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  details[open] .body { animation: fade var(--dur) var(--ease-out); }
+  .range { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--muted); font-size: 13px; }
+  .range label { width: 56px; flex-shrink: 0; }
+  .range output { width: 48px; flex-shrink: 0; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type="range"] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+
+  /* Segmented controls: one accent pill that slides to the chosen segment. */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 40px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: var(--fg); font: 600 13px var(--font); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .seg button:active { opacity: .6; }
+
+  .round { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; color: var(--fg); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .round:active { transform: scale(.97); }
+  .round svg { width: 20px; height: 20px; fill: currentColor; }
+  .round .play { display: none; }
+  .round[data-state="stopped"] .play { display: block; }
+  .round[data-state="stopped"] .pause { display: none; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .round:active { transform: none; }
+    .chev, .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Thousands of particles flocking like starlings. Touch to attract or repel them."></canvas>
-<details id="panel">
-  <summary>Murmuration <span class="fps" id="fps"></span></summary>
-  <div class="body">
-    <div class="seg" role="group" aria-label="Touch effect" id="mode">
-      <button type="button" data-mode="attract">Attract</button>
-      <button type="button" data-mode="repel">Repel</button>
+<canvas id="c" role="img" aria-label="Thousands of particles flocking like starlings. Touch and drag to attract or repel them."></canvas>
+<div class="hud">
+  <details id="panel" class="glass">
+    <summary><span class="title">Murmuration</span><span class="fps" id="fps"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+    <div class="body">
+      <div class="seg" role="group" aria-label="Touch effect" id="mode" style="--n: 2">
+        <button type="button" data-mode="attract">Attract</button>
+        <button type="button" data-mode="repel">Repel</button>
+      </div>
+      <div class="range"><label for="count">Particles</label><input type="range" id="count" min="500" max="12000" step="500" value="5000"><output id="countOut" for="count"></output></div>
+      <div class="range"><label for="trail">Trails</label><input type="range" id="trail" min="0.02" max="0.4" step="0.01" value="0.12"></div>
+      <div class="seg" role="group" aria-label="Palette" id="palette" style="--n: 4">
+        <button type="button" data-p="aurora">Aurora</button>
+        <button type="button" data-p="ember">Ember</button>
+        <button type="button" data-p="ice">Ice</button>
+        <button type="button" data-p="rainbow">Rainbow</button>
+      </div>
     </div>
-    <label>Particles <input type="range" id="count" min="500" max="12000" step="500" value="5000"></label>
-    <label>Trails <input type="range" id="trail" min="0.02" max="0.4" step="0.01" value="0.12"></label>
-    <div class="seg" role="group" aria-label="Palette" id="palette">
-      <button type="button" data-p="aurora">Aurora</button>
-      <button type="button" data-p="ember">Ember</button>
-      <button type="button" data-p="ice">Ice</button>
-      <button type="button" data-p="rainbow">Rainbow</button>
-    </div>
-  </div>
-</details>
+  </details>
+  <button type="button" class="round glass" id="play" aria-label="Pause"><svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+</div>
 <script>
 (function () {
-  var KEY = 'murmuration:settings';
+  var KEY = 'murmuration:settings', PANEL = 'murmuration:panel';
   var $ = function (id) { return document.getElementById(id); };
   var s = { mode: 'attract', count: 5000, trail: 0.12, palette: 'aurora' };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
@@ -63,7 +119,10 @@
   var canvas = $('c'), ctx = canvas.getContext('2d', { alpha: false });
   var W, H, dpr, X, Y, VX, VY, n = 0, t = 0;
   var pointer = { x: 0, y: 0, active: false };
-  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // An ambient loop: under reduced motion it starts as a still frame, and Play starts it.
+  // Touching the canvas still moves the particles while the finger is down, as before.
+  var reducedMq = matchMedia('(prefers-reduced-motion: reduce)');
+  var playing = !reducedMq.matches, raf = 0;
 
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
   function bg() { return getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); }
@@ -135,32 +194,83 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // The loop runs while playing (or while a finger is down) and the page is visible.
   var last = performance.now(), frames = 0, fpsT = last;
+  function wanted() { return !document.hidden && (playing || pointer.active); }
+  function kick() { if (!raf && wanted()) { last = fpsT = performance.now(); frames = 0; raf = requestAnimationFrame(loop); } }
   function loop(now) {
+    raf = 0;
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!reduced || pointer.active) step(dt);
-    draw();
-    frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
-    requestAnimationFrame(loop);
+    step(dt); draw();
+    frames++; if (now - fpsT > 1000) { if (playing) $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
+    if (wanted()) raf = requestAnimationFrame(loop);
+  }
+  // While stopped, changes (palette, count, trails, theme, size) still show: a short
+  // run-up draws a fresh still frame with its trails, once per animation frame at most.
+  var stillPending = false;
+  function still() {
+    if (raf || stillPending) return;
+    stillPending = true;
+    requestAnimationFrame(function () {
+      stillPending = false;
+      if (raf) return;
+      ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H);
+      for (var i = 0; i < 40; i++) { step(1 / 60); draw(); }
+    });
+  }
+  function setPlaying(on) {
+    playing = on;
+    var btn = $('play');
+    btn.dataset.state = on ? 'running' : 'stopped';
+    btn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+    $('fps').textContent = on ? '' : 'Paused';
+    if (on) kick();
   }
 
   function sync() {
-    document.querySelectorAll('#mode button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === s.mode)); });
-    document.querySelectorAll('#palette button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.p === s.palette)); });
+    [['#mode button', 'mode', 'mode'], ['#palette button', 'p', 'palette']].forEach(function (g) {
+      var list = document.querySelectorAll(g[0]);
+      list.forEach(function (b, i) {
+        var on = b.dataset[g[1]] === s[g[2]];
+        b.setAttribute('aria-pressed', String(on));
+        if (on) b.parentNode.style.setProperty('--i', i);
+      });
+    });
     $('count').value = s.count; $('trail').value = s.trail;
+    $('countOut').textContent = Number($('count').value).toLocaleString('en');
   }
   document.querySelectorAll('#mode button').forEach(function (b) { b.addEventListener('click', function () { s.mode = b.dataset.mode; save(); sync(); }); });
-  document.querySelectorAll('#palette button').forEach(function (b) { b.addEventListener('click', function () { s.palette = b.dataset.p; save(); sync(); }); });
-  $('count').addEventListener('input', function () { s.count = Number(this.value); alloc(s.count); save(); });
-  $('trail').addEventListener('input', function () { s.trail = Number(this.value); save(); });
-  canvas.addEventListener('pointerdown', function (e) { pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  document.querySelectorAll('#palette button').forEach(function (b) { b.addEventListener('click', function () { s.palette = b.dataset.p; save(); sync(); still(); }); });
+  $('count').addEventListener('input', function () { s.count = Number(this.value); alloc(s.count); save(); sync(); still(); });
+  $('trail').addEventListener('input', function () { s.trail = Number(this.value); save(); still(); });
+  $('play').addEventListener('click', function () { setPlaying(!playing); });
+
+  // The panel is closed at first; once the person opens or closes it, that is remembered.
+  var panel = $('panel'), panelSaved = null;
+  try { panelSaved = JSON.parse(localStorage.getItem(PANEL)); } catch (e) {}
+  if (panelSaved === true) panel.open = true;
+  panel.addEventListener('toggle', function () {
+    if (panel.open === panelSaved || (panelSaved == null && !panel.open)) return;
+    panelSaved = panel.open;
+    try { localStorage.setItem(PANEL, JSON.stringify(panel.open)); } catch (e) {}
+  });
+
+  canvas.addEventListener('pointerdown', function (e) { pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY; canvas.setPointerCapture(e.pointerId); kick(); });
   canvas.addEventListener('pointermove', function (e) { pointer.x = e.clientX; pointer.y = e.clientY; if (e.pointerType === 'mouse') pointer.active = e.buttons > 0 || pointer.active; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { canvas.addEventListener(ev, function () { pointer.active = false; }); });
-  window.addEventListener('resize', resize);
-  function repaint() { ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); }
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
+  // Space pauses and plays when no control has focus.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === ' ' && (e.target === document.body || e.target === canvas)) { e.preventDefault(); setPlaying(!playing); }
+  });
+  window.addEventListener('resize', function () { resize(); still(); });
+  document.addEventListener('visibilitychange', kick);
+  function onChange(mq, fn) { if (mq.addEventListener) mq.addEventListener('change', fn); else if (mq.addListener) mq.addListener(fn); }
+  onChange(reducedMq, function () { setPlaying(!reducedMq.matches); if (!playing) still(); });
+  function repaint() { ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); still(); }
+  onChange(matchMedia('(prefers-color-scheme: dark)'), repaint);
   window.addEventListener('reliccolorschemechange', repaint);
-  resize(); sync(); requestAnimationFrame(loop);
+  resize(); sync(); setPlaying(playing);
+  if (!playing) still();
 })();
 </script>
 </body>
