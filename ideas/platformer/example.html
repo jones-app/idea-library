@@ -8,38 +8,111 @@
 <meta name="jones:category" content="games">
 <title>Pip’s Little Adventure</title>
 <style>
-  :root { color-scheme: light dark; --sky1: #9fd8ff; --sky2: #e6f6ff; --ink: #1d2a3a; --panel: rgba(255,255,255,.75); --line: rgba(29,42,58,.15); --ground: #7a4f2c; --top: #58b947; --brick: #c9733a; --hill: #b5e3a1; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --sky1: #0b1333; --sky2: #26305c; --ink: #e8ecf7; --panel: rgba(20,26,50,.8); --line: rgba(232,236,247,.15); --ground: #4a2f1a; --top: #2f7a2a; --brick: #8a4a22; --hill: #1d3a3a; }
+  /* Chrome tokens first (overlay card, HUD pills, on-screen buttons), then the scene's own colours. */
+  :root {
+    color-scheme: light dark;
+    --bg: #e6f6ff; --surface: #ffffff; --fg: #1d2a3a; --muted: #5b6676; --border: rgba(29, 42, 58, .18);
+    --accent: #c2410c; --on-accent: #ffffff;
+    --shadow: 0 8px 28px rgba(16, 24, 40, .22); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --sky1: #9fd8ff; --sky2: #e6f6ff; --ground: #7a4f2c; --top: #58b947; --brick: #c9733a; --hill: #b5e3a1;
   }
-  :root[data-relic-color-scheme="dark"] { --sky1: #0b1333; --sky2: #26305c; --ink: #e8ecf7; --panel: rgba(20,26,50,.8); --line: rgba(232,236,247,.15); --ground: #4a2f1a; --top: #2f7a2a; --brick: #8a4a22; --hill: #1d3a3a; }
+  :root, ::backdrop {
+    --scrim: rgba(10, 16, 30, .45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0e1536; --surface: #1a2142; --fg: #e8ecf7; --muted: #a9b4cc; --border: rgba(232, 236, 247, .16);
+      --accent: #ff922b; --on-accent: #1d1208; --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+      --sky1: #0b1333; --sky2: #26305c; --ground: #4a2f1a; --top: #2f7a2a; --brick: #8a4a22; --hill: #1d3a3a;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0e1536; --surface: #1a2142; --fg: #e8ecf7; --muted: #a9b4cc; --border: rgba(232, 236, 247, .16);
+    --accent: #ff922b; --on-accent: #1d1208; --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+    --sky1: #0b1333; --sky2: #26305c; --ground: #4a2f1a; --top: #2f7a2a; --brick: #8a4a22; --hill: #1d3a3a;
+  }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: linear-gradient(var(--sky1), var(--sky2)); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; font-weight: 700; font-size: 16px; pointer-events: none; text-shadow: 0 1px 0 rgba(255,255,255,.3); }
-  .pad { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 12px; }
-  .pad.l { left: 14px; } .pad.r { right: 14px; }
-  .pad button { width: 70px; height: 70px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 26px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none; }
-  .pad button.on { transform: scale(.94); filter: brightness(.9); }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg) linear-gradient(var(--sky1), var(--sky2)); color: var(--fg); font: 16px/1.4 var(--font); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; display: block; touch-action: none; }
+
+  /* HUD: small pills along the top, Pause at the top right. */
+  .hud { position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+  .pill { display: flex; align-items: baseline; gap: 6px; height: 32px; line-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); white-space: nowrap; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--fg); display: grid; place-items: center; pointer-events: auto; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+  .hud .quiet { margin-left: auto; border-radius: 50%; background: color-mix(in srgb, var(--surface) 78%, transparent); border: 1px solid var(--border); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  /* The beat before play starts or resumes: a small label, nothing counts down. */
+  .ready { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 56px); left: 0; right: 0; margin: 0 auto; width: max-content; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 13px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-in); }
+  .ready.on { opacity: 1; transition: opacity var(--dur) var(--ease-out); }
+
+  /* On-screen controls: round, translucent, in the bottom corners, clear of the home indicator. */
+  .pad { position: fixed; bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px)); display: flex; gap: 12px; touch-action: none; }
+  .pad.l { left: max(16px, env(safe-area-inset-left)); } .pad.r { right: max(16px, env(safe-area-inset-right)); }
+  .pad button { width: 68px; height: 68px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--fg); display: grid; place-items: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none; transition: transform var(--dur-fast) var(--ease-out); }
+  .pad button.on { transform: scale(.94); background: color-mix(in srgb, var(--surface) 92%, transparent); }
   @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
-  .msg { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); z-index: 5; padding: 16px; }
-  .msg > div { background: var(--panel); border-radius: 18px; padding: 20px 26px; text-align: center; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 360px; }
-  .msg h2 { margin: 0 0 6px; } .msg p { margin: 0 0 10px; }
-  .msg button { font: 700 16px -apple-system, sans-serif; color: #fff; background: #e8590c; border: 0; border-radius: 12px; min-height: 48px; padding: 0 22px; margin: 4px; }
-  .levels { display: flex; gap: 6px; justify-content: center; margin: 10px 0; }
-  .levels button { width: 44px; min-height: 44px; padding: 0; background: #495057; }
-  .levels button:disabled { opacity: .35; }
-  button:focus-visible { outline: 3px solid #e8590c; outline-offset: 2px; }
+
+  /* Game overlay: one card for start, pause, game over and level complete; only the words change. */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .card p { margin: 0; font-variant-numeric: tabular-nums; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; width: 100%; margin-top: 6px; border: 0; background: var(--accent); color: var(--on-accent); }
+  .label { margin: 8px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .levels { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .levels .btn { flex: 1 1 72px; max-width: 96px; min-height: 56px; padding: 4px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.2; }
+  .levels .btn b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .levels .btn small { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .levels .btn[aria-current="true"] { border: 2px solid var(--accent); }
+  .levels .btn:disabled { opacity: .5; cursor: default; }
+  .levels .btn:disabled:active { transform: none; }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card { animation-name: fade; }
+    .overlay.out .card { animation-name: fade-out; }
+    .btn:active, .quiet:active, .pad button.on { transform: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Platform game"></canvas>
-<div class="hud"><span id="lvl"></span><span id="coins"></span></div>
-<div class="pad l"><button type="button" id="left" aria-label="Move left">◀</button><button type="button" id="right" aria-label="Move right">▶</button></div>
-<div class="pad r"><button type="button" id="jump" aria-label="Jump">⤒</button></div>
-<div class="msg" id="msg"><div><h2 id="mT">Pip’s Little Adventure</h2><p id="mP">Collect the coins and reach the flag. ← → to move, space or ↑ to jump.</p><div class="levels" id="levels"></div><button type="button" id="mB">Play</button></div></div>
+<canvas id="c" role="img" aria-label="Platform game"></canvas>
+<div class="hud" id="hud">
+  <div class="pill"><span>Level</span><b id="lvl">1</b></div>
+  <div class="pill"><span>Coins</span><b id="coins">0 / 0</b></div>
+  <button type="button" class="quiet" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+</div>
+<div class="ready" id="ready" role="status">Get ready</div>
+<div class="pad l" id="padL"><button type="button" id="left" aria-label="Move left" tabindex="-1"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="right" aria-label="Move right" tabindex="-1"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div class="pad r" id="padR"><button type="button" id="jump" aria-label="Jump" tabindex="-1"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 14l7-7 7 7"/><path d="M5 20h14"/></svg></button></div>
+<div class="overlay" id="msg" role="dialog" aria-modal="true" aria-labelledby="mT">
+  <div class="card">
+    <h1 id="mT">Pip’s Little Adventure</h1>
+    <p id="mP">Collect the coins and reach the flag. Bounce on purple blobs!</p>
+    <p class="hint" id="mH"></p>
+    <button type="button" class="btn primary" id="mB">Play</button>
+    <p class="label" id="lvLabel">Levels</p>
+    <div class="levels" id="levels" role="group" aria-labelledby="lvLabel"></div>
+  </div>
+</div>
 <script>
 (function () {
   // Saves which levels are unlocked and your best coin count on each.
@@ -106,17 +179,53 @@
     });
     var target = p.x + p.w / 2 - W / scale / 2; cam += (Math.max(0, Math.min(map[0].length * T - W / scale, target)) - cam) * Math.min(1, dt * 6);
   }
-  function hud() { $('lvl').textContent = 'Level ' + (lvl + 1); $('coins').textContent = '🪙 ' + got + ' / ' + total; }
-  function die() { state = 'dead'; if (navigator.vibrate) navigator.vibrate([30, 40, 60]); message('Ouch!', 'Pip got bonked. Try again?', 'Retry', function () { load(lvl); state = 'play'; }); }
+  function hud() { $('lvl').textContent = lvl + 1; $('coins').textContent = got + ' / ' + total; }
+  function die() { state = 'dead'; if (navigator.vibrate) navigator.vibrate([30, 40, 60]); message('Ouch!', 'Pip got bonked. Try again?', 'Retry', function () { load(lvl); }); }
   function win() {
     state = 'won'; var b = prog.best[lvl] || 0; if (got > b) prog.best[lvl] = got; prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, lvl + 2)); write(KEY, prog);
-    var last = lvl === LEVELS.length - 1; message(last ? 'You finished every level! 🎉' : 'Level ' + (lvl + 1) + ' done!', '🪙 ' + got + ' of ' + total + ' coins' + (got === total ? ' — all of them!' : '') + (got > b && b ? ' · new best' : ''), last ? 'Play again' : 'Next level', function () { load(last ? 0 : lvl + 1); state = 'play'; });
+    var last = lvl === LEVELS.length - 1; message(last ? 'You finished every level! 🎉' : 'Level ' + (lvl + 1) + ' done!', '🪙 ' + got + ' of ' + total + ' coins' + (got === total ? ' — all of them!' : '') + (got > b && b ? ' · new best' : ''), last ? 'Play again' : 'Next level', function () { load(last ? 0 : lvl + 1); });
   }
+  // Coins on each level, for the best results on the level buttons.
+  var COUNTS = LEVELS.map(function (rows) { return rows.join('').split('o').length - 1; });
+  var LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  function padShown() { var pad = $('padL'); return getComputedStyle(pad).display !== 'none'; }
+  // One card for start, pause, game over and level complete: only the words change. It arrives and leaves like a
+  // dialog, and the HUD and pad are inert while it shows.
+  var shown = false, onGo = null, overlayTimer = 0, holds = [];
   function message(t, pText, btn, fn) {
-    $('mT').textContent = t; $('mP').textContent = pText; $('mB').textContent = btn; $('mB').onclick = function () { $('msg').hidden = true; fn(); };
-    var lv = $('levels'); lv.textContent = ''; LEVELS.forEach(function (_, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1; b.disabled = i >= prog.unlocked; b.title = prog.best[i] != null ? 'Best: ' + prog.best[i] + ' coins' : ''; b.setAttribute('aria-label', 'Level ' + (i + 1) + (b.disabled ? ' (locked)' : '')); b.addEventListener('click', function () { $('msg').hidden = true; load(i); state = 'play'; }); lv.append(b); });
-    $('msg').hidden = false; $('mB').focus();
+    clearTimeout(overlayTimer); releaseAll(); $('ready').classList.remove('on');
+    $('mT').textContent = t; $('mP').textContent = pText; $('mB').textContent = btn; onGo = fn;
+    $('mH').textContent = padShown() ? 'Hold the arrows to run, tap the jump button (hold it to jump higher).' : '← → to run, Space or ↑ to jump, P to pause.';
+    var lv = $('levels'); lv.textContent = '';
+    LEVELS.forEach(function (_, i) {
+      var b = document.createElement('button'), locked = i >= prog.unlocked, best = prog.best[i];
+      b.type = 'button'; b.className = 'btn'; b.disabled = locked;
+      if (i === lvl && !locked) b.setAttribute('aria-current', 'true');
+      var n = document.createElement('b'); n.textContent = i + 1; var sm = document.createElement('small');
+      if (locked) sm.innerHTML = LOCK + 'Locked'; else sm.textContent = best != null ? '🪙 ' + best + '/' + COUNTS[i] : i < prog.unlocked - 1 ? 'Done' : 'New';
+      b.append(n, sm);
+      b.setAttribute('aria-label', 'Level ' + (i + 1) + (locked ? ', locked' : best != null ? ', best ' + best + ' of ' + COUNTS[i] + ' coins' : ''));
+      b.addEventListener('click', function () { play(function () { load(i); }); });
+      lv.append(b);
+    });
+    var o = $('msg'); shown = true; o.classList.remove('out'); o.classList.add('in'); o.hidden = false;
+    $('hud').inert = $('padL').inert = $('padR').inert = true;
+    try { $('mB').focus({ preventScroll: true }); } catch (e) {}
   }
+  function hideOverlay() {
+    if (!shown) return; shown = false; clearTimeout(overlayTimer);
+    var o = $('msg'); $('hud').inert = $('padL').inert = $('padR').inert = false;
+    if (o.contains(document.activeElement)) document.activeElement.blur();
+    o.classList.remove('in'); o.classList.add('out');
+    overlayTimer = setTimeout(function () { o.hidden = true; o.classList.remove('out'); }, 160);
+  }
+  // Get ready: after Play, Retry or Resume nothing moves for 600ms, or until the first press.
+  var readyT = 0;
+  function play(fn) { hideOverlay(); if (fn) fn(); releaseAll(); state = 'ready'; readyT = .6; $('ready').classList.add('on'); }
+  function go() { if (state !== 'ready') return; state = 'play'; $('ready').classList.remove('on'); }
+  function pause() { if (state !== 'play' && state !== 'ready') return; state = 'paused'; message('Paused', 'Level ' + (lvl + 1) + ' · 🪙 ' + got + ' of ' + total + ' coins', 'Resume', null); }
+  $('mB').addEventListener('click', function () { play(onGo); });
+  $('pause').addEventListener('click', pause);
   function draw(t) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     var oy = (H - room) / scale - map.length * T; ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
@@ -141,15 +250,38 @@
     ctx.fillStyle = '#212529'; ctx.beginPath(); ctx.arc(cx + p.face * 5, cy - 2, 2.2, 0, 7); ctx.arc(cx + p.face * 5 - 7 * p.face, cy - 2, 2.2, 0, 7); ctx.fill();
   }
   var lastT = performance.now();
-  function frame(t) { var dt = Math.min(.033, (t - lastT) / 1000); lastT = t; if (state === 'play') update(dt); draw(t); requestAnimationFrame(frame); }
-  function bindHold(id, k) { var b = $(id); function on(e) { e.preventDefault(); keys[k] = true; if (k === 'j') keys.jHeld = true; b.classList.add('on'); } function off() { if (k === 'j') keys.jHeld = false; else keys[k] = false; b.classList.remove('on'); } b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off); }
+  function frame(t) { var dt = Math.min(.033, (t - lastT) / 1000); lastT = t; if (state === 'ready') { readyT -= dt; if (readyT <= 0) go(); } if (state === 'play') update(dt); draw(t); requestAnimationFrame(frame); }
+  // Each button tracks its own pointers, so one thumb can hold a direction while the other jumps.
+  function bindHold(id, k) {
+    var b = $(id), ptrs = {}, n = 0;
+    function press() { keys[k] = true; if (k === 'j') keys.jHeld = true; b.classList.add('on'); go(); }
+    function release() { if (k === 'j') keys.jHeld = false; else keys[k] = false; b.classList.remove('on'); }
+    function up(e) { if (!ptrs[e.pointerId]) return; delete ptrs[e.pointerId]; if (--n <= 0) { n = 0; release(); } }
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (ptrs[e.pointerId]) return; ptrs[e.pointerId] = true; if (n++ === 0) press(); });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') up(e); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    holds.push(function () { ptrs = {}; n = 0; b.classList.remove('on'); });
+  }
+  function releaseAll() { keys = {}; holds.forEach(function (f) { f(); }); }
   bindHold('left', 'l'); bindHold('right', 'r'); bindHold('jump', 'j');
-  addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = true; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = true; if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') && !e.repeat) { keys.j = true; keys.jHeld = true; } if (e.key === ' ' || e.key.indexOf('Arrow') === 0) e.preventDefault(); });
+  addEventListener('keydown', function (e) {
+    // P or Escape pauses and resumes. While the card shows, keys work its buttons as usual.
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (e.repeat) return; if (shown && state === 'paused') play(null); else if (!shown) pause(); return; }
+    if (shown) return;
+    var game = false;
+    if (e.key === 'ArrowLeft' || e.key === 'a') { keys.l = true; game = true; }
+    if (e.key === 'ArrowRight' || e.key === 'd') { keys.r = true; game = true; }
+    if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') { game = true; if (!e.repeat) { keys.j = true; keys.jHeld = true; } }
+    if (game && !e.repeat) go();
+    if (e.key === ' ' || e.key.indexOf('Arrow') === 0) e.preventDefault();
+  });
   addEventListener('keyup', function (e) { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = false; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = false; if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') keys.jHeld = false; });
   addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', function () { keys = {}; });
+  // Leaving the page pauses the game; coming back shows the Paused card.
+  document.addEventListener('visibilitychange', function () { releaseAll(); if (document.hidden) pause(); });
   resize(); load(Math.min(prog.unlocked, LEVELS.length) - 1);
-  message('Pip’s Little Adventure', 'Collect the coins and reach the flag. ← → to move, space or ↑ to jump. Bounce on purple blobs!', 'Play', function () { state = 'play'; });
+  message('Pip’s Little Adventure', 'Collect the coins and reach the flag. Bounce on purple blobs!', 'Play', null);
   requestAnimationFrame(frame);
 })();
 </script>

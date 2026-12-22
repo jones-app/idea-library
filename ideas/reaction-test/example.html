@@ -2,44 +2,112 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Measure your reaction time with targets and colour-word tests, and challenge friends.">
 <meta name="jones:icon" content="⚡">
 <meta name="jones:category" content="games">
 <title>Reflex Lab</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f4f5f8; --surface: #ffffff; --fg: #15171c; --muted: #646a76; --line: #e0e3ea; --wait: #d6336c; --go: #2f9e44; --accent: #3b5bdb; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --line: #262a32; --wait: #e64980; --go: #40c057; --accent: #748ffc; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f8; --surface: #ffffff; --fg: #15171c; --muted: #646a76; --border: #e0e3ea;
+    --accent: #3b5bdb; --on-accent: #ffffff; --danger: #c92a2a;
+    /* The test's own signal colours, each with the text colour that reads on it. */
+    --wait: #d6336c; --on-wait: #ffffff; --go: #2b8540; --on-go: #ffffff;
+    /* Colour-word test: the word sits on a dark plate in both themes so every ink stays readable. */
+    --stage: #15171c; --on-ink: #15171c;
+    --shadow: 0 6px 20px rgba(21, 23, 28, .12);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+    --radius: 16px;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --line: #262a32; --wait: #e64980; --go: #40c057; --accent: #748ffc; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --border: #262a32;
+      --accent: #748ffc; --on-accent: #0c0d10; --danger: #ff6b6b;
+      --wait: #e64980; --on-wait: #0c0d10; --go: #40c057; --on-go: #0c0d10;
+      --stage: #0c0d10;
+      --shadow: 0 6px 20px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0c0d10; --surface: #16181d; --fg: #eceef3; --muted: #9096a3; --border: #262a32;
+    --accent: #748ffc; --on-accent: #0c0d10; --danger: #ff6b6b;
+    --wait: #e64980; --on-wait: #0c0d10; --go: #40c057; --on-go: #0c0d10;
+    --stage: #0c0d10;
+    --shadow: 0 6px 20px rgba(0, 0, 0, .5);
+  }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+    --scrim: rgba(12, 13, 16, .5);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; }
-  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-  .tabs { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
-  .tabs button { flex: 1; min-height: 40px; border: 0; background: none; color: var(--muted); font: inherit; border-radius: 9px; }
-  .tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .pad { position: relative; height: min(52vh, 380px); border-radius: 20px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; touch-action: manipulation; cursor: pointer; overflow: hidden; }
-  .pad.wait { background: var(--wait); color: #fff; }
-  .pad.go { background: var(--go); color: #fff; }
-  .pad .big { font-size: clamp(36px, 12vw, 56px); font-weight: 800; font-variant-numeric: tabular-nums; }
-  .pad .small { font-size: 16px; opacity: .9; }
-  .target { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); border: 0; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); }
-  .stroop { font-size: clamp(40px, 13vw, 64px); font-weight: 900; letter-spacing: .04em; }
-  .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; margin-top: 18px; }
-  .choices button { min-height: 50px; border-radius: 12px; border: 0; color: #fff; font: 700 16px -apple-system, sans-serif; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
-  .card h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font);
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    user-select: none; -webkit-user-select: none;
+  }
+  input { user-select: text; -webkit-user-select: text; }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Segmented control: the page's main switch, one sliding pill behind equal segments */
+  .tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
+  .tabs::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .tabs button { position: relative; min-height: 40px; border: 0; background: none; color: var(--muted); border-radius: 999px; padding: 0 8px; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out); }
+  .tabs button[aria-pressed="true"] { color: var(--on-accent); font-weight: 600; }
+
+  /* The pad. Its colour is the signal: no transition or animation may sit between the change and the tap. */
+  .pad { position: relative; height: min(52vh, 380px); border-radius: 20px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 16px; touch-action: manipulation; -webkit-touch-callout: none; cursor: pointer; overflow: hidden; }
+  .pad.wait { background: var(--wait); border-color: var(--wait); color: var(--on-wait); }
+  .pad.go { background: var(--go); border-color: var(--go); color: var(--on-go); }
+  .pad .sig { width: 56px; height: 56px; flex-shrink: 0; margin-bottom: 4px; }
+  .pad.early .sig { color: var(--danger); }
+  .pad .big { font-size: clamp(36px, 12vw, 56px); line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pad .small { font-size: 16px; }
+  .pad.swap > * { animation: fade var(--dur) var(--ease-out); }
+  @keyframes fade { from { opacity: 0; } }
+  .target { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); border: 0; padding: 0; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .stroop { font-size: clamp(40px, 13vw, 64px); font-weight: 900; letter-spacing: .04em; line-height: 1.2; background: var(--stage); border-radius: var(--radius); padding: 8px 20px; max-width: 100%; }
+  .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin-top: 16px; }
+  .choices button { min-height: 48px; border-radius: 10px; border: 0; color: var(--on-ink); font-weight: 700; transition: transform var(--dur-fast) var(--ease-out); }
+  .choices button:active { transform: scale(.97); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .stat { font-size: 13px; color: var(--muted); min-width: 0; }
+  .stat b { display: block; font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .stat small { font-size: 13px; font-weight: 400; color: var(--muted); }
   canvas { width: 100%; height: 130px; display: block; }
-  ol { margin: 0; padding-left: 22px; }
-  ol li { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
-  form { display: flex; gap: 8px; margin-top: 10px; }
-  form input { flex: 1; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; padding: 0 10px; min-width: 0; }
-  form button { min-height: 42px; border: 0; border-radius: 10px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 600; padding: 0 14px; }
+  .empty { margin: 0; padding: 18px 12px; text-align: center; border: 1px dashed var(--border); border-radius: 10px; }
+  .empty span { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+  ol { list-style: none; margin: 0; padding: 0; }
+  ol li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  ol li:first-child { border-top: 0; }
+  ol .rank { width: 22px; flex-shrink: 0; text-align: right; color: var(--muted); font-size: 13px; }
+  ol .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  ol b { white-space: nowrap; }
+  form { margin-top: 12px; }
+  form label { display: block; font-size: 13px; color: var(--muted); }
+  .formrow { display: flex; gap: 8px; margin-top: 4px; }
+  form input { flex: 1; min-width: 0; height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 16px var(--font); padding: 0 12px; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
   .hidden { display: none !important; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tabs::before { transition: none; }
+    .btn:active, .choices button:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -50,9 +118,18 @@
     <button type="button" data-mode="stroop">Colour-word</button>
   </div>
   <div class="pad" id="pad" role="button" tabindex="0" aria-live="assertive"></div>
-  <section class="card"><h2>Your results</h2><canvas id="hist" aria-label="Bar chart of your recent times, newest on the right; the dashed line is your average"></canvas><p id="summary" style="margin:6px 0 0;color:var(--muted)"></p></section>
+  <section class="card"><h2>Your results</h2>
+    <div class="stats hidden" id="stats">
+      <div class="stat">Results<b id="sCount"></b></div>
+      <div class="stat">Best<b id="sBest"></b></div>
+      <div class="stat">Average<b id="sAvg"></b></div>
+    </div>
+    <canvas id="hist" aria-label="Bar chart of your recent times, newest on the right; the dashed line is your average"></canvas>
+    <p class="empty hidden" id="histEmpty">No results yet<span>Finish a test above to see your times here.</span></p>
+  </section>
   <section class="card"><h2>Leaderboard</h2><ol id="board"></ol>
-    <form id="nameForm" class="hidden"><input id="name" placeholder="Your name" maxlength="16" aria-label="Name for the leaderboard"><button type="submit">Save score</button></form>
+    <p class="empty hidden" id="boardEmpty">No names yet<span>Finish a test and add your name.</span></p>
+    <form id="nameForm" class="hidden"><label for="name" id="nameCaption">Add your score to the leaderboard</label><div class="formrow"><input id="name" placeholder="Your name" maxlength="16" autocomplete="off" enterkeyhint="done"><button type="submit" class="btn">Save score</button></div></form>
   </section>
 </main>
 <script>
@@ -62,17 +139,27 @@
   var data = { mode: 'react', history: { react: [], targets: [], stroop: [] }, board: { react: [], targets: [], stroop: [] } };
   try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.history && d.board) data = d; } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   function save() { try { var json = JSON.stringify(data); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
-  var round = null, timer = null, pending = null;
-  var COLORS = [['RED', '#e03131'], ['BLUE', '#1c7ed6'], ['GREEN', '#2f9e44'], ['YELLOW', '#f59f00']];
+  var round = null, timer = null, pending = null, viaKey = false;
+  // Bright inks on the dark plate (all at least 6:1), with dark text on the matching buttons.
+  var COLORS = [['RED', '#ff6b6b'], ['BLUE', '#4dabf7'], ['GREEN', '#51cf66'], ['YELLOW', '#fcc419']];
   var LABEL = { react: 'Tap when it turns green. Five tries.', targets: 'Tap each dot as fast as you can. Ten dots.', stroop: 'Tap the colour of the ink, not the word. Ten rounds.' };
 
-  function pad(cls, big, small) { var p = $('pad'); p.className = 'pad ' + (cls || ''); p.innerHTML = ''; var b = document.createElement('div'); b.className = 'big'; b.textContent = big; var s = document.createElement('div'); s.className = 'small'; s.textContent = small || ''; p.append(b, s); }
+  // Each signal also has its own shape, so wait, go and too soon never rely on colour alone.
+  // Parsed once and cloned, so changing the signal costs no more than before.
+  var SVG = '<svg class="sig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var ICONS = {}, tpl = document.createElement('template');
+  tpl.innerHTML = SVG + '<path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/></svg>' +
+    SVG + '<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg>' +
+    SVG + '<circle cx="12" cy="12" r="9.5"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>';
+  ICONS.wait = tpl.content.children[0]; ICONS.go = tpl.content.children[1]; ICONS.early = tpl.content.children[2];
+
+  function pad(cls, big, small, icon) { var p = $('pad'); p.className = 'pad ' + (cls || ''); p.innerHTML = ''; if (icon) p.append(ICONS[icon].cloneNode(true)); var b = document.createElement('div'); b.className = 'big'; b.textContent = big; var s = document.createElement('div'); s.className = 'small'; s.textContent = small || ''; p.append(b, s); }
   function idle() { clearTimeout(timer); round = null; pad('', 'Tap to start', LABEL[data.mode]); }
 
   function startReact() { round = { mode: 'react', times: [], state: 'wait' }; waitReact(); }
-  function waitReact() { round.state = 'wait'; pad('wait', 'Wait…', 'Try ' + (round.times.length + 1) + ' of 5'); timer = setTimeout(function () { round.state = 'go'; round.t0 = performance.now(); pad('go', 'TAP!', ''); }, 1200 + Math.random() * 2300); }
+  function waitReact() { round.state = 'wait'; pad('wait', 'Wait…', 'Try ' + (round.times.length + 1) + ' of 5', 'wait'); timer = setTimeout(function () { round.state = 'go'; round.t0 = performance.now(); pad('go', 'TAP!', 'Now!', 'go'); }, 1200 + Math.random() * 2300); }
   function tapReact() {
-    if (round.state === 'wait') { clearTimeout(timer); pad('', 'Too soon!', 'Tap to try again'); round.state = 'early'; return; }
+    if (round.state === 'wait') { clearTimeout(timer); pad('early', 'Too soon!', 'Wait for green. Tap to try again.', 'early'); round.state = 'early'; return; }
     if (round.state === 'early') return waitReact();
     if (round.state === 'go') {
       var ms = Math.round(performance.now() - round.t0); round.times.push(ms); round.state = 'shown';
@@ -82,13 +169,17 @@
     if (round.state === 'shown') { if (round.times.length < 5) waitReact(); else finish(avg(round.times)); }
   }
 
-  function startTargets() { round = { mode: 'targets', hits: 0, t0: performance.now() }; $('pad').className = 'pad'; $('pad').innerHTML = ''; placeTarget(); }
-  function placeTarget() {
+  function startTargets() { round = { mode: 'targets', hits: 0, t0: performance.now() }; $('pad').className = 'pad'; $('pad').innerHTML = ''; placeTarget(viaKey); }
+  function placeTarget(focus) {
     var p = $('pad'), r = p.getBoundingClientRect(), b = document.createElement('button');
     b.type = 'button'; b.className = 'target'; b.setAttribute('aria-label', 'Target ' + (round.hits + 1));
     b.style.left = Math.random() * (r.width - 64) + 'px'; b.style.top = Math.random() * (r.height - 64) + 'px';
-    b.addEventListener('pointerdown', function (e) { e.stopPropagation(); b.remove(); round.hits++; if (round.hits >= 10) finish(Math.round((performance.now() - round.t0) / 10)); else placeTarget(); });
+    function hit(kb) { b.remove(); round.hits++; if (round.hits >= 10) { finish(Math.round((performance.now() - round.t0) / 10)); if (kb) p.focus(); } else placeTarget(kb); }
+    b.addEventListener('pointerdown', function (e) { e.stopPropagation(); hit(false); });
+    // Keyboard: Enter or Space on a focused dot hits it, and focus moves on to the next dot.
+    b.addEventListener('keydown', function (e) { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); hit(true); } });
     p.append(b);
+    if (focus) b.focus();
   }
 
   function startStroop() { round = { mode: 'stroop', n: 0, wrong: 0, t0: performance.now() }; nextStroop(); }
@@ -110,43 +201,57 @@
     pending = ms; round = null;
     var bestAll = Math.min.apply(null, data.history[m]);
     pad('', ms + ' ms', (m === 'react' ? 'average reaction' : 'per ' + (m === 'targets' ? 'target' : 'answer')) + (ms === bestAll ? ' · personal best!' : '') + ' · tap to go again');
+    $('nameCaption').textContent = 'Add your ' + ms + ' ms to the leaderboard';
     $('nameForm').classList.remove('hidden'); render();
   }
   function render() {
+    var modes = ['react', 'targets', 'stroop'];
+    $('tabs').style.setProperty('--i', Math.max(0, modes.indexOf(data.mode)));
     document.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === data.mode)); });
-    var h = data.history[data.mode], c = $('hist'), dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
-    c.width = W * dpr; c.height = H * dpr; var x = c.getContext('2d'); x.scale(dpr, dpr);
-    var st = getComputedStyle(document.documentElement);
-    if (!h.length) { $('summary').textContent = 'No results yet.'; } else {
+    var h = data.history[data.mode], c = $('hist');
+    $('stats').classList.toggle('hidden', !h.length); c.classList.toggle('hidden', !h.length); $('histEmpty').classList.toggle('hidden', !!h.length);
+    if (h.length) {
+      var dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+      c.width = W * dpr; c.height = H * dpr; var x = c.getContext('2d'); x.scale(dpr, dpr);
+      var st = getComputedStyle(document.documentElement);
       // One bar per recent try (newest on the right), on a scale zoomed to the spread of your times: a histogram of a
       // handful of results drew bars of the same height, and a scale from zero hid differences of a few dozen ms.
       var min = Math.min.apply(null, h), max = Math.max.apply(null, h), recent = h.slice(-30), mean = avg(h);
       var step = max - min > 200 ? 50 : max - min > 60 ? 20 : 10, lo = Math.max(0, Math.floor((min - (max - min) * .25 - 1) / step) * step), hi = Math.ceil((max + 1) / step) * step;
-      var L = 44, T = 6, B = H - 6, bw = (W - L) / Math.max(recent.length, 8), yOf = function (v) { return B - (v - lo) / (hi - lo) * (B - T); };
-      x.font = '11px -apple-system, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'right'; x.lineWidth = 1;
-      [lo, Math.round((lo + hi) / 2 / step) * step, hi].forEach(function (v) { var y = Math.round(yOf(v)) + .5; x.strokeStyle = st.getPropertyValue('--line') || 'rgba(128,128,128,.25)'; x.beginPath(); x.moveTo(L, y); x.lineTo(W, y); x.stroke(); x.fillStyle = st.getPropertyValue('--muted'); x.fillText(v + ' ms', L - 6, y); });
+      var ticks = [lo, Math.round((lo + hi) / 2 / step) * step, hi];
+      x.font = '12px ' + (st.getPropertyValue('--font') || 'sans-serif'); x.textBaseline = 'middle'; x.textAlign = 'right'; x.lineWidth = 1;
+      // The label column fits the widest label, so four-digit times are not cut off at the left edge.
+      var L = Math.ceil(Math.max.apply(null, ticks.map(function (v) { return x.measureText(v + ' ms').width; }))) + 10, T = 6, B = H - 6, bw = (W - L) / Math.max(recent.length, 8), yOf = function (v) { return B - (v - lo) / (hi - lo) * (B - T); };
+      ticks.forEach(function (v) { var y = Math.round(yOf(v)) + .5; x.strokeStyle = st.getPropertyValue('--border') || 'rgba(128,128,128,.25)'; x.beginPath(); x.moveTo(L, y); x.lineTo(W, y); x.stroke(); x.fillStyle = st.getPropertyValue('--muted'); x.fillText(v + ' ms', L - 6, y); });
       recent.forEach(function (v, i) { var y = yOf(v); x.fillStyle = v === min ? st.getPropertyValue('--go') : st.getPropertyValue('--accent'); x.globalAlpha = i === recent.length - 1 ? 1 : .75; x.fillRect(L + i * bw + 2, y, Math.max(2, bw - 4), Math.max(2, B - y)); });
       x.globalAlpha = 1; var ay = Math.round(yOf(mean)) + .5; x.setLineDash([4, 4]); x.strokeStyle = st.getPropertyValue('--fg') || st.getPropertyValue('--muted'); x.beginPath(); x.moveTo(L, ay); x.lineTo(W, ay); x.stroke(); x.setLineDash([]);
-      $('summary').textContent = h.length + ' results · best ' + min + ' ms · average ' + avg(h) + ' ms';
+      $('sCount').textContent = h.length; $('sBest').innerHTML = min + ' <small>ms</small>'; $('sAvg').innerHTML = mean + ' <small>ms</small>';
     }
-    var ol = $('board'); ol.textContent = '';
-    data.board[data.mode].forEach(function (e) { var li = document.createElement('li'); var a = document.createElement('span'); a.textContent = e.name; var b = document.createElement('b'); b.textContent = e.ms + ' ms'; li.append(a, b); ol.append(li); });
-    if (!data.board[data.mode].length) { var li = document.createElement('li'); li.textContent = 'Finish a test and add your name.'; ol.append(li); }
+    var ol = $('board'), rows = data.board[data.mode]; ol.textContent = '';
+    rows.forEach(function (e, i) { var li = document.createElement('li'); var n = document.createElement('span'); n.className = 'rank'; n.textContent = i + 1; var a = document.createElement('span'); a.className = 'who'; a.textContent = e.name; var b = document.createElement('b'); b.textContent = e.ms + ' ms'; li.append(n, a, b); ol.append(li); });
+    ol.classList.toggle('hidden', !rows.length); $('boardEmpty').classList.toggle('hidden', !!rows.length);
   }
   $('pad').addEventListener('pointerdown', function () {
     if (data.mode === 'react' && round) return tapReact();
     if (!round) { $('nameForm').classList.add('hidden'); pending = null; if (data.mode === 'react') startReact(); else if (data.mode === 'targets') startTargets(); else startStroop(); }
   });
-  $('pad').addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('pad').dispatchEvent(new PointerEvent('pointerdown')); } });
-  document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { data.mode = b.dataset.mode; save(); $('nameForm').classList.add('hidden'); idle(); render(); }); });
+  // Holding a key down repeats keydown: ignore the repeats, or one long press would count as "too soon" and restart.
+  $('pad').addEventListener('keydown', function (e) { if (e.target !== $('pad')) return; if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { viaKey = true; $('pad').dispatchEvent(new PointerEvent('pointerdown')); viaKey = false; } } });
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { data.mode = b.dataset.mode; save(); $('nameForm').classList.add('hidden'); idle(); $('pad').classList.add('swap'); render(); }); });
   $('nameForm').addEventListener('submit', function (e) {
     e.preventDefault(); if (pending == null) return;
     var name = $('name').value.trim() || 'Anonymous', b = data.board[data.mode];
     b.push({ name: name.slice(0, 16), ms: pending }); b.sort(function (a, c) { return a.ms - c.ms; }); data.board[data.mode] = b.slice(0, 10); save();
-    pending = null; $('nameForm').classList.add('hidden'); render();
+    pending = null; $('name').blur(); $('nameForm').classList.add('hidden'); render();
   });
+  // A reaction try that is waiting or showing green when the page is hidden can't be timed fairly: stop it and let the person retry.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && round && round.mode === 'react' && (round.state === 'wait' || round.state === 'go')) { clearTimeout(timer); round.state = 'early'; pad('', 'Paused', 'Tap to try again'); }
+  });
+  var redraw; window.addEventListener('resize', function () { clearTimeout(redraw); redraw = setTimeout(render, 100); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   window.addEventListener('reliccolorschemechange', render);
+  window.addEventListener('jonesapplookchange', render);
   idle(); render();
 })();
 </script>

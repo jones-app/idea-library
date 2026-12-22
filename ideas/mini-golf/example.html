@@ -8,34 +8,108 @@
 <meta name="jones:category" content="games">
 <title>Mini Golf</title>
 <style>
-  :root { color-scheme: light dark; --bg: #e9f2e4; --ink: #1f3320; --muted: #5f7a60; --panel: rgba(255,255,255,.8); --line: rgba(31,51,32,.15); --grass: #6cc24a; --grass2: #62b642; --wall: #8b5a2b; --sand: #f1dc9c; --water: #4dabf7; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0c150d; --ink: #e2efe0; --muted: #8fb18d; --panel: rgba(20,32,21,.85); --line: rgba(226,239,224,.14); --grass: #2f6b2a; --grass2: #2a6126; --wall: #5c3a1b; --sand: #8d7a45; --water: #1c5d99; }
+  /* Chrome tokens first, then the course's own colours (grass, walls, sand, water). */
+  :root {
+    color-scheme: light dark;
+    --bg: #e9f2e4; --surface: #fbfdf9; --fg: #1f3320; --muted: #556f56; --border: rgba(31, 51, 32, .15); --accent: #2b7a3b; --on-accent: #fff;
+    --grass: #6cc24a; --grass2: #62b642; --wall: #8b5a2b; --sand: #f1dc9c; --water: #4dabf7;
+    --shadow: 0 12px 32px rgba(0, 0, 0, .22); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0c150d; --ink: #e2efe0; --muted: #8fb18d; --panel: rgba(20,32,21,.85); --line: rgba(226,239,224,.14); --grass: #2f6b2a; --grass2: #2a6126; --wall: #5c3a1b; --sand: #8d7a45; --water: #1c5d99; }
+  :root, ::backdrop {
+    --scrim: rgba(10, 20, 10, .45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c150d; --surface: #172618; --fg: #e2efe0; --muted: #8fb18d; --border: rgba(226, 239, 224, .14); --accent: #7fd28f; --on-accent: #0c150d; --grass: #2f6b2a; --grass2: #2a6126; --wall: #5c3a1b; --sand: #8d7a45; --water: #1c5d99; --shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c150d; --surface: #172618; --fg: #e2efe0; --muted: #8fb18d; --border: rgba(226, 239, 224, .14); --accent: #7fd28f; --on-accent: #0c150d; --grass: #2f6b2a; --grass2: #2a6126; --wall: #5c3a1b; --sand: #8d7a45; --water: #1c5d99; --shadow: 0 12px 32px rgba(0, 0, 0, .5); }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
-  .hud { width: min(100%, 480px); display: flex; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) 14px 6px; gap: 8px; }
-  .hud b { font-size: 18px; } .hud span { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .hud button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 36px; padding: 0 10px; }
-  .wrap { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; padding: 0 10px; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .app { height: 100%; display: flex; flex-direction: column; align-items: center; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+
+  /* HUD: hole, par and strokes as pills, Pause at the right */
+  .hud { flex: none; width: min(100%, 480px); display: flex; align-items: center; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
+  .pill { display: flex; align-items: baseline; gap: 5px; height: 32px; line-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 70%, transparent); white-space: nowrap; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+  .hud .quiet { margin-left: auto; }
+
+  /* The course */
+  .wrap { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; padding: 0 12px; }
   canvas { touch-action: none; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.18); display: block; }
-  .tip { color: var(--muted); font-size: 12px; padding: 6px 0 max(10px, env(safe-area-inset-bottom)); }
-  .card { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 5; padding: 16px; }
-  .card > div { width: min(100%, 380px); background: var(--bg); border-radius: 18px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
-  .card h2 { margin: 0 0 8px; text-align: center; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; } th, td { padding: 4px 2px; text-align: center; border-bottom: 1px solid var(--line); } th { color: var(--muted); font-weight: 600; }
-  .card button { margin-top: 12px; width: 100%; font: 700 15px -apple-system, sans-serif; color: #fff; background: #2f9e44; border: 0; border-radius: 12px; min-height: 46px; }
-  button:focus-visible { outline: 2px solid #2f9e44; outline-offset: 2px; }
+  .tip { flex: none; color: var(--muted); font-size: 13px; text-align: center; padding: 8px 16px max(10px, env(safe-area-inset-bottom)); }
+
+  /* Buttons */
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; width: 100%; border: 0; background: var(--accent); color: var(--on-accent); }
+
+  /* Game overlay: one card for start, pause, hole done and round done */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .card p { margin: 0; font-variant-numeric: tabular-nums; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .card .primary { margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; margin: 4px 0; }
+  th, td { padding: 4px 1px; text-align: center; border-bottom: 1px solid var(--border); }
+  tr:last-child th, tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 600; }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
+  /* Toast with Undo */
+  .toast { position: fixed; left: 50%; bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px)); z-index: 6; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 32px); padding: 4px 4px 4px 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); transform: translateX(-50%); animation: toast-in var(--dur) var(--ease-out); }
+  .toast.out { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--bg); font-weight: 700; }
+  .toast button:focus-visible { outline-color: var(--bg); }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, .toast { animation-name: fade; }
+    .overlay.out .card, .toast.out { animation-name: fade-out; }
+    .btn:active, .quiet:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<div class="hud"><b id="hole">Hole 1</b><span id="strokes">Par 2 · 0 strokes</span><button type="button" id="cardBtn">Scorecard</button></div>
-<div class="wrap"><canvas id="c" aria-label="Mini golf course — drag back from the ball to aim and shoot"></canvas></div>
-<div class="tip">Pull back from the ball like a slingshot, then let go</div>
-<div class="card" id="card" hidden><div><h2 id="cardTitle">Scorecard</h2><table id="table"></table><button type="button" id="cardClose">Continue</button></div></div>
+<div class="app" id="app">
+  <header class="hud">
+    <div class="pill"><span>Hole</span><b id="hole">1/9</b></div>
+    <div class="pill"><span>Par</span><b id="par">2</b></div>
+    <div class="pill"><span>Strokes</span><b id="strokes">0</b></div>
+    <button type="button" class="quiet" id="pause" aria-label="Pause and scorecard"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  </header>
+  <div class="wrap"><canvas id="c" role="img" aria-label="Mini golf course — drag back from the ball to aim and shoot"></canvas></div>
+  <div class="tip">Pull back from the ball like a slingshot, then let go</div>
+</div>
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle" hidden>
+  <div class="card">
+    <h1 id="ovTitle">Mini golf</h1>
+    <p id="ovText"></p>
+    <p class="hint" id="ovHint"></p>
+    <table id="table"></table>
+    <p class="hint" id="ovBest" hidden></p>
+    <button type="button" class="btn primary" id="play">Tee off</button>
+    <button type="button" class="btn" id="restart" hidden>Restart round</button>
+  </div>
+</div>
+<div id="toastHost" role="status" aria-live="polite"></div>
 <script>
 (function () {
   // The round in progress (hole and strokes per hole) and best totals are saved.
@@ -55,17 +129,24 @@
   var R = 2.2, CUP = 3.4, $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
-  var round = read(KEY, null); if (!round || !Array.isArray(round.scores) || round.scores.length !== HOLES.length) round = { hole: 0, scores: HOLES.map(function () { return null; }), strokes: 0 };
+  function fresh() { return { hole: 0, scores: HOLES.map(function () { return null; }), strokes: 0 }; }
+  function allDone() { return round.scores.every(function (s) { return s != null; }); }
+  var round = read(KEY, null); if (!round || !Array.isArray(round.scores) || round.scores.length !== HOLES.length) round = fresh();
+  if (!(round.hole >= 0 && round.hole < HOLES.length)) round.hole = 0;
+  // Reopened between sinking a putt and tapping Next hole: carry on at the first hole without a score.
+  if (round.scores[round.hole] != null && !allDone()) { round.hole = round.scores.indexOf(null); round.strokes = 0; }
   var best = read(BEST, null);
   var c = $('c'), ctx = c.getContext('2d'), scale = 1, dpr = 1, ball, vel = { x: 0, y: 0 }, last = { x: 0, y: 0 }, aim = null, sinking = 0, moving = false;
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-  function resize() { var wrap = c.parentNode, w = Math.min(wrap.clientWidth - 4, (wrap.clientHeight - 4) * 100 / 160, 460); scale = w / 100; dpr = Math.min(2, devicePixelRatio || 1); c.style.width = w + 'px'; c.style.height = w * 1.6 + 'px'; c.width = w * dpr; c.height = w * 1.6 * dpr; }
+  function resize() { var wrap = c.parentNode, w = Math.min(wrap.clientWidth - 28, (wrap.clientHeight - 4) * 100 / 160, 460); scale = w / 100; dpr = Math.min(2, devicePixelRatio || 1); c.style.width = w + 'px'; c.style.height = w * 1.6 + 'px'; c.width = w * dpr; c.height = w * 1.6 * dpr; }
   function H() { return HOLES[round.hole]; }
   function place() { var h = H(); ball = { x: h.ball[0], y: h.ball[1] }; last = { x: ball.x, y: ball.y }; vel = { x: 0, y: 0 }; sinking = 0; moving = false; hud(); }
-  function hud() { $('hole').textContent = 'Hole ' + (round.hole + 1) + ' of ' + HOLES.length; $('strokes').textContent = 'Par ' + H().par + ' · ' + round.strokes + ' stroke' + (round.strokes === 1 ? '' : 's'); }
+  function hud() { $('hole').textContent = (round.hole + 1) + '/' + HOLES.length; $('par').textContent = H().par; $('strokes').textContent = round.strokes; }
   function inRect(p, r, pad) { return p.x > r[0] - pad && p.x < r[0] + r[2] + pad && p.y > r[1] - pad && p.y < r[1] + r[3] + pad; }
+  // The ball holds still while the overlay shows or the page is hidden.
+  function paused() { return !overlay.hidden || document.hidden; }
   function step() {
-    var h = H(); if (!moving) return;
+    var h = H(); if (!moving || paused()) return;
     var sand = (h.sand || []).some(function (r) { return inRect(ball, r, 0); });
     var sub = 4; for (var s = 0; s < sub; s++) {
       ball.x += vel.x / sub; ball.y += vel.y / sub;
@@ -84,8 +165,8 @@
   }
   var flash = 0;
   function holed() {
-    round.scores[round.hole] = round.strokes; round.strokes = 0; var done = round.scores.every(function (s) { return s != null; });
-    save(); showCard(done ? 'final' : 'hole');
+    round.scores[round.hole] = round.strokes; round.strokes = 0;
+    save(); hud(); showCard(allDone() ? 'final' : 'hole');
   }
   function save() { write(KEY, round); }
   function draw() {
@@ -100,8 +181,13 @@
     ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(h.cup[0], h.cup[1], CUP, 0, 7); ctx.fill();
     ctx.strokeStyle = '#eee'; ctx.lineWidth = .6; ctx.beginPath(); ctx.moveTo(h.cup[0], h.cup[1]); ctx.lineTo(h.cup[0], h.cup[1] - 14); ctx.stroke(); ctx.fillStyle = '#e03131'; ctx.beginPath(); ctx.moveTo(h.cup[0], h.cup[1] - 14); ctx.lineTo(h.cup[0] + 7, h.cup[1] - 11.5); ctx.lineTo(h.cup[0], h.cup[1] - 9); ctx.fill();
     if (aim && !moving) {
-      var dx = aim.x0 - aim.x, dy = aim.y0 - aim.y, p = Math.min(1, Math.hypot(dx, dy) / 40);
-      ctx.setLineDash([1.5, 1.5]); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(ball.x, ball.y); ctx.lineTo(ball.x + dx / Math.max(1, Math.hypot(dx, dy)) * p * 45, ball.y + dy / Math.max(1, Math.hypot(dx, dy)) * p * 45); ctx.stroke(); ctx.setLineDash([]);
+      var dx = aim.x0 - aim.x, dy = aim.y0 - aim.y, p = Math.min(1, Math.hypot(dx, dy) / 40), n = Math.max(1, Math.hypot(dx, dy));
+      var ex = ball.x + dx / n * p * 45, ey = ball.y + dy / n * p * 45;
+      // Aim line: white dashes on a dark band, so it reads on light and dark grass alike.
+      ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ball.x, ball.y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.setLineDash([1.5, 1.5]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(ball.x, ball.y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+      // Power meter on a dark track.
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(ball.x - 6.4, ball.y + 4.6, 12.8, 2.2);
       ctx.fillStyle = 'hsl(' + (120 - p * 120) + ',80%,50%)'; ctx.fillRect(ball.x - 6, ball.y + 5, 12 * p, 1.4);
     }
     var br = sinking ? R * Math.max(0, 1 - sinking / 12) : R; if (sinking) sinking++;
@@ -110,25 +196,91 @@
   function roundRect(r, rad) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(r[0], r[1], r[2], r[3], rad); else ctx.rect(r[0], r[1], r[2], r[3]); ctx.fill(); }
   function loop() { step(); draw(); requestAnimationFrame(loop); }
   function toCourse(e) { var b = c.getBoundingClientRect(); return { x: (e.clientX - b.left) / scale, y: (e.clientY - b.top) / scale }; }
-  c.addEventListener('pointerdown', function (e) { if (moving || sinking || !$('card').hidden) return; var p = toCourse(e); aim = { x0: p.x, y0: p.y, x: p.x, y: p.y }; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointerdown', function (e) { if (moving || sinking || !overlay.hidden) return; var p = toCourse(e); aim = { x0: p.x, y0: p.y, x: p.x, y: p.y }; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', function (e) { if (!aim) return; var p = toCourse(e); aim.x = p.x; aim.y = p.y; });
   c.addEventListener('pointerup', function () { if (!aim) return; var dx = aim.x0 - aim.x, dy = aim.y0 - aim.y, d = Math.hypot(dx, dy); aim = null; if (d < 3) return; var p = Math.min(1, d / 40) * 4.2; last = { x: ball.x, y: ball.y }; vel = { x: dx / d * p, y: dy / d * p }; moving = true; round.strokes++; save(); hud(); if (navigator.vibrate) navigator.vibrate(10); });
   c.addEventListener('pointercancel', function () { aim = null; });
-  function showCard(kind) {
+
+  // One card for start, pause, hole done and round done: only the words change.
+  var overlay = $('overlay'), app = $('app'), overlayTimer = 0, cardKind = 'start';
+  function scorecard() {
     var t = $('table'); t.textContent = ''; var hr = document.createElement('tr'), pr = document.createElement('tr'), sr = document.createElement('tr');
     hr.innerHTML = '<th>Hole</th>'; pr.innerHTML = '<th>Par</th>'; sr.innerHTML = '<th>You</th>';
     var tot = 0, par = 0; HOLES.forEach(function (h, i) { hr.innerHTML += '<th>' + (i + 1) + '</th>'; pr.innerHTML += '<td>' + h.par + '</td>'; var s = round.scores[i]; sr.innerHTML += '<td>' + (s == null ? '·' : s === 1 ? '⛳' : s) + '</td>'; if (s != null) { tot += s; par += h.par; } });
-    var diff = tot - par; hr.innerHTML += '<th>Σ</th>'; pr.innerHTML += '<td>' + HOLES.reduce(function (a, h) { return a + h.par; }, 0) + '</td>'; sr.innerHTML += '<td><b>' + tot + '</b></td>'; t.append(hr, pr, sr);
-    var last = round.scores[round.hole], names = { '-2': 'Eagle! 🦅', '-1': 'Birdie! 🐦', '0': 'Par ✓', '1': 'Bogey', '2': 'Double bogey' };
-    if (kind === 'hole') { $('cardTitle').textContent = last === 1 ? 'Hole in one! ⛳' : (names[last - H().par] || '+' + (last - H().par)) + ' — ' + last + ' strokes'; $('cardClose').textContent = 'Next hole'; }
-    else if (kind === 'final') { var isBest = best == null || tot < best; if (isBest) { best = tot; write(BEST, best); } $('cardTitle').textContent = 'Round done: ' + tot + ' (' + (diff > 0 ? '+' : '') + diff + ')' + (isBest ? ' · new best!' : ' · best ' + best); $('cardClose').textContent = 'Play again'; }
-    else { $('cardTitle').textContent = 'Scorecard' + (best != null ? ' · best ' + best : ''); $('cardClose').textContent = 'Continue'; }
-    $('cardClose').onclick = function () { $('card').hidden = true; if (kind === 'hole') { round.hole++; save(); place(); } else if (kind === 'final') { round = { hole: 0, scores: HOLES.map(function () { return null; }), strokes: 0 }; save(); place(); } };
-    $('card').hidden = false;
+    hr.innerHTML += '<th>Σ</th>'; pr.innerHTML += '<td>' + HOLES.reduce(function (a, h) { return a + h.par; }, 0) + '</td>'; sr.innerHTML += '<td><b>' + tot + '</b></td>'; t.append(hr, pr, sr);
+    return { tot: tot, diff: tot - par };
   }
-  $('cardBtn').addEventListener('click', function () { showCard('view'); });
+  function showCard(kind, first) {
+    cardKind = kind; aim = null;
+    var sc = scorecard(), started = round.strokes > 0 || round.scores.some(function (s) { return s != null; });
+    var title = 'Mini golf', text = '', hint = '', btn = 'Tee off', bestLine = best != null ? 'Best round: ' + best : '';
+    if (kind === 'start') {
+      if (started) { title = 'Hole ' + (round.hole + 1) + ' of ' + HOLES.length; text = 'Your round is waiting.'; btn = 'Continue'; }
+      else text = HOLES.length + ' holes. Sink each one in as few strokes as you can.';
+      hint = 'Pull back from the ball like a slingshot, then let go.';
+    } else if (kind === 'pause') {
+      title = 'Paused'; text = 'Hole ' + (round.hole + 1) + ' of ' + HOLES.length + ' · ' + round.strokes + ' stroke' + (round.strokes === 1 ? '' : 's') + ' so far'; btn = 'Resume';
+    } else if (kind === 'hole') {
+      var lastScore = round.scores[round.hole], names = { '-2': 'Eagle! 🦅', '-1': 'Birdie! 🐦', '0': 'Par ✓', '1': 'Bogey', '2': 'Double bogey' };
+      title = lastScore === 1 ? 'Hole in one! ⛳' : (names[lastScore - H().par] || '+' + (lastScore - H().par));
+      text = lastScore + ' stroke' + (lastScore === 1 ? '' : 's') + ' on hole ' + (round.hole + 1) + ' (par ' + H().par + ')'; btn = 'Next hole';
+    } else if (kind === 'final') {
+      var isBest = best == null || sc.tot < best; if (isBest) { best = sc.tot; write(BEST, best); }
+      title = 'Round done'; text = sc.tot + ' strokes (' + (sc.diff > 0 ? '+' : '') + sc.diff + ')' + (isBest ? ' · new best!' : '');
+      bestLine = isBest ? '' : 'Best round: ' + best; btn = 'Play again';
+    }
+    $('ovTitle').textContent = title; $('ovText').textContent = text; $('ovText').hidden = !text;
+    $('ovHint').textContent = hint; $('ovHint').hidden = !hint;
+    $('table').hidden = kind === 'start' && !started;
+    $('ovBest').textContent = bestLine; $('ovBest').hidden = !bestLine;
+    $('play').textContent = btn;
+    $('restart').hidden = !((kind === 'start' || kind === 'pause') && started);
+    openOverlay(kind === 'start' || (kind === 'final' && first));
+  }
+  function openOverlay(noFocus) {
+    clearTimeout(overlayTimer);
+    var wasHidden = overlay.hidden;
+    overlay.classList.remove('out'); if (wasHidden) overlay.classList.add('in'); overlay.hidden = false; app.inert = true;
+    if (!noFocus) $('play').focus();
+  }
+  function closeOverlay() {
+    if (overlay.hidden) return;
+    clearTimeout(overlayTimer); app.inert = false;
+    overlay.classList.remove('in'); overlay.classList.add('out');
+    overlayTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 160);
+  }
+  $('play').addEventListener('click', function () {
+    if (cardKind === 'hole') { round.hole++; save(); place(); }
+    else if (cardKind === 'final') { round = fresh(); save(); place(); }
+    closeOverlay();
+    if (cardKind === 'pause') $('pause').focus();
+  });
+  // Restarting the round acts at once and offers Undo.
+  $('restart').addEventListener('click', function () {
+    var before = JSON.parse(JSON.stringify(round));
+    round = fresh(); save(); place(); closeOverlay();
+    toast('Round restarted', function () { round = before; save(); place(); });
+  });
+  $('pause').addEventListener('click', function () { showCard('pause'); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !overlay.hidden && document.activeElement === document.body) { e.preventDefault(); $('play').click(); }
+    else if (e.key === 'Escape' && !overlay.hidden && (cardKind === 'pause' || cardKind === 'start')) { e.preventDefault(); $('play').click(); }
+    else if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && overlay.hidden && !sinking) { e.preventDefault(); showCard('pause'); }
+  });
+
+  var toastTimer = 0;
+  function toast(msg, undo) {
+    var host = $('toastHost'); clearTimeout(toastTimer); host.textContent = '';
+    var el = document.createElement('div'); el.className = 'toast'; var s = document.createElement('span'); s.textContent = msg; el.appendChild(s);
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.addEventListener('click', function () { undo(); hide(); }); el.appendChild(b); }
+    host.appendChild(el);
+    function hide() { clearTimeout(toastTimer); el.classList.add('out'); setTimeout(function () { if (el.parentNode) el.remove(); }, 160); }
+    toastTimer = setTimeout(hide, undo ? 6000 : 4000);
+  }
+
   addEventListener('resize', resize);
   resize(); place(); loop();
+  showCard(allDone() ? 'final' : 'start', true);
 })();
 </script>
 </body>
