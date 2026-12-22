@@ -8,46 +8,121 @@
 <meta name="jones:category" content="games">
 <title>Solitaire</title>
 <style>
-  :root { color-scheme: light dark; --felt: #2f7d4f; --felt2: #256a42; --ink: #f4f7f2; --card: #fffdf8; --red: #c9302c; --black: #1d1f22; --back1: #2b4c8c; --back2: #3d63ad; --slot: rgba(255,255,255,.18); --sel: #ffd43b; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --felt: #123522; --felt2: #0c2818; --ink: #dfe9e1; --card: #e9e6de; --red: #b3261e; --black: #15171a; --back1: #1f3566; --back2: #2c4a8a; --slot: rgba(255,255,255,.12); --sel: #fcc419; }
+  /* Chrome tokens first, then the table's own colours (felt, card faces, suits, card backs). */
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f0e6; --surface: #fffdf8; --fg: #1d1f22; --muted: #5a6158; --border: #d8d3c4; --accent: #256a42; --on-accent: #ffffff;
+    --felt: #2f7d4f; --felt-edge: #256a42; --felt-ink: #f4f7f2; --hud: rgba(0, 0, 0, .24); --hud-border: rgba(255, 255, 255, .24);
+    --slot: rgba(255, 255, 255, .18); --slot-ink: rgba(255, 255, 255, .68); --gold: #ffd43b; --on-gold: #222222;
+    --card: #fffdf8; --suit-red: #c9302c; --suit-black: #1d1f22; --back1: #2b4c8c; --back2: #3d63ad;
+    --shadow: 0 12px 36px rgba(0, 0, 0, .35); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: Georgia, "Iowan Old Style", serif;
   }
-  :root[data-relic-color-scheme="dark"] { --felt: #123522; --felt2: #0c2818; --ink: #dfe9e1; --card: #e9e6de; --red: #b3261e; --black: #15171a; --back1: #1f3566; --back2: #2c4a8a; --slot: rgba(255,255,255,.12); --sel: #fcc419; }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0f1a13; --surface: #18261d; --fg: #e6efe7; --muted: #a5b6a9; --border: #31463a; --accent: #86d9a5; --on-accent: #0c2818;
+      --felt: #123522; --felt-edge: #0c2818; --felt-ink: #dfe9e1; --hud-border: rgba(255, 255, 255, .2);
+      --slot: rgba(255, 255, 255, .12); --slot-ink: rgba(255, 255, 255, .5); --gold: #fcc419;
+      --card: #e9e6de; --suit-red: #b3261e; --suit-black: #15171a; --back1: #1f3566; --back2: #2c4a8a;
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0f1a13; --surface: #18261d; --fg: #e6efe7; --muted: #a5b6a9; --border: #31463a; --accent: #86d9a5; --on-accent: #0c2818;
+    --felt: #123522; --felt-edge: #0c2818; --felt-ink: #dfe9e1; --hud-border: rgba(255, 255, 255, .2);
+    --slot: rgba(255, 255, 255, .12); --slot-ink: rgba(255, 255, 255, .5); --gold: #fcc419;
+    --card: #e9e6de; --suit-red: #b3261e; --suit-black: #15171a; --back1: #1f3566; --back2: #2c4a8a;
+  }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; }
-  body { background: radial-gradient(ellipse at 50% 20%, var(--felt), var(--felt2)); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 8px 6px; }
-  header .info { flex: 1; font-variant-numeric: tabular-nums; opacity: .9; }
-  header button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 9px; min-height: 36px; padding: 0 10px; }
-  header button:disabled { opacity: .4; }
-  #auto { background: var(--sel); color: #222; border-color: var(--sel); }
-  #board { position: relative; flex: 1; margin: 0 auto; width: 100%; max-width: 640px; }
-  .slot { position: absolute; border-radius: 7%; border: 2px dashed var(--slot); display: grid; place-items: center; color: var(--slot); font-size: 22px; }
-  .card { position: absolute; border-radius: 7% / 5%; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: left .18s, top .18s; cursor: pointer; overflow: hidden; }
-  .card.red { color: var(--red); } .card.black { color: var(--black); }
-  .card .c { position: absolute; left: 6%; top: 3%; font-weight: 700; line-height: 1; text-align: center; }
+  html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+  body { height: 100vh; height: 100dvh; background: radial-gradient(ellipse at 50% 20%, var(--felt), var(--felt-edge)); color: var(--felt-ink); font: 16px/1.4 var(--font); overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: flex; flex-direction: column; }
+  button { font: inherit; margin: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* On the felt the green accent would vanish, so the ring there is the table's gold. */
+  .hud :focus-visible, #board :focus-visible { outline-color: var(--gold); }
+
+  /* HUD */
+  .hud { flex: none; display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
+  .stats { flex: 1; min-width: 0; display: flex; gap: 14px; padding-left: 4px; overflow: hidden; }
+  .stat { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+  .stat span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+  .stat b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hud button { flex: none; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--hud-border); background: var(--hud); color: var(--felt-ink); font-size: 15px; font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .hud button:active, .btn:active { transform: scale(.97); }
+  .hud button:disabled { opacity: .5; pointer-events: none; }
+  .hud #auto { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+  @media (max-width: 359px) { .hud { gap: 6px; } .hud button { padding: 0 7px; font-size: 13px; } .stats { gap: 6px; padding-left: 0; } .stat span { letter-spacing: 0; } }
+
+  /* The table */
+  #board { position: relative; flex: 1; min-height: 0; margin: 0 auto; width: 100%; max-width: 640px; }
+  .slot { position: absolute; border-radius: 7%; border: 2px dashed var(--slot); display: grid; place-items: center; color: var(--slot-ink); font-size: 24px; }
+  .card { position: absolute; border-radius: 7% / 5%; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); overflow: hidden; }
+  .card[role="button"], .slot[role="button"] { cursor: pointer; }
+  .card:focus-visible { outline-offset: -2px; outline-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .4); }
+  .card.moving { transition: transform var(--dur) var(--ease-move); }
+  .card.red { color: var(--suit-red); } .card.black { color: var(--suit-black); }
+  .card .c { position: absolute; left: 6%; top: 3%; font-weight: 700; line-height: 1; text-align: center; white-space: nowrap; letter-spacing: -.04em; }
   .card .c i { font-style: normal; margin-left: 1px; }
-  .card .c { white-space: nowrap; letter-spacing: -.04em; }
   .card .big { position: absolute; right: 8%; bottom: 6%; line-height: 1; }
   .card.down { background: repeating-linear-gradient(45deg, var(--back1) 0 6px, var(--back2) 6px 12px); border: 3px solid var(--card); }
   .card.down > * { display: none; }
-  .card.sel { box-shadow: 0 0 0 3px var(--sel), 0 4px 10px rgba(0,0,0,.4); }
   .card.hint { animation: nudge .6s 2; }
-  .win { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 50; }
-  .win div { background: var(--card); color: var(--black); border-radius: 16px; padding: 22px 26px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
-  .win h2 { margin: 0 0 6px; font: 700 28px Georgia, serif; }
-  .win button { margin-top: 14px; font: 700 15px -apple-system, sans-serif; color: #fff; background: #2f7d4f; border: 0; border-radius: 12px; min-height: 46px; padding: 0 22px; }
-  .foot { text-align: center; font-size: 12px; opacity: .7; padding: 4px 8px max(8px, env(safe-area-inset-bottom)); }
-  button:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+  .card.faded { animation: fade var(--dur) var(--ease-out); }
+  .foot { flex: none; text-align: center; font-size: 13px; padding: 4px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+
+  /* Dialogs: the new-game question and the win card */
+  dialog { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); user-select: none; -webkit-user-select: none; animation: dlg-in var(--dur) var(--ease-out); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing { animation: dlg-out 150ms var(--ease-in) forwards; }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; line-height: 1.2; }
+  dialog p { margin: 0; }
+  dialog .sub { margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .btn { height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); }
+  .win { max-width: 320px; text-align: center; padding: 22px 18px 18px; }
+  .win h2 { font: 700 22px/1.2 var(--heading-font); }
+  .win .btn { width: 100%; height: 48px; margin-top: 16px; }
+
   @keyframes nudge { 50% { transform: translateY(-8px); } }
+  @keyframes blink { 50% { opacity: .45; } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes dlg-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes dlg-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog { animation-name: fade; }
+    dialog.closing { animation-name: fade-out; }
+    .card.hint { animation-name: blink; }
+    .card.moving { transition: none; }
+    .hud button:active, .btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<header><span class="info" id="info"></span><button type="button" id="auto" hidden>Auto-finish</button><button type="button" id="hintBtn">Hint</button><button type="button" id="undo">Undo</button><button type="button" id="newBtn">New</button></header>
-<div id="board" aria-label="Solitaire table"></div>
+<div class="hud">
+  <div class="stats"><div class="stat"><span>Time</span><b id="time">0:00</b></div><div class="stat"><span>Moves</span><b id="moves">0</b></div></div>
+  <button type="button" id="auto" hidden>Auto-finish</button><button type="button" id="hintBtn">Hint</button><button type="button" id="undo">Undo</button><button type="button" id="newBtn">New</button>
+</div>
+<div id="board" role="group" aria-label="Solitaire table"></div>
 <div class="foot">Tap a card to move it · tap the deck to draw</div>
-<div class="win" id="win" hidden><div><h2>You won! 🎉</h2><div id="winText"></div><button type="button" id="again">Deal again</button></div></div>
+<dialog id="ask" aria-labelledby="askTitle">
+  <h2 id="askTitle">Deal a new game?</h2>
+  <p>The game on the table ends and counts as played.</p>
+  <div class="actions"><button type="button" class="btn" id="askNo">Keep playing</button><button type="button" class="btn primary" id="askYes">Deal new game</button></div>
+</dialog>
+<dialog id="win" class="win" aria-labelledby="winTitle">
+  <h2 id="winTitle">You won! 🎉</h2>
+  <p id="winText"></p>
+  <p class="sub" id="winBest"></p>
+  <button type="button" class="btn primary" id="again">Deal again</button>
+</dialog>
 <script>
 (function () {
   // Game in progress is one key; lifetime stats another.
@@ -89,22 +164,27 @@
     }
     return false;
   }
-  function after() { g.moves++; flipTops(); save(); render(); check(); return true; }
+  function after() { g.moves++; flipTops(); save(); render(true); check(); return true; }
   function draw() {
     snap();
     if (g.stock.length) g.waste.push(~g.stock.pop());
     else if (g.waste.length) { g.stock = g.waste.reverse().map(function (x) { return ~x; }); g.waste = []; }
     else { history.pop(); return; }
-    g.moves++; save(); render();
+    g.moves++; save(); render(true);
   }
+  var dry = false; // true while Hint tries moves out, so a trial move can never count as a win
   function check() {
+    if (dry) return;
     var total = g.found.reduce(function (a, f) { return a + f.length; }, 0);
     if (total === 52 && !g.done) {
       g.done = true; if (!g.counted) { g.counted = true; stats.played++; } stats.won++; if (!stats.best || g.secs < stats.best) stats.best = g.secs; write(STATS, stats); save();
       $('winText').textContent = g.moves + ' moves in ' + fmt(g.secs) + ' · ' + stats.won + ' win' + (stats.won === 1 ? '' : 's') + ' of ' + stats.played + ' games';
-      setTimeout(function () { $('win').hidden = false; }, 500);
+      $('winBest').textContent = stats.best === g.secs ? 'Your best time yet' : 'Best time ' + fmt(stats.best);
+      setTimeout(function () { if (g.done && !$('ask').open) openDlg($('win'), $('newBtn')); }, 500);
     }
-    $('auto').hidden = g.done || g.stock.length > 0 || g.waste.length > 0 || g.tab.some(function (t) { return t.some(function (x) { return !up(x); }); });
+    // Auto-finish takes Hint's place while it is on offer, so the row keeps its width.
+    var auto = !(g.done || g.stock.length > 0 || g.waste.length > 0 || g.tab.some(function (t) { return t.some(function (x) { return !up(x); }); }));
+    if (auto === $('auto').hidden) { var had = document.activeElement; $('auto').hidden = !auto; $('hintBtn').hidden = auto; if (had === $('auto') || had === $('hintBtn')) (auto ? $('auto') : $('hintBtn')).focus(); }
   }
   function fmt(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
@@ -116,15 +196,24 @@
     el.className = 'card ' + (red(real) ? 'red' : 'black') + (up(c) ? '' : ' down');
     el.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + W + 'px;height:' + H + 'px;z-index:' + z + ';font-size:' + (W * .26) + 'px';
     if (up(c)) { el.innerHTML = '<div class="c"><span></span><i></i></div><div class="big"></div>'; el.querySelector('span').textContent = RANKS[rank(c)]; el.querySelector('i').textContent = SUITS[suit(c)]; el.querySelector('.big').textContent = SUITS[suit(c)]; el.querySelector('.big').style.fontSize = (W * .5) + 'px'; el.setAttribute('aria-label', RANKS[rank(c)] + ' of ' + ['spades', 'hearts', 'diamonds', 'clubs'][suit(c)]); }
-    else el.setAttribute('aria-label', 'Face-down card');
-    el.setAttribute('role', 'button');
+    else el.setAttribute('aria-label', meta.kind === 'stock' ? 'Deck: draw a card' : 'Face-down card');
+    // Only cards a tap can act on are buttons (and reachable with Tab); the rest are pictures.
+    var live = meta.kind === 'stock' || (up(c) && meta.top !== 0);
+    el.setAttribute('role', live ? 'button' : 'img'); if (live) el.tabIndex = 0;
+    el.dataset.c = real;
     Object.keys(meta).forEach(function (k) { el.dataset[k] = meta[k]; });
     board.append(el); return el;
   }
-  function slotEl(x, y, label, meta) { var s = document.createElement('div'); s.className = 'slot'; s.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + W + 'px;height:' + H + 'px'; s.textContent = label; Object.keys(meta).forEach(function (k) { s.dataset[k] = meta[k]; }); board.append(s); }
-  function render() {
+  function slotEl(x, y, label, meta) { var s = document.createElement('div'); s.className = 'slot'; s.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + W + 'px;height:' + H + 'px'; s.textContent = label; Object.keys(meta).forEach(function (k) { s.dataset[k] = meta[k]; }); board.append(s); return s; }
+  var still = matchMedia('(prefers-reduced-motion: reduce)');
+  // The table is rebuilt on every change. With `moved`, cards that changed place
+  // glide there from where they were (or fade in, under reduced motion).
+  function render(moved) {
+    var was = {}, act = document.activeElement, focus = act && board.contains(act) ? (act.dataset.kind === 'stock' ? '[data-kind="stock"]' : '.card[data-c="' + act.dataset.c + '"]') : null;
+    if (moved) board.querySelectorAll('.card').forEach(function (el) { was[el.dataset.c] = [parseFloat(el.style.left), parseFloat(el.style.top)]; });
     layout(); board.textContent = ''; var top = GAP;
-    slotEl(colX(0), top, g.waste.length ? '' : '↻', { kind: 'stock' });
+    var deck = slotEl(colX(0), top, g.waste.length ? '↻' : '', { kind: 'stock' });
+    if (!g.stock.length && g.waste.length) { deck.setAttribute('role', 'button'); deck.tabIndex = 0; deck.setAttribute('aria-label', 'Turn the waste pile over'); }
     if (g.stock.length) cardEl(g.stock[g.stock.length - 1], colX(0), top, 1, { kind: 'stock' });
     var ws = g.waste.slice(-3); ws.forEach(function (c, i) { cardEl(c, colX(1) + i * W * .22, top, 2 + i, { kind: 'waste', idx: g.waste.length - ws.length + i, top: i === ws.length - 1 ? 1 : 0 }); });
     g.found.forEach(function (f, i) { slotEl(colX(3 + i), top, SUITS[i], { kind: 'found', i: i }); if (f.length) cardEl(f[f.length - 1], colX(3 + i), top, 2, { kind: 'found', i: i, idx: f.length - 1 }); });
@@ -135,10 +224,29 @@
       var need = downs * dO + Math.max(0, ups - 1) * uO + H; if (need > avail && ups > 1) uO = Math.max(H * .15, (avail - H - downs * dO) / (ups - 1));
       var y = ty; t.forEach(function (c, j) { cardEl(c, colX(i), y, 10 + j, { kind: 'tab', i: i, idx: j }); y += up(c) ? uO : dO; });
     });
-    $('info').textContent = fmt(g.secs) + ' · ' + g.moves + ' moves';
+    if (moved) {
+      var fly = [];
+      board.querySelectorAll('.card').forEach(function (el) {
+        var o = was[el.dataset.c]; if (!o) return; var dx = o[0] - parseFloat(el.style.left), dy = o[1] - parseFloat(el.style.top);
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        if (still.matches) { el.classList.add('faded'); return; }
+        el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; el.dataset.z = el.style.zIndex; el.style.zIndex = 200 + (+el.style.zIndex); fly.push(el);
+      });
+      if (fly.length) {
+        void board.offsetWidth;
+        fly.forEach(function (el) { el.classList.add('moving'); el.style.transform = ''; });
+        setTimeout(function () { fly.forEach(function (el) { el.classList.remove('moving'); el.style.zIndex = el.dataset.z; }); }, 240);
+      }
+    }
+    if (focus) { var f = board.querySelector(focus + '[tabindex]') || board.querySelector('[data-kind="stock"][tabindex]'); if (f) f.focus({ preventScroll: true }); }
+    showInfo();
     $('undo').disabled = !history.length;
     check();
   }
+  function showInfo() { $('time').textContent = fmt(g.secs); $('moves').textContent = g.moves; }
+  board.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
+  });
   board.addEventListener('click', function (e) {
     var el = e.target.closest('.card, .slot'); if (!el || g.done) return; var d = el.dataset;
     if (d.kind === 'stock') return draw();
@@ -147,24 +255,40 @@
     if (d.kind === 'tab' && el.classList.contains('card')) { if (!moveFrom({ kind: 'tab', i: +d.i }, +d.idx)) shake(el); }
   });
   function shake(el) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); if (navigator.vibrate) navigator.vibrate(20); }
-  $('undo').addEventListener('click', function () { var h = history.pop(); if (!h) return; g = JSON.parse(h); save(); render(); });
-  function newGame() { if (!g.counted && g.moves > 0) { stats.played++; write(STATS, stats); } $('win').hidden = true; deal(); render(); }
-  $('newBtn').addEventListener('click', function () { if (g.done || g.moves === 0 || confirm('Deal a new game?')) newGame(); });
+  $('undo').addEventListener('click', function () { var h = history.pop(); if (!h) return; g = JSON.parse(h); save(); render(true); if (this.disabled) $('newBtn').focus(); });
+  // Dialogs animate out before they close; focus goes back to the button that asked.
+  function openDlg(d, from) { if (d.open) return; d.classList.remove('closing'); d.from = from; d.showModal(); }
+  function closeDlg(d) {
+    if (!d.open || d.classList.contains('closing')) return;
+    var done = function () { if (!d.classList.contains('closing')) return; d.classList.remove('closing'); d.close(); if (d.from && !d.from.hidden) d.from.focus(); };
+    d.classList.add('closing'); d.addEventListener('animationend', done, { once: true }); setTimeout(done, 220);
+  }
+  [$('ask'), $('win')].forEach(function (d) {
+    d.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(d); });
+    d.addEventListener('click', function (e) {
+      if (e.target !== d) return; var r = d.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDlg(d);
+    });
+  });
+  function newGame() { if (!g.counted && g.moves > 0) { stats.played++; write(STATS, stats); } closeDlg($('ask')); closeDlg($('win')); deal(); render(); }
+  $('newBtn').addEventListener('click', function () { if (g.done || g.moves === 0) newGame(); else { openDlg($('ask'), this); $('askNo').focus(); } });
+  $('askNo').addEventListener('click', function () { closeDlg($('ask')); });
+  $('askYes').addEventListener('click', newGame);
   $('again').addEventListener('click', newGame);
   $('hintBtn').addEventListener('click', function () {
     // Tries every face-up card on a dry run and highlights the first that can move.
     var saved = JSON.stringify(g), hist = history.length, found = null;
     var cands = []; if (g.waste.length) cands.push([{ kind: 'waste' }, g.waste.length - 1, '[data-kind="waste"][data-top="1"]']);
     g.tab.forEach(function (t, i) { t.forEach(function (c, j) { if (up(c)) cands.push([{ kind: 'tab', i: i }, j, '.card[data-kind="tab"][data-i="' + i + '"][data-idx="' + j + '"]']); }); });
-    var realRender = render; render = function () {};
+    var realRender = render; render = function () {}; dry = true;
     for (var k = 0; k < cands.length && !found; k++) { if (moveFrom(cands[k][0], cands[k][1])) found = cands[k][2]; g = JSON.parse(saved); history.length = hist; }
-    render = realRender; save(); render();
+    render = realRender; dry = false; save(); render();
     if (found) shake(board.querySelector(found)); else if (g.stock.length || g.waste.length) shake(board.querySelector('[data-kind="stock"]'));
   });
   $('auto').addEventListener('click', function () {
     (function step() { for (var i = 0; i < 7; i++) { var t = g.tab[i]; if (t.length && canFound(t[t.length - 1])) { moveFrom({ kind: 'tab', i: i }, t.length - 1); return setTimeout(step, 90); } } })();
   });
-  setInterval(function () { if (document.hidden || g.done || !g.moves) return; g.secs++; if (g.secs % 10 === 0) save(); $('info').textContent = fmt(g.secs) + ' · ' + g.moves + ' moves'; }, 1000);
+  setInterval(function () { if (document.hidden || g.done || !g.moves) return; g.secs++; if (g.secs % 10 === 0) save(); showInfo(); }, 1000);
   document.addEventListener('visibilitychange', save);
   addEventListener('resize', function () { render(); });
   addEventListener('storage', function (e) { if (e.key === GAME) { var n = read(GAME, null); if (valid(n)) { g = n; history = []; render(); } } if (e.key === STATS) stats = read(STATS, stats) || stats; });

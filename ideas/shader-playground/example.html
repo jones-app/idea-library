@@ -8,46 +8,88 @@
 <meta name="jones:category" content="motion">
 <title>Aurora Shader</title>
 <style>
-  :root { color-scheme: light dark; --panel: rgba(255,255,255,.82); --fg: #10202c; --muted: #4f6272; --line: rgba(16,32,44,.15); --accent: #0f7ea3; }
+  :root { color-scheme: light dark; --bg: #f3e6dc; --surface: rgba(255,255,255,.88); --fg: #10202c; --muted: #46596a; --border: rgba(16,32,44,.22); --accent: #0b6c8d; --shadow: 0 6px 24px rgba(16,32,44,.18); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --panel: rgba(6,14,22,.78); --fg: #e4f3fa; --muted: #93aebd; --line: rgba(228,243,250,.16); --accent: #5fd0f0; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #02070d; --surface: rgba(6,14,22,.86); --fg: #e4f3fa; --muted: #a3bbc8; --border: rgba(228,243,250,.22); --accent: #5fd0f0; --shadow: 0 6px 24px rgba(0,0,0,.5); }
   }
-  :root[data-relic-color-scheme="dark"] { --panel: rgba(6,14,22,.78); --fg: #e4f3fa; --muted: #93aebd; --line: rgba(228,243,250,.16); --accent: #5fd0f0; }
-  html, body { margin: 0; height: 100%; background: #02070d; overflow: hidden; }
-  @media (prefers-color-scheme: light) { :root:not([data-relic-color-scheme="dark"]) body { background: #f3e6dc; } }
-  :root[data-relic-color-scheme="light"] body { background: #f3e6dc; }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
-  .panel { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-  .panel summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-weight: 600; }
-  .panel summary::-webkit-details-marker { display: none; }
-  .panel summary::after { content: '▴'; color: var(--muted); }
-  .panel[open] summary::after { content: '▾'; }
-  .controls { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 10px; }
-  label { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 10px; color: var(--muted); }
-  input[type="range"] { accent-color: var(--accent); width: 100%; }
-  output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
-  .palettes { display: flex; gap: 6px; flex-wrap: wrap; }
-  .palettes button { flex: 1; min-height: 38px; border-radius: 10px; border: 1px solid var(--line); color: #fff; font: inherit; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
-  .palettes button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
-  .row { display: flex; gap: 8px; }
-  .row button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; }
-  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .fallback { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; color: #cde; font: 16px -apple-system, sans-serif; text-align: center; padding: 24px; }
+  :root[data-relic-color-scheme="dark"] { --bg: #02070d; --surface: rgba(6,14,22,.86); --fg: #e4f3fa; --muted: #a3bbc8; --border: rgba(228,243,250,.22); --accent: #5fd0f0; --shadow: 0 6px 24px rgba(0,0,0,.5); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); }
+  /* --bg is the scene's own ground: the dusk sky by day, the night sky in the dark. */
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; overscroll-behavior: none; touch-action: manipulation; font: 16px/1.4 var(--font); -webkit-text-size-adjust: 100%; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
+  .dock { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; pointer-events: none; -webkit-user-select: none; user-select: none; }
+  .dock[hidden] { display: none; }
+  .panel { pointer-events: auto; box-sizing: border-box; width: 100%; max-width: 380px; max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; color: var(--fg); margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn { box-sizing: border-box; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .icon-btn { width: 44px; padding: 0; flex: none; display: grid; place-items: center; }
+  .icon-btn svg, .toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  #pause .i-play, #pause.is-paused .i-pause { display: none; }
+  #pause.is-paused .i-play { display: block; }
+  /* The title row folds the panel; as a full-width row it dims when pressed. */
+  .toggle { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: 10px; background: none; font-weight: 600; text-align: left; transition: opacity var(--dur-fast) var(--ease-out); }
+  .toggle:active { opacity: .6; }
+  .toggle svg { flex: none; color: var(--muted); transition: transform var(--dur) var(--ease-out); }
+  .toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .controls { padding: 8px 4px 4px; display: flex; flex-direction: column; gap: 8px; animation: fade var(--dur) var(--ease-out); }
+  .controls[hidden] { display: none; }
+  .field { display: grid; grid-template-columns: 52px minmax(0, 1fr) 38px; align-items: center; gap: 10px; min-height: 36px; font-size: 13px; }
+  .field label { color: var(--muted); }
+  input[type="range"] { accent-color: var(--accent); width: 100%; height: 36px; margin: 0; }
+  output { text-align: right; font-variant-numeric: tabular-nums; }
+  .palettes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .palettes .btn { padding: 6px 2px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .swatch { height: 12px; margin: 0 4px; border-radius: 999px; }
+  .palettes .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .wide { width: 100%; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .panel button:focus-visible, .panel input:focus-visible { outline-offset: -2px; }
+  .toast { pointer-events: auto; display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 0 6px 0 16px; min-height: 44px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); animation: rise var(--dur) var(--ease-out); }
+  .toast button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -6px; }
+  .toast.leaving { animation: sink 150ms var(--ease-in) forwards; }
+  .fallback { position: fixed; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  .fallback[hidden] { display: none; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fadeout { to { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes sink { to { opacity: 0; transform: translateY(8px); } }
+  @media (max-width: 359px) { .palettes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation-name: fade; }
+    .toast.leaving { animation-name: fadeout; }
+    .btn:active { transform: none; }
+    .toggle svg { transition: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="Animated aurora made with a WebGL shader. Drag to push the light around."></canvas>
-<div class="fallback" id="fallback">This device could not start WebGL, so the aurora can’t be drawn here.</div>
-<details class="panel" id="panel">
-  <summary>Aurora controls</summary>
-  <div class="controls">
-    <label>Speed<input type="range" id="speed" min="0" max="2" step="0.05" value="0.6"><output id="speedOut"></output></label>
-    <label>Scale<input type="range" id="scale" min="0.5" max="3" step="0.05" value="1.4"><output id="scaleOut"></output></label>
-    <label>Glow<input type="range" id="glow" min="0.2" max="2" step="0.05" value="1"><output id="glowOut"></output></label>
-    <div class="palettes" role="group" aria-label="Palette" id="palettes"></div>
-    <div class="row"><button type="button" id="pause">Pause</button><button type="button" id="reset">Reset</button></div>
-  </div>
-</details>
+<canvas id="gl" role="img" aria-label="Animated aurora made with a WebGL shader. Drag to push the light around."></canvas>
+<p class="fallback" id="fallback" hidden>This device could not start WebGL, so the aurora can’t be drawn here.</p>
+<div class="dock" id="dock">
+  <div id="live" role="status"></div>
+  <section class="panel" id="panel" aria-label="Aurora controls">
+    <div class="bar">
+      <button type="button" class="btn icon-btn" id="pause" aria-label="Pause animation">
+        <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg>
+        <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l8.5-5.5z"/></svg>
+      </button>
+      <button type="button" class="toggle" id="toggle" aria-expanded="false" aria-controls="controls">
+        <span>Aurora controls</span>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12.5l5-5 5 5"/></svg>
+      </button>
+    </div>
+    <div class="controls" id="controls" hidden>
+      <div class="field"><label for="speed">Speed</label><input type="range" id="speed" min="0" max="2" step="0.05" value="0.6"><output id="speedOut" for="speed"></output></div>
+      <div class="field"><label for="scale">Scale</label><input type="range" id="scale" min="0.5" max="3" step="0.05" value="1.4"><output id="scaleOut" for="scale"></output></div>
+      <div class="field"><label for="glow">Glow</label><input type="range" id="glow" min="0.2" max="2" step="0.05" value="1"><output id="glowOut" for="glow"></output></div>
+      <div class="palettes" role="group" aria-label="Palette" id="palettes"></div>
+      <button type="button" class="btn wide" id="reset">Reset</button>
+    </div>
+  </section>
+</div>
 <script id="vs" type="x-shader/x-vertex">
 attribute vec2 p;
 void main() { gl_Position = vec4(p, 0.0, 1.0); }
@@ -122,21 +164,26 @@ void main() {
     'Synthwave': [[1.0, 0.1, 0.8], [0.2, 0.9, 1.0], [0.5, 0.1, 1.0]],
     'Forest': [[0.3, 1.0, 0.4], [0.7, 1.0, 0.3], [0.1, 0.6, 0.5]],
   };
-  var KEY = 'aurora-shader:settings';
+  var KEY = 'aurora-shader:settings', PANEL = 'aurora-shader:panel';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('gl'), gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false });
-  if (!gl) { $('fallback').style.display = 'flex'; $('panel').hidden = true; return; }
+  function noGL() { $('fallback').hidden = false; $('dock').hidden = true; canvas.hidden = true; }
+  if (!gl) { noGL(); return; }
   var defaults = { speed: 0.6, scale: 1.4, glow: 1, palette: 'Deep ocean' };
-  var s = defaults;
+  var s = Object.assign({}, defaults);
   try { s = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY))); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!PALETTES[s.palette]) s.palette = defaults.palette;
   function save() { try { var json = JSON.stringify(s); if (localStorage.getItem(KEY) !== json) localStorage.setItem(KEY, json); } catch (e) {} }
 
   function compile(type, src) { var sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; }
   var prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, $('vs').textContent));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, $('fs').textContent));
-  gl.linkProgram(prog); gl.useProgram(prog);
+  try {
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, $('vs').textContent));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, $('fs').textContent));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) { noGL(); return; }
+  gl.useProgram(prog);
   var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
@@ -156,8 +203,34 @@ void main() {
 
   var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var paused = reduced, time = 0, last = performance.now();
-  function setPaused(v) { paused = v; $('pause').textContent = paused ? 'Play' : 'Pause'; }
+  function setPaused(v) { paused = v; $('pause').classList.toggle('is-paused', paused); $('pause').setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation'); }
   setPaused(paused);
+
+  // The panel opens upward from its title row and remembers whether it was open.
+  function setOpen(v, keep) {
+    $('controls').hidden = !v; $('toggle').setAttribute('aria-expanded', String(v));
+    if (keep) { try { localStorage.setItem(PANEL, JSON.stringify({ open: v })); } catch (e) {} }
+  }
+  var wasOpen = false;
+  try { var saved = JSON.parse(localStorage.getItem(PANEL)); wasOpen = !!(saved && saved.open === true); } catch (e) {}
+  setOpen(wasOpen, false);
+  $('toggle').addEventListener('click', function () { setOpen($('controls').hidden, true); });
+
+  var toastTimer = 0;
+  function hideToast() {
+    var el = $('live').firstChild; clearTimeout(toastTimer);
+    if (!el || el.classList.contains('leaving')) return;
+    var done = function () { if (el.parentNode) el.remove(); };
+    el.classList.add('leaving'); el.addEventListener('animationend', done); setTimeout(done, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('live').textContent = '';
+    var el = document.createElement('div'), label = document.createElement('span'), b = document.createElement('button');
+    el.className = 'toast'; label.textContent = text; b.type = 'button'; b.textContent = 'Undo';
+    b.addEventListener('click', function () { undo(); hideToast(); if (!$('controls').hidden) $('reset').focus(); });
+    el.append(label, b); $('live').append(el);
+    toastTimer = setTimeout(hideToast, 7000);
+  }
 
   function sync() {
     ['speed', 'scale', 'glow'].forEach(function (k) { $(k).value = s[k]; $(k + 'Out').textContent = Number(s[k]).toFixed(2); });
@@ -165,17 +238,31 @@ void main() {
   }
   Object.keys(PALETTES).forEach(function (name) {
     var b = document.createElement('button'), c = PALETTES[name];
-    b.type = 'button'; b.dataset.name = name; b.textContent = name;
-    b.style.background = 'linear-gradient(90deg,' + c.map(function (v) { return 'rgb(' + v.map(function (x) { return Math.round(x * 255); }).join(',') + ')'; }).join(',') + ')';
+    var sw = document.createElement('span'), label = document.createElement('span');
+    b.type = 'button'; b.className = 'btn'; b.dataset.name = name; label.textContent = name; sw.className = 'swatch';
+    sw.style.background = 'linear-gradient(90deg,' + c.map(function (v) { return 'rgb(' + v.map(function (x) { return Math.round(x * 255); }).join(',') + ')'; }).join(',') + ')';
+    b.append(sw, label);
     b.addEventListener('click', function () { s.palette = name; save(); sync(); });
     $('palettes').append(b);
   });
   ['speed', 'scale', 'glow'].forEach(function (k) { $(k).addEventListener('input', function () { s[k] = Number($(k).value); save(); sync(); }); });
   $('pause').addEventListener('click', function () { setPaused(!paused); });
-  $('reset').addEventListener('click', function () { s = Object.assign({}, defaults); save(); sync(); });
+  $('reset').addEventListener('click', function () {
+    var before = s;
+    if (Object.keys(defaults).every(function (k) { return s[k] === defaults[k]; })) return;
+    s = Object.assign({}, defaults); save(); sync();
+    toast('Settings reset', function () { s = before; save(); sync(); });
+  });
   sync();
 
+  // The loop stops while the page is hidden and picks up where it left off.
+  var raf = 0;
+  function run() { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); run(); }
+  });
   function frame(now) {
+    raf = 0;
     var dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (!paused) time += dt * s.speed;
     touch[0] += (target[0] - touch[0]) * 0.08; touch[1] += (target[1] - touch[1]) * 0.08;
@@ -185,9 +272,9 @@ void main() {
     gl.uniform3fv(u.c1, c[0]); gl.uniform3fv(u.c2, c[1]); gl.uniform3fv(u.c3, c[2]);
     lightMix += ((isDark() ? 0 : 1) - lightMix) * 0.08; gl.uniform1f(u.light, lightMix);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    requestAnimationFrame(frame);
+    run();
   }
-  requestAnimationFrame(frame);
+  run();
 })();
 </script>
 </body>
