@@ -8,84 +8,232 @@
 <meta name="jones:category" content="learning">
 <title>Tiny Code Playground</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f3f4f6; --panel: #ffffff; --ink: #1c1f26; --muted: #6b7280; --line: #e2e5ea; --code: #fbfbfc; --accent: #7048e8; --err: #e03131; --hl-s: #2b8a3e; --hl-n: #c2410c; --hl-a: #1864ab; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0e0f13; --panel: #16181e; --ink: #e6e8ee; --muted: #8e94a3; --line: #262a33; --code: #111318; --accent: #9775fa; --err: #ff8787; --hl-s: #8ce99a; --hl-n: #ffa94d; --hl-a: #74c0fc; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f7; --surface: #ffffff; --fg: #1c1f26; --muted: #5d6270; --border: #dfe1e7;
+    --accent: #6741d9; --on-accent: #ffffff; --warn: #8a5a00; --danger: #b92525; --on-danger: #ffffff;
+    /* The editor's own ground, the preview's page and the syntax colours (each 4.5:1 or more on --code). */
+    --code: #fbfbfd; --preview: #ffffff; --hl-s: #247a35; --hl-n: #c2410c; --hl-a: #1864ab;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0e0f13; --panel: #16181e; --ink: #e6e8ee; --muted: #8e94a3; --line: #262a33; --code: #111318; --accent: #9775fa; --err: #ff8787; --hl-s: #8ce99a; --hl-n: #ffa94d; --hl-a: #74c0fc; }
+  :root, ::backdrop {
+    --scrim: rgba(16, 12, 32, .45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0e0f13; --surface: #16181e; --fg: #e6e8ee; --muted: #9096a5; --border: #2a2e38;
+      --accent: #9775fa; --on-accent: #14092e; --warn: #f2b84b; --danger: #ff8787; --on-danger: #2b0808;
+      --code: #111318; --hl-s: #8ce99a; --hl-n: #ffa94d; --hl-a: #74c0fc;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+    :root:not([data-relic-color-scheme="light"]), :root:not([data-relic-color-scheme="light"]) ::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0e0f13; --surface: #16181e; --fg: #e6e8ee; --muted: #9096a5; --border: #2a2e38;
+    --accent: #9775fa; --on-accent: #14092e; --warn: #f2b84b; --danger: #ff8787; --on-danger: #2b0808;
+    --code: #111318; --hl-s: #8ce99a; --hl-n: #ffa94d; --hl-a: #74c0fc;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  :root[data-relic-color-scheme="dark"], :root[data-relic-color-scheme="dark"] ::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
   html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 8px; flex-wrap: wrap; }
-  h1 { margin: 0; font-size: 18px; flex: 1; }
-  /* The project picker and the buttons beside it share one height. */
-  select, .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; height: 40px; padding: 0 12px; }
-  select { font-size: 16px; text-overflow: ellipsis; min-width: 0; }
-  h1 { white-space: nowrap; }
-  @media (max-width: 520px) { header h1 { flex-basis: 100%; } header select { flex: 1; } }
-  .bar .btn { height: 34px; padding: 0 10px; font-size: 13px; } .bar .btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .work { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
-  @media (max-width: 720px) { .work { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
-  .pane { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .tabs { display: flex; border-bottom: 1px solid var(--line); }
-  .tabs button { flex: 1; font: 600 13px ui-monospace, Menlo, monospace; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; min-height: 40px; }
-  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-  .edwrap { position: relative; flex: 1; min-height: 0; background: var(--code); }
-  .edwrap textarea, .edwrap pre { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; border: 0; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding: 12px; tab-size: 2; white-space: pre; overflow: auto; letter-spacing: 0; }
-  @media (max-width: 720px) { .edwrap textarea, .edwrap pre { font-size: 16px; } }
-  .edwrap pre { color: var(--ink); pointer-events: none; overflow: hidden; }
-  .edwrap textarea { resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--ink); -webkit-text-fill-color: transparent; }
-  .edwrap textarea::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
-  .edwrap .c { color: var(--muted); font-style: italic; } .edwrap .s { color: var(--hl-s); } .edwrap .k { color: var(--accent); } .edwrap .n { color: var(--hl-n); } .edwrap .a { color: var(--hl-a); }
-  iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
-  .pane.nologs .console { display: none; }
-  .work.wide { grid-template-columns: 1fr; grid-template-rows: 1fr; } .work.wide > .pane:first-child { display: none; }
-  .console { flex: none; height: 30%; max-height: 160px; min-height: 72px; overflow: auto; border-top: 1px solid var(--line); font: 12px/1.5 ui-monospace, Menlo, monospace; padding: 6px 10px; background: var(--code); }
-  .console div { white-space: pre-wrap; overflow-wrap: anywhere; } .console .error { color: var(--err); } .console .muted { color: var(--muted); }
-  .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  label.auto { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: -5px 0; cursor: pointer; } label.auto input { width: 18px; height: 18px; margin: 0; }
-  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  body { background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; }
+  h1, h2, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Page header: title and the data menu, with the project picker beside them (under them on a phone). */
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left)); }
+  .head h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .proj { display: flex; gap: 8px; min-width: 0; flex: 0 1 420px; }
+  @media (max-width: 720px) { .proj { order: 3; flex: 1 1 100%; } }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); white-space: nowrap; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.icon { width: 44px; min-width: 44px; padding: 0; }
+  .btn.quiet { width: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .pane .btn:not(.primary), dialog .btn:not(.primary):not(.quiet) { background: var(--bg); }
+  .btn svg { flex: none; }
+  /* Full-width rows in the data menu dim when pressed instead of scaling. */
+  .btn.menu { width: 100%; justify-content: flex-start; transition: opacity var(--dur-fast) var(--ease-out); }
+  .btn.menu:active { transform: none; opacity: .6; }
+
+  /* Fields: the project picker */
+  select { min-width: 0; flex: 1; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background-color: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); text-overflow: ellipsis; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* In-page dialogs (see ask() in the script). */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
-  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
-  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
-  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
-  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
-  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
-  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+
+  /* Work area: editor and preview side by side, stacked on a phone. */
+  .work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  @media (max-width: 720px) { .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+  .work.wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); } .work.wide > .pane:first-child { display: none; }
+  .pane { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: border-color var(--dur-fast) var(--ease-out); }
+  /* The editor shows focus with the card's own border, not a ring that flashes around the code as you type. */
+  .pane.ed:focus-within { border-color: var(--accent); }
+
+  /* Segmented control: HTML / CSS / JS, with one pill that slides to the chosen file. */
+  .segwrap { padding: 8px; border-bottom: 1px solid var(--border); }
+  .seg { --i: 2; position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); transform: translateX(calc(var(--i) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; height: 34px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px/1 var(--mono); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-selected="true"] { color: var(--fg); }
+
+  /* Editor: a highlighted copy of the code sits behind the transparent textarea. */
+  .edwrap { position: relative; flex: 1; min-height: 0; background: var(--code); }
+  .edwrap.swap { animation: fade var(--dur) var(--ease-out); }
+  .edwrap textarea, .edwrap pre { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; border: 0; font: 400 16px/1.55 var(--mono); padding: 12px 14px; tab-size: 2; white-space: pre; overflow: auto; letter-spacing: 0; }
+  .edwrap pre { color: var(--fg); pointer-events: none; overflow: hidden; }
+  .edwrap textarea { resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--fg); -webkit-text-fill-color: transparent; }
+  .edwrap textarea:focus-visible { outline: none; }
+  .edwrap textarea::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  .edwrap .c { color: var(--muted); font-style: italic; } .edwrap .s { color: var(--hl-s); } .edwrap .k { color: var(--accent); } .edwrap .n { color: var(--hl-n); } .edwrap .a { color: var(--hl-a); }
+  /* Keyboard hint, only where there is a keyboard. */
+  .hint { display: none; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .hint kbd { font: 600 12px var(--mono); }
+  @media (hover: hover) and (pointer: fine) { .hint { display: block; } }
+
+  /* Preview: toolbar, sandboxed page and console. */
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--border); }
+  .bar .label { display: none; padding-left: 4px; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  @media (min-width: 440px) { .bar .label { display: block; } }
+  .bar .run { margin-left: auto; }
+  label.auto { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; font-size: 16px; color: var(--fg); cursor: pointer; white-space: nowrap; }
+  label.auto input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); flex: none; }
+  iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--preview); }
+  iframe:focus-visible { outline-offset: -2px; }
+  .pane.nologs .console { display: none; }
+  .console { flex: none; height: 30%; max-height: 160px; min-height: 72px; overflow: auto; border-top: 1px solid var(--border); font: 13px/1.5 var(--mono); padding: 6px 0; background: var(--code); }
+  .console div { padding: 2px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .console .muted { color: var(--muted); }
+  /* Errors and warnings carry a mark and a tint as well as their colour. */
+  .console .error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--code)); }
+  .console .warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--code)); }
+  .console .error::before { content: "✕ Error  "; font-weight: 700; }
+  .console .warn::before { content: "⚠ Warning  "; font-weight: 700; }
+
+  /* Dialogs and the data sheet */
+  dialog { padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  .ask { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin: auto; overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
+  .ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
+  .ask form { display: grid; gap: 12px; padding: 18px; }
+  .ask h2 { font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  .ask p { color: var(--muted); overflow-wrap: anywhere; }
+  .ask label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .ask input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
+  .ask .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  .sheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); margin: auto auto 0; border-radius: var(--radius) var(--radius) 0 0; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet .top { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+  .sheet .top h2 { flex: 1; min-width: 0; font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  .sheet .body { display: flex; flex-direction: column; gap: 8px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .sheet .body .note { font-size: 13px; color: var(--muted); }
+  @media (min-width: 600px) { .sheet { margin: auto; border-radius: var(--radius); animation-name: pop; } .sheet.closing { animation-name: pop-out; } }
+
+  /* Toast with Undo */
+  .toast { position: fixed; left: 50%; bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px)); z-index: 10; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 32px); min-height: 44px; padding: 4px 4px 4px 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); transform: translateX(-50%); animation: toast-in var(--dur) var(--ease-out); }
+  .toast.leaving { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { overflow-wrap: anywhere; }
+  .toast button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--bg); font: 700 13px/1 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .ask, .sheet, .toast { animation-name: fade !important; }
+    .ask.closing, .sheet.closing, .toast.leaving { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+    .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
-<header><h1>⌨️ Playground</h1><select id="project" aria-label="Project"></select><button type="button" class="btn" id="newP">New</button><button type="button" class="btn" id="dl">Save .html</button></header>
+<header class="head">
+  <h1>⌨️ Playground</h1>
+  <div class="proj"><select id="project" aria-label="Project"></select><button type="button" class="btn" id="newP">New</button></div>
+  <button type="button" class="btn icon" id="menuBtn" aria-label="Project menu" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
+</header>
 <div class="work">
-  <section class="pane"><div class="tabs" role="tablist"><button type="button" role="tab" data-t="html">HTML</button><button type="button" role="tab" data-t="css">CSS</button><button type="button" role="tab" data-t="js">JS</button></div><div class="edwrap"><pre id="hl" aria-hidden="true"></pre><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Code editor"></textarea></div></section>
-  <section class="pane" id="outPane"><div class="bar"><span>Preview</span><button type="button" class="btn" id="wide" aria-pressed="false">⤢ Expand</button><button type="button" class="btn" id="logs" aria-pressed="true">Logs</button><label class="auto"><input type="checkbox" id="auto" checked> Auto-run</label><button type="button" class="btn primary" id="run">▶ Run</button></div><iframe id="out" sandbox="allow-scripts" title="Preview"></iframe><div class="console" id="console" aria-live="polite"></div></section>
+  <section class="pane ed" aria-label="Code">
+    <div class="segwrap"><div class="seg tabs" role="tablist" aria-label="File"><button type="button" role="tab" id="tab-html" data-t="html" aria-controls="ed">HTML</button><button type="button" role="tab" id="tab-css" data-t="css" aria-controls="ed">CSS</button><button type="button" role="tab" id="tab-js" data-t="js" aria-controls="ed">JS</button></div></div>
+    <div class="edwrap" id="edwrap"><pre id="hl" aria-hidden="true"></pre><textarea id="ed" role="tabpanel" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="Code editor" aria-describedby="edHint"></textarea></div>
+    <p class="hint" id="edHint"><kbd>Tab</kbd> indents · <kbd>Esc</kbd> then <kbd>Tab</kbd> moves on · <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd> runs</p>
+  </section>
+  <section class="pane" id="outPane" aria-label="Preview">
+    <div class="bar">
+      <span class="label">Preview</span>
+      <button type="button" class="btn icon" id="wide" aria-pressed="false" aria-label="Expand preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="wideIcon" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+      <button type="button" class="btn" id="logs" aria-pressed="true">Logs</button>
+      <label class="auto"><input type="checkbox" id="auto" checked> Auto-run</label>
+      <button type="button" class="btn primary run" id="run"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Run</button>
+    </div>
+    <iframe id="out" sandbox="allow-scripts" title="Preview"></iframe>
+    <div class="console" id="console" role="log" aria-live="polite" aria-label="Console"></div>
+  </section>
 </div>
+<dialog class="sheet" id="menu" aria-labelledby="menuTitle">
+  <div class="top"><h2 id="menuTitle">Project</h2><button type="button" class="btn quiet" id="menuClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="body">
+    <button type="button" class="btn menu" id="dl"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Save as .html file</button>
+    <button type="button" class="btn menu danger" id="del"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete this project</button>
+    <p class="note">Deleting offers Undo for a few seconds.</p>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
 <script>
 (function () {
+  // Dialogs animate out before they close; focus goes back to whatever opened them.
+  function shut(d, then) {
+    if (d.classList.contains('closing') || !d.open) return;
+    d.classList.add('closing');
+    var done = false, fin = function () { if (done) return; done = true; d.classList.remove('closing'); d.close(); if (then) then(); };
+    d.addEventListener('animationend', function h(e) { if (e.target === d) { d.removeEventListener('animationend', h); fin(); } });
+    setTimeout(fin, 260);
+  }
+  function opened(d) { var from = document.activeElement; d.addEventListener('close', function () { if (from && from.isConnected && from.focus && !d.keepFocus) from.focus(); }, { once: true }); }
   // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
   // and a blocked confirm returns false, which made buttons that ask first look dead.
-  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
+  // ask({ text, body, label, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
   // value is given; cancel: false shows a single button.
   function ask(o) {
     return new Promise(function (done) {
-      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
-      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
-      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
-      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
-      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      var d = document.createElement('dialog'), f = document.createElement('form'), h = document.createElement('h2'), row = document.createElement('div'), field = null, ok = false;
+      d.className = 'ask'; h.textContent = o.text; row.className = 'actions'; f.append(h);
+      if (o.body) { var p = document.createElement('p'); p.textContent = o.body; f.append(p); }
+      if (o.value != null) { var lab = document.createElement('label'); field = document.createElement('input'); field.value = o.value; field.autocomplete = 'off'; field.maxLength = 40; lab.append(o.label || 'Name', field); f.append(lab); }
+      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { shut(d); }); row.append(no); }
+      var yes = document.createElement('button'); yes.type = 'submit'; yes.className = 'btn primary'; yes.textContent = o.ok || 'OK'; row.append(yes);
       f.append(row); d.append(f);
-      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
-      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
-      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+      f.addEventListener('submit', function (e) { e.preventDefault(); ok = true; shut(d); });
+      d.addEventListener('cancel', function (e) { e.preventDefault(); shut(d); });
+      d.addEventListener('click', function (e) { if (e.target === d) shut(d); });
+      d.addEventListener('close', function () { d.remove(); done(field ? (ok ? field.value : null) : ok); });
+      document.body.append(d); opened(d); d.showModal(); if (field) field.select(); else (no || yes).focus();
     });
   }
   // Each project is its own key ("playground:proj:<id>") holding its HTML,
@@ -97,10 +245,17 @@
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   function projects() { try { return Object.keys(localStorage).filter(function (k) { return k.indexOf(PRE) === 0 && k.slice(-11) !== ':unreadable'; }).map(function (k) { var v = read(k, null); return v && typeof v.html === 'string' ? Object.assign({ k: k }, v) : null; }).filter(Boolean).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }); } catch (e) { return []; } }
   if (!projects().length) write(PRE + 'sample', Object.assign({ at: Date.now() }, SAMPLE));
-  var key = read(CUR, null); if (!key || !localStorage.getItem(key)) key = projects()[0].k;
+  var key = read(CUR, null); if (!key || !localStorage.getItem(key)) key = (projects()[0] || { k: PRE + 'sample' }).k;
   var proj = read(key, SAMPLE), tab = 'js';
   function fillPicker() { var p = $('project'), mine = document.createElement('optgroup'), ex = document.createElement('optgroup'); p.textContent = ''; mine.label = 'Your projects'; ex.label = 'Start from an example'; projects().forEach(function (x) { var o = document.createElement('option'); o.value = x.k; o.textContent = x.name; mine.append(o); }); EXAMPLES.forEach(function (x, i) { var o = document.createElement('option'); o.value = 'ex:' + i; o.textContent = x.name; ex.append(o); }); p.append(mine, ex); p.value = key; }
-  function showTab(t) { tab = t; document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.t === t); }); $('ed').value = proj[t] || ''; $('ed').scrollTop = 0; paint(); }
+  var TABS = ['html', 'css', 'js'];
+  function showTab(t, fade) {
+    tab = t; $('ed').setAttribute('aria-labelledby', 'tab-' + t);
+    document.querySelectorAll('.tabs button').forEach(function (b) { var on = b.dataset.t === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+    document.querySelector('.seg').style.setProperty('--i', TABS.indexOf(t));
+    $('ed').value = proj[t] || ''; $('ed').scrollTop = 0; paint();
+    if (fade) { var w = $('edwrap'); w.classList.remove('swap'); void w.offsetWidth; w.classList.add('swap'); }
+  }
   function save() { proj.at = Date.now(); var size = (proj.html + proj.css + proj.js).length; if (size > MAX) { log('error', 'Project is too large to save (' + size + ' characters, limit ' + MAX + ').'); return; } write(key, proj); }
   function log(kind, text) { var d = document.createElement('div'); d.className = kind; d.textContent = text; $('console').append(d); while ($('console').children.length > 60) $('console').firstChild.remove(); $('console').scrollTop = 1e9; }
   function doc() {
@@ -114,17 +269,29 @@
     try { new Function(proj.js); } catch (e) { if (e instanceof SyntaxError) { log('error', 'SyntaxError: ' + e.message); return; } }
     $('out').srcdoc = doc();
   }
-  addEventListener('message', function (e) { if (e.source !== $('out').contentWindow || !e.data || !e.data.pg) return; log(e.data.k === 'error' ? 'error' : e.data.k === 'warn' ? 'error' : '', String(e.data.m).slice(0, 2000)); });
+  addEventListener('message', function (e) { if (e.source !== $('out').contentWindow || !e.data || !e.data.pg) return; log(e.data.k === 'error' ? 'error' : e.data.k === 'warn' ? 'warn' : '', String(e.data.m).slice(0, 2000)); });
   var t = 0;
   $('ed').addEventListener('input', function () { proj[tab] = $('ed').value; save(); if ($('auto').checked) { clearTimeout(t); t = setTimeout(run, 600); } });
-  $('ed').addEventListener('keydown', function (e) { if (e.key === 'Tab') { e.preventDefault(); var ta = e.target, s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
-  document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
+  // Tab indents. Escape, then Tab, lets keyboard users leave the editor as usual.
+  var escaped = false;
+  $('ed').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { escaped = true; return; }
+    if (e.key === 'Tab') { if (escaped) { escaped = false; return; } e.preventDefault(); var ta = e.target, s = ta.selectionStart; ta.setRangeText('  ', s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); return; }
+    if (e.key !== 'Shift') escaped = false;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+  $('ed').addEventListener('blur', function () { escaped = false; });
+  document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.dataset.t !== tab) showTab(b.dataset.t, true); });
+  document.querySelector('.tabs').addEventListener('keydown', function (e) {
+    var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+    e.preventDefault(); var n = TABS[(TABS.indexOf(tab) + d + 3) % 3]; showTab(n, true); $('tab-' + n).focus();
+  });
   $('run').addEventListener('click', run);
   $('auto').addEventListener('change', function () { try { localStorage.setItem('playground:auto', $('auto').checked ? '1' : '0'); } catch (e) {} });
   try { if (localStorage.getItem('playground:auto') === '0') $('auto').checked = false; } catch (e) {}
   $('project').addEventListener('change', function () { var v = $('project').value; if (v.indexOf('ex:') === 0) { var src = EXAMPLES[+v.slice(3)]; if (src) startFrom(src, src.name); return; } key = v; proj = read(key, proj); write(CUR, key); showTab(tab); run(); });
-  $('newP').addEventListener('click', function () { ask({ text: 'Name your project', value: 'Untitled', ok: 'Create' }).then(function (n) { if (!n || !n.trim()) return; tab = 'html'; startFrom({ html: '<h1>Hello!</h1>', css: 'body { font-family: system-ui; }', js: "console.log('ready');" }, n.trim()); }); });
-  $('dl').addEventListener('click', function () { var a = document.createElement('a'); a.href = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + proj.name.replace(/</g, '') + '</title><style>' + proj.css + '</style></head><body>' + proj.html + '<script>' + proj.js + '<\/script></body></html>'); a.download = proj.name.replace(/[^\w]+/g, '-').toLowerCase() + '.html'; document.body.append(a); a.click(); a.remove(); });
+  $('newP').addEventListener('click', function () { ask({ text: 'New project', label: 'Project name', value: 'Untitled', ok: 'Create' }).then(function (n) { if (!n || !n.trim()) return; tab = 'html'; startFrom({ html: '<h1>Hello!</h1>', css: 'body { font-family: system-ui; }', js: "console.log('ready');" }, n.trim()); }); });
+  $('dl').addEventListener('click', function () { var a = document.createElement('a'); a.href = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + proj.name.replace(/</g, '') + '</title><style>' + proj.css + '</style></head><body>' + proj.html + '<script>' + proj.js + '<\/script></body></html>'); a.download = proj.name.replace(/[^\w]+/g, '-').toLowerCase() + '.html'; document.body.append(a); a.click(); a.remove(); shut($('menu')); });
   addEventListener('storage', function (e) { if (e.key === key && document.activeElement !== $('ed')) { proj = read(key, proj); showTab(tab); run(); } else if (e.key && e.key.indexOf(PRE) === 0) fillPicker(); });
   // ---------- Syntax colours ----------
   // A highlighted copy of the code sits behind the transparent textarea and scrolls with it.
@@ -154,15 +321,52 @@
     { name: 'CSS animation', html: '<div class="sun"></div>\n<div class="planet"><div class="moon"></div></div>', css: 'body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0b1026; }\n.sun { position: absolute; width: 70px; height: 70px; border-radius: 50%; background: radial-gradient(#fff3bf, #fab005); box-shadow: 0 0 40px #fab005; }\n.planet { position: absolute; width: 220px; height: 220px; border-radius: 50%; animation: spin 8s linear infinite; }\n.planet::before { content: ""; position: absolute; top: -12px; left: 50%; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #4dabf7; }\n.moon { position: absolute; top: -26px; left: 50%; width: 52px; height: 52px; margin-left: -26px; border-radius: 50%; animation: spin 2s linear infinite; }\n.moon::before { content: ""; position: absolute; top: 0; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #dee2e6; }\n@keyframes spin { to { transform: rotate(360deg); } }', js: "// Pure CSS — try changing the 8s and 2s durations.\nconsole.log('Orbiting…');" },
     { name: 'Clock', html: '<div id="time"></div>\n<div id="date"></div>', css: 'body { margin: 0; height: 100vh; display: grid; place-content: center; text-align: center; font-family: ui-monospace, Menlo, monospace; background: #111; color: #69db7c; }\n#time { font-size: 18vw; }\n#date { font-size: 5vw; color: #8ce99a99; }', js: "function tick() {\n  const now = new Date();\n  document.getElementById('time').textContent = now.toLocaleTimeString();\n  document.getElementById('date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });\n}\ntick();\nsetInterval(tick, 1000);" }];
   function startFrom(src, name) {
-    if (projects().length >= 30) { ask({ cancel: false, text: 'You have 30 projects — delete one first.' }); fillPicker(); return; }
+    if (projects().length >= 30) { ask({ cancel: false, text: 'You have 30 projects', body: 'Delete one from the ⋯ menu first, then try again.', ok: 'Close' }); fillPicker(); return; }
     key = PRE + Date.now().toString(36); proj = { name: name.slice(0, 40), html: src.html, css: src.css, js: src.js, at: Date.now() };
     write(key, proj); write(CUR, key); fillPicker(); showTab(tab); run();
   }
 
+  // ---------- Project menu: save as a file, delete with Undo ----------
+  $('menuBtn').addEventListener('click', function () { $('menuTitle').textContent = proj.name || 'Project'; opened($('menu')); $('menu').showModal(); $('menuClose').focus(); });
+  $('menuClose').addEventListener('click', function () { shut($('menu')); });
+  $('menu').addEventListener('cancel', function (e) { e.preventDefault(); shut($('menu')); });
+  $('menu').addEventListener('click', function (e) { if (e.target === $('menu')) shut($('menu')); });
+  var toastT = 0, undoFn = null;
+  function toast(text, undo) {
+    var el = $('toast'); clearTimeout(toastT); undoFn = undo || null;
+    $('toastText').textContent = text; $('toastUndo').hidden = !undo;
+    el.classList.remove('leaving'); el.hidden = false;
+    toastT = setTimeout(hideToast, undo ? 6000 : 4000);
+  }
+  function hideToast() { var el = $('toast'); if (el.hidden) return; el.classList.add('leaving'); undoFn = null; toastT = setTimeout(function () { el.hidden = true; el.classList.remove('leaving'); }, 160); }
+  $('toastUndo').addEventListener('click', function () { var f = undoFn; hideToast(); if (f) f(); });
+  function openKey(k) { key = k; proj = read(key, SAMPLE); write(CUR, key); fillPicker(); showTab(tab); run(); }
+  $('del').addEventListener('click', function () {
+    var gone = key, raw = null, name = proj.name || 'project';
+    try { raw = localStorage.getItem(gone); } catch (e) {}
+    $('menu').keepFocus = true;
+    shut($('menu'), function () {
+      $('menu').keepFocus = false;
+      try { localStorage.removeItem(gone); } catch (e) {}
+      var rest = projects(), blank = null, blankAt = 0;
+      // The last project gives way to an empty one, so there is always something to edit.
+      if (rest.length) openKey(rest[0].k);
+      else { tab = 'html'; startFrom({ html: '<h1>Hello!</h1>', css: 'body { font-family: system-ui; }', js: "console.log('ready');" }, 'Untitled'); blank = key; blankAt = proj.at; }
+      $('menuBtn').focus();
+      toast('Deleted “' + name + '”', function () {
+        if (raw == null) return;
+        try { localStorage.setItem(gone, raw); } catch (e) {}
+        if (blank) { var b = read(blank, null); if (b && b.at === blankAt) try { localStorage.removeItem(blank); } catch (e) {} }
+        openKey(gone);
+      });
+    });
+  });
+
   // ---------- Preview size and logs ----------
   var UI = 'playground:ui', ui = read(UI, {}) || {};
   function layout() {
-    document.querySelector('.work').classList.toggle('wide', !!ui.wide); $('wide').setAttribute('aria-pressed', !!ui.wide); $('wide').textContent = ui.wide ? '⤡ Code' : '⤢ Expand';
+    document.querySelector('.work').classList.toggle('wide', !!ui.wide); $('wide').setAttribute('aria-pressed', !!ui.wide); $('wide').setAttribute('aria-label', ui.wide ? 'Show the code again' : 'Expand preview');
+    $('wideIcon').setAttribute('d', ui.wide ? 'M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7' : 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7');
     $('outPane').classList.toggle('nologs', !!ui.nologs); $('logs').setAttribute('aria-pressed', !ui.nologs);
   }
   $('wide').addEventListener('click', function () { ui.wide = !ui.wide; write(UI, ui); layout(); });
