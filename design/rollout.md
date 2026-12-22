@@ -12,6 +12,7 @@ Notes from the run:
 
 - From thank-you-note on (status "done (Opus trial)"), a batch was run with Opus subagents instead of Fable ones,
   with the same brief and the same verification, to compare.
+- widget-links (aligned earlier) got a follow-up fix after the widget preview showed its layout changing shape: all three sizes are now icon tiles, the page publishes its widget on load, and the embedded snapshot matches what it publishes. The small widget shows four links (was two or three).
 - `design/style-guide.html` was not updated with the pilot rulings (only the
   three Markdown files were in scope); it may still show the older sizes.
 

@@ -8,7 +8,7 @@
 <meta name="jones:category" content="tools">
 <title>Widget Links</title>
 <script type="application/jones-widget+json">
-{"version":1,"accent":"#1C7ED6","blocks":[{"type":"text","sizes":["large"],"text":"Quick links","style":"caption","tone":"muted"},{"type":"actions","sizes":["small"],"shape":"square","items":[{"id":"l1","label":"News","icon":"📰","style":"secondary","op":"open","url":"https://news.ycombinator.com"},{"id":"l2","label":"Weather","icon":"☀️","style":"secondary","op":"open","url":"https://wttr.in"},{"id":"l3","label":"Maps","icon":"🗺️","style":"secondary","op":"open","url":"https://maps.apple.com"}]},{"type":"actions","sizes":["medium"],"shape":"square","items":[{"id":"l1","label":"News","icon":"📰","style":"secondary","op":"open","url":"https://news.ycombinator.com"},{"id":"l2","label":"Weather","icon":"☀️","style":"secondary","op":"open","url":"https://wttr.in"},{"id":"l3","label":"Maps","icon":"🗺️","style":"secondary","op":"open","url":"https://maps.apple.com"},{"id":"l4","label":"Music","icon":"🎵","style":"secondary","op":"open","url":"https://music.youtube.com"}]}]}
+{"version":1,"accent":"#1C7ED6","blocks":[{"type":"text","sizes":["large"],"text":"Quick links","style":"caption","tone":"muted"},{"type":"grid","sizes":["small"],"columns":2,"square":true,"cells":[{"id":"l1","icon":"📰","op":"open","url":"https://news.ycombinator.com","label":"News"},{"id":"l2","icon":"☀️","op":"open","url":"https://wttr.in","label":"Weather"},{"id":"l3","icon":"🗺️","op":"open","url":"https://maps.apple.com","label":"Maps"},{"id":"l4","icon":"🎵","op":"open","url":"https://music.youtube.com","label":"Music"}]},{"type":"grid","sizes":["medium"],"columns":4,"cells":[{"id":"l1","icon":"📰","op":"open","url":"https://news.ycombinator.com","label":"News"},{"id":"l2","icon":"☀️","op":"open","url":"https://wttr.in","label":"Weather"},{"id":"l3","icon":"🗺️","op":"open","url":"https://maps.apple.com","label":"Maps"},{"id":"l4","icon":"🎵","op":"open","url":"https://music.youtube.com","label":"Music"}]},{"type":"grid","sizes":["large"],"columns":3,"cells":[{"id":"l1","icon":"📰","op":"open","url":"https://news.ycombinator.com","label":"News"},{"id":"l2","icon":"☀️","op":"open","url":"https://wttr.in","label":"Weather"},{"id":"l3","icon":"🗺️","op":"open","url":"https://maps.apple.com","label":"Maps"},{"id":"l4","icon":"🎵","op":"open","url":"https://music.youtube.com","label":"Music"}]},{"type":"actions","sizes":["large"],"items":[{"id":"edit","label":"Edit links","icon":"plus","style":"secondary","op":"open"}]}]}
 </script>
 <style>
   :root {
@@ -476,50 +476,17 @@
       blocks.push({ type: 'text', sizes: ['large'], text: state.title.trim(), style: 'caption', tone: 'muted' });
     }
 
-    // Small: labelled pill buttons when labels are on, or up to 3 square icon buttons when off
-    blocks.push({
-      type: 'actions',
-      sizes: ['small'],
-      shape: showLabels ? 'pill' : 'square',
-      items: links.slice(0, showLabels ? 2 : 3).map(function (l) {
-        return { id: l.id, label: l.label, icon: iconFor(l.icon), style: 'secondary', op: 'open', url: l.url };
-      })
-    });
-
-    // Medium: labelled pill buttons (up to 3) or square icon tiles (up to 4) when <= 4 links, or a 4-column grid for 5..8 links
-    if (links.length <= 4) {
-      blocks.push({
-        type: 'actions',
-        sizes: ['medium'],
-        shape: showLabels ? 'pill' : 'square',
-        items: links.slice(0, showLabels ? 3 : 4).map(function (l) {
-          return { id: l.id, label: l.label, icon: iconFor(l.icon), style: 'secondary', op: 'open', url: l.url };
-        })
-      });
-    } else {
-      blocks.push({
-        type: 'grid',
-        sizes: ['medium'],
-        columns: 4,
-        cells: links.slice(0, 8).map(function (l) {
-          var cell = { id: l.id, icon: iconFor(l.icon), op: 'open', url: l.url };
-          if (showLabels) cell.label = l.label.slice(0, 8);
-          return cell;
-        })
-      });
+    // Icon tiles at every size, with or without their labels, so the widget keeps its shape when a link is
+    // added or the labels are switched: 2×2 on small, a row of four on medium (two rows from five links on),
+    // and a grid of up to twelve on large, with the edit shortcut under it.
+    function tile(l) {
+      var cell = { id: l.id, icon: iconFor(l.icon), op: 'open', url: l.url };
+      if (showLabels) cell.label = l.label.slice(0, 8);
+      return cell;
     }
-
-    // Large: interactive tile grid (up to 12 links) + edit shortcut
-    blocks.push({
-      type: 'grid',
-      sizes: ['large'],
-      columns: links.length <= 6 ? 3 : 4,
-      cells: links.map(function (l) {
-        var cell = { id: l.id, icon: iconFor(l.icon), op: 'open', url: l.url };
-        if (showLabels) cell.label = l.label.slice(0, 8);
-        return cell;
-      })
-    });
+    blocks.push({ type: 'grid', sizes: ['small'], columns: 2, square: true, cells: links.slice(0, 4).map(tile) });
+    blocks.push({ type: 'grid', sizes: ['medium'], columns: 4, cells: links.slice(0, 8).map(tile) });
+    blocks.push({ type: 'grid', sizes: ['large'], columns: links.length <= 6 ? 3 : 4, cells: links.map(tile) });
     blocks.push({
       type: 'actions',
       sizes: ['large'],
@@ -563,9 +530,7 @@
 
   // What each widget size shows, as publishWidget lays it out.
   function renderSizes() {
-    var labels = state.showLabels !== false;
-    var medium = state.links.length > 4 ? 'first 8 in a grid' : 'first ' + (labels ? 3 : 4) + ' (8 in a grid from five links on)';
-    $('sizes').textContent = 'Small widget: first ' + (labels ? 2 : 3) + ' links · Medium: ' + medium + ' · Large: up to ' + MAX_LINKS + '.';
+    $('sizes').textContent = 'Small widget: first 4 links · Medium: first 8 · Large: up to ' + MAX_LINKS + '.';
   }
 
   function render() {
@@ -710,6 +675,8 @@
   }
   window.addEventListener('storage', function (e) { if (e.key === KEY) { state = read(); render(); publishWidget(); } });
   render();
+  // The widget shows what is saved from the moment the page opens, not only after the next change.
+  publishWidget();
 })();
 </script>
 </body>
