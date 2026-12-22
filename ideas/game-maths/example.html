@@ -8,28 +8,55 @@
 <meta name="jones:category" content="learning">
 <title>How Pathfinding Works</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f7f7f4; --card: #ffffff; --ink: #1f1f1c; --muted: #75746c; --line: #e4e3dc; --cell: #f1f0ea; --wall: #343a40; --open: #d0ebff; --closed: #a5d8ff; --path: #f59f00; --start: #2f9e44; --goal: #e03131; --accent: #1971c2; }
+  :root { color-scheme: light dark; --bg: #f7f7f4; --surface: #ffffff; --fg: #1f1f1c; --muted: #6b6a62; --border: #e4e3dc; --accent: #1971c2; --on-accent: #ffffff; --shadow: 0 6px 24px rgba(0, 0, 0, .16); --radius: 16px;
+    --cell: #f1f0ea; --wall: #343a40; --open: #d0ebff; --closed: #a5d8ff; --path: #f59f00; --start: #26803a; --goal: #e03131; --on-mark: #ffffff;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: Georgia, "Iowan Old Style", serif; --prose-font: Georgia, "Iowan Old Style", serif; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #111112; --card: #1a1a1c; --ink: #ebeae4; --muted: #9c9a92; --line: #2c2c2e; --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --accent: #74c0fc; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #111112; --surface: #1a1a1c; --fg: #ebeae4; --muted: #9c9a92; --border: #2c2c2e; --accent: #74c0fc; --on-accent: #0b2239; --shadow: 0 6px 24px rgba(0, 0, 0, .5); --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --on-mark: #111112; }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #111112; --card: #1a1a1c; --ink: #ebeae4; --muted: #9c9a92; --line: #2c2c2e; --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --accent: #74c0fc; }
+  :root[data-relic-color-scheme="dark"] { --bg: #111112; --surface: #1a1a1c; --fg: #ebeae4; --muted: #9c9a92; --border: #2c2c2e; --accent: #74c0fc; --on-accent: #0b2239; --shadow: 0 6px 24px rgba(0, 0, 0, .5); --cell: #202023; --wall: #ced4da; --open: #16324d; --closed: #1d4f7a; --path: #fcc419; --start: #69db7c; --goal: #ff8787; --on-mark: #111112; }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --font: var(--j-font-body); --heading-font: var(--j-font-heading); --prose-font: var(--j-font-body); --radius: var(--j-radius); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Georgia, "Iowan Old Style", serif; }
-  article { max-width: 680px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom)); }
-  h1 { font-size: clamp(28px, 8vw, 40px); line-height: 1.15; margin: 0 0 8px; }
-  h2 { font-size: 22px; margin: 28px 0 6px; }
-  p { margin: .6em 0; }
-  .demo { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 14px 0; font: 14px/1.4 -apple-system, sans-serif; }
-  .grid { display: grid; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
-  .grid div { aspect-ratio: 1; border-radius: 3px; background: var(--cell); position: relative; font-size: 9px; color: var(--muted); display: grid; place-items: center; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 var(--prose-font); touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  article { max-width: 560px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  h1 { font: 700 28px/1.2 var(--heading-font); margin: 0 0 8px; }
+  h2 { font: 700 20px/1.2 var(--heading-font); margin: 24px 0 4px; }
+  p { margin: 8px 0; }
+  .demo { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin: 16px 0; font: 16px/1.4 var(--font); }
+  .grid { display: grid; gap: 2px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .grid div { aspect-ratio: 1; border-radius: 3px; background: var(--cell); display: grid; place-items: center; font: 700 12px/1 var(--font); color: var(--on-mark); }
   .grid .w { background: var(--wall); } .grid .o { background: var(--open); } .grid .c { background: var(--closed); } .grid .p { background: var(--path); } .grid .s { background: var(--start); } .grid .g { background: var(--goal); }
-  .bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  .bar button { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 0 12px; }
-  .bar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .readout { font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 8px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-  code { font: 14px ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid .s::after { content: "S"; } .grid .g::after { content: "G"; }
+  .seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 2) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; height: 38px; padding: 0 4px; border: 0; border-radius: 999px; background: none; color: var(--fg); font: 600 14px var(--font); transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 44px; padding: 0 10px; white-space: nowrap; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 600 16px var(--font); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn.primary { grid-column: 1 / -1; height: 48px; border: 0; background: var(--accent); color: var(--on-accent); }
+  .btn svg { flex: none; }
+  .btn:active, .seg button:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .readout { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 12px; min-height: 2.8em; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  code { font: 14px ui-monospace, Menlo, monospace; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
+  .toast { position: fixed; z-index: 5; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; display: flex; align-items: center; min-height: 44px; padding: 0 4px 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font: 13px/1.3 var(--font); box-shadow: var(--shadow); animation: toast-in var(--dur) var(--ease-out); }
+  .toast[hidden] { display: none; }
+  .toast.out { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast button { height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px var(--font); text-decoration: underline; text-underline-offset: 3px; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation-name: fade-in; } .toast.out { animation-name: fade-out; }
+    .seg::before { transition: none; }
+    .btn:active, .seg button:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -37,12 +64,13 @@
   <h1>How a game character finds its way</h1>
   <p>When you click somewhere in a strategy game, your unit threads through walls and around lakes. Most games do this with an algorithm called <b>A*</b> (“A-star”). Let’s build the intuition by playing with it.</p>
   <h2>1. The world is a grid</h2>
-  <p>Draw walls by dragging on the grid below. Drag the green start or red goal to move them. Then press <b>Find path</b>.</p>
+  <p>Draw walls by dragging on the grid below. Drag the green start (S) or the red goal (G) to move them. Then press <b>Find path</b>.</p>
   <div class="demo">
-    <div class="grid" id="grid" aria-label="Pathfinding grid — drag to draw walls"></div>
-    <div class="bar"><button type="button" data-algo="bfs">Breadth-first</button><button type="button" data-algo="greedy">Greedy</button><button type="button" data-algo="astar">A*</button><span style="flex:1"></span><button type="button" id="run">▶ Find path</button><button type="button" id="clear">Clear walls</button><button type="button" id="maze">Random walls</button></div>
-    <div class="readout" id="readout" aria-live="polite"></div>
-    <div class="legend"><span><i style="background:var(--open)"></i>to explore</span><span><i style="background:var(--closed)"></i>explored</span><span><i style="background:var(--path)"></i>path</span></div>
+    <div class="grid" id="grid" role="group" aria-label="Pathfinding grid. Drag to draw walls, or drag S and G to move them."></div>
+    <div class="seg" id="seg"><button type="button" data-algo="bfs">Breadth-first</button><button type="button" data-algo="greedy">Greedy</button><button type="button" data-algo="astar">A*</button></div>
+    <div class="bar"><button type="button" class="btn primary" id="run"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>Find path</button><button type="button" class="btn" id="clear">Clear walls</button><button type="button" class="btn" id="maze">Random walls</button></div>
+    <div class="readout" id="readout" aria-live="polite" tabindex="-1"></div>
+    <div class="legend"><span><i style="background:var(--start)"></i>S start</span><span><i style="background:var(--goal)"></i>G goal</span><span><i style="background:var(--wall)"></i>wall</span><span><i style="background:var(--open)"></i>to explore</span><span><i style="background:var(--closed)"></i>explored</span><span><i style="background:var(--path)"></i>path</span></div>
   </div>
   <h2>2. Breadth-first: ask everyone</h2>
   <p>The simplest idea is to spread out evenly in every direction, like ripples in a pond. It always finds the shortest path — but it wastes time exploring away from the goal. Watch how many squares go blue.</p>
@@ -52,19 +80,24 @@
   <p>A* scores each square as <code>distance walked so far + guess of distance left</code>. The first part keeps it honest; the second points it at the goal. As long as the guess never overestimates, A* finds the shortest path while exploring far fewer squares than breadth-first. Compare the numbers under the grid.</p>
   <p>That guess is called a <em>heuristic</em>. On a grid where you move up, down, left and right, the classic choice is the Manhattan distance: how many blocks across plus how many blocks down.</p>
 </article>
+<div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
 <script>
 (function () {
   // The wall layout, start/goal and chosen algorithm are saved.
   var KEY = 'pathfinding:state', W = 16, H = 12;
   var st = null; try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!st || !Array.isArray(st.walls)) { st = { walls: ['0,0', '1,0', '6,0', '7,0', '9,0', '10,0', '12,0', '13,0', '6,1', '9,1', '10,1', '14,1', '2,2', '3,2', '8,2', '11,2', '12,2', '13,2', '15,2', '5,3', '6,3', '11,3', '13,3', '1,4', '2,4', '9,4', '2,5', '7,5', '10,5', '12,5', '13,5', '4,6', '7,6', '8,6', '11,6', '14,6', '0,7', '5,7', '14,7', '4,8', '13,8', '14,8', '2,9', '3,9', '13,9', '5,10', '7,10', '14,10', '1,11'], s: [1, 6], g: [14, 5], algo: 'astar' }; } // a layout where greedy takes a 30-step detour and A* finds 18
+  var ALGOS = ['bfs', 'greedy', 'astar'];
+  function inside(p) { return Array.isArray(p) && p[0] === Math.floor(p[0]) && p[1] === Math.floor(p[1]) && p[0] >= 0 && p[1] >= 0 && p[0] < W && p[1] < H; }
+  // Fill in anything missing in memory only; nothing is written until the person changes something.
+  if (!inside(st.s)) st.s = [1, 6]; if (!inside(st.g) || (st.g[0] === st.s[0] && st.g[1] === st.s[1])) st.g = st.s[0] === 14 && st.s[1] === 5 ? [1, 6] : [14, 5]; if (ALGOS.indexOf(st.algo) < 0) st.algo = 'astar';
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
   var $ = function (id) { return document.getElementById(id); }, cells = [], walls = {}, timer = 0;
-  st.walls.forEach(function (k) { walls[k] = 1; });
+  st.walls.forEach(function (k) { walls[k] = 1; }); delete walls[st.s.join(',')]; delete walls[st.g.join(',')];
   var grid = $('grid'); grid.style.gridTemplateColumns = 'repeat(' + W + ', 1fr)';
   for (var i = 0; i < W * H; i++) { var d = document.createElement('div'); d.dataset.x = i % W; d.dataset.y = Math.floor(i / W); grid.append(d); cells.push(d); }
   function cell(x, y) { return cells[y * W + x]; }
-  function paint() { cells.forEach(function (c) { var k = c.dataset.x + ',' + c.dataset.y; c.className = walls[k] ? 'w' : ''; c.textContent = ''; }); cell(st.s[0], st.s[1]).className = 's'; cell(st.g[0], st.g[1]).className = 'g'; document.querySelectorAll('[data-algo]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.algo === st.algo); }); }
+  function paint() { cells.forEach(function (c) { var k = c.dataset.x + ',' + c.dataset.y; c.className = walls[k] ? 'w' : ''; c.textContent = ''; }); cell(st.s[0], st.s[1]).className = 's'; cell(st.g[0], st.g[1]).className = 'g'; document.querySelectorAll('[data-algo]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.algo === st.algo); }); $('seg').style.setProperty('--i', ALGOS.indexOf(st.algo)); $('clear').disabled = !Object.keys(walls).length; }
   function search(algo) {
     var key = function (p) { return p[0] + ',' + p[1]; }, h = function (p) { return Math.abs(p[0] - st.g[0]) + Math.abs(p[1] - st.g[1]); };
     var open = [{ p: st.s, g: 0, f: h(st.s) }], came = {}, gs = {}, closed = {}, frames = [];
@@ -87,15 +120,21 @@
   // Drawing: drag on empty cells to add walls, on walls to erase, on start/goal to move them.
   var mode = null;
   function at(e) { var el = document.elementFromPoint(e.clientX, e.clientY); return el && el.parentNode === grid ? [+el.dataset.x, +el.dataset.y] : null; }
-  grid.addEventListener('pointerdown', function (e) { var p = at(e); if (!p) return; clearInterval(timer); grid.setPointerCapture(e.pointerId); var k = p.join(','); mode = p[0] === st.s[0] && p[1] === st.s[1] ? 'start' : p[0] === st.g[0] && p[1] === st.g[1] ? 'goal' : walls[k] ? 'erase' : 'draw'; apply(p); });
+  grid.addEventListener('pointerdown', function (e) { var p = at(e); if (!p) return; clearInterval(timer); undoWalls = null; hideToast(); grid.setPointerCapture(e.pointerId); var k = p.join(','); mode = p[0] === st.s[0] && p[1] === st.s[1] ? 'start' : p[0] === st.g[0] && p[1] === st.g[1] ? 'goal' : walls[k] ? 'erase' : 'draw'; apply(p); });
   grid.addEventListener('pointermove', function (e) { if (mode) { var p = at(e); if (p) apply(p); } });
   function end() { if (!mode) return; mode = null; st.walls = Object.keys(walls); save(); run(); }
   grid.addEventListener('pointerup', end); grid.addEventListener('pointercancel', end);
   function apply(p) { var k = p.join(','); if (mode === 'start' || mode === 'goal') { if (walls[k] || (mode === 'start' ? (p[0] === st.g[0] && p[1] === st.g[1]) : (p[0] === st.s[0] && p[1] === st.s[1]))) return; st[mode === 'start' ? 's' : 'g'] = p; } else if ((p[0] !== st.s[0] || p[1] !== st.s[1]) && (p[0] !== st.g[0] || p[1] !== st.g[1])) { if (mode === 'draw') walls[k] = 1; else delete walls[k]; } paint(); }
   document.querySelectorAll('[data-algo]').forEach(function (b) { b.addEventListener('click', function () { st.algo = b.dataset.algo; save(); run(); }); });
   $('run').addEventListener('click', run);
-  $('clear').addEventListener('click', function () { walls = {}; st.walls = []; save(); run(); });
-  $('maze').addEventListener('click', function () { walls = {}; for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (Math.random() < .28) walls[x + ',' + y] = 1; delete walls[st.s.join(',')]; delete walls[st.g.join(',')]; st.walls = Object.keys(walls); save(); run(); });
+  // Clearing or shuffling replaces the drawn layout at once and offers Undo.
+  var toastTimer = 0, undoWalls = null;
+  function hideToast() { var t = $('toast'); if (t.hidden) return; clearTimeout(toastTimer); t.classList.add('out'); toastTimer = setTimeout(function () { t.hidden = true; t.classList.remove('out'); }, 160); }
+  function toast(msg) { var t = $('toast'); clearTimeout(toastTimer); t.classList.remove('out'); t.hidden = true; void t.offsetWidth; $('toastMsg').textContent = msg; t.hidden = false; toastTimer = setTimeout(hideToast, 7000); }
+  function setWalls(next, msg) { undoWalls = msg ? Object.keys(walls) : null; walls = {}; next.forEach(function (k) { walls[k] = 1; }); st.walls = Object.keys(walls); save(); run(); if (msg) toast(msg); }
+  $('toastUndo').addEventListener('click', function () { var back = undoWalls; hideToast(); if (back) { setWalls(back); $('readout').focus(); } });
+  $('clear').addEventListener('click', function () { setWalls([], 'Walls cleared'); });
+  $('maze').addEventListener('click', function () { var next = []; for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (Math.random() < .28 && (x !== st.s[0] || y !== st.s[1]) && (x !== st.g[0] || y !== st.g[1])) next.push(x + ',' + y); setWalls(next, 'New random walls'); });
   paint(); run();
 })();
 </script>
