@@ -8,72 +8,161 @@
 <meta name="jones:category" content="games">
 <title>Garden Defence</title>
 <style>
-  :root { color-scheme: light dark; --bg: #eef3e6; --ink: #22301b; --muted: #677a5c; --panel: #ffffff; --line: #d7e2cb; --grass: #8cc26a; --grass2: #82ba5f; --path: #d6b26c; --accent: #2b8a3e; --disc: rgba(255,255,255,.9); --disc-edge: rgba(34,48,27,.45); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0e140b; --ink: #e3ecdc; --muted: #93a888; --panel: #182013; --line: #2a3622; --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --accent: #69db7c; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5); }
+  /* Chrome tokens first, then the garden's own colours (grass, path, the discs under the defenders). */
+  :root {
+    color-scheme: light dark;
+    --bg: #eef3e6; --surface: #ffffff; --fg: #22301b; --muted: #5a6c50; --border: #d7e2cb;
+    --accent: #277a37; --on-accent: #ffffff; --danger: #c92a2a; --on-danger: #ffffff;
+    --shadow: 0 8px 24px rgba(0, 0, 0, .15); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --grass: #8cc26a; --grass2: #82ba5f; --path: #d6b26c; --disc: rgba(255,255,255,.9); --disc-edge: rgba(34,48,27,.45);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0e140b; --ink: #e3ecdc; --muted: #93a888; --panel: #182013; --line: #2a3622; --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --accent: #69db7c; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5); }
+  :root, ::backdrop {
+    --scrim: rgba(10, 16, 6, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0e140b; --surface: #182013; --fg: #e3ecdc; --muted: #93a888; --border: #2a3622;
+      --accent: #69db7c; --on-accent: #0e140b; --danger: #ff8787; --on-danger: #1a0505; --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+      --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0e140b; --surface: #182013; --fg: #e3ecdc; --muted: #93a888; --border: #2a3622;
+    --accent: #69db7c; --on-accent: #0e140b; --danger: #ff8787; --on-danger: #1a0505; --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    --grass: #2e4a23; --grass2: #2a441f; --path: #6b5a36; --disc: rgba(227,236,220,.22); --disc-edge: rgba(227,236,220,.5);
+  }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
-  .hud { width: min(100%, 520px); display: flex; justify-content: space-between; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 6px; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .wrap { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; padding: 0 8px; }
-  canvas { touch-action: none; border-radius: 14px; display: block; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); display: flex; flex-direction: column; align-items: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { display: block; flex: none; }
+
+  /* HUD: wave, lives and coins as pills; speed and Pause stay at the top right. */
+  .hud { width: min(100%, 520px); display: flex; align-items: center; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 10px 4px; }
+  .pill { display: flex; align-items: baseline; gap: 5px; height: 32px; line-height: 32px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 70%, transparent); white-space: nowrap; min-width: 0; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .quiet { flex: none; min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; font-weight: 700; font-variant-numeric: tabular-nums; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+  #speed { margin-left: auto; }
+  @media (max-width: 380px) { .hud { gap: 4px; padding-left: 8px; padding-right: 8px; } .pill { padding: 0 7px; gap: 4px; } .pill span { letter-spacing: .02em; } }
+  /* On the narrowest phones lives and coins fall back to their emoji, as the HUD always had. */
+  @media (max-width: 340px) { .pill span[data-short] { font-size: 0; letter-spacing: 0; } .pill span[data-short]::before { content: attr(data-short); font-size: 14px; } }
+
+  .wrap { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; padding: 0 8px; position: relative; }
+  canvas { touch-action: none; border-radius: 14px; display: block; box-shadow: var(--shadow); }
+
+  /* The tower bar: three defenders and the wave button. */
   .shop { width: min(100%, 520px); display: grid; grid-template-columns: repeat(3, 1fr) 1.2fr; gap: 6px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); }
-  .shop button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 2px solid var(--line); border-radius: 12px; min-height: 58px; padding: 4px; }
-  .shop button b { display: block; font-size: 20px; } .shop button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-  .shop button:disabled { opacity: .4; }
-  .shop .go { background: var(--accent); color: var(--panel); border-color: var(--accent); font-size: 14px; }
-  .msg { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 5; padding: 16px; }
-  .msg > div { background: var(--panel); border-radius: 18px; padding: 20px; text-align: center; max-width: 340px; }
-  .msg h2 { margin: 0 0 6px; } .msg p { margin: 0 0 12px; color: var(--muted); }
-  .msg button { font: 700 15px -apple-system, sans-serif; color: var(--panel); background: var(--accent); border: 0; border-radius: 12px; min-height: 46px; padding: 0 22px; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .hud .ctl { display: flex; gap: 6px; } .hud .ctl button { font: 700 14px -apple-system, sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 42px; min-height: 36px; padding: 0 8px; }
-  .menu { display: grid; gap: 8px; margin: 10px 0 14px; } .menu .ghost { background: none; color: var(--ink); border: 1px solid var(--line); }
-  .speeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .speeds button { background: none; color: var(--ink); border: 1px solid var(--line); min-height: 40px; padding: 0; } .speeds button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
-  .bestiary { display: grid; gap: 6px; text-align: left; font-size: 13px; color: var(--muted); } .bestiary b { color: var(--ink); margin-right: 4px; }
+  .shop button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 64px; padding: 4px; border: 2px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); line-height: 1.2; transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .shop button:active { transform: scale(.97); }
+  .shop .em { font-size: 20px; line-height: 24px; }
+  .shop .nm { font-size: 13px; font-weight: 600; }
+  .shop .pr { display: flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .shop button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  /* Too dear right now: a dashed edge, a lock before the price and a faded sprite, not colour alone. */
+  .shop button.short { border-style: dashed; }
+  .shop button.short .em { opacity: .5; }
+  .shop button:disabled { cursor: default; }
+  .shop button:disabled:active { transform: none; }
+  .shop .go { flex-direction: row; gap: 6px; background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-size: 15px; font-weight: 600; }
+  .shop .go:disabled { opacity: .5; }
+
+  /* Toast, just above the tower bar. */
+  .toast { position: absolute; left: 50%; bottom: 10px; z-index: 3; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; line-height: 1.35; text-align: center; box-shadow: var(--shadow); pointer-events: none; opacity: 0; transform: translate(-50%, 8px); transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+
+  /* Game overlay: one card for start, pause, victory and game over. */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .card p { margin: 0; }
+  .card .hint, .card .best { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; width: 100%; margin-top: 4px; border: 0; background: var(--accent); color: var(--on-accent); }
+  .seg-label { margin-top: 6px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); }
+  .seg button { min-height: 36px; border: 0; border-radius: 999px; background: none; color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .bestiary { display: grid; gap: 4px; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); text-align: left; font-size: 13px; color: var(--muted); }
+  .bestiary b { color: var(--fg); margin-right: 4px; }
   .e { display: inline-block; width: 16px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; } .e.slug { background: #b5651d; } .e.beetle { background: #2b2d42; border-radius: 45%; } .e.snail { background: radial-gradient(circle at 60% 45%, #f4d58d 0 30%, #c28a3a 31%); border-radius: 50%; width: 13px; height: 13px; } .e.boss { background: #862e9c; }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
   /* In-page dialogs (see ask() in the script). */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
-  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
-  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
+  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
   dialog.ask form { display: grid; gap: 14px; padding: 18px; }
   dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; }
   .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
-  .ask-row .ask-yes { background: var(--accent); border-color: var(--accent); color: var(--panel); }
-  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+  .ask-row .btn { background: var(--bg); }
+  .ask-row .ask-yes { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, dialog.ask { animation-name: fade; }
+    .overlay.out .card, dialog.ask.closing { animation-name: fade-out; }
+    .btn:active, .quiet:active, .shop button:active { transform: none; }
+    .toast, .toast.on { transform: translate(-50%, 0); }
+  }
 </style>
 </head>
 <body>
-<div class="hud"><span id="wave">Wave 1</span><span id="lives">❤️ 20</span><span id="gold">🪙 120</span><span class="ctl"><button type="button" id="speed" aria-label="Game speed">1×</button><button type="button" id="pause" aria-label="Pause">⏸</button></span></div>
-<div class="wrap"><canvas id="c" aria-label="Garden map — pick a defender below, then tap a grass tile to place it"></canvas></div>
+<header class="hud">
+  <div class="pill"><span>Wave</span><b id="wave">1/10</b></div>
+  <div class="pill"><span data-short="❤️">Lives</span><b id="lives">20</b></div>
+  <div class="pill"><span data-short="🪙">Coins</span><b id="gold">120</b></div>
+  <button type="button" class="quiet" id="speed" aria-label="Game speed: 1×">1×</button>
+  <button type="button" class="quiet" id="pause" aria-label="Pause"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+</header>
+<div class="wrap"><canvas id="c" aria-label="Garden map — pick a defender below, then tap a grass tile to place it"></canvas><div class="toast" id="toast" role="status" aria-live="polite"></div></div>
 <div class="shop" id="shop"></div>
-<div class="msg" id="pauseMenu" hidden><div><h2>Paused</h2>
-  <div class="menu"><button type="button" id="resume">▶ Resume</button><div class="speeds" role="group" aria-label="Game speed" id="speeds"></div><button type="button" id="restart" class="ghost">↺ Restart from wave 1</button></div>
-  <div class="bestiary"><span><i class="e slug"></i><b>Slug</b> steady</span><span><i class="e beetle"></i><b>Beetle</b> fast, fragile</span><span><i class="e snail"></i><b>Snail</b> slow, armoured — splash cuts through</span><span><i class="e boss"></i><b>Boss</b> every 5th wave</span></div></div></div>
-<div class="msg" id="msg"><div><h2 id="mT">Garden Defence</h2><p id="mP">Slugs are coming for the lettuces! Hold the garden for 10 waves, with a boss at the end. Each new defender costs more, so upgrade (tap a defender, then tap it again) and mix frost for fast beetles with spores for armoured snails.</p><button type="button" id="mB">Let’s go</button></div></div>
+<div class="overlay" id="ov" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="card">
+  <h1 id="mT">Garden Defence</h1>
+  <p id="mP">Slugs are coming for the lettuces! Hold the garden for 10 waves, with a boss at the end.</p>
+  <p class="hint" id="mH">Pick a defender, tap the grass to place it, tap it twice to upgrade. Each new one costs more.</p>
+  <p class="best" id="mBest" hidden></p>
+  <button type="button" class="btn primary" id="mB">Let’s go</button>
+  <div id="pauseExtras" hidden>
+    <div class="seg-label" id="speedLabel">Game speed</div>
+    <div class="seg" role="group" aria-labelledby="speedLabel" id="speeds"></div>
+    <button type="button" id="restart" class="btn" style="width:100%;margin-top:12px">Restart from wave 1</button>
+  </div>
+  <div class="bestiary" id="bestiary"><span><i class="e slug"></i><b>Slug</b> steady</span><span><i class="e beetle"></i><b>Beetle</b> fast, fragile — frost slows it</span><span><i class="e snail"></i><b>Snail</b> slow, armoured — splash cuts through</span><span><i class="e boss"></i><b>Boss</b> every 5th wave</span></div>
+</div></div>
 <script>
 (function () {
   // Asks inside the page: previews and embedded browsers often block the native confirm, alert and prompt dialogs,
   // and a blocked confirm returns false, which made buttons that ask first look dead.
-  // ask({ text, ok, cancel, value }) resolves true or false, or the typed text (null if cancelled) when
-  // value is given; cancel: false shows a single button.
+  // ask({ text, ok, cancel }) resolves true or false. Focus starts on Cancel and returns to the opener.
   function ask(o) {
     return new Promise(function (done) {
-      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
+      var opener = document.activeElement, d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), result = false, closing = false;
       d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
-      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
-      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
-      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
+      var no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = o.cancel || 'Cancel'; row.append(no);
+      var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
       f.append(row); d.append(f);
-      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
-      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
-      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
+      function finish(ok) { if (closing) return; closing = true; result = ok; d.classList.add('closing'); var t = setTimeout(end, 200); d.addEventListener('animationend', function (e) { if (e.target === d) { clearTimeout(t); end(); } }); }
+      function end() { if (d.open) d.close(); d.remove(); if (opener && opener.focus) opener.focus(); done(result); }
+      no.addEventListener('click', function () { finish(false); });
+      yes.addEventListener('click', function () { finish(true); });
+      d.addEventListener('cancel', function (e) { e.preventDefault(); finish(false); });
+      d.addEventListener('click', function (e) { if (e.target === d) finish(false); });
+      document.body.append(d); d.showModal(); no.focus();
     });
   }
   // Saves the best wave reached, and the defenders you placed on the board
@@ -92,17 +181,30 @@
   var s = read(KEY, null); if (!s || !Array.isArray(s.towers)) s = { wave: 1, lives: 20, gold: 120, towers: [] };
   var best = read(BEST, 0) || 0, pick = 'pea', mobs = [], shots = [], spawning = 0, spawnT = 0, running = false, over = false;
   var c = $('c'), ctx = c.getContext('2d'), T = 40, dpr = 1;
-  function resize() { var wrap = c.parentNode; T = Math.floor(Math.min((wrap.clientWidth - 4) / COLS, (wrap.clientHeight - 4) / ROWS, 56)); dpr = Math.min(2, devicePixelRatio || 1); c.style.width = COLS * T + 'px'; c.style.height = ROWS * T + 'px'; c.width = COLS * T * dpr; c.height = ROWS * T * dpr; }
+  function resize() { var wrap = c.parentNode; T = Math.floor(Math.min((wrap.clientWidth - 20) / COLS, (wrap.clientHeight - 4) / ROWS, 56)); dpr = Math.min(2, devicePixelRatio || 1); c.style.width = COLS * T + 'px'; c.style.height = ROWS * T + 'px'; c.width = COLS * T * dpr; c.height = ROWS * T * dpr; }
   function save() { write(KEY, { wave: s.wave, lives: s.lives, gold: s.gold, towers: s.towers }); }
-  function hud() { $('wave').textContent = 'Wave ' + s.wave + (s.wave <= FINAL ? '/' + FINAL : '') + (best ? ' · best ' + best : ''); $('lives').textContent = '❤️ ' + s.lives; $('gold').textContent = '🪙 ' + s.gold; shop(); }
+  function hud() { $('wave').textContent = s.wave + (s.wave <= FINAL ? '/' + FINAL : ''); $('lives').textContent = s.lives; $('gold').textContent = s.gold; shop(); }
   // Every defender you own makes the next one dearer, so filling the map stops paying off and upgrades and
   // the right mix (frost for beetle rushes, spores for armoured snails) matter more in later waves.
   function price(k) { return Math.round(TYPES[k].cost * (1 + s.towers.length * .12) / 5) * 5; }
   var FINAL = 10;
+  // The bar is built once and then updated in place, so a press in progress isn't cut short by a re-render.
+  var LOCK = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  var PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 2.2v9.6L11.5 7z" fill="currentColor"/></svg>';
+  var shopBtns = {}, goBtn = null;
+  function buildShop() {
+    var box = $('shop');
+    Object.keys(TYPES).forEach(function (k) { var t = TYPES[k], b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span class="em" aria-hidden="true"></span><span class="nm"></span><span class="pr"></span>'; b.firstChild.textContent = t.e; b.children[1].textContent = t.name; b.addEventListener('click', function () { pick = k; shop(); }); shopBtns[k] = b; box.append(b); });
+    goBtn = document.createElement('button'); goBtn.type = 'button'; goBtn.className = 'go'; goBtn.addEventListener('click', startWave); box.append(goBtn);
+  }
   function shop() {
-    var box = $('shop'); box.textContent = '';
-    Object.keys(TYPES).forEach(function (k) { var t = TYPES[k], b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<b></b><span></span>'; b.firstChild.textContent = t.e; b.lastChild.textContent = t.name + ' · ' + price(k); b.setAttribute('aria-pressed', pick === k); b.disabled = s.gold < price(k); b.addEventListener('click', function () { pick = k; shop(); }); box.append(b); });
-    var go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = running ? 'Wave ' + s.wave + '…' : '▶ Start wave ' + s.wave; go.disabled = running || over; go.addEventListener('click', startWave); box.append(go);
+    Object.keys(TYPES).forEach(function (k) {
+      var b = shopBtns[k], p = price(k), short = s.gold < p;
+      b.setAttribute('aria-pressed', pick === k); b.disabled = short; b.classList.toggle('short', short);
+      b.lastChild.innerHTML = (short ? LOCK : '🪙') + '<span></span>'; b.lastChild.lastChild.textContent = p;
+      b.setAttribute('aria-label', TYPES[k].name + ', ' + p + ' coins' + (short ? ', not enough coins' : ''));
+    });
+    goBtn.innerHTML = running ? '<span></span>' : PLAY + '<span></span>'; goBtn.lastChild.textContent = running ? 'Wave ' + s.wave + '…' : 'Start wave ' + s.wave; goBtn.disabled = running || over;
   }
   function startWave() { if (running) return; running = true; spawning = 6 + Math.round(s.wave * 2.5); spawnT = 0; spawnIndex = 0; hud(); }
   // Enemy kinds: hp and speed multipliers, reward bonus, armour (damage taken from direct hits).
@@ -132,9 +234,10 @@
     });
     mobs = mobs.filter(function (m) { if (m.hp <= 0 && !m.done) { s.gold += m.reward; hud(); return false; } return !m.done; });
     shots = shots.filter(function (sh) { sh.life -= dt; return sh.life > 0; });
-    if (s.lives <= 0 && !over) { over = true; running = false; if (s.wave > best) { best = s.wave; write(BEST, best); } write(KEY, { wave: 1, lives: 20, gold: 120, towers: [] }); msg('The slugs got the lettuces 🥬', 'You held out until wave ' + s.wave + '.' + (s.wave >= best ? ' That’s your best yet!' : ' Best: wave ' + best + '.'), 'Try again', function () { s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; over = false; save(); hud(); }); }
+    if (s.lives <= 0 && !over) { over = true; running = false; if (s.wave > best) { best = s.wave; write(BEST, best); } write(KEY, { wave: 1, lives: 20, gold: 120, towers: [] }); hud(); show('over', 'The slugs got the lettuces 🥬', 'You held out until wave ' + s.wave + '.' + (s.wave >= best ? ' That’s your best yet!' : ''), 'Try again', function () { s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; over = false; sel = null; save(); hud(); }); }
     else if (running && spawning === 0 && !mobs.length) { running = false; s.gold += 30 + s.wave * 3; s.wave++; if (s.wave - 1 > best) { best = s.wave - 1; write(BEST, best); } save(); hud(); if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
-      if (s.wave === FINAL + 1) msg('The garden is safe 🥬', 'You beat all ' + FINAL + ' waves and the boss with ' + s.lives + ' lettuce' + (s.lives === 1 ? '' : 's') + ' to spare. The slugs keep coming, stronger each wave — how long can you hold?', 'Keep going', function () {}); }
+      if (s.wave === FINAL + 1) show('won', 'The garden is safe 🥬', 'You beat all ' + FINAL + ' waves and the boss with ' + s.lives + ' lettuce' + (s.lives === 1 ? '' : 's') + ' to spare. The slugs keep coming, stronger each wave — how long can you hold?', 'Keep going', function () {});
+      else toast('Wave ' + (s.wave - 1) + ' cleared. Wave ' + s.wave + ' is next.'); }
   }
   // Emoji drawn opaque, in screen pixels (browsers render sub-pixel font sizes under the board's scale unevenly),
   // and centred on their visible bounds rather than with textBaseline 'middle', which leaves emoji off-centre.
@@ -185,31 +288,72 @@
     }
     ctx.restore();
   }
+  // Toast: says what a tap on the map did, or why it did nothing.
+  var toastT = 0;
+  function toast(text) { var el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('on'); }, 3000); }
   var sel = null;
   c.addEventListener('click', function (e) {
     if (over) return; var b = c.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / T), y = Math.floor((e.clientY - b.top) / T);
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS || pathCells[x + ',' + y]) { sel = null; return; }
     var tw = s.towers.filter(function (t) { return t.x === x && t.y === y; })[0];
-    if (tw) { var cost = Math.round(TYPES[tw.k].cost * .8 * (tw.lv || 1)); if (sel === tw && (tw.lv || 1) < 3 && s.gold >= cost) { s.gold -= cost; tw.lv = (tw.lv || 1) + 1; save(); hud(); } sel = tw; $('mP').textContent = ''; return; }
-    var cost2 = price(pick); if (s.gold < cost2) { sel = null; return; }
+    if (tw) {
+      var t = TYPES[tw.k], cost = Math.round(t.cost * .8 * (tw.lv || 1)), again = sel === tw;
+      if (again && (tw.lv || 1) < 3 && s.gold >= cost) { s.gold -= cost; tw.lv = (tw.lv || 1) + 1; save(); hud(); }
+      sel = tw;
+      var lv = tw.lv || 1, next = Math.round(t.cost * .8 * lv);
+      if (lv >= 3) toast(t.name + ' · level 3, the top level.');
+      else if (again && s.gold < cost) toast('Upgrading costs ' + cost + ' coins; you have ' + s.gold + '.');
+      else toast(t.name + ' · level ' + lv + '. Tap it again to upgrade for ' + next + '.');
+      return;
+    }
+    var cost2 = price(pick); if (s.gold < cost2) { sel = null; toast(TYPES[pick].name + ' costs ' + cost2 + ' coins; you have ' + s.gold + '.'); return; }
     s.gold -= cost2; var n = { k: pick, x: x, y: y, lv: 1 }; s.towers.push(n); sel = n; save(); hud(); if (navigator.vibrate) navigator.vibrate(10);
   });
-  function msg(t, p, b, fn) { $('mT').textContent = t; $('mP').textContent = p; $('mB').textContent = b; $('mB').onclick = function () { $('msg').hidden = true; fn(); }; $('msg').hidden = false; }
-  $('mB').onclick = function () { $('msg').hidden = true; };
+
+  // The overlay card: one for start, pause, victory and game over; only the words change.
+  // The game is paused while it shows (see paused()), and resumes the moment it starts to leave.
+  var ov = $('ov'), ovOpen = true, ovMode = 'start', ovFn = null, ovT = 0, ovReturn = null;
+  var behind = document.querySelectorAll('.hud, .wrap, .shop');
+  function setInert(on) { for (var i = 0; i < behind.length; i++) behind[i].inert = on; }
+  function show(mode, title, text, button, fn) {
+    ovMode = mode; ovFn = fn || null;
+    $('mT').textContent = title; $('mP').textContent = text; $('mB').textContent = button;
+    $('mH').hidden = mode !== 'start'; $('pauseExtras').hidden = mode !== 'pause'; $('bestiary').hidden = mode !== 'start' && mode !== 'pause';
+    $('mBest').hidden = !best; $('mBest').textContent = 'Best: wave ' + best;
+    if (!ovOpen) ovReturn = document.activeElement;
+    clearTimeout(ovT); ov.classList.remove('out'); ov.hidden = false; ov.classList.remove('in'); void ov.offsetWidth; ov.classList.add('in');
+    ovOpen = true; setInert(true); if (!first) $('mB').focus();
+  }
+  var first = true;
+  function hide() {
+    if (!ovOpen) return; ovOpen = false; setInert(false);
+    ov.classList.remove('in'); ov.classList.add('out'); clearTimeout(ovT); ovT = setTimeout(function () { ov.hidden = true; ov.classList.remove('out'); }, 160);
+    var back = ovReturn && document.contains(ovReturn) && ovReturn !== document.body ? ovReturn : $('pause'); ovReturn = null; back.focus({ preventScroll: true });
+  }
+  function showPause() { show('pause', 'Paused', 'Wave ' + s.wave + (running ? ' is under way.' : ' is next.') + ' ' + s.lives + ' lives, ' + s.gold + ' coins.', 'Resume'); }
+  $('mB').addEventListener('click', function () { var fn = ovFn; hide(); if (fn) fn(); });
   // Speed: the simulation runs in extra small steps rather than bigger ones, so hits stay accurate.
   var speed = read('td:speed', 1); if ([1, 2, 3].indexOf(speed) < 0) speed = 1;
-  function paused() { return !$('pauseMenu').hidden || !$('msg').hidden || document.hidden; }
-  function syncSpeed() { $('speed').textContent = speed + '×'; var box = $('speeds'); box.textContent = ''; [1, 2, 3].forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.textContent = v + '×'; b.setAttribute('aria-pressed', v === speed); b.addEventListener('click', function () { speed = v; write('td:speed', v); syncSpeed(); }); box.append(b); }); }
+  function paused() { return ovOpen || document.hidden; }
+  var speedBtns = [];
+  [1, 2, 3].forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.textContent = v + '×'; b.addEventListener('click', function () { speed = v; write('td:speed', v); syncSpeed(); }); speedBtns.push(b); $('speeds').append(b); });
+  function syncSpeed() { $('speed').textContent = speed + '×'; $('speed').setAttribute('aria-label', 'Game speed: ' + speed + '×'); speedBtns.forEach(function (b, i) { b.setAttribute('aria-pressed', i + 1 === speed); }); }
   $('speed').addEventListener('click', function () { speed = speed % 3 + 1; write('td:speed', speed); syncSpeed(); });
-  $('pause').addEventListener('click', function () { if ($('msg').hidden) $('pauseMenu').hidden = false; });
-  $('resume').addEventListener('click', function () { $('pauseMenu').hidden = true; });
-  $('restart').addEventListener('click', function () { ask({ text: 'Restart from wave 1? Your defenders will be cleared.', ok: 'Restart' }).then(function (yes) { if (!yes) return; s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; shots = []; running = false; spawning = 0; over = false; sel = null; save(); hud(); $('pauseMenu').hidden = true; }); });
-  addEventListener('keydown', function (e) { if (e.key === 'Escape' || e.key === 'p') { if (!$('pauseMenu').hidden) $('pauseMenu').hidden = true; else if ($('msg').hidden) $('pauseMenu').hidden = false; } });
+  $('pause').addEventListener('click', function () { if (!ovOpen) showPause(); });
+  $('restart').addEventListener('click', function () { ask({ text: 'Restart from wave 1? Your defenders will be cleared.', ok: 'Restart' }).then(function (yes) { if (!yes) return; s = { wave: 1, lives: 20, gold: 120, towers: [] }; mobs = []; shots = []; running = false; spawning = 0; over = false; sel = null; save(); hud(); hide(); }); });
+  addEventListener('keydown', function (e) {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' || e.key === 'p') { if (ovOpen && ovMode === 'pause') hide(); else if (!ovOpen) showPause(); }
+  });
+  // Leaving the app mid-wave brings you back to the pause card rather than straight into the action.
+  document.addEventListener('visibilitychange', function () { if (document.hidden && running && !ovOpen) showPause(); });
   var last = performance.now(); function frame(t) { var dt = Math.min(.05, (t - last) / 1000); last = t; if (!paused()) for (var k = 0; k < speed; k++) update(dt); draw(); requestAnimationFrame(frame); }
-  syncSpeed();
+  buildShop(); syncSpeed();
   addEventListener('resize', resize);
   resize(); hud(); requestAnimationFrame(frame);
-  if (s.wave > 1 || s.towers.length) { $('mT').textContent = 'Welcome back'; $('mP').textContent = 'Your garden is as you left it — wave ' + s.wave + ' is next.'; $('mB').textContent = 'Continue'; }
+  if (s.wave > 1 || s.towers.length) show('start', 'Welcome back', 'Your garden is as you left it — wave ' + s.wave + ' is next.', 'Continue');
+  else show('start', 'Garden Defence', 'Slugs are coming for the lettuces! Hold the garden for 10 waves, with a boss at the end.', 'Let’s go');
+  ov.classList.remove('in'); first = false;
 })();
 </script>
 </body>

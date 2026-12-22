@@ -8,79 +8,144 @@
 <meta name="jones:category" content="games">
 <title>Tilt Maze</title>
 <style>
-  :root { color-scheme: light dark; --bg: #efe6d6; --ink: #3a2a1a; --muted: #8a7458; --card: #fffaf1; --line: #e0d2bb; --accent: #b4582a; --board: #d9b27c; --board2: #c99c62; --wall: #7a4f2a; --wallTop: #9a6a3c; --hole: #2a1a0e; --goal: #3fae5a; --trap: #c43c2c; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #16120d; --ink: #f0e4d2; --muted: #a8957a; --card: #221b14; --line: #3a2f23; --accent: #e88a52; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; }
+  /* Chrome tokens first, then the board's own colours (wood, walls, holes). */
+  :root {
+    color-scheme: light dark;
+    --bg: #efe6d6; --surface: #fffaf1; --fg: #3a2a1a; --muted: #6f5a40; --border: #e0d2bb; --accent: #b4582a; --on-accent: #ffffff;
+    --board: #d9b27c; --board2: #c99c62; --wall: #7a4f2a; --wallTop: #9a6a3c; --hole: #2a1a0e; --goal: #3fae5a; --trap: #c43c2c;
+    --shadow: 0 12px 32px rgba(40, 24, 8, .25);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #16120d; --ink: #f0e4d2; --muted: #a8957a; --card: #221b14; --line: #3a2f23; --accent: #e88a52; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; }
+  :root, ::backdrop {
+    --scrim: rgba(22, 14, 6, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #16120d; --surface: #221b14; --fg: #f0e4d2; --muted: #a8957a; --border: #3a2f23; --accent: #e88a52; --on-accent: #1a0f06; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; --shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #16120d; --surface: #221b14; --fg: #f0e4d2; --muted: #a8957a; --border: #3a2f23; --accent: #e88a52; --on-accent: #1a0f06; --board: #6b4a2b; --board2: #5c3f24; --wall: #2f1f12; --wallTop: #46301c; --hole: #0a0604; --goal: #58d47a; --trap: #ff6b5a; --shadow: 0 12px 32px rgba(0, 0, 0, .5); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
   /* Feel like an app: a quick double tap on a button doesn't zoom the page. */
   html { touch-action: manipulation; }
-  html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; }
-  .hud { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px 8px; }
-  .hud .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; min-height: 42px; display: grid; align-content: center; }
-  .hud .stat small { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-  .hud .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
-  .hud .spacer { flex: 1; }
-  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 42px; min-height: 42px; padding: 0 12px; cursor: pointer; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  button { font: inherit; color: var(--fg); margin: 0; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; min-height: 50px; }
+  svg { display: block; }
+
+  /* HUD: small pills along the top, Pause always at the top right. */
+  .hud { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left)); }
+  .pill { display: flex; align-items: baseline; gap: 5px; height: 32px; line-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 70%, transparent); white-space: nowrap; min-width: 0; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .hud .spacer { flex: 1; }
+  @media (max-width: 379px) { .hud { gap: 4px; } .pill { padding: 0 8px; gap: 4px; } .pill span { letter-spacing: .04em; } }
+  /* The smallest phones: Pause and Recentre keep the top right, the pills take a second row. */
+  @media (max-width: 349px) { .hud { flex-wrap: wrap; row-gap: 2px; } .hud .spacer { order: -2; flex: 1 0 calc(100% - 100px); } .hud .quiet { order: -1; } }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+
   .stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .help { text-align: center; color: var(--muted); font-size: 13px; padding: 6px 12px max(10px, env(safe-area-inset-bottom)); }
-  .card { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); z-index: 2; }
-  .card > div { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px; width: min(100%, 360px); text-align: center; display: grid; gap: 10px; box-shadow: 0 20px 40px rgba(0,0,0,.2); max-height: 100%; overflow: auto; }
-  .card h2 { margin: 0; font-size: 24px; }
+  .help { flex: none; text-align: center; color: var(--muted); font-size: 13px; padding: 6px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  /* The beat before the marble rolls: a small label, nothing counts down. */
+  .ready { position: absolute; top: 8px; left: 0; right: 0; margin: 0 auto; width: max-content; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 13px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-in); }
+  .ready.on { opacity: 1; transition: opacity var(--dur) var(--ease-out); }
+
+  /* Buttons */
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { min-height: 48px; border: 0; background: var(--accent); color: var(--on-accent); }
+
+  /* Game overlay: one card for start, pause and level complete, over a scrim on the whole viewport. */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
   .card p { margin: 0; color: var(--muted); }
-  .levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-  .levels button { padding: 0; min-height: 46px; display: grid; align-content: center; line-height: 1.1; }
-  .levels button small { font-size: 10px; color: var(--muted); }
-  .levels button:disabled { opacity: .35; cursor: default; }
-  .levels button[aria-current="true"] { border-color: var(--accent); border-width: 2px; }
-  .big { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .card .hint { font-size: 13px; }
+  .card .primary { margin-top: 8px; }
+  .big { font-size: 36px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
+  /* Levels and best times: a sheet. */
+  .sheet { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); background: var(--surface); color: var(--fg); border-radius: var(--radius) var(--radius) 0 0; box-shadow: var(--shadow); flex-direction: column; overflow: hidden; }
+  .sheet[open] { display: flex; animation: rise var(--dur-slow) var(--ease-out); }
+  .sheet::backdrop { background: var(--scrim); animation: fade var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sink var(--dur) var(--ease-in) forwards; }
+  .sheet.closing::backdrop { animation: fade-out var(--dur) var(--ease-in) forwards; }
+  .sheet header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0 16px; }
+  .sheet h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
+  .sheet .quiet { color: var(--muted); }
+  .sheet .body { overflow: auto; overscroll-behavior: contain; padding: 8px 16px max(16px, env(safe-area-inset-bottom)); }
+  .sheet .hint { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .levels button { min-height: 52px; padding: 4px 0; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); display: grid; align-content: center; justify-items: center; line-height: 1.2; font-variant-numeric: tabular-nums; transition: transform var(--dur-fast) var(--ease-out); }
+  .levels button:active { transform: scale(.97); }
+  .levels button b { font-size: 16px; }
+  .levels button small { font-size: 12px; color: var(--muted); }
+  .levels button:disabled { opacity: .5; cursor: default; transform: none; }
+  .levels button[aria-current="true"] { border: 2px solid var(--accent); }
+  @media (min-width: 600px) {
+    .sheet { margin: auto; border-radius: var(--radius); }
+    .sheet[open] { animation-name: pop; animation-duration: var(--dur); }
+    .sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+  }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes rise { from { transform: translateY(100%); } }
+  @keyframes sink { to { transform: translateY(100%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, .sheet[open] { animation-name: fade; }
+    .overlay.out .card, .sheet.closing { animation-name: fade-out; }
+    .btn:active, .quiet:active, .levels button:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<div class="hud">
-  <div class="stat"><small>Level</small><b id="lvl">1</b></div>
-  <div class="stat"><small>Time</small><b id="time">0.0</b></div>
-  <div class="stat"><small>Falls</small><b id="falls">0</b></div>
+<div class="hud" id="hud">
+  <div class="pill"><span>Level</span><b id="lvl">1</b></div>
+  <div class="pill"><span>Time</span><b id="time">0.0</b></div>
+  <div class="pill"><span>Falls</span><b id="falls">0</b></div>
   <div class="spacer"></div>
-  <button type="button" id="calib" title="Recentre tilt" aria-label="Recentre tilt">⊙</button>
-  <button type="button" id="pause" aria-label="Pause">❚❚</button>
+  <button type="button" class="quiet" id="calib" title="Recentre tilt" aria-label="Recentre tilt" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button type="button" class="quiet" id="pause" aria-label="Pause"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
 </div>
 <div class="stage" id="stage">
   <canvas id="c" aria-label="Maze board"></canvas>
-  <div class="card" id="startCard"><div>
-    <h2 id="startTitle">Tilt Maze</h2>
-    <p id="startText">Roll the marble to the green hole. Hold the phone the way that feels comfortable – that becomes “level”.</p>
-    <button type="button" class="primary" id="go">Enable tilt &amp; play</button>
-    <button type="button" id="noTilt">Play with touch or keys</button>
-    <button type="button" id="pick">Choose level</button>
-  </div></div>
-  <div class="card" id="winCard" hidden><div>
-    <h2 id="winTitle">Level complete!</h2>
-    <div class="big" id="winTime"></div>
-    <p id="winNote"></p>
-    <button type="button" class="primary" id="next">Next level</button>
-    <button type="button" id="again">Play again</button>
-    <button type="button" id="pick2">Choose level</button>
-  </div></div>
-  <div class="card" id="levelCard" hidden><div>
-    <h2>Levels</h2>
-    <div class="levels" id="levels"></div>
-    <button type="button" id="closeLevels">Back</button>
-  </div></div>
-  <div class="card" id="pauseCard" hidden><div>
-    <h2>Paused</h2>
-    <button type="button" class="primary" id="resume">Resume</button>
-    <button type="button" id="restart">Restart level</button>
-    <button type="button" id="pick3">Choose level</button>
-  </div></div>
+  <div class="ready" id="ready" aria-hidden="true">Get ready…</div>
 </div>
 <div class="help" id="help">Tilt to roll · or drag on the board · arrow keys work too</div>
+<div class="overlay" id="overlay">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+    <h2 id="ovTitle">Tilt Maze</h2>
+    <div class="big" id="winTime" hidden></div>
+    <p id="ovText">Roll the marble to the green hole. Hold the phone the way that feels comfortable – that becomes “level”.</p>
+    <p class="hint" id="ovHint">No tilt? Drag on the board, or use the arrow keys. P pauses.</p>
+    <button type="button" class="btn primary" id="go">Enable tilt &amp; play</button>
+    <button type="button" class="btn" id="noTilt">Play with touch or keys</button>
+    <button type="button" class="btn primary" id="next" hidden>Next level</button>
+    <button type="button" class="btn" id="again" hidden>Play again</button>
+    <button type="button" class="btn primary" id="resume" hidden>Resume</button>
+    <button type="button" class="btn" id="restart" hidden>Restart level</button>
+    <button type="button" class="btn" id="pick">Choose level</button>
+  </div>
+</div>
+<dialog class="sheet" id="levelSheet" aria-labelledby="levelsTitle">
+  <header><h2 id="levelsTitle">Levels</h2><button type="button" class="quiet" id="closeLevels" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <p class="hint">Best time under each level. Clear a level to unlock the next.</p>
+    <div class="levels" id="levels"></div>
+  </div>
+</dialog>
 <script>
 (function () {
   var KEY = 'tilt-maze:progress', MAX_LEVEL = 20;
@@ -170,6 +235,7 @@
   function endDrag() { drag = null; }
   canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
   addEventListener('keydown', function (e) {
+    if (sheet.open) return;
     var k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', a: 'l', d: 'r', w: 'u', s: 'd' }[e.key];
     if (k) { keys[k] = 1; e.preventDefault(); }
     if (e.key === 'Escape' || e.key === 'p') togglePause();
@@ -231,53 +297,103 @@
   }
 
   // ---------- Screens ----------
-  function show(id) { ['startCard', 'winCard', 'levelCard', 'pauseCard'].forEach(function (c) { document.getElementById(c).hidden = c !== id; }); }
-  function play() { show(null); running = true; paused = false; last = performance.now(); }
+  // One overlay card for start, pause and level complete; only the words and buttons change.
+  function $(id) { return document.getElementById(id); }
+  var overlay = $('overlay'), sheet = $('levelSheet'), mode = 'start', hideTimer = 0, READY_MS = 700, readyUntil = 0;
+  var STATES = { start: ['go', 'noTilt', 'pick'], win: ['next', 'again', 'pick'], pause: ['resume', 'restart', 'pick'] };
+  function show(state, quiet) {
+    clearTimeout(hideTimer);
+    if (!state) {
+      if (overlay.hidden) return;
+      overlay.classList.remove('in'); overlay.classList.add('out');
+      if (overlay.contains(document.activeElement)) document.activeElement.blur();
+      hideTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 150);
+      $('hud').inert = $('stage').inert = false;
+      return;
+    }
+    mode = state;
+    ['go', 'noTilt', 'next', 'again', 'resume', 'restart', 'pick'].forEach(function (id) { $(id).hidden = STATES[state].indexOf(id) < 0; });
+    $('winTime').hidden = state !== 'win';
+    $('ovHint').hidden = state !== 'start';
+    if (state === 'win') { var lastOne = level.n >= MAX_LEVEL; $('next').hidden = lastOne; $('again').classList.toggle('primary', lastOne); }
+    if (state === 'pause') {
+      var b = progress().best[level.n];
+      $('ovTitle').textContent = 'Paused';
+      $('ovText').textContent = 'Level ' + level.n + ' · ' + (b != null ? 'best ' + (b / 1000).toFixed(1) + ' s' : 'no best time yet');
+    }
+    var wasHidden = overlay.hidden || overlay.classList.contains('out');
+    overlay.hidden = false; overlay.classList.remove('out');
+    if (wasHidden) { overlay.classList.remove('in'); void overlay.offsetWidth; overlay.classList.add('in'); }
+    $('hud').inert = $('stage').inert = true;
+    var first = STATES[state].map($).filter(function (el) { return !el.hidden; })[0];
+    if (first && !quiet) first.focus({ preventScroll: true });
+  }
+  function play() {
+    show(null); running = true; paused = false; last = performance.now();
+    // A short beat before the marble rolls; the clock only starts once you move it.
+    readyUntil = last + (reduced ? 400 : READY_MS);
+  }
   function win() {
     var p = progress(), n = level.n, best = p.best[n], t = elapsed;
     var isBest = best == null || t < best;
     if (isBest) p.best[n] = Math.round(t);
     if (n + 1 > p.unlocked) p.unlocked = Math.min(MAX_LEVEL, n + 1);
     write(KEY, p);
-    document.getElementById('winTitle').textContent = n === MAX_LEVEL ? 'You beat every maze! 🏆' : 'Level ' + n + ' complete!';
-    document.getElementById('winTime').textContent = (t / 1000).toFixed(1) + ' s';
-    document.getElementById('winNote').textContent = (isBest ? (best == null ? 'First clear' : 'New best – ' + ((best - t) / 1000).toFixed(1) + ' s faster') : 'Best: ' + (best / 1000).toFixed(1) + ' s') + (falls ? ' · ' + falls + (falls === 1 ? ' fall' : ' falls') : ' · no falls');
-    document.getElementById('next').hidden = n >= MAX_LEVEL;
-    show('winCard');
+    $('ovTitle').textContent = n === MAX_LEVEL ? 'You beat every maze! 🏆' : 'Level ' + n + ' complete!';
+    $('winTime').textContent = (t / 1000).toFixed(1) + ' s';
+    $('ovText').textContent = (isBest ? (best == null ? 'First clear' : 'New best – ' + ((best - t) / 1000).toFixed(1) + ' s faster') : 'Best: ' + (best / 1000).toFixed(1) + ' s') + (falls ? ' · ' + falls + (falls === 1 ? ' fall' : ' falls') : ' · no falls');
+    show('win');
   }
-  function levelsCard(back) {
-    var p = progress(), el = document.getElementById('levels'); el.innerHTML = '';
+  // Levels and best times live in a sheet: twenty of them are too many for the card.
+  function renderLevels() {
+    var p = progress(), el = $('levels'); el.innerHTML = '';
     for (var i = 1; i <= MAX_LEVEL; i++) {
       var b = document.createElement('button'); b.type = 'button';
-      b.innerHTML = '<b>' + i + '</b><small>' + (p.best[i] != null ? (p.best[i] / 1000).toFixed(1) + 's' : i <= p.unlocked ? 'new' : '🔒') + '</small>';
-      b.disabled = i > p.unlocked; if (level && i === level.n) b.setAttribute('aria-current', 'true');
-      b.addEventListener('click', (function (n) { return function () { startLevel(n); play(); }; })(i));
+      var has = p.best[i] != null, open = i <= p.unlocked;
+      b.innerHTML = '<b>' + i + '</b><small>' + (has ? (p.best[i] / 1000).toFixed(1) + 's' : open ? 'new' : '🔒') + '</small>';
+      b.setAttribute('aria-label', 'Level ' + i + (has ? ', best ' + (p.best[i] / 1000).toFixed(1) + ' seconds' : open ? ', not cleared yet' : ', locked'));
+      b.disabled = !open; if (level && i === level.n) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', (function (n) { return function () { closeSheet(true); startLevel(n); play(); }; })(i));
       el.appendChild(b);
     }
-    levelsBack = back; show('levelCard');
   }
-  var levelsBack = 'startCard';
-  document.getElementById('go').addEventListener('click', function () {
+  function openSheet() {
+    renderLevels();
+    sheet.classList.remove('closing');
+    if (!sheet.open) { if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); }
+    var cur = $('levels').querySelector('[aria-current="true"]:not(:disabled)') || $('closeLevels');
+    cur.focus({ preventScroll: true });
+  }
+  function closeSheet(leaving) {
+    if (!sheet.open || sheet.classList.contains('closing')) return;
+    sheet.classList.add('closing');
+    var done = function () { if (!sheet.classList.contains('closing')) return; sheet.classList.remove('closing'); if (sheet.close) sheet.close(); else sheet.removeAttribute('open'); if (!leaving && !overlay.hidden) $('pick').focus({ preventScroll: true }); };
+    sheet.addEventListener('animationend', function h(e) { if (e.target === sheet) { sheet.removeEventListener('animationend', h); done(); } });
+    setTimeout(done, 260);
+  }
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeSheet(); });
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) { var r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) closeSheet(); } });
+  $('go').addEventListener('click', function () {
     enableTilt().then(function (ok) {
-      document.getElementById('help').textContent = ok ? 'Tilt to roll · ⊙ recentres · drag works too' : 'Tilt isn’t available here – drag on the board or use arrow keys';
+      $('help').textContent = ok ? 'Tilt to roll · ⊙ recentres · drag works too' : 'Tilt isn’t available here – drag on the board or use arrow keys';
+      $('calib').hidden = !ok;
       play();
     });
   });
-  document.getElementById('noTilt').addEventListener('click', function () { document.getElementById('help').textContent = 'Drag from anywhere on the board in the direction to roll · arrow keys work too'; play(); });
-  document.getElementById('pick').addEventListener('click', function () { levelsCard('startCard'); });
-  document.getElementById('pick2').addEventListener('click', function () { levelsCard('winCard'); });
-  document.getElementById('pick3').addEventListener('click', function () { levelsCard('pauseCard'); });
-  document.getElementById('closeLevels').addEventListener('click', function () { show(levelsBack); });
-  document.getElementById('next').addEventListener('click', function () { startLevel(level.n + 1); play(); });
-  document.getElementById('again').addEventListener('click', function () { startLevel(level.n); play(); });
-  document.getElementById('resume').addEventListener('click', play);
-  document.getElementById('restart').addEventListener('click', function () { startLevel(level.n); play(); });
-  document.getElementById('calib').addEventListener('click', function () { base = null; });
+  $('noTilt').addEventListener('click', function () { $('help').textContent = 'Drag from anywhere on the board in the direction to roll · arrow keys work too'; play(); });
+  $('pick').addEventListener('click', openSheet);
+  $('closeLevels').addEventListener('click', function () { closeSheet(); });
+  $('next').addEventListener('click', function () { startLevel(level.n + 1); play(); });
+  $('again').addEventListener('click', function () { startLevel(level.n); play(); });
+  $('resume').addEventListener('click', play);
+  $('restart').addEventListener('click', function () { startLevel(level.n); play(); });
+  $('calib').addEventListener('click', function () { base = null; });
   function togglePause() {
-    if (!document.getElementById('pauseCard').hidden) return play();
-    if (running) { running = false; paused = true; show('pauseCard'); }
+    if (sheet.open) return;
+    if (!overlay.hidden && !overlay.classList.contains('out') && mode === 'pause') return play();
+    if (running) { running = false; paused = true; show('pause'); }
   }
-  document.getElementById('pause').addEventListener('click', togglePause);
+  $('pause').addEventListener('click', togglePause);
   document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); });
 
   // ---------- Drawing ----------
@@ -347,7 +463,7 @@
   }
 
   // ---------- Loop ----------
-  var last = performance.now();
+  var last = performance.now(), readyEl = $('ready'), readyShown = false;
   function frame(now) {
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (running && level) {
@@ -357,6 +473,8 @@
         ball.x = falling.from[0] + (falling.hole[0] - falling.from[0]) * k; ball.y = falling.from[1] + (falling.hole[1] - falling.from[1]) * k;
         ball.s = 1 - 0.7 * k;
         if (falling.t >= 1) finishFall();
+      } else if (now < readyUntil) {
+        // Get-ready beat: the marble waits and the clock stands still.
       } else {
         var inp = input();
         if (!timing && (Math.abs(inp.x) + Math.abs(inp.y) > 0.08)) timing = true;
@@ -366,6 +484,8 @@
       }
       hud();
     }
+    var waiting = running && now < readyUntil;
+    if (waiting !== readyShown) { readyShown = waiting; readyEl.classList.toggle('on', waiting); }
     if (level) draw();
     requestAnimationFrame(frame);
   }
@@ -375,11 +495,12 @@
   addEventListener('reliccolorschemechange', retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
   if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
-  addEventListener('storage', function (e) { if (e.key === KEY && !document.getElementById('levelCard').hidden) levelsCard(levelsBack); });
+  addEventListener('storage', function (e) { if (e.key === KEY && sheet.open) renderLevels(); });
 
   var p0 = progress();
   startLevel(p0.unlocked);
-  if (p0.unlocked > 1) { document.getElementById('startTitle').textContent = 'Level ' + p0.unlocked; document.getElementById('startText').textContent = 'Welcome back. Tilt to roll the marble to the green hole – red holes send you back to the start.'; }
+  if (p0.unlocked > 1) { $('ovTitle').textContent = 'Level ' + p0.unlocked; $('ovText').textContent = 'Welcome back. Tilt to roll the marble to the green hole – red holes send you back to the start.'; }
+  show('start', true);
   resize();
   requestAnimationFrame(frame);
 })();
