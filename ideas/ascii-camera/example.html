@@ -8,33 +8,93 @@
 <meta name="jones:category" content="motion">
 <title>ASCII Camera</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f4f1e8; --ink: #1d1a14; --glow: #1d1a14; --panel: rgba(255,255,255,.8); --line: rgba(29,26,20,.15); --muted: #7a7466; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #030a05; --ink: #6bff9a; --glow: rgba(107,255,154,.55); --panel: rgba(10,24,14,.85); --line: rgba(107,255,154,.2); --muted: #3f8a55; }
+  /* Light: dark ink on paper. Dark: a green terminal glow. --glow is the art's own token. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1e8; --surface: #fffdf7; --fg: #1d1a14; --muted: #6b6558; --border: rgba(29,26,20,.16);
+    --accent: #1d1a14; --on-accent: #f4f1e8; --glow: #1d1a14;
+    --glass: rgba(255,253,247,.9); --shadow: 0 6px 20px rgba(29,26,20,.18);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #030a05; --ink: #6bff9a; --glow: rgba(107,255,154,.55); --panel: rgba(10,24,14,.85); --line: rgba(107,255,154,.2); --muted: #3f8a55; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #030a05; --surface: #0a180e; --fg: #6bff9a; --muted: #4a9e62; --border: rgba(107,255,154,.22);
+      --accent: #6bff9a; --on-accent: #030a05; --glow: rgba(107,255,154,.55);
+      --glass: rgba(10,24,14,.9); --shadow: 0 6px 20px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #030a05; --surface: #0a180e; --fg: #6bff9a; --muted: #4a9e62; --border: rgba(107,255,154,.22);
+    --accent: #6bff9a; --on-accent: #030a05; --glow: rgba(107,255,154,.55);
+    --glass: rgba(10,24,14,.9); --shadow: 0 6px 20px rgba(0,0,0,.6);
+  }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop {
+    --scrim: rgba(0,0,0,.5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
   [hidden] { display: none !important; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
-  pre { flex: 1; min-height: 0; margin: 0; display: grid; place-items: center; font: 700 var(--fs, 10px)/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; white-space: pre; text-shadow: 0 0 6px var(--glow); overflow: hidden; }
-  .bar { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 10px max(12px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
-  .bar button, .bar select { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 0 12px; }
-  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; } .bar input { width: 90px; accent-color: currentColor; }
-  .note { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); pointer-events: none; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+  html { touch-action: manipulation; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); display: flex; flex-direction: column; overflow: hidden; height: 100vh; height: 100dvh; -webkit-tap-highlight-color: transparent; }
+  pre { flex: 1; min-height: 0; margin: 0; display: grid; place-items: center; font: 700 var(--fs, 10px)/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; white-space: pre; text-shadow: 0 0 6px var(--glow); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   video, canvas { display: none; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Status note over the art, clear of the notch. */
+  .note { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; justify-content: center; pointer-events: none; }
+  .note-in { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; justify-content: center; max-width: 420px; min-height: 32px; padding: 6px 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--border); font-size: 13px; line-height: 1.3; text-align: center; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity var(--dur) var(--ease-out); }
+  .note.empty .note-in { opacity: 0; transition: opacity 150ms var(--ease-in); }
+  /* A problem gets a card with a way to try again. */
+  .note.problem .note-in { border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); pointer-events: auto; }
+  .note.problem .note-text { flex: 1 1 200px; }
+
+  /* Controls along the bottom, clear of the home indicator. */
+  .bar { padding: 10px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); background: var(--glass); border-top: 1px solid var(--border); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .bar-in { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  button:active { transform: scale(.97); }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex-shrink: 0; font-weight: 600; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+  /* Camera / Demo: the page's main switch, so the selected pill is the accent. */
+  .seg { position: relative; flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; height: 44px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 2); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 1) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: var(--fg); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .seg button:active { transform: none; opacity: .7; }
+
+  select { flex: 0 0 auto; height: 44px; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--border); background-color: var(--bg); color: var(--fg); font: inherit; font-size: 16px; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  .slider { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--muted); }
+  .slider input { flex: 1 1 auto; min-width: 0; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+
+  /* Movement becomes a fade or nothing. The demo pattern holds still (see the script); the live camera keeps running. */
+  @media (prefers-reduced-motion: reduce) {
+    button:active { transform: none; opacity: .7; }
+    .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
-<div class="note" id="note">Demo mode — tap “Camera” to use yours</div>
+<div class="note" id="note"><div class="note-in" role="status" aria-live="polite"><span class="note-text" id="noteText">Demo mode. Tap Camera to use yours; the picture never leaves this device.</span><button type="button" class="btn" id="retry" hidden>Try again</button></div></div>
 <pre id="out" aria-label="ASCII art view" role="img"></pre>
-<div class="bar"><button type="button" id="cam">📷 Camera</button><button type="button" id="demo" aria-pressed="true">✨ Demo</button><select id="set" aria-label="Character set"><option value=" .:-=+*#%@">Classic</option><option value=" ░▒▓█">Blocks</option><option value=" .oO0@">Bubbles</option><option value=" 01">Binary</option></select><label>Detail <input type="range" id="cols" min="40" max="120" step="4" aria-label="Detail"></label><button type="button" id="inv">Invert</button><button type="button" id="snap">Copy text</button></div>
+<div class="bar"><div class="bar-in">
+  <div class="row">
+    <div class="seg" id="mode" role="group" aria-label="Picture source"><button type="button" id="cam" aria-pressed="false">Camera</button><button type="button" id="demo" aria-pressed="true">Demo</button></div>
+    <select id="set" aria-label="Character set"><option value=" .:-=+*#%@">Classic</option><option value=" ░▒▓█">Blocks</option><option value=" .oO0@">Bubbles</option><option value=" 01">Binary</option></select>
+  </div>
+  <div class="row">
+    <label class="slider">Detail <input type="range" id="cols" min="40" max="120" step="4"></label>
+    <button type="button" class="btn" id="inv" aria-pressed="false">Invert</button>
+    <button type="button" class="btn" id="snap">Copy text</button>
+  </div>
+</div></div>
 <video id="v" playsinline muted></video><canvas id="c"></canvas>
 <script>
 (function () {
@@ -43,7 +103,9 @@
   var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!s || typeof s.set !== 'string') s = { set: ' .:-=+*#%@', cols: 72, inv: false };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
-  var $ = function (id) { return document.getElementById(id); }, out = $('out'), v = $('v'), c = $('c'), ctx = c.getContext('2d', { willReadFrequently: true }), stream = null, mode = 'demo', t0 = performance.now();
+  var $ = function (id) { return document.getElementById(id); }, out = $('out'), v = $('v'), c = $('c'), ctx = c.getContext('2d', { willReadFrequently: true }), stream = null, pending = false, mode = 'demo', t0 = performance.now();
+  var still = matchMedia('(prefers-reduced-motion: reduce)');
+  var DEMO_NOTE = 'Demo mode. Tap Camera to use yours; the picture never leaves this device.';
   $('set').value = s.set; $('cols').value = s.cols; $('inv').setAttribute('aria-pressed', s.inv);
   function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
   function size() { var cols = s.cols, rows = Math.round(cols * (out.clientHeight / out.clientWidth) * .6); /* characters are ~0.6 as wide as tall */ var fs = Math.min(out.clientWidth / (cols * .6), out.clientHeight / rows); out.style.setProperty('--fs', fs.toFixed(2) + 'px'); return [cols, Math.max(10, rows)]; }
@@ -55,24 +117,63 @@
   }
   function frame(now) {
     var sz = size(), W = sz[0], H = sz[1]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    if (mode === 'cam' && v.readyState >= 2) { ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(v, 0, 0, W, H); ctx.restore(); } else demo(W, H, (now - t0) / 1000);
+    // Under reduced motion the demo pattern holds one still frame; the controls still change it.
+    if (mode === 'cam' && v.readyState >= 2) { ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(v, 0, 0, W, H); ctx.restore(); } else demo(W, H, still.matches ? 2 : (now - t0) / 1000);
     var px = ctx.getImageData(0, 0, W, H).data, chars = s.set, n = chars.length - 1, lines = [], flip = s.inv !== dark();
     // In light mode dark text on a light page means bright pixels should be sparse characters, so the ramp flips.
     for (var y = 0; y < H; y++) { var line = ''; for (var x = 0; x < W; x++) { var j = (y * W + x) * 4, L = (px[j] * .299 + px[j + 1] * .587 + px[j + 2] * .114) / 255; if (flip) L = 1 - L; line += chars[Math.min(n, Math.floor(L * (n + 1)))]; } lines.push(line); }
     out.textContent = lines.join('\n'); requestAnimationFrame(frame);
   }
-  function setMode(m) { mode = m; $('demo').setAttribute('aria-pressed', m === 'demo'); $('cam').setAttribute('aria-pressed', m === 'cam'); }
-  $('cam').addEventListener('click', function () {
-    if (stream) { setMode('cam'); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('note').textContent = 'No camera access here — enjoy the demo instead'; return; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }).then(function (st) { stream = st; v.srcObject = st; v.play(); setMode('cam'); $('note').textContent = ''; }, function () { $('note').textContent = 'Camera access was refused — enjoy the demo instead'; });
-  });
-  $('demo').addEventListener('click', function () { setMode('demo'); $('note').textContent = 'Demo mode'; });
+  // The note: a hint in demo mode, nothing while the camera runs, a card with Try again when the camera can't start.
+  function note(text, retry) {
+    $('note').classList.toggle('empty', !text); $('note').classList.toggle('problem', !!retry); $('note').toggleAttribute('aria-hidden', !text);
+    if (text) $('noteText').textContent = text;
+    $('retry').hidden = !retry;
+  }
+  function setMode(m) { mode = m; $('demo').setAttribute('aria-pressed', m === 'demo'); $('cam').setAttribute('aria-pressed', m === 'cam'); $('mode').style.setProperty('--i', m === 'cam' ? 0 : 1); }
+  function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; v.srcObject = null; } }
+  function startCam() {
+    if (stream) { setMode('cam'); note(''); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { note('No camera access here, so the demo plays instead.', false); return; }
+    if (pending) return;
+    pending = true; note('Asking to use the camera…');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }).then(function (st) {
+      pending = false;
+      if (document.hidden) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = st; v.srcObject = st; var p = v.play(); if (p && p.catch) p.catch(function () {});
+      st.getVideoTracks().forEach(function (t) { t.addEventListener('ended', function () { if (stream !== st) return; stopCam(); setMode('demo'); note('The camera stopped, so the demo plays instead.', true); }); });
+      setMode('cam'); note('');
+    }, function (err) {
+      pending = false; setMode('demo');
+      var name = err && err.name;
+      note(name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No camera was found, so the demo plays instead.'
+        : name === 'NotReadableError' ? 'The camera is busy in another app. Close it, then try again.'
+        : 'Camera access was refused. Allow it for this page, then try again.', true);
+    });
+  }
+  $('cam').addEventListener('click', startCam);
+  $('retry').addEventListener('click', function () { startCam(); $('cam').focus(); });
+  // Demo also lets go of the camera, so its light goes off.
+  $('demo').addEventListener('click', function () { stopCam(); setMode('demo'); note(DEMO_NOTE); });
   $('set').addEventListener('change', function () { s.set = $('set').value; save(); });
   $('cols').addEventListener('input', function () { s.cols = +$('cols').value; save(); });
   $('inv').addEventListener('click', function () { s.inv = !s.inv; $('inv').setAttribute('aria-pressed', s.inv); save(); });
-  $('snap').addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(out.textContent).then(function () { $('snap').textContent = 'Copied ✓'; setTimeout(function () { $('snap').textContent = 'Copy text'; }, 1400); }, function () {}); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden && stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; setMode('demo'); } });
+  // Copies the text frame on screen at the moment of the tap.
+  function copied(ok) { var b = $('snap'); b.textContent = ok ? 'Copied' : 'Copy failed'; clearTimeout(copied.t); copied.t = setTimeout(function () { b.textContent = 'Copy text'; }, 1400); }
+  function copyFallback(text) {
+    var ta = document.createElement('textarea'), ok = false; ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); $('snap').focus(); return ok;
+  }
+  $('snap').addEventListener('click', function () {
+    var text = out.textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { copied(true); }, function () { copied(copyFallback(text)); });
+    else copied(copyFallback(text));
+  });
+  // The camera stops whenever the page is hidden; tap Camera to start it again.
+  function hidden() { if (stream) { stopCam(); setMode('demo'); note('The camera paused while the page was hidden. Tap Camera to start it again.'); } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hidden(); });
+  window.addEventListener('pagehide', hidden);
+  setMode('demo');
   requestAnimationFrame(frame);
 })();
 </script>

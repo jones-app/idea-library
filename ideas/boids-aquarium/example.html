@@ -8,20 +8,52 @@
 <meta name="jones:category" content="motion">
 <title>Living Aquarium</title>
 <style>
-  :root { color-scheme: light dark; --top: #bfe6f0; --bottom: #3a88a8; --sand: #e9d7a8; --ink: #0d3446; --panel: rgba(255,255,255,.8); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --top: #0b3a52; --bottom: #03121c; --sand: #3a3322; --ink: #cfeff8; --panel: rgba(3,18,28,.75); }
+  :root {
+    color-scheme: light dark;
+    --top: #bfe6f0; --bottom: #3a88a8; --sand: #e9d7a8;
+    --bg: #3a88a8; --surface: rgba(255,255,255,.82); --fg: #0d3446; --border: rgba(13,52,70,.22);
+    --accent: #0b5f7a; --on-accent: #ffffff; --shadow: 0 4px 14px rgba(3,18,28,.18);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --top: #0b3a52; --bottom: #03121c; --sand: #3a3322; --ink: #cfeff8; --panel: rgba(3,18,28,.75); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bottom); }
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
-  .hint { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--panel); color: var(--ink); font: 14px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 8px 14px; border-radius: 999px; white-space: nowrap; transition: opacity 1s; pointer-events: none; }
-  .hint.gone { opacity: 0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --top: #0b3a52; --bottom: #03121c; --sand: #3a3322;
+      --bg: #03121c; --surface: rgba(3,18,28,.78); --fg: #cfeff8; --border: rgba(207,239,248,.22);
+      --accent: #7fd3ea; --on-accent: #03121c; --shadow: 0 4px 14px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --top: #0b3a52; --bottom: #03121c; --sand: #3a3322;
+    --bg: #03121c; --surface: rgba(3,18,28,.78); --fg: #cfeff8; --border: rgba(207,239,248,.22);
+    --accent: #7fd3ea; --on-accent: #03121c; --shadow: 0 4px 14px rgba(0,0,0,.4);
+  }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+    --scrim: rgba(3,18,28,.45);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); touch-action: manipulation; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; display: block; }
+  .hint { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); font: 13px/1.3 var(--font); padding: 8px 14px; border-radius: 999px; pointer-events: none; transition: opacity var(--dur) var(--ease-out); }
+  .hint.gone { opacity: 0; transition: opacity 150ms var(--ease-in); }
+  .play { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out); }
+  .play:active { transform: scale(.97); }
+  .play svg { width: 20px; height: 20px; }
+  .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .play .i-play, .play[data-state="paused"] .i-pause { display: none; }
+  .play[data-state="paused"] .i-play { display: block; }
+  @media (prefers-reduced-motion: reduce) {
+    .play:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="An animated aquarium. Tap to drop food; drag to scatter the fish."></canvas>
-<div class="hint" id="hint">Tap to feed · drag to scatter</div>
+<button class="play" id="play" type="button" aria-label="Pause the fish" data-state="playing">
+  <svg class="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+  <svg class="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+</button>
+<div class="hint" id="hint" role="status">Tap to feed · drag to scatter</div>
 <script>
 (function () {
   var COUNT = 40;
@@ -120,25 +152,54 @@
     bubbles.forEach(function (b) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke(); });
   }
 
-  var last = performance.now();
+  // The loop runs only while playing and the page is visible. Under reduced
+  // motion it starts stopped, with the play button to start it.
+  var playBtn = document.getElementById('play'), hint = document.getElementById('hint');
+  var playing = !reduced, raf = 0, last = 0, hintTimer = 0, HINT = 'Tap to feed · drag to scatter';
   function loop(now) {
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
     update(reduced ? dt * 0.35 : dt); draw();
-    requestAnimationFrame(loop);
+    raf = requestAnimationFrame(loop);
   }
+  function run() {
+    if (raf || !playing || document.hidden) return;
+    last = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function setPlaying(on) {
+    playing = on;
+    playBtn.dataset.state = on ? 'playing' : 'paused';
+    playBtn.setAttribute('aria-label', on ? 'Pause the fish' : 'Start the fish');
+    if (on) {
+      if (hint.textContent !== HINT) { hint.textContent = HINT; hint.classList.remove('gone'); }
+      run(); hideHintSoon();
+    } else { halt(); draw(); }
+  }
+  function hideHint() { hint.classList.add('gone'); }
+  function hideHintSoon() { clearTimeout(hintTimer); hintTimer = setTimeout(hideHint, 6000); }
+  function redrawIfStill() { if (!raf) draw(); }
 
+  playBtn.addEventListener('click', function () { setPlaying(!playing); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) halt(); else run(); });
   canvas.addEventListener('pointerdown', function (e) { pointer.down = true; pointer.moved = 0; pointer.x = e.clientX; pointer.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', function (e) { if (!pointer.down) return; pointer.moved += Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y); pointer.x = e.clientX; pointer.y = e.clientY; });
   canvas.addEventListener('pointerup', function (e) {
-    if (pointer.moved < 8) {
+    if (pointer.down && pointer.moved < 8) {
       for (var i = 0; i < 6; i++) food.push({ x: e.clientX + (Math.random() - 0.5) * 30, y: Math.min(e.clientY, H * 0.5) + Math.random() * 10, seed: Math.random() * 9 });
       fed++; try { localStorage.setItem('aquarium:fed', String(fed)); } catch (err) {}
+      redrawIfStill();
     }
-    pointer.down = false; document.getElementById('hint').classList.add('gone');
+    pointer.down = false;
+    if (playing) hideHint();
   });
-  window.addEventListener('resize', resize);
-  resize(); spawn(); requestAnimationFrame(loop);
-  setTimeout(function () { document.getElementById('hint').classList.add('gone'); }, 6000);
+  canvas.addEventListener('pointercancel', function () { pointer.down = false; });
+  window.addEventListener('resize', function () { resize(); redrawIfStill(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawIfStill);
+  window.addEventListener('reliccolorschemechange', function () { setTimeout(redrawIfStill, 0); });
+
+  resize(); spawn();
+  if (playing) { run(); hideHintSoon(); }
+  else { hint.textContent = 'Paused for reduced motion · press play to start'; setPlaying(false); }
 })();
 </script>
 </body>
