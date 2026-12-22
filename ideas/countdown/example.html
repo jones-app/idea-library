@@ -8,53 +8,84 @@
 <meta name="jones:category" content="tools">
 <title>Countdown</title>
 <style>
-  :root { color-scheme: light dark; --bg1: #cfeefe; --bg2: #fff2c7; --panel: rgba(255,255,255,.75); --flip: #ffffff; --flip2: #eef3f7; --ink: #10324a; --muted: #52707f; --line: rgba(16,50,74,.14); --accent: #0b7285; }
+  /* An expressive look (sky-to-sand ground, serif title, flip clock) on a page that keeps the person's countdowns. */
+  :root { color-scheme: light dark; --bg: #f0f8fc; --sky: #cfeefe; --sand: #fff2c7; --surface: rgba(255,255,255,.75); --flip: #ffffff; --flip2: #eef3f7; --fg: #10324a; --muted: #456372; --border: rgba(16,50,74,.16); --accent: #0b7285; --on-accent: #ffffff; --danger: #b3261e; --shadow: 0 6px 16px rgba(0,0,0,.12);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: Georgia, "Iowan Old Style", Palatino, serif; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg1: #071a26; --bg2: #1f1a0a; --panel: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --ink: #e6f5ff; --muted: #92b2c2; --line: rgba(230,245,255,.14); --accent: #3bc9db; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #071a26; --sky: #071a26; --sand: #1f1a0a; --surface: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --fg: #e6f5ff; --muted: #92b2c2; --border: rgba(230,245,255,.16); --accent: #3bc9db; --on-accent: #062a31; --danger: #ff8a80; --shadow: 0 6px 16px rgba(0,0,0,.4); }
   }
-  :root[data-relic-color-scheme="dark"] { --bg1: #071a26; --bg2: #1f1a0a; --panel: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --ink: #e6f5ff; --muted: #92b2c2; --line: rgba(230,245,255,.14); --accent: #3bc9db; }
+  :root[data-relic-color-scheme="dark"] { --bg: #071a26; --sky: #071a26; --sand: #1f1a0a; --surface: rgba(10,24,34,.75); --flip: #13222d; --flip2: #0f1b24; --fg: #e6f5ff; --muted: #92b2c2; --border: rgba(230,245,255,.16); --accent: #3bc9db; --on-accent: #062a31; --danger: #ff8a80; --shadow: 0 6px 16px rgba(0,0,0,.4); }
+  :root[data-jones-look] { --bg: var(--j-ink); --sky: var(--j-ink); --sand: var(--j-ink); --surface: var(--j-soil); --flip: var(--j-crate); --flip2: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --border: var(--j-hairline); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --danger: var(--j-oxide);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius); }
+  /* The same in every theme; repeated on ::backdrop, which does not inherit from the page everywhere. */
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); }
   * { box-sizing: border-box; }
+  /* The clock and the toast set their own display, which would otherwise beat the hidden attribute. */
+  [hidden] { display: none !important; }
   html, body { margin: 0; min-height: 100%; }
-  body { background: linear-gradient(170deg, var(--bg1), var(--bg2)); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; padding: max(16px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom)); }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { background: var(--bg) linear-gradient(170deg, var(--sky), var(--sand)); color: var(--fg); font: 16px/1.45 var(--font); min-height: 100vh; padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .tabs { display: flex; gap: 6px; overflow-x: auto; }
-  .tabs button { flex: none; min-height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; padding: 0 14px; }
-  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg1); }
-  .hero { text-align: center; padding: 18px 8px 8px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Sideways scroller: room around the chips for the focus ring and, below, for the scroll bar. */
+  .tabs { display: flex; gap: 8px; overflow-x: auto; margin: -4px; padding: 4px 4px 12px; }
+  .tabs button { flex: none; max-width: 100%; min-height: 36px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; padding: 0 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--dur-fast) var(--ease-out); }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .tabs button:active { transform: scale(.97); }
+  .hero { text-align: center; padding: 16px 8px 8px; }
   .hero .emoji { font-size: 64px; line-height: 1; }
-  .hero h1 { margin: 8px 0 2px; font: 700 28px Georgia, serif; }
+  .hero h1 { margin: 8px 0 2px; font: 700 28px/1.2 var(--heading-font); overflow-wrap: anywhere; }
   .hero p { margin: 0; color: var(--muted); }
   .clock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .unit { text-align: center; }
   .flip { --h: 76px; position: relative; height: var(--h); perspective: 300px; font: 700 calc(var(--h) * .55)/var(--h) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-  .flip .card { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(var(--flip) 50%, var(--flip2) 50%); box-shadow: 0 6px 16px rgba(0,0,0,.12); overflow: hidden; }
-  .flip .card::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+  .flip .card { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(var(--flip) 50%, var(--flip2) 50%); box-shadow: var(--shadow); overflow: hidden; }
+  .flip .card::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--border); }
   .flip .leaf { position: absolute; left: 0; right: 0; top: 0; height: 50%; overflow: hidden; background: var(--flip); border-radius: 10px 10px 0 0; transform-origin: bottom; backface-visibility: hidden; }
   .flip .leaf span { display: block; line-height: var(--h); }
   /* Days can run to three digits, so they get a slightly smaller face to stay inside the card. */
   .flip[data-u="days"] { font-size: calc(var(--h) * .46); }
   .flip .leaf { display: none; }
+  /* The flip is the piece's own motion, at its own pace; under reduced motion the number just changes. */
   .flip.go .leaf { display: block; animation: fold .45s ease-in forwards; }
   @keyframes fold { to { transform: rotateX(-90deg); } }
-  .unit small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
-  .done { text-align: center; font: 700 30px Georgia, serif; padding: 20px 0; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .panel h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  input { font: inherit; color: var(--ink); min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--flip); padding: 0 10px; min-width: 0; flex: 1; }
-  .btn { font: inherit; color: var(--ink); min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--flip); padding: 0 14px; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .fsbtn { align-self: center; }
+  .unit small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  .done { text-align: center; font: 700 30px/1.2 var(--heading-font); padding: 20px 0; }
+  /* Switching countdowns cross-fades the new one in. */
+  main.swap .hero, main.swap .clock, main.swap .done { animation: fade var(--dur) var(--ease-out); }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .panel h2 { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  .field { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 13px; color: var(--muted); }
+  .field.emo { flex: 0 0 72px; }
+  .field.emo input { text-align: center; padding: 0 4px; }
+  input { font: inherit; font-size: 16px; color: var(--fg); width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 0 12px; min-width: 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; color: var(--fg); height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); padding: 0 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.primary { height: 48px; background: var(--accent); border: 0; color: var(--on-accent); font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+  .btn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .fsbtn { align-self: center; background: var(--surface); }
   /* Full screen: just the event and a big clock; tap anywhere to leave. */
-  body.full .tabs, body.full .panel, body.full .fsbtn { display: none !important; }
+  body.full .tabs, body.full .panel, body.full .fsbtn, body.full .toast { display: none !important; }
   body.full main { max-width: none; min-height: calc(100vh - 40px); justify-content: center; cursor: pointer; }
   body.full .flip { --h: min(22vw, 26vh); }
   body.full .clock { gap: 2vw; max-width: 1100px; width: 100%; margin: 0 auto; }
   body.full .hero .emoji { font-size: min(18vw, 14vh); } body.full .hero h1 { font-size: min(8vw, 7vh); }
-  .exit-hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 14px; font-size: 13px; color: var(--muted); transition: opacity .6s; pointer-events: none; }
+  .exit-hint { position: fixed; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); width: fit-content; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--muted); transition: opacity .6s; pointer-events: none; }
+  /* Toast: the inverse of the page, one at a time. */
+  .toast { position: fixed; z-index: 5; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 4px 6px 4px 16px; font-size: 13px; background: var(--fg); color: var(--bg); border-radius: 999px; box-shadow: var(--shadow); }
+  .toast.show { animation: toast-in var(--dur) var(--ease-out); }
+  .toast.hide { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 36px; padding: 0 12px; font: 700 13px var(--font); color: inherit; background: none; border: 0; border-radius: 999px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .flip.go .leaf { animation: none; } }
   /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
      native look they fit their cell, and the value is laid out here. */
   input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
@@ -62,8 +93,11 @@
   /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
      before the button would spill out of a narrow field. */
   input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
-  /* Sideways scrollers keep room below for the scroll bar (sideways). */
-  #tabs { padding-bottom: 12px !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .flip.go .leaf { animation: none; }
+    .toast.show { animation-name: fade; } .toast.hide { animation-name: fade-out; }
+    .btn:active, .tabs button:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -75,12 +109,13 @@
   <div class="exit-hint" id="exitHint" hidden>Tap anywhere to exit</div>
   <section class="panel">
     <h2>Edit this countdown</h2>
-    <div class="row"><input id="name" aria-label="Event name" maxlength="40"><input id="emo" aria-label="Emoji" maxlength="4" style="max-width:64px;text-align:center"></div>
-    <div class="row"><input id="when" type="datetime-local" aria-label="Date and time"><button type="button" class="btn" id="delete">Delete</button></div>
-    <button type="button" class="btn primary" id="add">＋ New countdown</button>
+    <div class="row"><label class="field">Name<input id="name" maxlength="40" autocomplete="off" enterkeyhint="done"></label><label class="field emo">Emoji<input id="emo" maxlength="4" autocomplete="off"></label></div>
+    <div class="row"><label class="field">Date and time<input id="when" type="datetime-local"></label><button type="button" class="btn danger" id="delete">Delete</button></div>
+    <button type="button" class="btn primary" id="add"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New countdown</button>
   </section>
-  <button type="button" class="btn fsbtn" id="fs">⛶ Full screen</button>
+  <button type="button" class="btn fsbtn" id="fs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"/></svg>Full screen</button>
 </main>
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo">Undo</button></div>
 <script>
 (function () {
   // Full-screen display mode. Uses the real Fullscreen API when the browser allows it, and the layout either way.
@@ -135,7 +170,7 @@
   }
   function render() {
     var tabs = $('tabs'); tabs.textContent = '';
-    index.forEach(function (id) { var v = read(ITEM + id, null); if (!v) return; var b = document.createElement('button'); b.type = 'button'; b.textContent = (v.emoji || '') + ' ' + v.name; b.setAttribute('aria-pressed', String(id === active)); b.addEventListener('click', function () { active = id; write(ACTIVE, active); render(); }); tabs.append(b); });
+    index.forEach(function (id) { var v = read(ITEM + id, null); if (!v) return; var b = document.createElement('button'); b.type = 'button'; b.textContent = (v.emoji || '') + ' ' + v.name; b.setAttribute('aria-pressed', String(id === active)); b.addEventListener('click', function () { if (id === active) return; active = id; write(ACTIVE, active); render(); swap(); focusTab(); }); tabs.append(b); });
     var it = item();
     $('emoji').textContent = it.emoji; $('title').textContent = it.name;
     $('date').textContent = new Date(it.at).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -145,6 +180,23 @@
     $('delete').disabled = index.length < 2;
     buildClock(); tick();
   }
+  // The tabs are rebuilt on every render, so focus is put back on the selected one by hand.
+  function focusTab() { var b = document.querySelector('#tabs [aria-pressed="true"]'); if (b) { b.focus(); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }
+  function swap() { var m = document.querySelector('main'); m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }
+  // Toast, one at a time, with an optional Undo.
+  var toastEl = $('toast'), toastTimer = 0, toastUndo = null;
+  function hideToast() {
+    clearTimeout(toastTimer); if (toastEl.hidden || toastEl.classList.contains('hide')) return;
+    toastEl.classList.remove('show'); toastEl.classList.add('hide');
+    setTimeout(function () { if (toastEl.classList.contains('hide')) { toastEl.hidden = true; toastEl.classList.remove('hide'); } }, 180);
+  }
+  function toast(msg, undo) {
+    clearTimeout(toastTimer); toastUndo = undo || null;
+    $('toastText').textContent = msg; $('toastUndo').hidden = !undo;
+    toastEl.classList.remove('hide', 'show'); toastEl.hidden = false; void toastEl.offsetWidth; toastEl.classList.add('show');
+    toastTimer = setTimeout(hideToast, undo ? 7000 : 4000);
+  }
+  $('toastUndo').addEventListener('click', function () { var u = toastUndo; toastUndo = null; hideToast(); if (u) u(); });
   function edit() {
     var it = item(), when = new Date($('when').value).getTime();
     it.name = $('name').value.trim() || 'Countdown'; it.emoji = $('emo').value.trim() || '⏳';
@@ -158,8 +210,20 @@
     var f = 0; (function loop() { x.clearRect(0, 0, innerWidth, innerHeight); ps.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.r += .1; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++f < 260) requestAnimationFrame(loop); else x.clearRect(0, 0, innerWidth, innerHeight); })();
   }
   $('name').addEventListener('change', edit); $('emo').addEventListener('change', edit); $('when').addEventListener('change', edit);
-  $('add').addEventListener('click', function () { var id = Date.now().toString(36); write(ITEM + id, { name: 'New event', emoji: '🎉', at: Date.now() + 7 * 86400000, celebrated: false }); index.push(id); write(INDEX, index); active = id; write(ACTIVE, active); render(); $('name').focus(); $('name').select(); });
-  $('delete').addEventListener('click', function () { if (index.length < 2 || !confirm('Delete “' + item().name + '”?')) return; try { localStorage.removeItem(ITEM + active); } catch (e) {} index = index.filter(function (x) { return x !== active; }); write(INDEX, index); active = index[0]; write(ACTIVE, active); render(); });
+  $('add').addEventListener('click', function () { var id = Date.now().toString(36); write(ITEM + id, { name: 'New event', emoji: '🎉', at: Date.now() + 7 * 86400000, celebrated: false }); index.push(id); write(INDEX, index); active = id; write(ACTIVE, active); render(); swap(); $('name').focus(); $('name').select(); });
+  // Deleting acts at once and offers Undo; the saved value is kept as text, so Undo puts back exactly what was there.
+  $('delete').addEventListener('click', function () {
+    if (index.length < 2) return;
+    var gone = active, at = index.indexOf(gone), raw = null, name = item().name;
+    try { raw = localStorage.getItem(ITEM + gone); localStorage.removeItem(ITEM + gone); } catch (e) {}
+    index = index.filter(function (x) { return x !== gone; }); write(INDEX, index);
+    active = index[Math.min(at, index.length - 1)]; write(ACTIVE, active); render(); swap();
+    if ($('delete').disabled) focusTab();
+    toast('Deleted “' + name + '”', function () {
+      if (index.indexOf(gone) < 0) { try { if (raw != null) localStorage.setItem(ITEM + gone, raw); } catch (e) {} index.splice(Math.min(at, index.length), 0, gone); write(INDEX, index); }
+      active = gone; write(ACTIVE, active); render(); swap(); $('delete').focus();
+    });
+  });
   render(); setInterval(tick, 250);
 })();
 </script>
