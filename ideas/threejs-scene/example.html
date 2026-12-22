@@ -8,37 +8,80 @@
 <meta name="jones:category" content="motion">
 <title>Floating Island</title>
 <style>
-  :root { color-scheme: light dark; --sky-top: #8ec5ff; --sky-bottom: #fde2c8; --fg: #1d2530; --panel: rgba(255,255,255,.8); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --sky-top: #070b1c; --sky-bottom: #26204a; --fg: #eef1ff; --panel: rgba(12,14,30,.75); }
+  :root {
+    color-scheme: light dark;
+    --sky-top: #8ec5ff; --sky-bottom: #fde2c8; --bg: #8ec5ff;
+    --surface: rgba(255,255,255,.88); --fg: #1d2530; --muted: #4a5564; --border: rgba(29,37,48,.16);
+    --accent: #1f5d99; --on-accent: #ffffff; --shadow: 0 6px 20px rgba(20,30,50,.18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --sky-top: #070b1c; --sky-bottom: #26204a; --fg: #eef1ff; --panel: rgba(12,14,30,.75); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(var(--sky-top), var(--sky-bottom)); }
-  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
-  .hint { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--panel); color: var(--fg); font: 13px -apple-system, sans-serif; padding: 8px 14px; border-radius: 99px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
-  .err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--fg); font: 16px -apple-system, sans-serif; padding: 24px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --sky-top: #070b1c; --sky-bottom: #26204a; --bg: #070b1c; --surface: rgba(12,14,30,.85); --fg: #eef1ff; --muted: #aab2cc; --border: rgba(238,241,255,.18); --accent: #9cc8f5; --on-accent: #0a1420; --shadow: 0 6px 20px rgba(0,0,0,.45); }
+  }
+  :root[data-relic-color-scheme="dark"] { --sky-top: #070b1c; --sky-bottom: #26204a; --bg: #070b1c; --surface: rgba(12,14,30,.85); --fg: #eef1ff; --muted: #aab2cc; --border: rgba(238,241,255,.18); --accent: #9cc8f5; --on-accent: #0a1420; --shadow: 0 6px 20px rgba(0,0,0,.45); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg) linear-gradient(var(--sky-top), var(--sky-bottom)); color: var(--fg); font: 13px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  /* The canvas fills the screen, so its focus ring sits just inside the edge. */
+  canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+  .hint { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); pointer-events: none; transition: opacity var(--dur) var(--ease-in); }
+  .hint.gone { opacity: 0; }
+  .map-btn { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--surface); color: var(--fg); border: 1px solid var(--border); box-shadow: var(--shadow); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out); }
+  .map-btn[hidden] { display: none; }
+  .map-btn:active { transform: scale(.97); }
+  .map-btn svg { width: 20px; height: 20px; fill: currentColor; }
+  .map-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .err { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; }
+  .err[hidden] { display: none; }
+  .err div { max-width: 340px; text-align: center; font-size: 16px; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .err small { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    .map-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<div class="err" id="err">The 3D library couldn’t load. Add this page to Jones while online and it will be saved for offline use.</div>
+<div class="err" id="err" role="alert" hidden><div><span id="errMsg">The 3D library couldn’t load.</span><small id="errDetail">Add this page to Jones while online and it will be saved for offline use.</small></div></div>
 <div class="hint" id="hint">Drag to orbit · pinch to zoom · tap things</div>
+<button type="button" class="map-btn" id="motion" aria-label="Pause motion" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="motionIcon" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function () {
-  if (!window.THREE) { document.getElementById('err').style.display = 'flex'; document.getElementById('hint').hidden = true; return; }
+  var hintEl = document.getElementById('hint'), motionBtn = document.getElementById('motion');
+  function fail(msg, detail) {
+    if (msg) { document.getElementById('errMsg').textContent = msg; document.getElementById('errDetail').textContent = detail; }
+    document.getElementById('err').hidden = false; hintEl.hidden = true; motionBtn.hidden = true;
+  }
+  if (!window.THREE) { fail(); return; }
   var KEY = 'floating-island:view';
   var view = { theta: .7, phi: 1.1, dist: 16 };
   try { Object.assign(view, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   var saveT; function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { var j = JSON.stringify({ theta: +view.theta.toFixed(3), phi: +view.phi.toFixed(3), dist: +view.dist.toFixed(2) }); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }, 400); }
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
-  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  var rmq = matchMedia('(prefers-reduced-motion: reduce)'), reduced = rmq.matches;
+  if (rmq.addEventListener) rmq.addEventListener('change', function () { reduced = rmq.matches; });
+  var renderer = null;
+  try { if (window.WebGLRenderingContext) renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { renderer = null; }
+  if (!renderer) { fail('This device can’t draw 3D graphics (WebGL is unavailable), so the island can’t be shown.', 'Try another browser, or turn on hardware acceleration.'); return; }
+  // The island bobs, turns and the clouds drift on their own: an ambient loop that
+  // starts stopped under reduced motion, with the button to start it. Orbiting always works.
+  var MOTION_KEY = 'floating-island:motion', playing = true;
+  try { playing = localStorage.getItem(MOTION_KEY) !== 'paused'; } catch (e) {}
+  if (reduced) playing = false;
+  function showMotion() {
+    motionBtn.setAttribute('aria-label', playing ? 'Pause motion' : 'Play motion');    document.getElementById('motionIcon').setAttribute('d', playing ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5v14l11-7z');
+  }
+  motionBtn.hidden = false; showMotion();
+  motionBtn.addEventListener('click', function () { playing = !playing; showMotion(); clock.getDelta(); dirty = true; try { localStorage.setItem(MOTION_KEY, playing ? 'playing' : 'paused'); } catch (e) {} });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.prepend(renderer.domElement);
   var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, .1, 200);
   var hemi = new THREE.HemisphereLight(0xffffff, 0x445566, .7); scene.add(hemi);
   var sun = new THREE.DirectionalLight(0xffffff, .9); sun.position.set(8, 14, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -10; sun.shadow.camera.right = 10; sun.shadow.camera.top = 10; sun.shadow.camera.bottom = -10; scene.add(sun);
-  function mat(c) { return new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .9 }); }
+  function mat(c) { var m = new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .9 }); m.userData.glow = true; return m; }
   var island = new THREE.Group(); scene.add(island);
   // Low-poly island: a grassy cap on an upside-down rocky cone.
   var top = new THREE.Mesh(new THREE.CylinderGeometry(5, 4.6, 1, 9), mat(0x6abf69)); top.receiveShadow = true; top.castShadow = true; island.add(top);
@@ -65,35 +108,77 @@
   var clouds = []; for (var c = 0; c < 6; c++) { var cg = new THREE.Group(); for (var k = 0; k < 3; k++) { var b = new THREE.Mesh(new THREE.IcosahedronGeometry(.6 + Math.random() * .5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: .92 })); b.position.set(k * .7, Math.random() * .3, Math.random() * .4); cg.add(b); } cg.userData = { r: 8 + Math.random() * 4, a: Math.random() * 6.28, y: -1 + Math.random() * 5, v: .05 + Math.random() * .08 }; scene.add(cg); clouds.push(cg); }
   var stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 900 }, function () { return (Math.random() - .5) * 120; }), 3)), new THREE.PointsMaterial({ color: 0xffffff, size: .25, transparent: true, opacity: 0 })); scene.add(stars);
   function applyTheme() { var dark = isDark(); hemi.intensity = dark ? .25 : .75; sun.intensity = dark ? .15 : .9; sun.color.set(dark ? 0x8899ff : 0xffffff); pointLight.intensity = dark ? 2.2 : 0; beam.material.opacity = dark ? .28 : .1; lamp.material.emissiveIntensity = dark ? 1.4 : .5; windowGlow.material.color.set(dark ? 0xffca28 : 0x90caf9); stars.material.opacity = dark ? .85 : 0; }
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); window.addEventListener('reliccolorschemechange', applyTheme); applyTheme();
-  function resize() { var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = camera.aspect < 1 ? Math.min(75, 45 / camera.aspect * .72) : 45; camera.updateProjectionMatrix(); }
+  var dirty = true;
+  function onTheme() { applyTheme(); dirty = true; }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme); window.addEventListener('reliccolorschemechange', onTheme); applyTheme();
+  function resize() { var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = camera.aspect < 1 ? Math.min(75, 45 / camera.aspect * .72) : 45; camera.updateProjectionMatrix(); dirty = true; }
   window.addEventListener('resize', resize); resize();
+  function setView(theta, phi, dist) { view.theta = theta; view.phi = Math.max(.35, Math.min(1.5, phi)); view.dist = Math.max(8, Math.min(30, dist)); dirty = true; save(); }
+  function hideHint() { hintEl.classList.add('gone'); }
   // Touch orbit: one finger rotates, two fingers pinch to zoom; a tap pokes things.
   var pts = new Map(), lastDist = 0, moved = 0, bounce = [];
   var el = renderer.domElement;
-  el.addEventListener('pointerdown', function (e) { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; document.getElementById('hint').style.opacity = 0; });
+  el.tabIndex = 0; el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', 'A floating low-poly island with trees, a cottage and a lighthouse. Drag, or use the arrow keys, to orbit; pinch, scroll or press plus and minus to zoom.');
+  el.addEventListener('pointerdown', function (e) { try { el.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 1) moved = 0; lastDist = 0; hideHint(); });
   el.addEventListener('pointermove', function (e) {
     var p = pts.get(e.pointerId); if (!p) return; var dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 1) { view.theta -= dx * .008; view.phi = Math.max(.35, Math.min(1.5, view.phi - dy * .006)); save(); }
+    if (pts.size === 1) setView(view.theta - dx * .008, view.phi - dy * .006, view.dist);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) { var a = Array.from(pts.values()), d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (lastDist) { view.dist = Math.max(8, Math.min(30, view.dist * lastDist / d)); save(); } lastDist = d; }
+    if (pts.size === 2) { var a = Array.from(pts.values()), d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (lastDist && d) setView(view.theta, view.phi, view.dist * lastDist / d); lastDist = d; }
   });
+  function poke(x, y) {
+    var ray = new THREE.Raycaster(), m = new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(m, camera);
+    var hit = ray.intersectObjects(clickable, true)[0]; if (!hit) return;
+    var o = hit.object; while (o.parent && clickable.indexOf(o) < 0) o = o.parent;
+    // A second tap while it is still bouncing restarts the bounce from its resting place.
+    var cur = bounce.filter(function (b) { return b.o === o; })[0];
+    if (cur) cur.t = 0; else bounce.push({ o: o, t: 0, y: o.position.y });
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
   el.addEventListener('pointerup', function (e) {
-    pts.delete(e.pointerId); if (pts.size < 2) lastDist = 0;
-    if (moved < 8) { var ray = new THREE.Raycaster(), m = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(m, camera); var hit = ray.intersectObjects(clickable, true)[0]; if (hit) { var o = hit.object; while (o.parent && clickable.indexOf(o) < 0) o = o.parent; bounce.push({ o: o, t: 0, y: o.position.y }); if (navigator.vibrate) navigator.vibrate(15); } }
+    var wasTap = pts.size === 1 && moved < 8;
+    pts.delete(e.pointerId); lastDist = 0;
+    if (wasTap) poke(e.clientX, e.clientY);
   });
-  el.addEventListener('wheel', function (e) { e.preventDefault(); view.dist = Math.max(8, Math.min(30, view.dist * Math.exp(e.deltaY * .001))); save(); }, { passive: false });
-  var clock = new THREE.Clock(), t = 0, hidden = false;
-  document.addEventListener('visibilitychange', function () { hidden = document.hidden; clock.getDelta(); });
+  el.addEventListener('pointercancel', function (e) { pts.delete(e.pointerId); lastDist = 0; moved = 99; });
+  el.addEventListener('wheel', function (e) { e.preventDefault(); hideHint(); setView(view.theta, view.phi, view.dist * Math.exp(e.deltaY * .001)); }, { passive: false });
+  el.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft') setView(view.theta + .12, view.phi, view.dist);
+    else if (k === 'ArrowRight') setView(view.theta - .12, view.phi, view.dist);
+    else if (k === 'ArrowUp') setView(view.theta, view.phi - .08, view.dist);
+    else if (k === 'ArrowDown') setView(view.theta, view.phi + .08, view.dist);
+    else if (k === '+' || k === '=') setView(view.theta, view.phi, view.dist * .9);
+    else if (k === '-' || k === '_') setView(view.theta, view.phi, view.dist / .9);
+    else return;
+    e.preventDefault(); hideHint();
+  });
+  var clock = new THREE.Clock(), t = 0, hidden = document.hidden;
+  document.addEventListener('visibilitychange', function () { hidden = document.hidden; clock.getDelta(); dirty = true; });
+  function glow(o, g) { o.traverse(function (n) { if (n.material && n.material.userData.glow) n.material.emissive.setRGB(g * .45, g * .38, g * .12); }); }
   (function loop() {
     requestAnimationFrame(loop); if (hidden) return;
-    var dt = Math.min(.05, clock.getDelta()); t += reduced ? dt * .2 : dt;
-    island.position.y = Math.sin(t * .8) * .25; island.rotation.y += reduced ? 0 : dt * .03;
+    var dt = Math.min(.05, clock.getDelta());
+    // The ambient loop only runs while playing; under reduced motion it is slower and doesn't turn.
+    if (!playing && !bounce.length && !dirty) return;
+    if (playing) {
+      t += reduced ? dt * .2 : dt;
+      island.rotation.y += reduced ? 0 : dt * .03;
+      clouds.forEach(function (c) { c.userData.a += c.userData.v * dt; });
+    }
+    island.position.y = Math.sin(t * .8) * .25;
     beamPivot.rotation.y = t * 1.2;
-    clouds.forEach(function (c) { c.userData.a += c.userData.v * dt; c.position.set(Math.cos(c.userData.a) * c.userData.r, c.userData.y, Math.sin(c.userData.a) * c.userData.r); });
-    bounce = bounce.filter(function (b) { b.t += dt; b.o.position.y = b.y + Math.sin(b.t * 12) * .25 * Math.max(0, 1 - b.t * 1.5); b.o.scale.setScalar(1 + Math.sin(b.t * 12) * .06 * Math.max(0, 1 - b.t * 1.5)); if (b.t > .7) { b.o.position.y = b.y; b.o.scale.setScalar(1); return false; } return true; });
+    clouds.forEach(function (c) { c.position.set(Math.cos(c.userData.a) * c.userData.r, c.userData.y, Math.sin(c.userData.a) * c.userData.r); });
+    // A tapped thing bounces; under reduced motion it glows instead.
+    bounce = bounce.filter(function (b) {
+      b.t += dt; var f = Math.max(0, 1 - b.t * 1.5);
+      if (reduced) glow(b.o, f); else { b.o.position.y = b.y + Math.sin(b.t * 12) * .25 * f; b.o.scale.setScalar(1 + Math.sin(b.t * 12) * .06 * f); }
+      if (b.t > .7) { b.o.position.y = b.y; b.o.scale.setScalar(1); glow(b.o, 0); return false; }
+      return true;
+    });
     camera.position.set(Math.sin(view.theta) * Math.sin(view.phi) * view.dist, Math.cos(view.phi) * view.dist + 1, Math.cos(view.theta) * Math.sin(view.phi) * view.dist); camera.lookAt(0, 0, 0);
-    renderer.render(scene, camera);
+    renderer.render(scene, camera); dirty = false;
   })();
 })();
 </script>

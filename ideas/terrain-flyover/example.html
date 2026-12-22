@@ -9,37 +9,68 @@
 <title>Terrain Flyover</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-  :root { color-scheme: light dark; --sky: #bfe3f5; --ink: #1c2b36; --panel: rgba(255,255,255,.7); --line: rgba(28,43,54,.15); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --sky: #0b1026; --ink: #e6ecf5; --panel: rgba(16,22,44,.7); --line: rgba(230,236,245,.14); }
+  /* --bg is the scene's sky; the panel and the hint use the interface tokens. */
+  :root {
+    color-scheme: light dark;
+    --bg: #bfe3f5; --surface: rgba(255,255,255,.88); --fg: #1c2b36; --muted: #4a5b68;
+    --border: rgba(28,43,54,.16); --accent: #1d64a8; --on-accent: #ffffff;
+    --shadow: 0 6px 20px rgba(15,30,45,.16); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --sky: #0b1026; --ink: #e6ecf5; --panel: rgba(16,22,44,.7); --line: rgba(230,236,245,.14); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0b1026; --surface: rgba(14,20,40,.88); --fg: #e6ecf5; --muted: #a9b4c6; --border: rgba(230,236,245,.16); --accent: #8cc4f0; --on-accent: #0a1420; --shadow: 0 6px 20px rgba(0,0,0,.45); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0b1026; --surface: rgba(14,20,40,.88); --fg: #e6ecf5; --muted: #a9b4c6; --border: rgba(230,236,245,.16); --accent: #8cc4f0; --on-accent: #0a1420; --shadow: 0 6px 20px rgba(0,0,0,.45); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); --scrim: rgba(0,0,0,.45); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: var(--sky); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
-  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
-  .bar label { display: flex; gap: 6px; align-items: center; font-size: 12px; white-space: nowrap; } .bar input { width: 90px; }
-  .hint { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 12px; opacity: .7; pointer-events: none; }
-  .err { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; }
-  button:focus-visible, input:focus-visible { outline: 2px solid #4dabf7; outline-offset: 2px; }
-  /* Sideways scrollers keep room below for the scroll bar (sideways). */
-  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  html { touch-action: manipulation; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.4 var(--font); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  /* One compact row: new world, speed, fly or pause. It wraps only on very narrow screens. */
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); width: min(440px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; box-shadow: var(--shadow); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: 600 14px/1 var(--font); white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  /* While the flight is stopped, Fly is the page's main action. */
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn svg { width: 18px; height: 18px; flex: none; fill: currentColor; }
+  .speed { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 2px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .speed input { flex: 1; min-width: 60px; width: auto; height: 44px; margin: 0; accent-color: var(--accent); background: none; cursor: pointer; }
+  .hint { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); text-align: center; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--fg); font-size: 13px; pointer-events: none; }
+  .err { position: fixed; inset: 0; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--bg); }
+  .err div { max-width: 340px; padding: 18px; text-align: center; font-size: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .err b { display: block; margin-bottom: 6px; font-size: 18px; font-weight: 600; }
+  .err small { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
 </style>
 </head>
 <body>
-<div class="hint">Drag or tilt to steer · the land never ends</div>
-<div class="bar"><button type="button" id="world">🎲 New world</button><label>Speed <input type="range" id="speed" min="0" max="100" aria-label="Flying speed"></label><button type="button" id="pause">Pause</button></div>
+<div class="hint" id="hint">Drag or tilt to steer · the land never ends</div>
+<div class="bar" id="bar" role="group" aria-label="Flight controls">
+  <button type="button" class="btn" id="world">🎲 New world</button>
+  <label class="speed">Speed <input type="range" id="speed" min="0" max="100" aria-label="Flying speed"></label>
+  <button type="button" class="btn" id="pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="pauseIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span id="pauseLabel">Pause</span></button>
+</div>
 <script>
 (function () {
   // Saves the world seed and flying speed, so your favourite landscape
   // comes back the next time.
-  var KEY = 'terrain:settings', reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var KEY = 'terrain:settings', reducedMq = matchMedia('(prefers-reduced-motion: reduce)'), reduced = reducedMq.matches;
   var s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!s || typeof s.seed !== 'number') s = { seed: 1337, speed: reduced ? 15 : 45 };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
-  if (typeof THREE === 'undefined') { var d = document.createElement('div'); d.className = 'err'; d.textContent = 'The 3D library didn’t load. Open this once with a connection and it will work offline after that.'; document.body.append(d); return; }
+  // Shown in place of the scene when three.js or WebGL is missing.
+  function fail(title, detail) {
+    document.getElementById('bar').hidden = true; document.getElementById('hint').hidden = true;
+    var d = document.createElement('div'); d.className = 'err'; d.setAttribute('role', 'alert');
+    var c = document.createElement('div'), b = document.createElement('b'), p = document.createElement('span'), sm = document.createElement('small');
+    b.textContent = title; p.textContent = detail; sm.textContent = 'Your world and speed are kept for next time.';
+    c.append(b, p, sm); d.append(c); document.body.append(d);
+  }
+  if (typeof THREE === 'undefined') { fail('The 3D library didn’t load', 'Open this once with a connection and it will work offline after that.'); return; }
   // Value noise with smooth interpolation, layered as fractal noise.
   var perm;
   function reseed(seed) { perm = new Uint8Array(512); var p = []; for (var i = 0; i < 256; i++) p.push(i); var r = seed >>> 0 || 1; for (i = 255; i > 0; i--) { r = (r * 1664525 + 1013904223) >>> 0; var j = r % (i + 1), t = p[i]; p[i] = p[j]; p[j] = t; } for (i = 0; i < 512; i++) perm[i] = p[i & 255]; }
@@ -48,7 +79,11 @@
   function fbm(x, y) { var t = 0, amp = 1, f = 1, norm = 0; for (var o = 0; o < 4; o++) { t += vnoise(x * f, y * f) * amp; norm += amp; amp *= .5; f *= 2.03; } return t / norm; }
   function height(x, z) { var n = fbm(x * .018, z * .018), ridge = 1 - Math.abs(fbm(x * .009 + 40, z * .009) * 2 - 1); var h = (n - .45) * 130 + (ridge - .8) * 25; return Math.max(h, -2); }
   reseed(s.seed);
-  var renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); document.body.prepend(renderer.domElement);
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
+  if (!renderer || !renderer.getContext()) { fail('3D isn’t available here', 'This browser or device has WebGL turned off, so the landscape can’t be drawn.'); return; }
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); document.body.prepend(renderer.domElement);
+  renderer.domElement.setAttribute('role', 'img'); renderer.domElement.setAttribute('aria-label', 'An endless flight over generated mountains, valleys and lakes. Drag sideways or use the arrow keys to steer.');
   var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .5, 900);
   var N = 110, SIZE = 440, geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); geo.rotateX(-Math.PI / 2);
   var colors = new Float32Array(geo.attributes.position.count * 3); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -77,32 +112,56 @@
     pos.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.computeVertexNormals(); mesh.position.set(cx, 0, cz); water.position.x = cx; water.position.z = cz;
   }
   function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 75 : 60; camera.updateProjectionMatrix(); }
-  var heading = 0, targetTurn = 0, paused = false, alt = 22, last = performance.now();
+  // Under reduced motion the flight starts stopped, as a still frame; Fly starts it.
+  var heading = 0, targetTurn = 0, paused = reduced, alt = 22, last = performance.now(), raf = 0;
+  function groundAhead() { var ground = 0; for (var k = 0; k <= 90; k += 30) ground = Math.max(ground, height(ox + Math.sin(heading) * k, oz - Math.cos(heading) * k) - k * .12); return ground; }
+  if (paused) alt = groundAhead() + 16; // settle the camera at once so the still frame holds still
   function frame(now) {
+    raf = 0;
     var dt = Math.min(.05, (now - last) / 1000); last = now;
     if (!paused) { heading += targetTurn * dt * .8; var v = s.speed * .6 * dt; ox += Math.sin(heading) * v; oz -= Math.cos(heading) * v; }
     rebuild();
-    var ground = 0; for (var k = 0; k <= 90; k += 30) ground = Math.max(ground, height(ox + Math.sin(heading) * k, oz - Math.cos(heading) * k) - k * .12); alt += ((ground + 16) - alt) * Math.min(1, dt * 1.2);
+    var ground = groundAhead(); alt += ((ground + 16) - alt) * Math.min(1, dt * 1.2);
     camera.position.set(ox, alt, oz); camera.rotation.order = 'YXZ'; camera.rotation.y = -heading; camera.rotation.x = -.3; camera.rotation.z = -targetTurn * .25;
-    renderer.render(scene, camera); requestAnimationFrame(frame);
+    renderer.render(scene, camera);
+    if (!document.hidden) raf = requestAnimationFrame(frame);
   }
+  function run() { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  // The flight stops while the page is hidden and carries on where it was.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; } else run(); });
+
+  // Tilt needs permission on iOS, which can only be asked from a tap: ask on the first one.
+  var asked = false;
+  function askTilt() { if (asked) return; asked = true; if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {}); }
   var dragX = null;
-  renderer.domElement.addEventListener('pointerdown', function (e) { dragX = e.clientX; renderer.domElement.setPointerCapture(e.pointerId); });
+  renderer.domElement.addEventListener('pointerdown', function (e) { dragX = e.clientX; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (x) {} });
   renderer.domElement.addEventListener('pointermove', function (e) { if (dragX == null) return; targetTurn = Math.max(-1, Math.min(1, (e.clientX - dragX) / (innerWidth * .25))); });
   function release() { dragX = null; targetTurn = 0; }
-  renderer.domElement.addEventListener('pointerup', release); renderer.domElement.addEventListener('pointercancel', release);
-  addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') targetTurn = -.8; if (e.key === 'ArrowRight') targetTurn = .8; });
+  renderer.domElement.addEventListener('pointerup', function () { release(); askTilt(); }); renderer.domElement.addEventListener('pointercancel', release);
+  function typing(e) { return e.target && e.target.tagName === 'INPUT'; } // the arrows move the speed slider there
+  addEventListener('keydown', function (e) { if (typing(e)) return; if (e.key === 'ArrowLeft') targetTurn = -.8; if (e.key === 'ArrowRight') targetTurn = .8; });
   addEventListener('keyup', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') targetTurn = 0; });
   addEventListener('deviceorientation', function (e) { if (dragX != null || e.gamma == null) return; var g = e.gamma; targetTurn = Math.abs(g) > 8 ? Math.max(-1, Math.min(1, g / 35)) : 0; });
   var sp = document.getElementById('speed'); sp.value = s.speed; sp.addEventListener('input', function () { s.speed = +sp.value; save(); });
-  document.getElementById('world').addEventListener('click', function () { s.seed = Math.floor(Math.random() * 1e9); save(); reseed(s.seed); offsetDirty = true; if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {}); });
-  var pb = document.getElementById('pause'); pb.addEventListener('click', function () { paused = !paused; pb.textContent = paused ? 'Fly' : 'Pause'; });
+  document.getElementById('world').addEventListener('click', function () { s.seed = Math.floor(Math.random() * 1e9); save(); reseed(s.seed); offsetDirty = true; askTilt(); });
+  var pb = document.getElementById('pause'), pIcon = document.getElementById('pauseIcon'), pLabel = document.getElementById('pauseLabel'), hint = document.getElementById('hint');
+  var hover = matchMedia('(hover: hover) and (pointer: fine)').matches, steerHint = hover ? 'Drag or use ← → to steer · the land never ends' : hint.textContent;
+  function setPaused(p) {
+    paused = p;
+    pLabel.textContent = p ? 'Fly' : 'Pause';
+    pIcon.setAttribute('d', p ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
+    pb.classList.toggle('primary', p);
+    hint.textContent = p ? 'Stopped · tap Fly to set off' : steerHint;
+  }
+  pb.addEventListener('click', function () { setPaused(!paused); askTilt(); });
+  function onReduced() { if (reducedMq.matches && !paused) setPaused(true); }
+  if (reducedMq.addEventListener) reducedMq.addEventListener('change', onReduced); else if (reducedMq.addListener) reducedMq.addListener(onReduced);
   addEventListener('resize', resize);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
   addEventListener('reliccolorschemechange', theme);
   new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
   addEventListener('storage', function (e) { if (e.key === KEY) { try { var n = JSON.parse(e.newValue); if (n && typeof n.seed === 'number') { if (n.seed !== s.seed) { reseed(n.seed); offsetDirty = true; } s = n; sp.value = s.speed; } } catch (x) {} } });
-  theme(); resize(); requestAnimationFrame(frame);
+  setPaused(paused); theme(); resize(); run();
 })();
 </script>
 </body>

@@ -9,43 +9,55 @@
 <title>Weather in a Box</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-  :root { color-scheme: light dark; --bg: #e6edf2; --bg2: #cfdbe4; --surface: rgba(255,255,255,.78); --fg: #1b2833; --muted: #52616d; --accent: #2f7fb8; --on-accent: #fff; --border: rgba(27,40,51,.14); --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --radius: 14px; }
+  :root { color-scheme: light dark; --bg: #e6edf2; --bg2: #cfdbe4; --surface: rgba(255,255,255,.78); --fg: #1b2833; --muted: #52616d; --accent: #276c9e; --on-accent: #fff; --border: rgba(27,40,51,.14); --shadow: 0 6px 20px rgba(20,32,44,.16); --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --radius: 16px; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); --shadow: 0 6px 20px rgba(0,0,0,.45); }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1117; --bg2: #18222d; --surface: rgba(20,28,38,.8); --fg: #e8eef4; --muted: #9aa8b5; --accent: #6db3e8; --on-accent: #08121b; --border: rgba(232,238,244,.13); --shadow: 0 6px 20px rgba(0,0,0,.45); }
   :root[data-jones-look] { --bg: var(--j-ink); --bg2: var(--j-soil); --surface: var(--j-crate); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --font: var(--j-font-body); --radius: var(--j-radius); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
   body { background: radial-gradient(120% 80% at 50% 35%, var(--bg) 0%, var(--bg2) 100%) fixed; background-color: var(--bg); color: var(--fg); font: 14px/1.4 var(--font); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-  .top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
-  .chip { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-weight: 600; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 100%; overflow-wrap: anywhere; }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); max-width: 340px; transition: opacity .4s; }
-  .bar { position: fixed; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 560px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-  .bar button { flex: none; min-height: 42px; min-width: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 11px; background: transparent; color: var(--fg); font: 600 14px var(--font); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-  .bar button:active { transform: scale(.96); }
+  canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+  .top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; text-align: center; }
+  .chip { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-variant-numeric: tabular-nums; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: 100%; overflow-wrap: anywhere; }
+  .hint { margin: 0; font-size: 12px; color: var(--muted); max-width: 340px; }
+  /* The weather bar is as wide as its controls, centred; Storm and Reset always stay side by side. */
+  .bar { position: fixed; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); margin: 0 auto; width: max-content; max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-width: 0; }
+  .grp { display: flex; gap: 8px; flex: none; }
+  .bar button { flex: none; height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 600 14px var(--font); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .bar button.icon { width: 44px; padding: 0; }
+  .bar button svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .bar button:active { transform: scale(.97); }
   .bar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-  .fog { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 6px 0 10px; border: 1px solid var(--border); border-radius: 11px; font-weight: 600; flex: 1 1 150px; max-width: 230px; }
-  .fog input { flex: 1; min-width: 0; accent-color: var(--accent); height: 32px; }
+  .fog { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600; flex: 1 1 170px; min-width: 0; }
+  .fog input { flex: 1; min-width: 60px; width: 110px; accent-color: var(--accent); height: 32px; margin: 0; }
+  @media (min-width: 720px) { .bar { display: flex; gap: 8px; } .row { display: contents; } .fog { flex: 0 1 220px; } }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .msg { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
-  .toast { position: fixed; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 120px); transform: translate(-50%, 12px); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; display: flex; align-items: center; gap: 12px; background: var(--fg); color: var(--bg); border-radius: 12px; padding: 6px 6px 6px 14px; pointer-events: none; max-width: calc(100% - 24px); }
-  .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-  .toast button { min-height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 600 14px var(--font); }
-  @media (prefers-reduced-motion: reduce) { .toast, .hint { transition: opacity .15s; } .toast, .toast.on { transform: translate(-50%, 0); } .bar button:active { transform: none; } }
+  .toast { position: fixed; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 120px); transform: translate(-50%, 8px); opacity: 0; visibility: hidden; transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in), visibility 0s linear 150ms; display: flex; align-items: center; gap: 4px; min-height: 44px; background: var(--fg); color: var(--bg); border-radius: 999px; padding: 0 4px 0 16px; font-size: 13px; box-shadow: var(--shadow); max-width: calc(100% - 24px); }
+  .toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), visibility 0s; }
+  .toast span { padding: 8px 0; overflow-wrap: anywhere; }
+  .toast button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px var(--font); }
+  .toast button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+  .toast:not(:has(button:not([hidden]))) { padding-right: 16px; }
+  @media (prefers-reduced-motion: reduce) { .toast, .toast.on { transform: translate(-50%, 0); } .bar button:active { transform: none; } }
 </style>
 </head>
 <body>
 <div class="top"><div class="chip" id="status" aria-live="polite">🌸 Spring · 12°</div><p class="hint" id="hint">Drag a cloud · hold it to squeeze out rain · swipe the grass for wind · drag the sun · drag the sky to turn</p></div>
-<div class="bar">
-  <button type="button" id="season" aria-label="Next season">🌸 Spring</button>
-  <button type="button" id="addCloud">☁️ Cloud</button>
-  <button type="button" id="storm">⛈️ Storm</button>
-  <button type="button" id="reset" aria-label="Reset the scene">↺</button>
-  <label class="fog">🌫️ <span>Fog</span><input type="range" id="fog" min="0" max="100" aria-label="Fog"></label>
-  <button type="button" id="sound" aria-pressed="false" aria-label="Sound">🔈</button>
-  <button type="button" id="pause" aria-pressed="false" aria-label="Pause">⏸</button>
+<div class="bar" role="group" aria-label="Weather">
+  <div class="row">
+    <div class="grp"><button type="button" id="season" aria-label="Next season">🌸 Spring</button><button type="button" id="addCloud">☁️ Cloud</button></div>
+    <div class="grp"><button type="button" id="storm">⛈️ Storm</button><button type="button" class="icon" id="reset" aria-label="Reset the scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button></div>
+  </div>
+  <div class="row">
+    <label class="fog">🌫️ <span>Fog</span><input type="range" id="fog" min="0" max="100" aria-label="Fog"></label>
+    <div class="grp"><button type="button" class="icon" id="sound" aria-pressed="false" aria-label="Sound"></button><button type="button" class="icon" id="pause" aria-pressed="false" aria-label="Pause"></button></div>
+  </div>
 </div>
 <div class="toast" id="toast" role="status"><span id="toastText">Scene reset</span><button type="button" id="undo">Undo</button></div>
 <script>
@@ -56,7 +68,8 @@
   //   weatherbox:snow   the snow lying on the land, one letter per grid point
   //   weatherbox:sound  "on" or "off"
   var KEY = 'weatherbox:scene', SNOW_KEY = 'weatherbox:snow', SOUND_KEY = 'weatherbox:sound';
-  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Under reduced motion the ambient sway, bobbing and drifting stop; what you do (wind, rain, storms) still plays.
+  var reducedMq = matchMedia('(prefers-reduced-motion: reduce)'), reduced = reducedMq.matches;
   var $ = function (id) { return document.getElementById(id); };
   function msg(text) { var d = document.createElement('div'); d.className = 'msg'; d.textContent = text; document.body.appendChild(d); }
   if (typeof THREE === 'undefined') { msg('The 3D library didn’t load. Open this once with a connection and it will work offline after that.'); return; }
@@ -150,25 +163,31 @@
   for (i = 0; i < wpos.count; i++) { wbase[i * 2] = wpos.getX(i); wbase[i * 2 + 1] = wpos.getZ(i); }
 
   // ---------- wind shader shared by grass and trees ----------
-  var U = { time: { value: 0 }, wind: { value: new THREE.Vector2() }, gust: { value: new THREE.Vector3(0, 0, 0) }, gustDir: { value: new THREE.Vector2(1, 0) } };
-  function windy(mat, bend) {
-    var ub = { value: bend };
+  var U = { time: { value: 0 }, wind: { value: new THREE.Vector2() }, gust: { value: new THREE.Vector3(0, 0, 0) }, gustDir: { value: new THREE.Vector2(1, 0) }, sway: { value: reduced ? 0 : 1 } };
+  // bend: how much a vertex's height catches the wind; lean: the most a part may lean, as a share of its
+  // height above the base (0.5 is about 30 degrees); windK: how much the box-wide wind counts against the local gust.
+  function windy(mat, bend, lean, windK) {
+    var ub = { value: bend }, ul = { value: lean }, uk = { value: windK };
     mat.onBeforeCompile = function (sh) {
-      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uGust = U.gust; sh.uniforms.uGustDir = U.gustDir; sh.uniforms.uBend = ub;
-      sh.vertexShader = 'uniform float uTime; uniform vec2 uWind; uniform vec3 uGust; uniform vec2 uGustDir; uniform float uBend;\n' + sh.vertexShader.replace('#include <project_vertex>', [
+      sh.uniforms.uTime = U.time; sh.uniforms.uWind = U.wind; sh.uniforms.uGust = U.gust; sh.uniforms.uGustDir = U.gustDir; sh.uniforms.uSway = U.sway; sh.uniforms.uBend = ub; sh.uniforms.uLean = ul; sh.uniforms.uWindK = uk;
+      sh.vertexShader = 'uniform float uTime; uniform vec2 uWind; uniform vec3 uGust; uniform vec2 uGustDir; uniform float uSway; uniform float uBend; uniform float uLean; uniform float uWindK;\n' + sh.vertexShader.replace('#include <project_vertex>', [
         'vec4 mvPosition = vec4( transformed, 1.0 );',
         '#ifdef USE_INSTANCING', 'mvPosition = instanceMatrix * mvPosition;', '#endif',
         'float bh = max( position.y, 0.0 ) * uBend;',
         'float ph = mvPosition.x * 1.7 + mvPosition.z * 1.3;',
         'vec2 gd = mvPosition.xz - uGust.xy;',
-        'vec2 wv = uWind + uGustDir * uGust.z * exp( -dot( gd, gd ) * 0.5 );',
-        'vec2 w = wv * bh * bh * 0.9 + vec2( sin( uTime * 2.1 + ph ), cos( uTime * 1.6 + ph * 1.3 ) ) * ( 0.025 + 0.06 * length( wv ) ) * bh;',
-        // Bend no further than 0.7 of the height above the base, and stay inside the box.
+        'vec2 wv = uWind * uWindK + uGustDir * uGust.z * exp( -dot( gd, gd ) * 1.2 );',
+        'vec2 w = wv * bh * bh * 0.9 + vec2( sin( uTime * 2.1 + ph ), cos( uTime * 1.6 + ph * 1.3 ) ) * ( 0.025 * uSway + 0.06 * length( wv ) ) * bh;',
+        // Lean no further than uLean of the height above the base, whatever the wind.
         'vec4 base = vec4( 0.0, 0.0, 0.0, 1.0 );',
         '#ifdef USE_INSTANCING', 'base = instanceMatrix * base;', '#endif',
-        'float hl = max( mvPosition.y - base.y, 0.0 ), wl = length( w ), cap = hl * 0.7;',
+        'float hl = max( mvPosition.y - base.y, 0.0 ), wl = length( w ), cap = hl * uLean;',
         'if ( wl > cap ) w *= cap / max( wl, 1e-5 );',
-        'mvPosition.xz = clamp( mvPosition.xz + w, vec2( -' + (HALF - .03).toFixed(2) + ' ), vec2( ' + (HALF - .03).toFixed(2) + ' ) );',
+        // Never push a vertex out past the edge of the land (parts already there are left as they are).
+        'vec2 lim = max( vec2( ' + (HALF - .06).toFixed(2) + ' ), abs( mvPosition.xz ) );',
+        'vec2 moved = clamp( mvPosition.xz + w, -lim, lim );',
+        'w = moved - mvPosition.xz; mvPosition.xz = moved;',
+        // Keep the length: what moves sideways comes down.
         'mvPosition.y -= hl - sqrt( max( hl * hl - dot( w, w ), 0.0 ) );',
         'mvPosition = modelViewMatrix * mvPosition;',
         'gl_Position = projectionMatrix * mvPosition;'
@@ -199,9 +218,9 @@
     }
   })();
   var coni = trees.filter(function (t) { return t.conifer; }), deci = trees.filter(function (t) { return !t.conifer; });
-  var trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .07, .5, 6).translate(0, .25, 0), windy(new THREE.MeshLambertMaterial({ color: 0x5b3f2a }), .1), trees.length);
-  var coniMesh = new THREE.InstancedMesh(mergeGeos([new THREE.ConeGeometry(.42, .7, 7).translate(0, .55, 0), new THREE.ConeGeometry(.33, .6, 7).translate(0, .86, 0), new THREE.ConeGeometry(.22, .5, 7).translate(0, 1.13, 0)]), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .14), coni.length);
-  var deciMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.4, 1).translate(0, .82, 0), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .16), deci.length);
+  var trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .07, .5, 6).translate(0, .25, 0), windy(new THREE.MeshLambertMaterial({ color: 0x5b3f2a }), .1, .7, 1), trees.length);
+  var coniMesh = new THREE.InstancedMesh(mergeGeos([new THREE.ConeGeometry(.42, .7, 7).translate(0, .55, 0), new THREE.ConeGeometry(.33, .6, 7).translate(0, .86, 0), new THREE.ConeGeometry(.22, .5, 7).translate(0, 1.13, 0)]), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .14, .7, 1), coni.length);
+  var deciMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.4, 1).translate(0, .82, 0), windy(new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, shininess: 6, specular: 0x111111 }), .16, .7, 1), deci.length);
   [trunkMesh, coniMesh, deciMesh].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
   trees.forEach(function (t, k) { dummy.position.set(t.x, t.y, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); trunkMesh.setMatrixAt(k, dummy.matrix); });
   coni.forEach(function (t, k) { dummy.position.set(t.x, t.y, t.z); dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); dummy.updateMatrix(); coniMesh.setMatrixAt(k, dummy.matrix); coniMesh.setColorAt(k, tmpC.setScalar(.85 + rnd() * .3)); });
@@ -230,7 +249,7 @@
     }
   })();
   // Unlit, so both sides of a blade look the same; its brightness follows the sun in the loop.
-  var grass = new THREE.InstancedMesh(bladeGeo, windy(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), 1), grassPts.length);
+  var grass = new THREE.InstancedMesh(bladeGeo, windy(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), 1, .5, .45), grassPts.length);
   grassPts.forEach(function (p, k) { dummy.position.set(p[0], p[1] - .02, p[2]); dummy.rotation.set(0, rnd() * 6.28, 0); dummy.scale.set(1, .14 + rnd() * .16, 1); dummy.updateMatrix(); grass.setMatrixAt(k, dummy.matrix); grass.setColorAt(k, tmpC.setScalar(.8 + rnd() * .35)); });
   grass.receiveShadow = true; scene.add(grass);
   var FLOWER_COLORS = [0xf48fb1, 0xfff176, 0xffffff, 0xb39ddb, 0xff8a65];
@@ -326,7 +345,7 @@
   var bolt = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(14 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xf4f8ff, transparent: true })); bolt.visible = false; bolt.frustumCulled = false; scene.add(bolt);
 
   // ---------- simulation state ----------
-  var wind = new THREE.Vector2(), gust = { x: 0, z: 0, dx: 1, dz: 0, a: 0 }, wet = 0, flashT = 0, boltT = 0, paused = false, simTime = 0;
+  var wind = new THREE.Vector2(), gust = { x: 0, z: 0, dx: 1, dz: 0, a: 0 }, gustShown = 0, wet = 0, flashT = 0, boltT = 0, paused = false, simTime = 0;
   var sv = S.season; // displayed season, eases toward S.season
   var temp = SEASONS[S.season].temp, pal = {};
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -473,8 +492,17 @@
     windG.gain.setTargetAtTime(.02 + w * .32, t, .2); windF.frequency.setTargetAtTime(260 + w * 380, t, .3);
     nextBird -= .1; if (nextBird <= 0) { nextBird = 3 + Math.random() * 7; if (soundOn && temp > 6 && dayness > .5 && nRain < 30) chirp(); }
   }
+  var ICON = {
+    soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    soundOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 10l4 4M21 10l-4 4"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>'
+  };
+  // With sound saved as on, the audio starts on the first tap anywhere (never before one).
+  document.addEventListener('pointerdown', function () { if (soundOn) startAudio(); }, true);
+  function soundButton() { $('sound').setAttribute('aria-pressed', String(soundOn)); $('sound').innerHTML = soundOn ? ICON.soundOn : ICON.soundOff; }
   function setSound(on) {
-    soundOn = on; write(SOUND_KEY, on ? 'on' : 'off'); $('sound').setAttribute('aria-pressed', String(on)); $('sound').textContent = on ? '🔊' : '🔈';
+    soundOn = on; write(SOUND_KEY, on ? 'on' : 'off'); soundButton();
     if (on) startAudio(); if (ac) master.gain.setTargetAtTime(on ? .45 : .0001, ac.currentTime + .02, .05);
   }
 
@@ -506,12 +534,11 @@
     S.sunEl = Math.max(-.4, Math.min(1.45, Math.asin(Math.max(-1, Math.min(1, p.y / SUN_R))))); S.sunAz = Math.atan2(p.x, p.z); dirty = true;
   }
   var pts = new Map(), mode = null, grab = null, pinch = null, lastWind = null;
-  function hideHint() { $('hint').style.opacity = '.55'; }
   canvas.addEventListener('pointerdown', function (e) {
     if (soundOn) startAudio(); else if (ac && ac.state !== 'running') ac.resume().catch(function () {});
     canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
     if (pts.size === 1) {
-      var p = pick(e.clientX, e.clientY); mode = p.kind; hideHint();
+      var p = pick(e.clientX, e.clientY); mode = p.kind;
       if (mode === 'cloud') { var c = p.cloud; setRay(e.clientX, e.clientY); plane.constant = -c.y; ray.ray.intersectPlane(plane, v3); grab = { c: c, ox: c.x - v3.x, oz: c.z - v3.z, moved: false, still: 0, squeezing: false, pinch: 1 }; }
       if (mode === 'wind') lastWind = p.point;
     } else if (pts.size === 2) {
@@ -582,9 +609,15 @@
   });
   var fogEl = $('fog'); fogEl.value = S.fog; fogEl.addEventListener('input', function () { S.fog = +fogEl.value; dirty = true; });
   $('sound').addEventListener('click', function () { setSound(!soundOn); });
-  $('pause').addEventListener('click', function () { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '▶︎' : '⏸'; $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause'); });
+  function pauseButton() { $('pause').setAttribute('aria-pressed', String(paused)); $('pause').innerHTML = paused ? ICON.play : ICON.pause; $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause'); }
+  $('pause').addEventListener('click', function () { paused = !paused; pauseButton(); });
   var undoData = null, toastTimer = 0;
-  function toast(text, undo) { $('toastText').textContent = text; $('undo').hidden = !undo; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { $('toast').classList.remove('on'); undoData = null; }, 6000); }
+  function toast(text, undo) {
+    var t = $('toast'), bar = document.querySelector('.bar').getBoundingClientRect();
+    t.style.bottom = Math.round(innerHeight - bar.top + 12) + 'px';
+    $('toastText').textContent = text; $('undo').hidden = !undo; t.classList.add('on'); clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('on'); undoData = null; }, undo ? 6000 : 4000);
+  }
   function snowString() { var s = ''; for (var k = 0; k < NV; k++) s += String.fromCharCode(97 + Math.round(snow[k] * 25)); return s; }
   function applyScene(s, snowStr) {
     clouds.slice().forEach(removeCloud); S = clean(s); S.clouds.forEach(makeCloud); sv = S.season; seasonLabel(); fogEl.value = S.fog;
@@ -605,7 +638,7 @@
 
   // ---------- main loop ----------
   var dayness = 1, last = 0, raf = 0, landTimer = 0;
-  S.clouds.forEach(makeCloud); seasonLabel(); setSound(soundOn); seasonBlend();
+  S.clouds.forEach(makeCloud); seasonLabel(); soundButton(); pauseButton(); seasonBlend();
   function status(oc) {
     var s = SEASONS[S.season], word;
     if (flashT > 0 || (temp > 0 && clouds.some(function (c) { return c.rain > 0 && darkness(c) > .75; }))) word = 'Thunderstorm';
@@ -635,14 +668,14 @@
     // Wind decays; gusts fade.
     wind.multiplyScalar(Math.exp(-dt * .35)); gust.a *= Math.exp(-dt * 1.6);
     if (stormT > 0) { stormT -= dt; wind.x += Math.sin(simTime * .7) * dt * .4; wind.y += Math.cos(simTime * .5) * dt * .4; }
-    U.wind.value.copy(wind); U.gust.value.set(gust.x, gust.z, gust.a); U.gustDir.value.set(gust.dx, gust.dz);
+    U.wind.value.copy(wind); gustShown += (gust.a - gustShown) * Math.min(1, rdt * 8); U.gust.value.set(gust.x, gust.z, gustShown); U.gustDir.value.set(gust.dx, gust.dz);
     // Clouds.
     var warm = Math.max(0, Math.min(1, (temp + 5) / 30)), evap = dayness * (1 - oc * .6) * (.25 + warm) * (S.lake > .05 ? 1 : 0);
     if (grab && !grab.squeezing && dt > 0) { grab.still += dt; if (grab.still > (grab.moved ? .45 : .22)) { grab.squeezing = true; buzz(); } }
     for (var ci = 0; ci < clouds.length; ci++) {
       var c = clouds[ci], R = cloudR(c), held = grab && grab.c === c, lim = HALF - R * .7;
       if (held) { c.x += (c.tx - c.x) * Math.min(1, rdt * 12); c.z += (c.tz - c.z) * Math.min(1, rdt * 12); }
-      else { c.vx += (wind.x * .5 - c.vx) * dt * .8; c.vz += (wind.y * .5 - c.vz) * dt * .8; c.x += (c.vx + Math.sin(simTime * .1 + c.id) * .05) * dt; c.z += (c.vz + Math.cos(simTime * .13 + c.id * 2) * .05) * dt; }
+      else { c.vx += (wind.x * .5 - c.vx) * dt * .8; c.vz += (wind.y * .5 - c.vz) * dt * .8; c.x += (c.vx + Math.sin(simTime * .1 + c.id) * .05 * U.sway.value) * dt; c.z += (c.vz + Math.cos(simTime * .13 + c.id * 2) * .05 * U.sway.value) * dt; }
       if (c.x < -lim || c.x > lim) { c.x = Math.max(-lim, Math.min(lim, c.x)); c.vx *= -.5; } if (c.z < -lim || c.z > lim) { c.z = Math.max(-lim, Math.min(lim, c.z)); c.vz *= -.5; }
       c.water = Math.min(c.mass, c.water + dt * .035 * evap); S.lake = Math.max(0, S.lake - dt * .0015 * evap);
       var sq = held && grab.squeezing ? grab.pinch : 0, dk = darkness(c);
@@ -662,9 +695,9 @@
       // Drag one cloud into another and they merge into a heavier, darker one.
       if (held) for (var cj = 0; cj < clouds.length; cj++) { var o = clouds[cj]; if (o === c) continue; var ddx = o.x - c.x, ddz = o.z - c.z; if (ddx * ddx + ddz * ddz < Math.pow((R + cloudR(o)) * .45, 2) && c.mass + o.mass <= 4.2) { c.mass = Math.min(4, c.mass + o.mass); c.water = Math.min(c.mass, c.water + o.water); removeCloud(o); buildCloud(c); buzz(); dirty = true; break; } }
       var dd = darkness(c); c.mat.color.setRGB(lerp(.97, .36, dd), lerp(.98, .39, dd), lerp(1, .45, dd)); c.mat.opacity = .55 + .41 * Math.min(1, c.water / (c.mass * .25) + .2);
-      c.group.position.set(c.x, c.y + Math.sin(simTime * .6 + c.id) * .05, c.z);
+      c.group.position.set(c.x, c.y + Math.sin(simTime * .6 + c.id) * .05 * U.sway.value, c.z);
       var sx = 1 + c.squeeze * .16 + Math.sin(simTime * 18) * c.squeeze * .03; c.group.scale.set(sx, 1 - c.squeeze * .3, sx);
-      for (var pi = 0; pi < c.puffs.length; pi++) { var pf = c.puffs[pi], wob = 1 + (reduced ? .01 : .035) * Math.sin(simTime * 1.3 + pf.ph); pf.m.scale.set(pf.s * wob, pf.s * .78 / wob, pf.s * wob); }
+      for (var pi = 0; pi < c.puffs.length; pi++) { var pf = c.puffs[pi], wob = 1 + (reduced ? 0 : .035) * Math.sin(simTime * 1.3 + pf.ph); pf.m.scale.set(pf.s * wob, pf.s * .78 / wob, pf.s * wob); }
       if (held) dirty = true;
     }
     stepRain(dt); stepSnow(dt); stepBits(dt);
@@ -687,7 +720,7 @@
     // Water: waves grow with the wind; ice in deep winter.
     var wy = waterY(), ice = smooth(.5, .9, pal.winter) * (temp < 0 ? 1 : 0); water.position.y = wy;
     waterMat.color.setRGB(lerp(.25, .86, ice), lerp(.56, .93, ice), lerp(.72, .97, ice)); waterMat.opacity = lerp(.78, .94, ice); waterMat.shininess = lerp(90, 40, ice);
-    var amp = (.008 + Math.min(.05, (wind.length() + gust.a * .5) * .03)) * (1 - ice);
+    var amp = ((reduced ? 0 : .008) + Math.min(.05, (wind.length() + gust.a * .5) * .03)) * (1 - ice);
     if (amp > .001 || water.userData.amp > .001) {
       for (var wi = 0; wi < wpos.count; wi++) { var wx2 = wbase[wi * 2], wz2 = wbase[wi * 2 + 1]; wpos.setY(wi, Math.sin(wx2 * 3.1 + simTime * 1.9 + wind.x * 2) * amp + Math.cos(wz2 * 2.7 + simTime * 1.5) * amp * .7); }
       wpos.needsUpdate = true; waterGeo.computeVertexNormals(); water.userData.amp = amp;
@@ -695,9 +728,9 @@
     // Fog banks drift with the wind.
     var fogA = S.fog / 100, fogCol = lerp(.55, .95, dayness);
     for (var fi = 0; fi < fogs.length; fi++) {
-      var f = fogs[fi], fp = f.s.position; fp.x += (wind.x * .5 + Math.sin(simTime * .2 + f.ph) * .05) * dt; fp.z += (wind.y * .5 + Math.cos(simTime * .17 + f.ph) * .05) * dt;
+      var f = fogs[fi], fp = f.s.position; fp.x += (wind.x * .5 + Math.sin(simTime * .2 + f.ph) * .05 * U.sway.value) * dt; fp.z += (wind.y * .5 + Math.cos(simTime * .17 + f.ph) * .05 * U.sway.value) * dt;
       if (fp.x > 3.6) fp.x = -3.6; if (fp.x < -3.6) fp.x = 3.6; if (fp.z > 3.6) fp.z = -3.6; if (fp.z < -3.6) fp.z = 3.6;
-      f.s.material.opacity = fogA * (.45 + .15 * Math.sin(simTime * .4 + f.ph)); f.s.material.color.setRGB(fogCol, fogCol + .02, fogCol + .04); f.s.visible = fogA > .01;
+      f.s.material.opacity = fogA * (.45 + .15 * U.sway.value * Math.sin(simTime * .4 + f.ph)); f.s.material.color.setRGB(fogCol, fogCol + .02, fogCol + .04); f.s.visible = fogA > .01;
     }
     // Lightning.
     if (flashT > 0) { flashT = Math.max(0, flashT - rdt * 4); flash.intensity = flashT * 3.2; } else flash.intensity = 0;
@@ -713,6 +746,8 @@
     else { start(); if (ac && soundOn) { ac.resume().then(function () { master.gain.setTargetAtTime(.45, ac.currentTime + .02, .1); }).catch(function () {}); } }
   });
   addEventListener('pagehide', save);
+  function onReduced() { reduced = reducedMq.matches; U.sway.value = reduced ? 0 : 1; }
+  if (reducedMq.addEventListener) reducedMq.addEventListener('change', onReduced); else if (reducedMq.addListener) reducedMq.addListener(onReduced);
   addEventListener('resize', resize);
   colorLand(); resize(); start();
 })();
