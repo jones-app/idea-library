@@ -8,137 +8,330 @@
 <meta name="jones:category" content="planning">
 <title>Content Calendar</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f6f6f8; --card: #ffffff; --ink: #1d1d25; --muted: #6f6f80; --line: #e4e4ec; --accent: #d6336c; --today: #fff0f6; --idea: #adb5bd; --draft: #fab005; --ready: #339af0; --live: #40c057; --danger: #e03131; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0f0f14; --card: #18181f; --ink: #ebebf1; --muted: #9292a3; --line: #28283a; --accent: #f06595; --today: #2a1520; --idea: #6c757d; --draft: #ffd43b; --ready: #74c0fc; --live: #69db7c; --danger: #ff6b6b; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f5f7; --surface: #ffffff; --fg: #1d1b22; --muted: #625f70; --border: #e4e1e8;
+    --accent: #c2255c; --on-accent: #ffffff; --danger: #c92a2a; --today: #fff0f6;
+    /* The four steps of the pipeline; each is always shown with its name as well. */
+    --idea: #7b8088; --draft: #b86e00; --ready: #1c7ed6; --live: #2b8a3e;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0f0f14; --card: #18181f; --ink: #ebebf1; --muted: #9292a3; --line: #28283a; --accent: #f06595; --today: #2a1520; --idea: #6c757d; --draft: #ffd43b; --ready: #74c0fc; --live: #69db7c; --danger: #ff6b6b; }
-  [hidden] { display: none !important; }
+  :root, ::backdrop {
+    --scrim: rgba(10, 6, 10, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #100e12; --surface: #19171d; --fg: #edeaf1; --muted: #9a96a8; --border: #2b2833;
+      --accent: #f783ac; --on-accent: #33081a; --danger: #ff8787; --today: #2a1520;
+      --idea: #8b9099; --draft: #fcc419; --ready: #74c0fc; --live: #69db7c;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #100e12; --surface: #19171d; --fg: #edeaf1; --muted: #9a96a8; --border: #2b2833;
+    --accent: #f783ac; --on-accent: #33081a; --danger: #ff8787; --today: #2a1520;
+    --idea: #8b9099; --draft: #fcc419; --ready: #74c0fc; --live: #69db7c;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --today: color-mix(in srgb, var(--j-brass) 10%, var(--j-soil));
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { max-width: 1000px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  [hidden] { display: none !important; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   main > * { min-width: 0; }
-  header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  h1 { margin: 0; font-size: 19px; flex: 1 0 auto; white-space: nowrap; } /* the title never breaks; if the week can't fit beside it, the week moves below */
-  .nav button, .btn { font: 600 13px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 0 12px; }
-  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  /* Delete reads as dangerous: red outline and text. */
-  .btn.danger { color: var(--danger); border: 1.5px solid var(--danger); background: transparent; }
-  /* A narrow week switcher, so it fits beside the title on a phone. */
-  .nav { display: flex; gap: 2px; align-items: center; } .nav span { font-weight: 700; font-size: 13px; padding: 0 2px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .nav button { width: 36px; min-height: 40px; padding: 0; font-size: 18px; }
-  .stats { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; } .stats span { background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; } .stats i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
-  .filters { display: flex; gap: 6px; overflow-x: auto; } .filters button { flex: none; font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 99px; min-height: 32px; padding: 0 10px; } .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-  @media (max-width: 700px) { .week { grid-template-columns: 1fr; } }
-  .day { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 120px; display: flex; flex-direction: column; gap: 6px; }
-  .day.today { background: var(--today); border-color: var(--accent); }
-  .day h2 { margin: 0; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  h1, h2, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Page header, with the week switcher on its own row so the title never has to squeeze. */
+  .head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 4px; }
+  .head h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .nav { display: flex; align-items: center; gap: 8px; }
+  .nav span { flex: 1; min-width: 0; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.icon { width: 44px; padding: 0; }
+  .btn.quiet { min-width: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.grow { flex: 1; }
+  .btn svg { flex: none; }
+  .sheet .btn:not(.primary):not(.quiet) { background: var(--bg); }
+
+  /* This week's count per status. */
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+  .stats span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-variant-numeric: tabular-nums; }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st); }
+
+  /* Platform filter. The row scrolls sideways and keeps room below for the scroll bar and focus ring. */
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 12px; margin: -2px -2px 0; }
+  .chip { flex: none; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--fg); font: 400 14px/1 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .chip:active { transform: scale(.97); }
+  .chip[aria-pressed="true"] { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+
+  /* The week: one card per day. */
+  .week { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .week.swap { animation: fade var(--dur) var(--ease-out); }
+  .day { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .day.today { border-color: var(--accent); background: var(--today); }
+  .day h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0 -8px -4px 0; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .day.today h2 { color: var(--accent); }
-  .day h2 button { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; min-width: 28px; min-height: 24px; padding: 0; }
-  .post { border-radius: 10px; padding: 6px 8px; background: var(--bg); border-left: 4px solid var(--st); cursor: pointer; font-size: 13px; }
-  .post b { display: block; font-weight: 600; overflow-wrap: anywhere; } .post small { color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
-  .empty { color: var(--muted); font-size: 12px; font-style: italic; margin: auto 0; text-align: center; }
-  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; padding: 16px; z-index: 5; }
-  .sheet form { width: min(100%, 420px); background: var(--card); border-radius: 18px; padding: 16px; display: grid; gap: 10px; }
-  .sheet h3 { margin: 0; }
-  .sheet label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-  .sheet input, .sheet select, .sheet textarea { font: 16px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; min-height: 42px; padding: 0 10px; }
-  .sheet textarea { min-height: 80px; padding: 8px 10px; resize: vertical; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .status { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .status button { font: 600 12px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 10px; min-height: 36px; } .status button[aria-pressed="true"] { border-color: var(--st); background: color-mix(in srgb, var(--st) 20%, var(--bg)); }
-  .row { display: flex; gap: 8px; } .row .btn { flex: 1; min-height: 44px; }
-  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .post { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 52px; padding: 8px 4px 8px 10px; border: 0; border-left: 4px solid var(--st); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+  .post:active { opacity: .6; }
+  .post.enter { animation: row-in var(--dur) var(--ease-out); }
+  .post.leaving { animation: fade-out 150ms var(--ease-in) forwards; }
+  .post .txt { flex: 1; min-width: 0; }
+  .post b { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .post small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .post small span { white-space: nowrap; }
+  .post small span:last-child { display: inline-flex; align-items: center; gap: 6px; }
+  .post svg { flex: none; color: var(--muted); }
+  .empty { padding: 2px 0 4px; font-size: 13px; color: var(--muted); }
+  @media (min-width: 700px) {
+    main { max-width: 1000px; }
+    .week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+    .day { min-height: 140px; padding: 0 8px 8px; }
+    .day h2 { margin-right: -6px; letter-spacing: .04em; }
+    /* Seven narrow columns: smaller rows without the chevron, so titles keep whole words. */
+    .post { padding: 8px 6px 8px 8px; font-size: 14px; }
+    .post > svg { display: none; }
+  }
+
+  /* Sample posts can be removed on their own. */
+  .foot { display: flex; flex-direction: column; align-items: center; gap: 0; padding-top: 4px; font-size: 13px; color: var(--muted); text-align: center; }
+  .foot .btn { padding: 0 12px; }
+
+  /* The post sheet. It has text fields, so on a phone it sits near the top, clear of the keyboard. */
+  dialog { padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  .sheet { width: calc(100% - 24px); max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: max(16px, env(safe-area-inset-top)) auto auto; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet[open] { display: flex; flex-direction: column; }
+  .sheet form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .sheet header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+  .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); }
+  .sheet .body { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+  .sheet footer { display: flex; gap: 8px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  @media (min-width: 600px) {
+    .sheet { margin: auto; animation-name: pop; }
+    .sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+  }
+  .draft { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px 0; font-size: 13px; color: var(--muted); }
+  .draft .btn { padding: 0 8px; font-size: 14px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
+  .field input, .field select, .field textarea { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
+  .field textarea { height: auto; min-height: 88px; padding: 10px 12px; line-height: 1.4; resize: vertical; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .err { margin-top: -8px; font-size: 13px; color: var(--danger); }
+  /* Status: a segmented control whose pill slides to the chosen step. */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 40px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 4); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 400 14px/1 var(--font); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--fg); font-weight: 600; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+  select { -webkit-appearance: none; appearance: none; padding-right: 34px !important; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)) !important; background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50% !important; background-size: 6px 6px !important; background-repeat: no-repeat !important; }
+  /* iOS gives date fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
      native look they fit their cell, and the value is laid out here. */
-  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
   input::-webkit-date-and-time-value { text-align: left; margin: 0; }
-  /* A grid stretches the inner field across the input, so the calendar button sits at its right edge; the value clips
-     before the button would spill out of a narrow field. */
   input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
-  /* Sideways scrollers keep room below for the scroll bar (sideways). */
-  #filters { padding-bottom: 12px !important; }
-  /* In-page dialogs (see ask() in the script). */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line; border-radius: 16px; background: var(--card; color: var(--ink; box-shadow: 0 18px 50px rgba(0,0,0,.3); animation: ask-in .18s ease-out; }
-  dialog.ask:has(input) { margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; } /* high enough that the on-screen keyboard leaves its buttons visible */
-  dialog.ask::backdrop { background: rgba(0,0,0,.45); }
-  dialog.ask form { display: grid; gap: 14px; padding: 18px; }
-  dialog.ask p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-  dialog.ask input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line; border-radius: 10px; background: var(--bg; color: inherit; }
-  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-  .ask-row button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid var(--line; border-radius: 10px; background: transparent; color: inherit; }
-  .ask-row .ask-yes { background: var(--ink; border-color: var(--ink; color: var(--card; }
-  @keyframes ask-in { from { opacity: 0; transform: scale(.96); } }
-  @media (prefers-reduced-motion: reduce) { dialog.ask { animation-name: ask-fade; } @keyframes ask-fade { from { opacity: 0; } } }
+
+  /* Toast */
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100vh); } }
+  @keyframes sheet-down { to { transform: translateY(100vh); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* Reduced motion keeps the change and drops the travel: slides and scales become short fades. */
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .post.enter { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active, .chip:active { transform: none; }
+    .seg::before { transition: none; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>🗓 Content calendar</h1><div class="nav"><button type="button" id="prev" aria-label="Previous week">‹</button><span id="range"></span><button type="button" id="next" aria-label="Next week">›</button></div></header>
-  <div class="stats" id="stats"></div>
-  <div class="filters" id="filters"></div>
+  <header class="head"><h1>🗓 Content calendar</h1><button type="button" class="btn" id="now" hidden>This week</button></header>
+  <div class="nav">
+    <button type="button" class="btn icon" id="prev" aria-label="Previous week"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg></button>
+    <span id="range" aria-live="polite"></span>
+    <button type="button" class="btn icon" id="next" aria-label="Next week"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4.5 5.5 5.5L8 15.5"/></svg></button>
+  </div>
+  <div class="stats" id="stats" role="group" aria-label="This week by status"></div>
+  <div class="chips" id="filters" role="group" aria-label="Platform"></div>
   <div class="week" id="week"></div>
+  <div class="foot" id="foot" hidden><p id="sampleNote"></p><button type="button" class="btn quiet" id="clearSample">Remove sample posts</button></div>
 </main>
-<div class="sheet" id="sheet" hidden><form id="form"><h3 id="fT">New post</h3><label>Title / hook<input id="fTitle" maxlength="100" required></label><div class="two"><label>Date<input type="date" id="fDate" required></label><label>Platform<select id="fPlat"></select></label></div><label>Status</label><div class="status" id="fStatus"></div><label>Caption / notes<textarea id="fNotes" maxlength="2000"></textarea></label><div class="row"><button type="button" class="btn danger" id="fDel">Delete</button><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary">Save</button></div></form></div>
+<dialog class="sheet" id="sheet" aria-labelledby="fT">
+  <form id="form" novalidate>
+    <header><h2 id="fT">New post</h2><button type="button" class="btn quiet" id="fClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
+    <div class="body">
+      <div class="draft" id="fDraft" hidden><span>Unsaved changes from before.</span><button type="button" class="btn quiet" id="fReset">Discard them</button></div>
+      <label class="field">Title / hook<input id="fTitle" maxlength="100" autocomplete="off" aria-describedby="fTitleErr"></label>
+      <p class="err" id="fTitleErr" role="alert" hidden>Give the post a title.</p>
+      <div class="two"><label class="field">Date<input type="date" id="fDate" aria-describedby="fErr"></label><label class="field">Platform<select id="fPlat"></select></label></div>
+      <p class="err" id="fErr" role="alert" hidden></p>
+      <div class="field" role="group" aria-labelledby="fStL"><span id="fStL">Status</span><div class="seg" id="fStatus"></div></div>
+      <label class="field">Caption / notes<textarea id="fNotes" maxlength="2000"></textarea></label>
+    </div>
+    <footer><button type="button" class="btn danger" id="fDel">Delete</button><button type="submit" class="btn primary grow">Save post</button></footer>
+  </form>
+</dialog>
+<div class="toasts" id="toasts" role="status"></div>
 <script>
 (function () {
   // One key per post ("content:post:<id>"), so a team planning on several
   // phones only collides when two people edit the same post.
-  var PRE = 'content:post:', MAX = 400;
+  var PRE = 'content:post:', GONE = 'content:samples-removed', MAX = 400;
   var PLATS = [['instagram', '📸 Instagram'], ['tiktok', '🎵 TikTok'], ['blog', '✍️ Blog'], ['newsletter', '💌 Newsletter'], ['youtube', '▶️ YouTube'], ['linkedin', '💼 LinkedIn']];
   var STATUS = [['idea', 'Idea', '--idea'], ['draft', 'Draft', '--draft'], ['ready', 'Ready', '--ready'], ['live', 'Live', '--live']];
+  var SEED = [[0, 'Behind the scenes: packing orders', 'instagram', 'live'], [1, '3 ways to style the linen scarf', 'tiktok', 'live'], [2, 'Autumn collection sneak peek', 'instagram', 'ready'], [3, 'How our dyes are made', 'blog', 'draft'], [4, 'Friday favourites', 'newsletter', 'draft'], [5, 'Customer spotlight: Maya', 'instagram', 'idea'], [8, 'Studio tour video', 'youtube', 'idea'], [9, 'Why we switched to recycled packaging', 'linkedin', 'idea']];
+  var CHEVRON = '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4.5 5.5 5.5L8 15.5"/></svg>';
+  var PLUS = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>';
   var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function raw(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function restore(k, v) { try { if (v != null && localStorage.getItem(k) == null) localStorage.setItem(k, v); } catch (e) {} }
   function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
   function monday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
   function posts() { var out = []; try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(PRE) === 0 && k.slice(-11) !== ':unreadable') { var v = read(k, null); if (v && v.title && v.date) out.push(Object.assign({ k: k }, v)); } }); } catch (e) {} return out; }
-  if (!posts().length) { var m = monday(new Date()); [[0, 'Behind the scenes: packing orders', 'instagram', 'live'], [1, '3 ways to style the linen scarf', 'tiktok', 'live'], [2, 'Autumn collection sneak peek', 'instagram', 'ready'], [3, 'How our dyes are made', 'blog', 'draft'], [4, 'Friday favourites', 'newsletter', 'draft'], [5, 'Customer spotlight: Maya', 'instagram', 'idea'], [8, 'Studio tour video', 'youtube', 'idea'], [9, 'Why we switched to recycled packaging', 'linkedin', 'idea']].forEach(function (x, i) { write(PRE + 's' + i, { date: iso(addDays(m, x[0])), title: x[1], plat: x[2], status: x[3], notes: '', o: i }); }); }
-  var start = monday(new Date()), filter = 'all', editing = null, status = 'idea';
+  // Sample posts fill an empty calendar once; after someone removes them or empties the calendar, they stay away.
+  if (!posts().length && !read(GONE, false)) { var m = monday(new Date()); SEED.forEach(function (x, i) { write(PRE + 's' + i, { date: iso(addDays(m, x[0])), title: x[1], plat: x[2], status: x[3], notes: '', o: i }); }); }
+  // A sample is one of those posts whose title was never changed; a renamed one counts as the person's own.
+  function samples(all) { return all.filter(function (p) { var i = /^s(\d)$/.exec(p.k.slice(PRE.length)); return i && SEED[i[1]] && SEED[i[1]][1] === p.title; }); }
+  var start = monday(new Date()), filter = 'all', editing = null, status = 'idea', fresh = null, draft = null, pristine = '', back = null;
   function st(k) { return STATUS.filter(function (s) { return s[0] === k; })[0] || STATUS[0]; } function plat(k) { return PLATS.filter(function (p) { return p[0] === k; })[0] || PLATS[0]; }
+  function swap() { var wk = $('week'); wk.classList.remove('swap'); void wk.offsetWidth; wk.classList.add('swap'); }
+  function rowFor(k) { var r = null; Array.prototype.forEach.call($('week').querySelectorAll('.post'), function (x) { if (x.dataset.k === k) r = x; }); return r; }
   function render() {
     var all = posts(), end = addDays(start, 6), today = iso(new Date()), fmt = { day: 'numeric', month: 'short' };
     // "Nov 23 – 29" within a month, "Nov 30 – Dec 6" across two.
-    $('range').textContent = start.toLocaleDateString([], fmt) + '\u2009–\u2009' + (start.getMonth() === end.getMonth() ? end.toLocaleDateString([], { day: 'numeric' }) : end.toLocaleDateString([], fmt));
+    $('range').textContent = start.toLocaleDateString([], fmt) + ' – ' + (start.getMonth() === end.getMonth() ? end.toLocaleDateString([], { day: 'numeric' }) : end.toLocaleDateString([], fmt));
+    $('now').hidden = iso(start) === iso(monday(new Date()));
     var inWeek = all.filter(function (p) { return p.date >= iso(start) && p.date <= iso(end); });
-    var sb = $('stats'); sb.textContent = ''; STATUS.forEach(function (s) { var n = inWeek.filter(function (p) { return p.status === s[0]; }).length, sp = document.createElement('span'); sp.innerHTML = '<i></i>'; sp.firstChild.style.background = 'var(' + s[2] + ')'; sp.append(s[1] + ' ' + n); sb.append(sp); });
-    var fb = $('filters'); fb.textContent = ''; [['all', 'All platforms']].concat(PLATS).forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.textContent = p[1]; b.setAttribute('aria-pressed', filter === p[0]); b.addEventListener('click', function () { filter = p[0]; render(); }); fb.append(b); });
+    var sb = $('stats'); sb.textContent = ''; STATUS.forEach(function (s) { var n = inWeek.filter(function (p) { return p.status === s[0]; }).length, sp = document.createElement('span'), dot = document.createElement('i'); dot.className = 'dot'; dot.style.setProperty('--st', 'var(' + s[2] + ')'); sp.append(dot, s[1] + ' ' + n); sb.append(sp); });
+    Array.prototype.forEach.call($('filters').children, function (b) { b.setAttribute('aria-pressed', filter === b.dataset.p); });
     var wk = $('week'); wk.textContent = '';
     for (var i = 0; i < 7; i++) { var d = addDays(start, i), ds = iso(d), sec = document.createElement('section'); sec.className = 'day' + (ds === today ? ' today' : '');
-      var h = document.createElement('h2'), lab = document.createElement('span'); lab.textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }); var add = document.createElement('button'); add.type = 'button'; add.textContent = '+'; add.setAttribute('aria-label', 'Add a post on ' + d.toLocaleDateString([], { weekday: 'long' })); (function (ds) { add.addEventListener('click', function () { open(null, ds); }); })(ds); h.append(lab, add); sec.append(h);
+      var h = document.createElement('h2'), lab = document.createElement('span'); lab.textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }) + (ds === today ? ' · Today' : ''); var add = document.createElement('button'); add.type = 'button'; add.className = 'btn quiet'; add.innerHTML = PLUS; add.dataset.d = ds; add.setAttribute('aria-label', 'Add a post on ' + d.toLocaleDateString([], { weekday: 'long', day: 'numeric' })); (function (ds) { add.addEventListener('click', function () { open(null, ds); }); })(ds); h.append(lab, add); sec.append(h);
       var list = inWeek.filter(function (p) { return p.date === ds && (filter === 'all' || p.plat === filter); }).sort(function (a, b) { return (a.o || 0) - (b.o || 0); });
-      list.forEach(function (p) { var el = document.createElement('div'); el.className = 'post'; el.style.setProperty('--st', 'var(' + st(p.status)[2] + ')'); el.tabIndex = 0; el.setAttribute('role', 'button'); el.innerHTML = '<b></b><small><span></span><span></span></small>'; el.querySelector('b').textContent = p.title; el.querySelector('small span').textContent = plat(p.plat)[1]; el.querySelector('small span:last-child').textContent = st(p.status)[1]; el.addEventListener('click', function () { open(p); }); el.addEventListener('keydown', function (e) { if (e.key === 'Enter') open(p); }); sec.append(el); });
-      if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Nothing planned'; sec.append(e); }
+      list.forEach(function (p) { var el = document.createElement('button'); el.type = 'button'; el.className = 'post' + (p.k === fresh ? ' enter' : ''); el.dataset.k = p.k; el.style.setProperty('--st', 'var(' + st(p.status)[2] + ')'); el.innerHTML = '<span class="txt"><b></b><small><span></span><span><i class="dot"></i></span></small></span>' + CHEVRON; el.querySelector('b').textContent = p.title; el.querySelector('small span').textContent = plat(p.plat)[1]; el.querySelector('small span:last-child').append(st(p.status)[1]); el.addEventListener('click', function () { open(p); }); sec.append(el); });
+      if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = filter === 'all' ? 'Nothing planned' : 'Nothing for ' + plat(filter)[1].replace(/^\S+\s/, ''); sec.append(e); }
       wk.append(sec); }
+    fresh = null;
+    var n = samples(all).length; $('foot').hidden = !n; $('sampleNote').textContent = n === 1 ? 'One post is a sample to show how it works.' : n + ' posts are samples to show how it works.';
   }
-  function paintStatus() { var b = $('fStatus'); b.textContent = ''; STATUS.forEach(function (s) { var x = document.createElement('button'); x.type = 'button'; x.textContent = s[1]; x.style.setProperty('--st', 'var(' + s[2] + ')'); x.setAttribute('aria-pressed', status === s[0]); x.addEventListener('click', function () { status = s[0]; paintStatus(); }); b.append(x); }); }
-  // Asks inside the page: embedded browsers block confirm() and prompt(), so buttons that asked first looked dead.
-  function ask(o) {
-    return new Promise(function (done) {
-      var d = document.createElement('dialog'), f = document.createElement('form'), p = document.createElement('p'), row = document.createElement('div'), field = null;
-      d.className = 'ask'; f.method = 'dialog'; p.textContent = o.text; row.className = 'ask-row'; f.append(p);
-      if (o.value != null) { field = document.createElement('input'); field.value = o.value; field.setAttribute('aria-label', o.text); f.append(field); }
-      if (o.cancel !== false) { var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'Cancel'; no.addEventListener('click', function () { d.close(); }); row.append(no); }
-      var yes = document.createElement('button'); yes.value = 'yes'; yes.className = 'ask-yes'; yes.textContent = o.ok || 'OK'; row.append(yes);
-      f.append(row); d.append(f);
-      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
-      d.addEventListener('close', function () { var ok = d.returnValue === 'yes'; d.remove(); done(field ? (ok ? field.value : null) : ok); });
-      document.body.append(d); d.showModal(); if (field) field.select(); else yes.focus();
-    });
+
+  // Toast: one at a time, with an optional Undo.
+  var toastTimer = 0;
+  function dropToast() { var t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return; t.classList.add('closing'); var fin = function () { t.remove(); }; t.addEventListener('animationend', fin); setTimeout(fin, 300); }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = document.createElement('div'), s = document.createElement('span'); t.className = 'toast'; s.textContent = text; t.append(s);
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.addEventListener('click', function () { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
   }
-  function open(p, ds) { editing = p; $('fT').textContent = p ? 'Edit post' : 'New post'; $('fDel').hidden = !p; $('fTitle').value = p ? p.title : ''; $('fDate').value = p ? p.date : ds; $('fPlat').value = p ? p.plat : (filter !== 'all' ? filter : 'instagram'); $('fNotes').value = p ? p.notes || '' : ''; status = p ? p.status : 'idea'; paintStatus(); $('sheet').hidden = false; $('fTitle').focus(); }
+
+  // The sheet animates out before it closes; a timeout stands in if animationend never fires.
+  var sheet = $('sheet');
+  function closeSheet(then) {
+    if (!sheet.open || sheet.classList.contains('closing')) return;
+    sheet.classList.add('closing');
+    var done = false, onEnd = function (e) { if (e.target === sheet) fin(); };
+    function fin() { if (done) return; done = true; sheet.removeEventListener('animationend', onEnd); if (!sheet.classList.contains('closing')) return; sheet.classList.remove('closing'); sheet.close(); if (then) then(); }
+    sheet.addEventListener('animationend', onEnd); setTimeout(fin, 340);
+  }
+  // Focus goes back to the post that was open, or to that day's add button.
+  function refocus() { if (!back) return; var el = back.k && rowFor(back.k); if (!el) Array.prototype.forEach.call($('week').querySelectorAll('h2 .btn'), function (b) { if (b.dataset.d === back.d) el = b; }); if (el) el.focus(); back = null; }
+  function values() { return { title: $('fTitle').value, date: $('fDate').value, plat: $('fPlat').value, status: status, notes: $('fNotes').value }; }
+  function fill(v) { $('fTitle').value = v.title; $('fDate').value = v.date; $('fPlat').value = v.plat; $('fNotes').value = v.notes; status = v.status; paintStatus(); }
+  function paintStatus() { var b = $('fStatus'); b.style.setProperty('--i', Math.max(0, STATUS.indexOf(st(status)))); Array.prototype.forEach.call(b.children, function (x) { x.setAttribute('aria-pressed', x.dataset.s === status); }); }
+  function clearErrors() { $('fTitleErr').hidden = true; $('fErr').hidden = true; $('fTitle').removeAttribute('aria-invalid'); }
+  function open(p, ds) {
+    editing = p; back = { k: p ? p.k : '', d: p ? p.date : ds };
+    $('fT').textContent = p ? 'Edit post' : 'New post'; $('fDel').hidden = !p; clearErrors();
+    var v = p ? { title: p.title, date: p.date, plat: plat(p.plat)[0], status: st(p.status)[0], notes: p.notes || '' } : { title: '', date: ds, plat: filter !== 'all' ? filter : 'instagram', status: 'idea', notes: '' };
+    pristine = JSON.stringify(v);
+    // What was typed and not saved comes back for the same post (or the next new one), on the day just tapped.
+    var kept = draft && draft.k === back.k ? draft.v : null; if (kept && !p) kept.date = ds;
+    $('fDraft').hidden = !kept; fill(kept || v);
+    sheet.classList.remove('closing'); if (!sheet.open) sheet.showModal();
+    $('sheet').querySelector('.body').scrollTop = 0; if (!p) $('fTitle').focus();
+  }
+  // Closing without saving keeps what was typed, until it is saved, discarded or the post is deleted.
+  function dismiss() { if (!sheet.open) return; var v = values(); draft = JSON.stringify(v) !== pristine ? { k: back ? back.k : '', v: v } : null; closeSheet(function () { render(); refocus(); }); }
   PLATS.forEach(function (p) { var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; $('fPlat').append(o); });
-  $('form').addEventListener('submit', function (e) { e.preventDefault(); if (!editing && posts().length >= MAX) { ask({ cancel: false, text: 'The calendar is full.' }); return; } var k = editing ? editing.k : PRE + Date.now().toString(36); write(k, { title: $('fTitle').value.trim(), date: $('fDate').value, plat: $('fPlat').value, status: status, notes: $('fNotes').value, o: editing ? editing.o : Date.now() }); $('sheet').hidden = true; var d = new Date($('fDate').value + 'T12:00'); if (d < start || d > addDays(start, 6)) start = monday(d); render(); });
-  $('fDel').addEventListener('click', function () { var p = editing; if (!p) return; ask({ text: 'Delete this post?', ok: 'Delete' }).then(function (yes) { if (!yes) return; try { localStorage.removeItem(p.k); } catch (e) {} $('sheet').hidden = true; render(); }); });
-  $('fCancel').addEventListener('click', function () { $('sheet').hidden = true; });
-  $('sheet').addEventListener('click', function (e) { if (e.target === $('sheet')) $('sheet').hidden = true; });
-  $('prev').addEventListener('click', function () { start = addDays(start, -7); render(); });
-  $('next').addEventListener('click', function () { start = addDays(start, 7); render(); });
-  addEventListener('keydown', function (e) { if (e.key === 'Escape') $('sheet').hidden = true; });
-  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && $('sheet').hidden) render(); });
+  STATUS.forEach(function (s) { var x = document.createElement('button'), dot = document.createElement('i'); x.type = 'button'; x.dataset.s = s[0]; dot.className = 'dot'; dot.style.setProperty('--st', 'var(' + s[2] + ')'); x.append(dot, s[1]); x.addEventListener('click', function () { status = s[0]; paintStatus(); }); $('fStatus').append(x); });
+  [['all', 'All platforms']].concat(PLATS).forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.p = p[0]; b.textContent = p[1]; b.addEventListener('click', function () { if (filter === p[0]) return; filter = p[0]; render(); swap(); }); $('filters').append(b); });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault(); clearErrors();
+    var title = $('fTitle').value.trim(), date = $('fDate').value;
+    if (!title) { $('fTitleErr').hidden = false; $('fTitle').setAttribute('aria-invalid', 'true'); $('fTitle').focus(); return; }
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) { $('fErr').textContent = 'Pick a date for the post.'; $('fErr').hidden = false; $('fDate').focus(); return; }
+    if (!editing && posts().length >= MAX) { $('fErr').textContent = 'The calendar is full (' + MAX + ' posts). Delete one to add another.'; $('fErr').hidden = false; return; }
+    var k = editing ? editing.k : PRE + Date.now().toString(36);
+    write(k, { title: title, date: date, plat: $('fPlat').value, status: status, notes: $('fNotes').value, o: editing ? editing.o : Date.now() });
+    if (!editing) fresh = k; draft = null; back = { k: k, d: date };
+    // The saved post stays in view: its week is shown, and a filter that would hide it is lifted.
+    var d = new Date(date + 'T12:00'); if (d < start || d > addDays(start, 6)) start = monday(d);
+    if (filter !== 'all' && filter !== $('fPlat').value) filter = 'all';
+    render(); closeSheet(refocus);
+  });
+  $('fDel').addEventListener('click', function () {
+    var p = editing; if (!p) return; var was = raw(p.k); drop(p.k); draft = null;
+    if (!posts().length) write(GONE, true);
+    back = { k: '', d: p.date };
+    // The row fades out once the sheet is out of the way, then the day closes up.
+    closeSheet(function () { var r = rowFor(p.k), after = function () { render(); refocus(); }; if (r) { r.classList.add('leaving'); setTimeout(after, 150); } else after(); });
+    toast('Deleted “' + p.title + '”', function () { restore(p.k, was); fresh = p.k; render(); });
+  });
+  $('fReset').addEventListener('click', function () { draft = null; $('fDraft').hidden = true; clearErrors(); fill(JSON.parse(pristine)); $('fTitle').focus(); });
+  $('fClose').addEventListener('click', dismiss);
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); dismiss(); });
+  var downOn = null; sheet.addEventListener('pointerdown', function (e) { downOn = e.target; });
+  sheet.addEventListener('click', function (e) { if (e.target === sheet && downOn === sheet) dismiss(); });
+  $('fTitle').addEventListener('input', function () { if (!$('fTitleErr').hidden && $('fTitle').value.trim()) clearErrors(); });
+  $('clearSample').addEventListener('click', function () {
+    var list = samples(posts()).map(function (p) { return [p.k, raw(p.k)]; }), n = list.length; if (!n) return;
+    list.forEach(function (x) { drop(x[0]); }); write(GONE, true); render(); $('prev').focus();
+    toast(n === 1 ? 'Removed the sample post' : 'Removed ' + n + ' sample posts', function () { list.forEach(function (x) { restore(x[0], x[1]); }); render(); });
+  });
+  $('prev').addEventListener('click', function () { start = addDays(start, -7); render(); swap(); });
+  $('next').addEventListener('click', function () { start = addDays(start, 7); render(); swap(); });
+  $('now').addEventListener('click', function () { start = monday(new Date()); render(); swap(); $('next').focus(); });
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && !sheet.open) render(); });
   render();
 })();
 </script>
