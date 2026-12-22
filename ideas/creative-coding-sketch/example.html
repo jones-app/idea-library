@@ -8,54 +8,124 @@
 <meta name="jones:category" content="motion">
 <title>Growing Trees</title>
 <style>
-  :root { color-scheme: light dark; --paper: #f4ecdd; --panel: rgba(255,251,242,.88); --fg: #2b2118; --line: rgba(43,33,24,.14); --accent: #d9480f; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --paper: #11151d; --panel: rgba(22,26,36,.85); --fg: #eef0f5; --line: rgba(238,240,245,.14); --accent: #ff8a4c; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f4ecdd; --surface: rgba(255,251,242,.88); --fg: #2b2118; --muted: #6b5a48; --border: rgba(43,33,24,.14);
+    --accent: #b8410e; --on-accent: #fff; --shadow: 0 6px 24px rgba(43,33,24,.14);
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --paper: #11151d; --panel: rgba(22,26,36,.85); --fg: #eef0f5; --line: rgba(238,240,245,.14); --accent: #ff8a4c; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); }
+  :root, ::backdrop {
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #11151d; --surface: rgba(22,26,36,.85); --fg: #eef0f5; --muted: #a9afbd; --border: rgba(238,240,245,.14); --accent: #ff8a4c; --on-accent: #1a0f08; --shadow: 0 6px 24px rgba(0,0,0,.45); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #11151d; --surface: rgba(22,26,36,.85); --fg: #eef0f5; --muted: #a9afbd; --border: rgba(238,240,245,.14); --accent: #ff8a4c; --on-accent: #1a0f08; --shadow: 0 6px 24px rgba(0,0,0,.45); }
+
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); }
+  body { touch-action: manipulation; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  [hidden] { display: none !important; }
+  main { position: fixed; inset: 0; }
   main canvas { display: block; touch-action: none; }
-  .panel { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font: 14px -apple-system, BlinkMacSystemFont, sans-serif; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .row { display: flex; gap: 6px; }
-  .row button, .row select { flex: 1; min-width: 0; font: inherit; color: var(--fg); min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: transparent; }
-  label { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 8px; }
-  input[type="range"] { accent-color: var(--accent); }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--fg); font: 16px -apple-system, sans-serif; padding: 24px; }
+
+  /* Panel over the canvas: compact; one row from 640px up so it stays under a quarter of a landscape phone. */
+  .panel { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; box-sizing: border-box; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 4px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .slider { display: grid; grid-template-columns: 72px minmax(0, 1fr) 24px; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; color: var(--muted); }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+  input[type="range"] { width: 100%; min-width: 0; height: 36px; margin: 0; accent-color: var(--accent); }
+  .row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+  @media (min-width: 640px) {
+    .panel { max-width: 760px; flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px; }
+    .slider { flex: 1; grid-template-columns: auto minmax(0, 1fr) 24px; }
+    .row { flex: none; grid-template-columns: 136px auto auto; margin-top: 0; }
+    .row .btn { padding: 0 14px; }
+  }
+
+  button, select { font: inherit; color: var(--fg); }
+  .btn { height: 44px; min-width: 0; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  select { height: 44px; min-width: 0; width: 100%; padding: 0 34px 0 12px; border-radius: 10px; border: 1px solid var(--border); background-color: var(--bg); font-size: 16px; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+
+  /* Play / pause, top right like a HUD pause, clear of the notch. Translucent so it reads over the trees. */
+  .play { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .play:active { transform: scale(.97); }
+  .play svg { width: 20px; height: 20px; }
+  .play .i-play, .play[aria-pressed="false"] .i-pause { display: none; }
+  .play[aria-pressed="false"] .i-play { display: block; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :focus:not(:focus-visible) { outline: none; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--panel-h, 140px) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 4px 4px 4px 16px; min-height: 40px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); white-space: nowrap; }
+  .toast[hidden] { display: none; }
+  .toast button { height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+  .toast.in { animation: toast-in var(--dur) var(--ease-out); }
+  .toast.out { animation: toast-out 150ms var(--ease-in) forwards; }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+  @keyframes fade { from { opacity: 0; } }
+
+  .err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  .err p { max-width: 320px; margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toast.in { animation-name: fade; }
+    .toast.out { animation-name: none; opacity: 0; }
+    .btn:active, .play:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <main id="stage" aria-label="Trees grow where you tap. Branches split and sway in the wind."></main>
-<div class="err" id="err">p5.js couldn’t load. Add this page to Jones while online and it will be kept for offline use.</div>
+<div class="err" id="err" role="alert"><p>p5.js couldn’t load. Add this page to Jones while online and it will be kept for offline use.</p></div>
+<button type="button" class="play" id="play" aria-pressed="true" aria-label="Pause growing and swaying" title="Pause (Space)">
+  <svg class="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+  <svg class="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+</button>
 <div class="panel" id="panel">
-  <label>Wind <input type="range" id="wind" min="0" max="1" step="0.05"></label>
-  <label>Branches <input type="range" id="depth" min="6" max="11" step="1"></label>
-  <div class="row"><select id="palette" aria-label="Palette"><option value="riso">Riso print</option><option value="midnight">Midnight</option><option value="candy">Candy</option><option value="earth">Earth tones</option></select><button type="button" id="clear">Clear</button><button type="button" id="save">Save PNG</button></div>
+  <div class="slider"><label for="wind">Wind</label><input type="range" id="wind" min="0" max="1" step="0.05"><output id="windOut" for="wind"></output></div>
+  <div class="slider"><label for="depth">Branches</label><input type="range" id="depth" min="6" max="11" step="1"><output id="depthOut" for="depth"></output></div>
+  <div class="row"><select id="palette" aria-label="Palette"><option value="riso">Riso print</option><option value="midnight">Midnight</option><option value="candy">Candy</option><option value="earth">Earth tones</option></select><button type="button" class="btn" id="clear">Clear</button><button type="button" class="btn" id="save" title="Save PNG (S)">Save PNG</button></div>
 </div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" id="toastBtn">Undo</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
 <script>
 (function () {
-  if (!window.p5) { document.getElementById('err').style.display = 'flex'; document.getElementById('panel').hidden = true; return; }
+  var $ = function (id) { return document.getElementById(id); };
+  if (!window.p5) { $('err').style.display = 'flex'; $('panel').hidden = true; $('play').hidden = true; return; }
   var PALETTES = { riso: ['#ff5e5b', '#00a6a6', '#ffbc42', '#3d5a80'], midnight: ['#7aa2f7', '#bb9af7', '#9ece6a', '#e0af68'], candy: ['#ff99c8', '#a9def9', '#d0f4de', '#fcf6bd'], earth: ['#bc6c25', '#606c38', '#dda15e', '#283618'] };
   var KEY = 'growing-trees:settings';
-  var $ = function (id) { return document.getElementById(id); };
   var s = { wind: .45, depth: 9, palette: 'riso', seeds: [] };
-  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  var stored = null;
+  try { stored = JSON.parse(localStorage.getItem(KEY)); if (stored && typeof stored === 'object') Object.assign(s, stored); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
+  // Sample trees only on a first visit: a forest someone cleared stays clear after a reload.
+  var firstVisit = !(stored && Array.isArray(stored.seeds));
   if (!PALETTES[s.palette]) s.palette = 'riso'; if (!Array.isArray(s.seeds)) s.seeds = [];
   function save() { try { var j = JSON.stringify(s); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
-  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // An ambient loop: under reduced motion it starts stopped on a still frame, and the play button starts it.
+  var running = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var P = null, trees = [], clock = 0, lastMs = null;
+  function refresh() { if (P && !running) P.redraw(); }
   // Trees are kept as seeds (position + random seed), so the same forest regrows on reload.
+  // A tree planted while the sketch is stopped appears fully grown, so the still frame shows it.
+  function plant(seed, grown) { trees.push({ x: seed.x, seed: seed.seed, born: grown ? clock - 60 : clock, h: seed.h }); }
+
   new p5(function (p) {
-    var trees = [];
-    function plant(seed) { trees.push({ x: seed.x, seed: seed.seed, born: p.millis(), h: seed.h }); }
     // Planting listens for pointerdown on the canvas itself: p5's mousePressed only fires for a mouse in WebKit, so taps on an iPhone did nothing.
-    function onDown(e) { if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return; var r = e.currentTarget.getBoundingClientRect(); var seed = { x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), seed: Math.floor(Math.random() * 1e6), h: .14 + Math.random() * .16 }; s.seeds.push(seed); s.seeds = s.seeds.slice(-24); save(); plant(seed); }
-    p.setup = function () { p.createCanvas(p.windowWidth, p.windowHeight).parent('stage').elt.addEventListener('pointerdown', onDown); p.pixelDensity(Math.min(2, window.devicePixelRatio || 1)); if (!s.seeds.length) { s.seeds = [{ x: .3, seed: 7, h: .22 }, { x: .62, seed: 42, h: .28 }, { x: .85, seed: 3, h: .18 }]; save(); } s.seeds.forEach(plant); };
+    function onDown(e) { if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return; var r = e.currentTarget.getBoundingClientRect(); var seed = { x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), seed: Math.floor(Math.random() * 1e6), h: .14 + Math.random() * .16 }; s.seeds.push(seed); s.seeds = s.seeds.slice(-24); save(); plant(seed, !running); refresh(); }
+    p.setup = function () {
+      P = p;
+      p.createCanvas(p.windowWidth, p.windowHeight).parent('stage').elt.addEventListener('pointerdown', onDown);
+      p.pixelDensity(Math.min(2, window.devicePixelRatio || 1));
+      if (!s.seeds.length && firstVisit) { s.seeds = [{ x: .3, seed: 7, h: .22 }, { x: .62, seed: 42, h: .28 }, { x: .85, seed: 3, h: .18 }]; save(); }
+      s.seeds.forEach(function (sd) { plant(sd, !running); });
+      if (!running || document.hidden) p.noLoop();
+    };
     p.windowResized = function () { p.resizeCanvas(p.windowWidth, p.windowHeight); };
     function branch(len, depth, grow, sway, col) {
       if (depth <= 0 || len < 2) return;
@@ -69,25 +139,84 @@
       if (depth <= 2) { p.noStroke(); p.fill(col[(depth + 1) % col.length]); p.circle(0, 0, 5 + depth * 2); }
     }
     p.draw = function () {
-      var dark = isDark(), col = PALETTES[s.palette], t = p.millis() / 1000;
+      // The sketch keeps its own clock, which only moves while it runs, so pausing freezes growth and sway.
+      var now = p.millis();
+      if (running && lastMs != null) clock += Math.min(.1, (now - lastMs) / 1000);
+      lastMs = running ? now : null;
+      var dark = isDark(), col = PALETTES[s.palette], t = clock;
       p.background(dark ? 17 : 244, dark ? 21 : 236, dark ? 29 : 221);
       p.noStroke(); p.fill(dark ? 40 : 222, dark ? 46 : 210, dark ? 60 : 188); p.rect(0, p.height * .86, p.width, p.height);
       trees.forEach(function (tr) {
         p.randomSeed(tr.seed); p.noiseSeed(tr.seed);
-        var age = (p.millis() - tr.born) / 1000, grow = reduced ? s.depth : Math.min(s.depth, age * 2.2);
-        var sway = reduced ? 0 : (Math.sin(t * 1.3 + tr.x * 8) * .05 + (p.noise(t * .4, tr.x * 5) - .5) * .12) * s.wind;
+        var grow = Math.min(s.depth, (clock - tr.born) * 2.2);
+        var sway = (Math.sin(t * 1.3 + tr.x * 8) * .05 + (p.noise(t * .4, tr.x * 5) - .5) * .12) * s.wind;
         p.push(); p.translate(tr.x * p.width, p.height * .86); branch(Math.min(p.width, p.height) * tr.h * 1.15, s.depth, grow, sway, col); p.pop();
       });
       // An empty field says what to do.
       if (!trees.length) { p.noStroke(); p.fill(dark ? 200 : 90, dark ? 205 : 84, dark ? 215 : 74); p.textAlign(p.CENTER, p.CENTER); p.textSize(18); p.textFont('-apple-system, sans-serif'); p.text('Tap anywhere to plant a tree', p.width / 2, p.height * .4); }
     };
-    $('clear').onclick = function () { trees = []; s.seeds = []; save(); };
-    $('save').onclick = function () { p.saveCanvas('trees', 'png'); };
   });
-  $('wind').value = s.wind; $('depth').value = s.depth; $('palette').value = s.palette;
-  $('wind').oninput = function () { s.wind = Number(this.value); save(); };
-  $('depth').oninput = function () { s.depth = Number(this.value); save(); };
-  $('palette').onchange = function () { s.palette = this.value; save(); };
+
+  function setRunning(on) {
+    running = on; lastMs = null;
+    var b = $('play');
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Pause growing and swaying' : 'Play growing and swaying');
+    b.title = on ? 'Pause (Space)' : 'Play (Space)';
+    if (!P) return;
+    if (on && !document.hidden) P.loop(); else P.noLoop();
+  }
+  setRunning(running);
+  $('play').onclick = function () { setRunning(!running); };
+  // Pause while the page is hidden; pick up where it was on return.
+  document.addEventListener('visibilitychange', function () { if (!P) return; if (document.hidden) P.noLoop(); else if (running) { lastMs = null; P.loop(); } });
+  // Redraw a stopped frame when the theme changes.
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh);
+  window.addEventListener('reliccolorschemechange', function () { setTimeout(refresh, 0); });
+
+  // Toast, with one optional action.
+  var toastTimer = null, toastAction = null;
+  function toast(msg, label, action) {
+    var el = $('toast'); clearTimeout(toastTimer);
+    $('toastMsg').textContent = msg; toastAction = action || null;
+    $('toastBtn').hidden = !action; $('toastBtn').textContent = label || '';
+    el.hidden = false; el.classList.remove('out', 'in'); void el.offsetWidth; el.classList.add('in');
+    toastTimer = setTimeout(hideToast, action ? 6000 : 3000);
+  }
+  function hideToast() {
+    var el = $('toast'); clearTimeout(toastTimer); toastAction = null;
+    if (el.hidden) return;
+    el.classList.remove('in'); el.classList.add('out');
+    toastTimer = setTimeout(function () { el.hidden = true; el.classList.remove('out'); }, 160);
+  }
+  $('toastBtn').onclick = function () { var a = toastAction; hideToast(); if (a) a(); };
+  // Keep the toast just above the panel, whatever height the panel has.
+  function placeToast() { document.documentElement.style.setProperty('--panel-h', $('panel').offsetHeight + 'px'); }
+  placeToast(); window.addEventListener('resize', placeToast);
+
+  $('clear').onclick = function () {
+    if (!s.seeds.length) { toast('No trees to clear'); return; }
+    var prev = s.seeds.slice();
+    trees = []; s.seeds = []; save(); refresh();
+    toast(prev.length === 1 ? 'Cleared 1 tree' : 'Cleared ' + prev.length + ' trees', 'Undo', function () {
+      s.seeds = prev.concat(s.seeds).slice(-24); save();
+      trees = []; s.seeds.forEach(function (sd) { plant(sd, true); }); refresh();
+    });
+  };
+  $('save').onclick = function () { if (P) P.saveCanvas('trees', 'png'); };
+
+  function showValues() { $('windOut').textContent = Math.round(s.wind * 100); $('depthOut').textContent = s.depth; }
+  $('wind').value = s.wind; $('depth').value = s.depth; $('palette').value = s.palette; showValues();
+  $('wind').oninput = function () { s.wind = Number(this.value); showValues(); save(); refresh(); };
+  $('depth').oninput = function () { s.depth = Number(this.value); showValues(); save(); refresh(); };
+  $('palette').onchange = function () { s.palette = this.value; save(); refresh(); };
+
+  // Keyboard: Space plays or pauses, S saves a PNG (not while a control has focus).
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === ' ') { e.preventDefault(); setRunning(!running); }
+    else if (e.key === 's' || e.key === 'S') { e.preventDefault(); $('save').click(); }
+  });
 })();
 </script>
 </body>
