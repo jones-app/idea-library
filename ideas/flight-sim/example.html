@@ -8,90 +8,138 @@
 <meta name="jones:category" content="games">
 <title>Island Flyer</title>
 <style>
-  :root { color-scheme: light dark; --ink: #ffffff; --panel: rgba(10,20,35,.42); --line: rgba(255,255,255,.22); --accent: #ffb020; --warn: #ff5a4f; --card: #ffffff; --cardInk: #17202c; --muted: #5b6878; --bg: #8ec9f0; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --card: #1b2230; --cardInk: #eef2f8; --muted: #9aa6b8; --bg: #2a2b52; }
+  :root {
+    color-scheme: light dark;
+    /* The scene: sky behind the canvas, and the instruments that sit on it in both themes */
+    --bg: #8ec9f0; --hud-ink: #ffffff; --panel: rgba(10,20,35,.6); --line: rgba(255,255,255,.26); --marker: #ffb020; --marker-hot: #ff7a20;
+    --stall: #c8281e; --knob: rgba(255,255,255,.88); --ai-sky: #4aa3e8; --ai-ground: #8a5a2b; --ink-shadow: rgba(0,0,0,.5);
+    /* The overlay card */
+    --surface: #ffffff; --well: #f0f3f7; --fg: #17202c; --muted: #5b6878; --border: #d5dbe3; --off: #7d8898;
+    --accent: #d2362b; --on-accent: #ffffff; --shadow: 0 8px 28px rgba(0,0,0,.28); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  :root[data-relic-color-scheme="dark"] { --card: #1b2230; --cardInk: #eef2f8; --muted: #9aa6b8; --bg: #2a2b52; }
+  :root, ::backdrop {
+    --scrim: rgba(5,10,20,.45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #2a2b52; --surface: #1b2230; --well: #121824; --fg: #eef2f8; --muted: #9aa6b8; --border: #343e50; --off: #69758a; --accent: #ff8a7d; --on-accent: #2b0d09; --shadow: 0 8px 28px rgba(0,0,0,.5); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #2a2b52; --surface: #1b2230; --well: #121824; --fg: #eef2f8; --muted: #9aa6b8; --border: #343e50; --off: #69758a; --accent: #ff8a7d; --on-accent: #2b0d09; --shadow: 0 8px 28px rgba(0,0,0,.5); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
-  body { font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+  body { font: 16px/1.4 var(--font); color: var(--hud-ink); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 6px; align-items: flex-start; pointer-events: none; }
-  .gauge { white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 5px 9px; min-width: 60px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-shadow: 0 1px 2px rgba(0,0,0,.4); }
-  .gauge small { display: block; font-size: 10px; font-variant-numeric: tabular-nums; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+  /* HUD */
+  .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; align-items: flex-start; pointer-events: none; }
+  .gauge { white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; min-width: 56px; font-size: 13px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-shadow: 0 1px 2px var(--ink-shadow); }
+  .gauge small { display: block; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .gauge b { font-size: 17px; font-variant-numeric: tabular-nums; }
-  .gauge.warn b { color: var(--warn); }
+  .gauge.warn { background: var(--stall); border-color: var(--stall); }
   .spacer { flex: 1; }
-  .hud button, .top-btn { pointer-events: auto; }
-  .btn { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 44px; min-height: 44px; padding: 0 10px; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .ai { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 60px); width: 86px; height: 86px; margin-left: -43px; border-radius: 50%; overflow: hidden; border: 2px solid var(--line); pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-  .ai .horizon { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; background: linear-gradient(#4aa3e8 50%, #8a5a2b 50%); }
-  .ai .horizon::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #fff; }
-  .ai .wings { position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; margin-top: -1px; background: var(--accent); border-radius: 2px; }
-  .ai .wings::after { content: ""; position: absolute; left: 50%; top: -3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--accent); }
-  .nav { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 154px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; white-space: nowrap; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  .nav .arrow { display: inline-block; font-size: 18px; color: var(--accent); }
-  .msg { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 22px; font-weight: 800; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .3s; max-width: 90vw; }
-  .msg.show { opacity: 1; }
+  .btn { pointer-events: auto; flex: none; display: grid; place-items: center; font: inherit; color: var(--hud-ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 44px; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .ai { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 62px); width: 86px; height: 86px; margin-left: -43px; border-radius: 50%; overflow: hidden; border: 2px solid var(--line); pointer-events: none; box-shadow: 0 4px 14px var(--ink-shadow); }
+  .ai .horizon { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; background: linear-gradient(var(--ai-sky) 50%, var(--ai-ground) 50%); }
+  .ai .horizon::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--hud-ink); }
+  .ai .wings { position: absolute; left: 18%; right: 18%; top: 50%; height: 3px; margin-top: -1px; background: var(--marker); border-radius: 2px; }
+  .ai .wings::after { content: ""; position: absolute; left: 50%; top: -3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--marker); }
+  .nav { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 156px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; display: flex; gap: 8px; align-items: center; pointer-events: none; white-space: nowrap; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .nav .arrow { display: inline-block; font-size: 18px; line-height: 1.2; color: var(--marker); }
+  .nav .time { border-left: 1px solid var(--line); padding-left: 8px; min-width: 52px; }
+  .msg { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 22px; font-weight: 700; line-height: 1.2; text-align: center; text-shadow: 0 2px 10px var(--ink-shadow), 0 1px 2px var(--ink-shadow); pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease-in); width: max-content; max-width: 90vw; }
+  .msg.show { opacity: 1; transition-timing-function: var(--ease-out); }
+  /* The game's own controls: stick on the left, throttle lever on the right */
   .stick { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  .stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 3px 10px rgba(0,0,0,.3); }
-  .stick span { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 11px; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
-  .throttle { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 64px; height: 170px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  .throttle .fill { position: absolute; left: 6px; right: 6px; bottom: 6px; border-radius: 12px; background: linear-gradient(var(--accent), #ff7a20); }
-  .throttle span { position: absolute; left: 0; right: 0; top: 6px; text-align: center; font-weight: 700; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,.5); z-index: 1; }
-  .keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.6); text-align: center; pointer-events: none; }
-  .card { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(5,10,20,.35); z-index: 5; }
-  .card > div { background: var(--card); color: var(--cardInk); border-radius: 22px; padding: 22px; width: min(100%, 380px); display: grid; gap: 10px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); max-height: 100%; overflow: auto; }
-  .card h1, .card h2 { margin: 0; }
-  .card p { margin: 0; color: var(--muted); }
-  .card button { font: inherit; font-weight: 700; min-height: 48px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); background: transparent; color: var(--cardInk); cursor: pointer; }
-  .card button.primary { background: #e8463a; border-color: #e8463a; color: #fff; }
-  .card label { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 40px; color: var(--cardInk); }
-  .card .units { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .card .units button { min-height: 44px; font-weight: 600; }
-  .card .units button[aria-pressed="true"] { background: color-mix(in srgb, #e8463a 14%, transparent); border-color: #e8463a; }
-  .card input[type=checkbox] { width: 20px; height: 20px; accent-color: #e8463a; }
-  @media (max-width: 600px) { .keys { display: none; } .gauge { min-width: 0; padding: 5px 8px; } }
-  @media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
-  @media (hover: hover) and (pointer: fine) { .stick, .throttle { opacity: .75; } }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--knob); box-shadow: 0 3px 10px var(--ink-shadow); }
+  .stick span { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; font-weight: 600; pointer-events: none; }
+  .throttle { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 64px; height: 170px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .throttle .fill { position: absolute; left: 6px; right: 6px; bottom: 6px; border-radius: 10px; background: linear-gradient(var(--marker), var(--marker-hot)); }
+  .throttle span { position: absolute; left: 8px; right: 8px; top: 8px; border-radius: 999px; background: var(--panel); text-align: center; font-weight: 700; font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; z-index: 1; pointer-events: none; }
+  .keys { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; white-space: nowrap; pointer-events: none; }
+  /* Overlay: one card for start, pause and the end of a flight */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(100%, 320px); display: grid; gap: 12px; text-align: center; box-shadow: var(--shadow); max-height: 100%; overflow: auto; touch-action: pan-y; }
+  .card h1, .card h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .card p.lead { font-size: 16px; }
+  .card p.best { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card p.fail { color: var(--fg); font-size: 16px; }
+  .card button { font: inherit; font-weight: 600; min-width: 0; height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--well); color: var(--fg); cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out); }
+  .card button:active { transform: scale(.97); }
+  .card button:disabled { opacity: .5; pointer-events: none; }
+  .card button.primary { height: 48px; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .card .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  .card .units { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 40px; padding: 3px; border-radius: 999px; background: var(--well); border: 1px solid var(--border); }
+  .card .units::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .card .units button { position: relative; height: auto; padding: 0 4px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; transition: color var(--dur-fast) var(--ease-out); }
+  .card .units button:active { transform: none; opacity: .7; }
+  .card .units button[aria-pressed="true"] { color: var(--fg); }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 2px; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .switch:active { opacity: .7; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 44px; height: 26px; border-radius: 999px; position: relative; background: var(--off); transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card, .overlay.swap .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (max-width: 600px) { .keys { display: none; } }
+  @media (max-width: 380px) { .hud { gap: 4px; } .gauge { min-width: 0; padding: 4px 6px; } }
+  @media (hover: hover) and (pointer: fine) { .stick, .throttle { opacity: .8; } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, .overlay.swap .card { animation-name: fade; }
+    .overlay.out .card { animation-name: fade-out; }
+    .btn:active, .card button:active { transform: none; }
+    .card .units::before, .switch input::after { transition: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="gl" aria-label="3D view from the plane"></canvas>
+<div id="play">
+<canvas id="gl" role="img" aria-label="3D view from the plane"></canvas>
 <div class="hud">
   <div class="gauge" id="gSpd"><small id="spdUnit">km/h</small><b id="spd">0</b></div>
   <div class="gauge"><small id="altUnit">Alt m</small><b id="alt">0</b></div>
   <div class="gauge"><small>Hdg</small><b id="hdg">000</b>°</div>
   <div class="spacer"></div>
-  <div class="gauge" id="gTime" hidden><small>Rings · <span id="time">0.0</span>s</small><b id="rings">0/8</b></div>
-  <button type="button" class="btn" id="view" aria-label="Switch camera">🎥</button>
-  <button type="button" class="btn" id="pause" aria-label="Pause">❚❚</button>
+  <div class="gauge" id="gTime" hidden><small>Rings</small><b id="rings">0/8</b></div>
+  <button type="button" class="btn" id="view" aria-label="Switch camera"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3"/></svg></button>
+  <button type="button" class="btn" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
 </div>
 <div class="ai" aria-hidden="true"><div class="horizon" id="horizon"></div><div class="wings"></div></div>
-<div class="nav" id="nav" hidden><span class="arrow" id="navArrow">↑</span><span id="navText"></span></div>
-<div class="msg" id="msg"></div>
-<div class="stick" id="stick" aria-label="Control stick: drag to bank and climb"><i id="knob"></i><span>stick</span></div>
-<div class="throttle" id="throttle" aria-label="Throttle"><span id="thrTxt">0%</span><div class="fill" id="thrFill"></div></div>
-<div class="keys" id="keys">↑↓ pitch · ←→ bank · Shift/Ctrl throttle · C camera</div>
-<div class="card" id="menu"><div>
-  <h1>✈️ Island Flyer</h1>
-  <p>Full throttle down the runway, pull back gently at about <span id="vr">120 km/h</span>, then fly through the rings and land back on the runway.</p>
-  <p>In free flight, look for the harbour town – the coast road leading to it has a straight you can land on.</p>
-  <p id="best"></p>
+<div class="nav" id="nav" hidden><span class="arrow" id="navArrow">↑</span><span id="navText"></span><span class="time" id="time">0.0 s</span></div>
+<div class="msg" id="msg" role="status"></div>
+<div class="stick" id="stick" role="group" aria-label="Control stick: drag to bank and climb"><i id="knob"></i><span>Stick</span></div>
+<div class="throttle" id="throttle" role="group" aria-label="Throttle: drag up for more power"><span id="thrTxt">0%</span><div class="fill" id="thrFill"></div></div>
+<div class="keys" id="keys">↑↓ pitch · ←→ bank · Shift/Ctrl throttle · C camera · P pause</div>
+</div>
+<div class="overlay" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle"><div class="card">
+  <h1 id="menuTitle">✈️ Island Flyer</h1>
+  <p id="how1">Full throttle down the runway, pull back gently at about <span id="vr">120 km/h</span>, then fly through the rings and land back on the runway.</p>
+  <p id="how2">In free flight, look for the harbour town – the coast road leading to it has a straight you can land on.</p>
+  <p class="fail" id="fail" role="alert" hidden></p>
+  <p class="best" id="best" hidden></p>
   <button type="button" class="primary" data-mode="rings">Fly the ring course</button>
   <button type="button" data-mode="free">Free flight</button>
-  <div class="units" role="group" aria-label="Units"><button type="button" data-units="metric">km/h · metres</button><button type="button" data-units="aviation">knots · feet</button></div>
-  <label><input type="checkbox" id="tilt"> Steer by tilting the phone</label>
-  <label><input type="checkbox" id="invert"> Invert pitch (stick up = climb)</label>
+  <div class="units" id="units" role="group" aria-label="Units"><button type="button" data-units="metric">km/h · metres</button><button type="button" data-units="aviation">knots · feet</button></div>
+  <label class="switch">Steer by tilting the phone<input type="checkbox" role="switch" id="tilt"></label>
+  <label class="switch">Invert pitch (stick up = climb)<input type="checkbox" role="switch" id="invert"></label>
 </div></div>
-<div class="card" id="over" hidden><div>
+<div class="overlay" id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" hidden><div class="card">
   <h2 id="overTitle"></h2>
-  <p id="overText"></p>
+  <p class="lead" id="overText"></p>
   <button type="button" class="primary" id="retry">Try again</button>
-  <button type="button" id="toMenu">Menu</button>
+  <div class="row" id="pauseRow"><button type="button" id="restart">Restart</button><button type="button" id="toMenu">Menu</button></div>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -104,6 +152,13 @@
   function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
   var prefs = read(PREFS, null) || {};
   var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Without the 3D library or WebGL there is nothing to fly: say so on the start card instead of failing silently. */
+  function fail(text) {
+    ['how1', 'how2'].forEach(function (id) { document.getElementById(id).hidden = true; });
+    var f = document.getElementById('fail'); f.textContent = text; f.hidden = false;
+    [].forEach.call(document.querySelectorAll('[data-mode]'), function (b) { b.disabled = true; });
+  }
+  if (typeof THREE === 'undefined') return fail('The 3D library could not load. Go online once, then open Island Flyer again.');
   function isDark() { var m = document.documentElement.dataset.relicColorScheme; return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 
   // ---------- Terrain ----------
@@ -196,7 +251,9 @@
 
   // ---------- Scene ----------
   var canvas = document.getElementById('gl');
-  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
+  catch (e) { return fail('This device could not start 3D graphics, so the plane cannot fly here.'); }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, 0.5, 6000);
   scene.fog = new THREE.Fog(0x8ec9f0, 600, 2600);
@@ -368,7 +425,7 @@
   applyTheme();
 
   // ---------- Flight state ----------
-  var S, mode = 'rings', running = false, camMode = prefs.cam === 'cockpit' ? 'cockpit' : 'chase';
+  var S, mode = 'rings', running = false, phase = 'menu', camMode = prefs.cam === 'cockpit' ? 'cockpit' : 'chase';
   function reset() {
     S = { x: 0, y: RUNWAY.h + 1.25, z: RUNWAY.z1 - 40, yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0, vy: 0, ground: true, airborne: false, ring: 0, time: 0, timing: false, over: false, wasAir: false };
     ringCourse.forEach(function (r) { r.visible = mode === 'rings'; r.material.color.set(0xffffff); r.material.opacity = 0.55; });
@@ -400,9 +457,9 @@
   thrEl.addEventListener('pointerup', function () { thrId = null; }); thrEl.addEventListener('pointercancel', function () { thrId = null; });
   addEventListener('keydown', function (e) {
     keys[e.key] = true;
-    if (e.key === 'c' || e.key === 'C') toggleCam();
-    if (e.key === 'Escape' || e.key === 'p') togglePause();
-    if (/^Arrow/.test(e.key) || e.key === ' ') e.preventDefault();
+    if ((e.key === 'c' || e.key === 'C') && phase === 'play') toggleCam();
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') togglePause();
+    if (phase === 'play' && (/^Arrow/.test(e.key) || e.key === ' ')) e.preventDefault();
   });
   addEventListener('keyup', function (e) { keys[e.key] = false; });
   function onOrient(e) {
@@ -499,12 +556,12 @@
     }
   }
   function crash(why) {
-    S.over = true; running = false; if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
+    S.over = true; running = false; phase = 'over'; if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
     shake = reduced ? 0 : 1;
     showOver('💥 Crashed', why + (mode === 'rings' ? ' Rings flown: ' + S.ring + ' of ' + ringCourse.length + '.' : ''));
   }
   function landed() {
-    S.over = true; running = false;
+    S.over = true; running = false; phase = 'over';
     var text = onStrip(S.x, S.z) ? 'Smooth landing on the coast road!' : 'Smooth landing!';
     if (mode === 'rings') {
       if (S.ring >= ringCourse.length) {
@@ -515,7 +572,7 @@
     }
     showOver('🛬 Landed', text); updateBest();
   }
-  function showOver(title, text) { document.getElementById('overTitle').textContent = title; document.getElementById('overText').textContent = text; setTimeout(function () { document.getElementById('over').hidden = false; }, 700); }
+  function showOver(title, text) { setTimeout(function () { if (phase === 'over') fillOver(title, text, 'Try again', false); }, 700); }
 
   // ---------- HUD ----------
   var msgEl = document.getElementById('msg'), msgT;
@@ -528,22 +585,25 @@
   function units() { return UNITS[prefs.units] || UNITS.metric; }
   function applyUnits() {
     var u = units();
-    document.getElementById('spdUnit').textContent = u.spd; document.getElementById('altUnit').textContent = u.alt; document.getElementById('vr').textContent = u.vr;
+    document.getElementById('spdUnit').textContent = stallOn ? 'Stall' : u.spd; document.getElementById('altUnit').textContent = u.alt; document.getElementById('vr').textContent = u.vr;
     [].forEach.call(document.querySelectorAll('[data-units]'), function (b) { b.setAttribute('aria-pressed', String(UNITS[b.dataset.units] === u)); });
+    document.getElementById('units').style.setProperty('--i', u === UNITS.aviation ? 1 : 0);
   }
   [].forEach.call(document.querySelectorAll('[data-units]'), function (b) { b.addEventListener('click', function () { prefs.units = b.dataset.units; write(PREFS, prefs); applyUnits(); }); });
   applyUnits();
+  var stallOn = false;
   function hud() {
     var u = units();
     document.getElementById('spd').textContent = Math.round(S.speed * u.spdK);
-    document.getElementById('gSpd').classList.toggle('warn', !S.ground && S.speed < STALL * 1.05);
+    var stall = !S.ground && S.speed < STALL * 1.05;
+    if (stall !== stallOn) { stallOn = stall; document.getElementById('gSpd').classList.toggle('warn', stall); document.getElementById('spdUnit').textContent = stall ? 'Stall' : u.spd; }
     document.getElementById('alt').textContent = Math.round(Math.max(0, S.y - 1.25) * u.altK);
     var h = ((-S.yaw * 180 / Math.PI) % 360 + 360) % 360;
     document.getElementById('hdg').textContent = String(Math.round(h) % 360).padStart(3, '0');
     document.getElementById('horizon').style.transform = 'rotate(' + (-S.roll * 180 / Math.PI) + 'deg) translateY(' + (S.pitch * 60) + 'px)';
     if (mode === 'rings') {
       document.getElementById('rings').textContent = S.ring + '/' + ringCourse.length;
-      document.getElementById('time').textContent = S.time.toFixed(1);
+      document.getElementById('time').textContent = S.time.toFixed(1) + ' s';
       var target = S.ring < ringCourse.length ? ringCourse[S.ring].position : new THREE.Vector3(0, RUNWAY.h, RUNWAY.z1 - 60);
       var dx = target.x - S.x, dz = target.z - S.z, bearing = Math.atan2(-dx, -dz), rel = bearing - S.yaw;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
@@ -579,24 +639,54 @@
   if (!window.DeviceOrientationEvent || !('ontouchstart' in window)) tiltBox.parentElement.hidden = true;
   invBox.addEventListener('change', function () { prefs.invert = invBox.checked; write(PREFS, prefs); });
   tiltBox.addEventListener('change', function () { prefs.tilt = tiltBox.checked; write(PREFS, prefs); });
-  function updateBest() { var b = read(BEST, null); document.getElementById('best').textContent = b != null ? '🏆 Best ring course: ' + Number(b).toFixed(1) + ' s' : ''; }
+  function updateBest() { var b = read(BEST, null), el = document.getElementById('best'); el.hidden = b == null; el.textContent = b != null ? '🏆 Best ring course: ' + Number(b).toFixed(1) + ' s' : ''; }
   updateBest();
+  // One overlay card at a time. It fades and scales in, and animates out before it is hidden.
+  var playEl = document.getElementById('play'), pauseBtn = document.getElementById('pause'), readyT;
+  function showCard(el, swap) {
+    clearTimeout(el.hideT); el.classList.remove('out', 'in', 'swap'); el.classList.add(swap ? 'swap' : 'in'); el.hidden = false; playEl.inert = true;
+    var b = el.querySelector('.primary'); if (b && !b.disabled) b.focus();
+  }
+  function hideCard(el, now) {
+    if (el.hidden) return;
+    if (el.contains(document.activeElement)) document.activeElement.blur();
+    clearTimeout(el.hideT); el.classList.remove('in', 'swap');
+    if (now) { el.hidden = true; return; }
+    el.classList.add('out'); el.hideT = setTimeout(function () { el.hidden = true; el.classList.remove('out'); }, 160);
+  }
+  function fillOver(title, text, action, paused) {
+    document.getElementById('overTitle').textContent = title; document.getElementById('overText').textContent = text;
+    document.getElementById('retry').textContent = action; document.getElementById('restart').hidden = !paused;
+    showCard(over);
+  }
+  function releaseControls() { stickId = null; stick.x = stick.y = 0; knob.style.transform = ''; thrId = null; keys = {}; }
+  function fly() { clearTimeout(readyT); playEl.inert = false; phase = 'play'; running = true; last = performance.now(); }
+  function startFlight() { reset(); fly(); }
   [].forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
     b.addEventListener('click', function () {
       mode = b.dataset.mode;
-      enableTilt(tiltBox.checked && !tiltBox.parentElement.hidden).then(function () { menu.hidden = true; reset(); running = true; last = performance.now(); });
+      enableTilt(tiltBox.checked && !tiltBox.parentElement.hidden).then(function () { hideCard(menu); startFlight(); });
     });
   });
-  document.getElementById('retry').addEventListener('click', function () { over.hidden = true; reset(); running = true; last = performance.now(); });
-  document.getElementById('toMenu').addEventListener('click', function () { over.hidden = true; menu.hidden = false; reset(); running = false; });
-  function togglePause() {
-    if (!menu.hidden || !over.hidden) return;
-    running = !running; say(running ? 'Resumed' : 'Paused – tap ❚❚ to continue', running ? 800 : 60000); last = performance.now();
+  function pause() {
+    if (phase !== 'play') return;
+    clearTimeout(readyT); running = false; phase = 'pause'; releaseControls(); msgEl.classList.remove('show');
+    fillOver('Paused', mode === 'rings' ? 'Ring course · ' + S.ring + ' of ' + ringCourse.length + ' rings · ' + S.time.toFixed(1) + ' s' : 'Free flight', 'Resume', true);
   }
-  document.getElementById('pause').addEventListener('click', togglePause);
-  document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); });
+  /** Resume after a short beat, so the plane does not move before your thumbs are back on the controls. */
+  function resume() {
+    hideCard(over); playEl.inert = false; phase = 'play'; tiltBase = null;
+    if (S.speed < 1) return fly();
+    say('Get ready…', 700); clearTimeout(readyT); readyT = setTimeout(fly, 700);
+  }
+  function togglePause() { if (phase === 'play') pause(); else if (phase === 'pause') resume(); }
+  document.getElementById('retry').addEventListener('click', function () { if (phase === 'pause') return resume(); hideCard(over); startFlight(); });
+  document.getElementById('restart').addEventListener('click', function () { hideCard(over); startFlight(); });
+  document.getElementById('toMenu').addEventListener('click', function () { hideCard(over, true); phase = 'menu'; running = false; reset(); msgEl.classList.remove('show'); showCard(menu, true); });
+  pauseBtn.addEventListener('click', togglePause);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
   if (matchMedia('(hover: none)').matches) document.getElementById('keys').hidden = true;
-  addEventListener('storage', function (e) { if (e.key === BEST) updateBest(); if (e.key === PREFS) { prefs = read(PREFS, {}) || {}; invBox.checked = !!prefs.invert; applyUnits(); } });
+  addEventListener('storage', function (e) { if (e.key === BEST) updateBest(); if (e.key === PREFS) { prefs = read(PREFS, {}) || {}; invBox.checked = !!prefs.invert; tiltBox.checked = !!prefs.tilt; applyUnits(); } });
 
   function resize() { var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 75 : 62; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -616,7 +706,7 @@
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
-  reset(); running = false;
+  reset(); msgEl.classList.remove('show');
   requestAnimationFrame(frame);
 })();
 </script>
