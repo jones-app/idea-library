@@ -102,8 +102,9 @@ async function loadIdeas() {
 
 /**
  * What runs before an example's own scripts: a stand-in for the app's bridge
- * that keeps the shim's snapshots in the real localStorage, then the shim itself
- * seeded from them. Built once from the app's shim.
+ * that keeps the shim's snapshots in the real localStorage and the Home Screen
+ * widget the page publishes, then the shim itself seeded from the snapshots.
+ * Built once from the app's shim.
  */
 let storageShim = null;
 async function storageScript(id) {
@@ -123,6 +124,20 @@ async function storageScript(id) {
   window.ReactNativeWebView = { postMessage: function (message) {
     try { var m = JSON.parse(message); if (m.type === 'relic-storage') real.setItem(key, JSON.stringify(m.entries)); } catch (e) {}
   } };
+  // A stand-in for the app's Home Screen widget bridge: it keeps the layout the page publishes and the page's
+  // tap handlers, so the review page can draw the widget and pass taps on it back (see review.html).
+  var widget = { spec: null, handlers: [] };
+  function tell() { try { if (parent !== window) parent.postMessage({ type: 'review-widget' }, location.origin); } catch (e) {} }
+  window.__REVIEW_WIDGET__ = widget;
+  if (!window.jones) window.jones = {};
+  if (!window.jones.widget) window.jones.widget = {
+    publish: function (spec) { widget.spec = spec && typeof spec === 'object' ? spec : null; tell(); },
+    clear: function () { widget.spec = null; tell(); },
+    onAction: function (fn) {
+      if (typeof fn === 'function') widget.handlers.push(fn);
+      return function () { widget.handlers = widget.handlers.filter(function (h) { return h !== fn; }); };
+    }
+  };
 })();`;
   // Escaped so a stored "</script>" cannot end the tag early.
   return `<script>${(bridge + storageShim).replace(/<\/(script)/gi, '<\\/$1')}</script>`;
