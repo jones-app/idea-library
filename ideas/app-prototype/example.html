@@ -8,61 +8,91 @@
 <meta name="jones:category" content="design">
 <title>Sprout — prototype</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f3f7ef; --card: #ffffff; --fg: #1b2a17; --muted: #667a5f; --line: #dde8d5; --brand: #3d8b37; --brand2: #9ccc65; --chip: #e8f3df; }
+  /* Sprout's own palette. --leaf and --tint belong to the mock app's artwork and soft fills. */
+  :root { color-scheme: light dark; --bg: #f3f7ef; --surface: #ffffff; --fg: #1b2a17; --muted: #5d7156; --border: #dde8d5; --accent: #2f7a2a; --on-accent: #ffffff; --leaf: #9ccc65; --tint: #e8f3df; --shadow: 0 10px 30px rgba(0,0,0,.12); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0d140c; --card: #162115; --fg: #e5f1df; --muted: #93aa8b; --line: #253522; --brand: #7cc576; --brand2: #4f7d33; --chip: #1f301c; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d140c; --surface: #162115; --fg: #e5f1df; --muted: #93aa8b; --border: #253522; --accent: #7cc576; --on-accent: #0d140c; --leaf: #4f7d33; --tint: #1f301c; --shadow: 0 10px 30px rgba(0,0,0,.45); }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0d140c; --card: #162115; --fg: #e5f1df; --muted: #93aa8b; --line: #253522; --brand: #7cc576; --brand2: #4f7d33; --chip: #1f301c; }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d140c; --surface: #162115; --fg: #e5f1df; --muted: #93aa8b; --border: #253522; --accent: #7cc576; --on-accent: #0d140c; --leaf: #4f7d33; --tint: #1f301c; --shadow: 0 10px 30px rgba(0,0,0,.45); }
+  :root, ::backdrop { --scrim: rgba(0,0,0,.45); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--fg); font: 16px/1.4 ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .app { position: relative; height: 100%; max-width: 480px; margin: 0 auto; overflow: hidden; }
-  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out), visibility 0s; }
+  .screen.off-right, .screen.off-left { visibility: hidden; transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out), visibility 0s var(--dur-slow); }
   .screen.off-right { transform: translateX(100%); } .screen.off-left { transform: translateX(-25%); opacity: .6; }
-  .scroll { flex: 1; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px 100px; }
+  .scroll { flex: 1; overflow-y: auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); }
   .top { display: flex; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 12px 8px; }
   .top h1 { margin: 0; font-size: 20px; flex: 1; }
-  .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--card); color: var(--fg); font-size: 18px; }
+  #s-detail .top { position: absolute; z-index: 2; left: 0; right: 0; padding-top: calc(max(6px, env(safe-area-inset-top)) + 28px); }
+  #s-detail .scroll { padding: 0 0 calc(100px + env(safe-area-inset-bottom)); }
+  .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface); color: var(--fg); display: grid; place-items: center; padding: 0; }
+  .icon-btn[aria-pressed="true"] path { fill: currentColor; }
   button { font: inherit; cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+  .primary, .icon-btn, .item, .chips button, .tabbar button, .link { transition: transform var(--dur-fast) var(--ease-out); }
+  .primary:active, .icon-btn:active, .item:active, .chips button:active, .tabbar button:active, .link:active { transform: scale(.97); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .onb { justify-content: space-between; text-align: center; padding: max(40px, env(safe-area-inset-top)) 24px max(30px, env(safe-area-inset-bottom)); }
   .onb .illo { font-size: 110px; margin-top: 30px; }
   .onb h1 { font-size: 30px; margin: 10px 0 6px; } .onb p { color: var(--muted); margin: 0; font-size: 17px; }
-  .dots { display: flex; gap: 6px; justify-content: center; margin: 24px 0; } .dots i { width: 8px; height: 8px; border-radius: 99px; background: var(--line); transition: width .3s; } .dots i.on { width: 24px; background: var(--brand); }
-  .primary { width: 100%; min-height: 54px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-weight: 700; font-size: 17px; }
-  .link { background: none; border: 0; color: var(--muted); min-height: 44px; margin-top: 6px; }
-  .hello { font-size: 26px; font-weight: 800; margin: 4px 0 2px; } .sub { color: var(--muted); margin: 0 0 14px; }
-  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px; }
-  .chips button { flex: none; min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
-  .chips button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .step { animation: step-in var(--dur) var(--ease-out); }
+  .dots { display: flex; gap: 6px; justify-content: center; margin: 24px 0; padding-right: 16px; }
+  .dots i { position: relative; width: 8px; height: 8px; border-radius: 99px; background: var(--border); transition: transform var(--dur) var(--ease-out); }
+  .dots i::after { content: ""; position: absolute; left: 0; top: 0; width: 24px; height: 8px; border-radius: 99px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(.334); opacity: 0; transition: transform var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); }
+  .dots i.on::after { transform: none; opacity: 1; } .dots i.on ~ i { transform: translateX(16px); }
+  .primary { width: 100%; min-height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 17px; }
+  .link { background: none; border: 0; color: var(--muted); min-height: 44px; margin-top: 6px; padding: 0 16px; border-radius: 10px; }
+  .hello { font-size: 26px; font-weight: 800; margin: 4px 0 2px; line-height: 1.2; } .sub { color: var(--muted); margin: 0 0 14px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: -4px -16px 6px; padding: 4px 16px 8px; }
+  .chips button { flex: none; min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .item { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px; text-align: left; color: var(--fg); }
-  .item .ph { height: 100px; border-radius: 14px; background: linear-gradient(135deg, var(--chip), var(--brand2)); display: grid; place-items: center; font-size: 46px; }
-  .item b { display: block; margin-top: 8px; } .item small { color: var(--muted); }
-  .tabbar { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
-  .tabbar button { flex: 1; min-height: 52px; border: 0; background: none; color: var(--muted); border-radius: 16px; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-  .tabbar button span { font-size: 20px; } .tabbar button[aria-current="page"] { background: var(--chip); color: var(--brand); font-weight: 700; }
-  .hero-ph { height: 260px; background: linear-gradient(160deg, var(--chip), var(--brand2)); display: grid; place-items: center; font-size: 120px; }
+  .fade { animation: fade var(--dur) var(--ease-out); }
+  .item { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 10px; text-align: left; color: var(--fg); min-width: 0; }
+  .item .ph { height: 100px; border-radius: 14px; background: linear-gradient(135deg, var(--tint), var(--leaf)); display: grid; place-items: center; font-size: 46px; }
+  .item b { display: block; margin-top: 8px; overflow-wrap: anywhere; } .item small { color: var(--muted); }
+  .tabbar { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 6px; box-shadow: var(--shadow); }
+  .tabbar button { flex: 1; min-height: 52px; border: 0; background: none; color: var(--muted); border-radius: 16px; font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .tabbar button span { font-size: 20px; } .tabbar button[aria-current="page"] { background: var(--tint); color: var(--accent); font-weight: 700; }
+  .hero-ph { height: 260px; background: linear-gradient(160deg, var(--tint), var(--leaf)); display: grid; place-items: center; font-size: 120px; }
   .detail-body { padding: 16px; }
-  .detail-body h2 { margin: 0; font-size: 26px; } .who { display: flex; align-items: center; gap: 10px; margin: 12px 0; } .who i { width: 40px; height: 40px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; font-style: normal; }
-  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .tags span { background: var(--chip); color: var(--brand); border-radius: 99px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
-  .sheet { position: absolute; inset: auto 0 0 0; background: var(--card); border-radius: 24px 24px 0 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(0,0,0,.2); transform: translateY(110%); transition: transform .35s cubic-bezier(.2,.8,.2,1); z-index: 5; text-align: center; }
-  .sheet.show { transform: none; } .sheet .big { font-size: 64px; }
+  .detail-body h2 { margin: 0; font-size: 26px; line-height: 1.2; } .who { display: flex; align-items: center; gap: 10px; margin: 12px 0; } .who i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; font-style: normal; }
+  .who small, .detail-body p { color: var(--muted); }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; } .tags span { background: var(--tint); color: var(--accent); border-radius: 99px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+  .sheet { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 480px; max-height: calc(100dvh - 32px); overflow-y: auto; border: 0; background: var(--surface); color: var(--fg); border-radius: 24px 24px 0 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); box-shadow: var(--shadow); text-align: center; animation: sheet-in var(--dur-slow) var(--ease-out); }
+  .sheet::backdrop { background: var(--scrim); animation: fade var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-out var(--dur) var(--ease-in) forwards; }
+  .sheet.closing::backdrop { animation: fade-out var(--dur) var(--ease-in) forwards; }
+  .sheet .big { font-size: 64px; } .sheet h2 { margin: 6px 0; } .sheet p { color: var(--muted); margin: 0 0 16px; }
   .list { display: flex; flex-direction: column; gap: 8px; }
-  .row { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
-  .row .e { font-size: 28px; } .row div { flex: 1; } .row small { color: var(--muted); display: block; }
-  .set { display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 8px; }
-  .set input { width: 24px; height: 24px; accent-color: var(--brand); }
-  .proto { position: fixed; top: max(6px, env(safe-area-inset-top)); right: 6px; z-index: 9; font: 11px -apple-system, sans-serif; background: #000a; color: #fff; padding: 2px 8px; border-radius: 99px; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .screen, .sheet { transition: none; } }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px; color: var(--fg); text-align: left; transition: opacity var(--dur-fast) var(--ease-out); }
+  .row:active { opacity: .6; }
+  .row .e { font-size: 28px; } .row .t { flex: 1; min-width: 0; overflow-wrap: anywhere; } .row b, .row small { display: block; } .row small { color: var(--muted); } .row svg { flex: none; color: var(--muted); }
+  .set { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 8px; }
+  .set input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+  /* Prototype chrome, outside the mock app. */
+  .proto { position: fixed; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right)); z-index: 9; font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--fg); color: var(--bg); padding: 2px 8px; border-radius: 99px; pointer-events: none; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  @keyframes step-in { from { opacity: 0; transform: translateX(16px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .screen, .screen.off-right, .screen.off-left { transition: opacity var(--dur) var(--ease-out), visibility 0s; }
+    .screen.off-right, .screen.off-left { transform: none; opacity: 0; transition: opacity var(--dur) var(--ease-in), visibility 0s var(--dur); }
+    .sheet, .step { animation-name: fade !important; } .sheet.closing { animation-name: fade-out !important; }
+    .dots i { transition: none; } .dots i::after { transition: opacity var(--dur) var(--ease-out); }
+    .primary:active, .icon-btn:active, .item:active, .chips button:active, .tabbar button:active, .link:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <div class="proto">Prototype · fake data</div>
 <div class="app" id="app">
   <section class="screen onb" id="s-onb" aria-label="Welcome">
-    <div><div class="illo" id="onbIllo">🌱</div><h1 id="onbTitle"></h1><p id="onbText"></p></div>
+    <div id="onbStep"><div class="illo" id="onbIllo" aria-hidden="true">🌱</div><h1 id="onbTitle"></h1><p id="onbText"></p></div>
     <div><div class="dots" id="dots"><i></i><i></i><i></i></div><button class="primary" id="onbNext">Next</button><button class="link" id="onbSkip">Skip</button></div>
   </section>
   <section class="screen off-right" id="s-home" aria-label="Home">
@@ -70,11 +100,11 @@
     <nav class="tabbar" id="tabbar"><button data-tab="home" aria-current="page"><span>🏡</span>Swaps</button><button data-tab="mine"><span>🪴</span>My plants</button><button data-tab="settings"><span>⚙️</span>Settings</button></nav>
   </section>
   <section class="screen off-right" id="s-detail" aria-label="Plant detail">
-    <div class="top" style="position:absolute;z-index:2;left:0;right:0"><button class="icon-btn" id="back" aria-label="Back">‹</button><span style="flex:1"></span><button class="icon-btn" id="fav" aria-label="Save">♡</button></div>
-    <div class="scroll" style="padding:0 0 100px"><div class="hero-ph" id="dEmoji"></div><div class="detail-body"><h2 id="dName"></h2><div class="who"><i id="dAvatar"></i><div><b id="dWho"></b><br><small style="color:var(--muted)" id="dDist"></small></div></div><div class="tags" id="dTags"></div><p id="dText" style="color:var(--muted)"></p><button class="primary" id="ask">Ask to swap</button></div></div>
+    <div class="top"><button class="icon-btn" id="back" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span style="flex:1"></span><button class="icon-btn" id="fav" aria-label="Save" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button></div>
+    <div class="scroll" id="detailScroll"><div class="hero-ph" id="dEmoji"></div><div class="detail-body"><h2 id="dName"></h2><div class="who"><i id="dAvatar"></i><div><b id="dWho"></b><br><small id="dDist"></small></div></div><div class="tags" id="dTags"></div><p id="dText"></p><button class="primary" id="ask">Ask to swap</button></div></div>
   </section>
-  <div class="sheet" id="sheet" role="dialog" aria-label="Swap requested"><div class="big">🤝</div><h2 style="margin:6px 0">Request sent!</h2><p style="color:var(--muted);margin:0 0 16px" id="sheetText"></p><button class="primary" id="sheetOk">Lovely</button></div>
 </div>
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle"><div class="big" aria-hidden="true">🤝</div><h2 id="sheetTitle">Request sent!</h2><p id="sheetText"></p><button class="primary" id="sheetOk">Lovely</button></dialog>
 <script>
 (function () {
   var ONB = [['🌱', 'Swap, don’t shop', 'Trade seeds and cuttings with neighbours instead of buying new plants.'], ['📍', 'Close to home', 'See what people within a short walk are growing and giving away.'], ['🤝', 'Meet the growers', 'Every swap is a chance to learn from someone’s green thumbs.']];
@@ -87,40 +117,55 @@
   function save() { try { var j = JSON.stringify(st); if (localStorage.getItem(KEY) !== j) localStorage.setItem(KEY, j); } catch (e) {} }
   var onbStep = 0, current = null, tab = 'home';
   function go(from, to) { $(from).classList.add('off-left'); $(to).classList.remove('off-right', 'off-left'); }
+  function focusOn(el) { if (el) try { el.focus({ preventScroll: true }); } catch (e) {} }
+  function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
   function back(from, to) { $(from).classList.add('off-right'); $(to).classList.remove('off-left'); }
   function onb() { var o = ONB[onbStep]; $('onbIllo').textContent = o[0]; $('onbTitle').textContent = o[1]; $('onbText').textContent = o[2]; document.querySelectorAll('#dots i').forEach(function (d, i) { d.className = i === onbStep ? 'on' : ''; }); $('onbNext').textContent = onbStep === ONB.length - 1 ? 'Get started' : 'Next'; }
-  function finishOnb() { st.onboarded = true; save(); go('s-onb', 's-home'); home(); }
-  function home() {
-    var s = $('homeScroll'); s.textContent = '';
+  var CHEVRON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  function finishOnb() { st.onboarded = true; save(); go('s-onb', 's-home'); home(); focusOn(document.querySelector('#tabbar [aria-current]')); }
+  // anim: 'tab' cross-fades the whole view in, 'filter' only the grid.
+  function home(anim) {
+    var s = $('homeScroll'); s.textContent = ''; s.scrollTop = 0; if (anim === 'tab') replay(s, 'fade');
     document.querySelectorAll('#tabbar button').forEach(function (b) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (tab === 'home') {
       s.append(Object.assign(document.createElement('div'), { className: 'hello', textContent: 'Good morning 🌤️' }), Object.assign(document.createElement('p'), { className: 'sub', textContent: '6 swaps near Mill Lane today' }));
       var chips = document.createElement('div'); chips.className = 'chips';
-      ['all', 'easy', 'seeds', 'veg', 'houseplant'].forEach(function (f) { var b = document.createElement('button'); b.textContent = f === 'all' ? 'All' : f; b.setAttribute('aria-pressed', String(st.filter === f)); b.onclick = function () { st.filter = f; save(); home(); }; chips.append(b); });
-      var g = document.createElement('div'); g.className = 'grid';
-      PLANTS.forEach(function (p, i) { if (st.filter !== 'all' && p[5].indexOf(st.filter) < 0) return; var b = document.createElement('button'); b.className = 'item'; b.innerHTML = '<div class="ph"></div><b></b><small></small>'; b.querySelector('.ph').textContent = p[0]; b.querySelector('b').textContent = p[1]; b.querySelector('small').textContent = p[2] + ' · ' + p[4] + (st.saved.indexOf(i) >= 0 ? ' · ♥' : ''); b.onclick = function () { detail(i); }; g.append(b); });
+      ['all', 'easy', 'seeds', 'veg', 'houseplant'].forEach(function (f) { var b = document.createElement('button'); b.textContent = f === 'all' ? 'All' : f; b.setAttribute('aria-pressed', String(st.filter === f)); b.dataset.f = f; b.onclick = function () { st.filter = f; save(); home('filter'); focusOn($('homeScroll').querySelector('.chips [data-f="' + f + '"]')); }; chips.append(b); });
+      var g = document.createElement('div'); g.className = anim === 'filter' ? 'grid fade' : 'grid';
+      PLANTS.forEach(function (p, i) { if (st.filter !== 'all' && p[5].indexOf(st.filter) < 0) return; var b = document.createElement('button'); b.className = 'item'; b.dataset.i = i; b.innerHTML = '<span class="ph" aria-hidden="true"></span><b></b><small></small>'; b.querySelector('.ph').textContent = p[0]; b.querySelector('b').textContent = p[1]; b.querySelector('small').textContent = p[2] + ' · ' + p[4] + (st.saved.indexOf(i) >= 0 ? ' · ♥' : ''); b.onclick = function () { detail(i); }; g.append(b); });
       s.append(chips, g);
     } else if (tab === 'mine') {
       s.append(Object.assign(document.createElement('div'), { className: 'hello', textContent: 'My plants' }), Object.assign(document.createElement('p'), { className: 'sub', textContent: 'Saved and requested swaps' }));
       var l = document.createElement('div'); l.className = 'list';
       var items = st.saved.map(function (i) { return [i, '♥ Saved']; }).concat(st.requests.map(function (i) { return [i, '⏳ Requested']; }));
-      items.forEach(function (it) { var p = PLANTS[it[0]], r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span class="e"></span><div><b></b><small></small></div>'; r.querySelector('.e').textContent = p[0]; r.querySelector('b').textContent = p[1]; r.querySelector('small').textContent = it[1] + ' · ' + p[2]; l.append(r); });
+      items.forEach(function (it) { var p = PLANTS[it[0]], r = document.createElement('button'); r.className = 'row'; r.dataset.i = it[0]; r.onclick = function () { detail(it[0]); }; r.innerHTML = '<span class="e" aria-hidden="true"></span><span class="t"><b></b><small></small></span>' + CHEVRON; r.querySelector('.e').textContent = p[0]; r.querySelector('b').textContent = p[1]; r.querySelector('small').textContent = it[1] + ' · ' + p[2]; l.append(r); });
       if (!items.length) l.append(Object.assign(document.createElement('p'), { className: 'sub', textContent: 'Nothing yet — tap ♡ on a swap you like.' }));
       s.append(l);
     } else {
       s.append(Object.assign(document.createElement('div'), { className: 'hello', textContent: 'Settings' }));
       [['radius', 'Only show swaps within 2 km'], ['notes', 'Notify me about new swaps']].forEach(function (x) { var d = document.createElement('label'); d.className = 'set'; var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!st[x[0]]; cb.onchange = function () { st[x[0]] = cb.checked; save(); }; d.append(x[1], cb); s.append(d); });
-      var reset = document.createElement('button'); reset.className = 'link'; reset.textContent = 'Replay onboarding'; reset.onclick = function () { st.onboarded = false; save(); onbStep = 0; onb(); back('s-home', 's-onb'); $('s-onb').classList.remove('off-left', 'off-right'); $('s-home').classList.add('off-right'); }; s.append(reset);
+      var reset = document.createElement('button'); reset.className = 'link'; reset.textContent = 'Replay onboarding'; reset.onclick = function () { st.onboarded = false; save(); onbStep = 0; onb(); back('s-home', 's-onb'); $('s-onb').classList.remove('off-left', 'off-right'); $('s-home').classList.add('off-right'); focusOn($('onbNext')); }; s.append(reset);
     }
   }
-  function detail(i) { current = i; var p = PLANTS[i]; $('dEmoji').textContent = p[0]; $('dName').textContent = p[1]; $('dAvatar').textContent = p[3]; $('dWho').textContent = p[2]; $('dDist').textContent = p[4] + ' away · replies in about an hour'; $('dText').textContent = p[6]; $('dTags').textContent = ''; p[5].forEach(function (t) { $('dTags').append(Object.assign(document.createElement('span'), { textContent: t })); }); $('fav').textContent = st.saved.indexOf(i) >= 0 ? '♥' : '♡'; $('ask').textContent = st.requests.indexOf(i) >= 0 ? 'Swap requested ✓' : 'Ask to swap'; go('s-home', 's-detail'); }
-  $('back').onclick = function () { back('s-detail', 's-home'); home(); };
-  $('fav').onclick = function () { var k = st.saved.indexOf(current); if (k >= 0) st.saved.splice(k, 1); else st.saved.push(current); save(); this.textContent = k >= 0 ? '♡' : '♥'; };
-  $('ask').onclick = function () { if (st.requests.indexOf(current) < 0) { st.requests.push(current); save(); } $('sheetText').textContent = PLANTS[current][2] + ' will get your request for ' + PLANTS[current][1].toLowerCase() + '.'; $('sheet').classList.add('show'); this.textContent = 'Swap requested ✓'; };
-  $('sheetOk').onclick = function () { $('sheet').classList.remove('show'); };
-  $('onbNext').onclick = function () { if (onbStep < ONB.length - 1) { onbStep++; onb(); } else finishOnb(); };
+  function detail(i) { current = i; var p = PLANTS[i]; $('dEmoji').textContent = p[0]; $('dName').textContent = p[1]; $('dAvatar').textContent = p[3]; $('dWho').textContent = p[2]; $('dDist').textContent = p[4] + ' away · replies in about an hour'; $('dText').textContent = p[6]; $('dTags').textContent = ''; p[5].forEach(function (t) { $('dTags').append(Object.assign(document.createElement('span'), { textContent: t })); }); $('fav').setAttribute('aria-pressed', String(st.saved.indexOf(i) >= 0)); $('ask').textContent = st.requests.indexOf(i) >= 0 ? 'Swap requested ✓' : 'Ask to swap'; $('detailScroll').scrollTop = 0; go('s-home', 's-detail'); focusOn($('back')); }
+  $('back').onclick = function () { back('s-detail', 's-home'); home(); focusOn($('homeScroll').querySelector('[data-i="' + current + '"]')); };
+  $('fav').onclick = function () { var k = st.saved.indexOf(current); if (k >= 0) st.saved.splice(k, 1); else st.saved.push(current); save(); this.setAttribute('aria-pressed', String(k < 0)); };
+  $('ask').onclick = function () { if (st.requests.indexOf(current) < 0) { st.requests.push(current); save(); } $('sheetText').textContent = PLANTS[current][2] + ' will get your request for ' + PLANTS[current][1].toLowerCase() + '.'; openSheet(); this.textContent = 'Swap requested ✓'; };
+  // The confirmation sheet is a modal <dialog>: it slides out before it closes.
+  var sheet = $('sheet');
+  function openSheet() { sheet.classList.remove('closing'); if (sheet.open) return; if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); }
+  function closeSheet() {
+    if (!sheet.open || sheet.classList.contains('closing')) return;
+    sheet.classList.add('closing');
+    var done = function () { if (!sheet.classList.contains('closing')) return; sheet.classList.remove('closing'); if (sheet.close) sheet.close(); else sheet.removeAttribute('open'); focusOn($('ask')); };
+    sheet.addEventListener('animationend', done, { once: true }); setTimeout(done, 320);
+  }
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeSheet(); });
+  sheet.addEventListener('click', function (e) { if (e.target !== sheet) return; var r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right) closeSheet(); });
+  $('sheetOk').onclick = closeSheet;
+  $('onbNext').onclick = function () { if (onbStep < ONB.length - 1) { onbStep++; onb(); replay($('onbStep'), 'step'); } else finishOnb(); };
   $('onbSkip').onclick = finishOnb;
-  document.querySelectorAll('#tabbar button').forEach(function (b) { b.onclick = function () { tab = b.dataset.tab; home(); }; });
+  document.querySelectorAll('#tabbar button').forEach(function (b) { b.onclick = function () { var changed = tab !== b.dataset.tab; tab = b.dataset.tab; home(changed ? 'tab' : ''); }; });
   onb(); if (st.onboarded) { $('s-onb').classList.add('off-left'); $('s-home').classList.remove('off-right'); home(); }
 })();
 </script>
