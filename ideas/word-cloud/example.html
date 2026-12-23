@@ -8,52 +8,118 @@
 <meta name="jones:category" content="data">
 <title>Word Cloud</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f7f7f4; --card: #ffffff; --ink: #1d1f24; --muted: #767b86; --line: #e3e4e0; --accent: #5f3dc4; }
+  /* The cloud's own colours (--cloud, --pal-*) are artwork tokens: every word colour keeps 3:1 or more against --cloud in its theme. */
+  :root { color-scheme: light dark; --bg: #f7f7f4; --surface: #ffffff; --fg: #1d1f24; --muted: #6b707a; --border: #e3e4e0; --accent: #5f3dc4; --on-accent: #ffffff; --shadow: 0 6px 24px rgba(20, 20, 30, .18); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --cloud: #ffffff;
+    --pal-dusk: #5f3dc4, #c2255c, #e8590c, #1864ab, #7048e8;
+    --pal-forest: #2b8a3e, #5c940d, #087f5b, #495057, #619f0e;
+    --pal-citrus: #d97706, #e8590c, #c78400, #37a34b, #f76707;
+    --pal-mono: #212529, #495057, #868e96, #343a40, #7c838b; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #101114; --card: #181a1f; --ink: #e8e9ec; --muted: #8e939e; --line: #2a2d34; --accent: #b197fc; }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #101114; --surface: #181a1f; --fg: #e8e9ec; --muted: #8e939e; --border: #2a2d34; --accent: #b197fc; --on-accent: #181a1f; --shadow: 0 6px 24px rgba(0, 0, 0, .5);
+      --cloud: #181a1f;
+      --pal-dusk: #b197fc, #f783ac, #ffa94d, #74c0fc, #9775fa;
+      --pal-forest: #8ce99a, #c0eb75, #63e6be, #ced4da, #a9e34b;
+      --pal-citrus: #f59f00, #e8590c, #fab005, #37b24d, #f76707;
+      --pal-mono: #f1f3f5, #ced4da, #adb5bd, #dee2e6, #868e96; }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #101114; --card: #181a1f; --ink: #e8e9ec; --muted: #8e939e; --line: #2a2d34; --accent: #b197fc; }
+  :root[data-relic-color-scheme="dark"] { --bg: #101114; --surface: #181a1f; --fg: #e8e9ec; --muted: #8e939e; --border: #2a2d34; --accent: #b197fc; --on-accent: #181a1f; --shadow: 0 6px 24px rgba(0, 0, 0, .5);
+    --cloud: #181a1f;
+    --pal-dusk: #b197fc, #f783ac, #ffa94d, #74c0fc, #9775fa;
+    --pal-forest: #8ce99a, #c0eb75, #63e6be, #ced4da, #a9e34b;
+    --pal-citrus: #f59f00, #e8590c, #fab005, #37b24d, #f76707;
+    --pal-mono: #f1f3f5, #ced4da, #adb5bd, #dee2e6, #868e96; }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --font: var(--j-font-body); --radius: var(--j-radius); }
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font); }
+  main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: grid; gap: 12px; }
   main > * { min-width: 0; }
-  h1 { margin: 0; font-size: 22px; }
-  .stage { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; aspect-ratio: 4 / 3; }
+  h1 { margin: 0; font-size: 22px; line-height: 1.2; padding: 2px 0; }
+  .stage { position: relative; background: var(--cloud); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3; }
   .stage canvas { width: 100%; height: 100%; display: block; }
   .stage .hover { position: absolute; left: 10px; bottom: 8px; font-size: 13px; color: var(--muted); pointer-events: none; }
+  /* Options: two segmented controls side by side, one per row when narrow. */
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 40px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 4); border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; transition: color var(--dur-fast) var(--ease-out); white-space: nowrap; overflow: hidden; }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  .seg .sw { display: block; width: 28px; height: 12px; border-radius: 999px; }
   .ctrls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  select, .btn { font: 600 14px -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 0 10px; }
-  .btn.primary { background: var(--accent); color: var(--card); border-color: var(--accent); }
-  label.inline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-height: 44px; cursor: pointer; }
-  label.inline input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-  textarea { width: 100%; min-height: 150px; font: 15px/1.5 -apple-system, sans-serif; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; resize: vertical; }
-  .top { display: flex; flex-wrap: wrap; gap: 6px; }
-  .top span { font-size: 13px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; }
+  .ctrls .switch { margin-right: auto; }
+  .btn { font: 600 14px var(--font); color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 0 14px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .btn:active, .quiet:active { transform: scale(.97); }
+  .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--fg); cursor: pointer; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: var(--muted); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .field { display: grid; }
+  .cap { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; color: var(--muted); }
+  .cap label { color: var(--muted); }
+  .cap .quiet { margin-left: auto; margin-right: -12px; }
+  .quiet { min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: 600 14px var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:disabled { opacity: .5; cursor: default; transform: none; }
+  textarea { display: block; width: 100%; height: 120px; min-height: 88px; font: 16px/1.5 var(--font); color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; resize: vertical; }
+  .top { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .top li { font-size: 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; }
   .top b { color: var(--accent); margin-left: 4px; font-variant-numeric: tabular-nums; }
   .muted { color: var(--muted); font-size: 13px; }
-  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
+  #stats { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg button:focus-visible { outline-offset: -2px; }
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast button { flex: none; min-height: 36px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation-name: fade !important; }
+    .toast.closing { animation-name: fade-out !important; }
+    .seg::before, .switch input::after { transition: none; }
+    .btn:active, .quiet:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>☁️ Word cloud</h1>
-  <div class="stage"><canvas id="c" role="img" aria-label="Word cloud"></canvas><div class="hover" id="hover"></div></div>
+  <div class="stage"><canvas id="c" role="img" aria-label="Word cloud"></canvas><div class="hover" id="hover" aria-hidden="true"></div></div>
+  <div class="opts">
+    <div class="seg" id="palette" role="group" aria-label="Colours">
+      <button type="button" data-v="dusk" aria-label="Dusk" title="Dusk"><span class="sw" style="background: linear-gradient(90deg, var(--pal-dusk))"></span></button>
+      <button type="button" data-v="forest" aria-label="Forest" title="Forest"><span class="sw" style="background: linear-gradient(90deg, var(--pal-forest))"></span></button>
+      <button type="button" data-v="citrus" aria-label="Citrus" title="Citrus"><span class="sw" style="background: linear-gradient(90deg, var(--pal-citrus))"></span></button>
+      <button type="button" data-v="mono" aria-label="Mono" title="Mono"><span class="sw" style="background: linear-gradient(90deg, var(--pal-mono))"></span></button>
+    </div>
+    <div class="seg" id="font" role="group" aria-label="Font">
+      <button type="button" data-v="Georgia, serif" style="font-family: Georgia, serif">Serif</button>
+      <button type="button" data-v="-apple-system, sans-serif" style="font-family: -apple-system, sans-serif">Sans</button>
+      <button type="button" data-v="ui-monospace, Menlo, monospace" style="font-family: ui-monospace, Menlo, monospace">Mono</button>
+      <button type="button" data-v="'Marker Felt', 'Comic Sans MS', cursive" style="font-family: 'Marker Felt', 'Comic Sans MS', cursive">Hand</button>
+    </div>
+  </div>
   <div class="ctrls">
-    <select id="palette" aria-label="Colours"><option value="dusk">Dusk</option><option value="forest">Forest</option><option value="citrus">Citrus</option><option value="mono">Mono</option></select>
-    <select id="font" aria-label="Font"><option value="Georgia, serif">Serif</option><option value="-apple-system, sans-serif">Sans</option><option value="ui-monospace, Menlo, monospace">Mono</option><option value="'Marker Felt', 'Comic Sans MS', cursive">Hand</option></select>
-    <label class="inline"><input type="checkbox" id="vert" checked> Vertical words</label>
+    <label class="switch"><input type="checkbox" role="switch" id="vert" checked> Vertical words</label>
     <button type="button" class="btn" id="shuffle">Reshuffle</button>
     <button type="button" class="btn primary" id="save">Save PNG</button>
   </div>
-  <textarea id="text" aria-label="Your text" placeholder="Paste any text…"></textarea>
+  <div class="field">
+    <div class="cap"><label for="text">Your text</label><span id="sample">· sample</span><button type="button" class="quiet" id="clear">Clear</button></div>
+    <textarea id="text" placeholder="Paste any text…" autocomplete="off" spellcheck="false"></textarea>
+  </div>
   <div class="muted" id="stats"></div>
-  <div class="top" id="top"></div>
+  <ol class="top" id="top" aria-label="Most used words"></ol>
 </main>
+<div class="toasts" id="toasts"></div>
 <script>
 (function () {
   // The pasted text and the style choices are kept in one key (text capped
@@ -61,15 +127,23 @@
   var KEY = 'wordcloud:state', MAXTEXT = 60000;
   var SAMPLE = 'The garden in spring is a small miracle. Every morning brings new green shoots, and the garden hums with bees. We plant tomatoes, basil, and sunflowers; the sunflowers always win. Rain arrives, the soil drinks, and the garden grows again. In summer the tomatoes ripen, the basil smells like sun, and evenings stretch long and golden. Friends visit the garden, share tea, and take home tomatoes. Autumn slows everything: leaves fall, seeds are saved, and the garden rests. Winter is quiet, but under the frost the garden dreams of spring, of green, of sun, of bees and tomatoes and friends.';
   var STOP = new Set('a about above after again against all am an and any are as at be because been before being below between both but by can did do does doing down during each few for from further had has have having he her here hers herself him himself his how i if in into is it its itself just me more most my myself no nor not now of off on once only or other our ours ourselves out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with you your yours yourself yourselves also always every like get got one two us im its dont cant wont would could'.split(' '));
-  var PALETTES = { dusk: ['#5f3dc4', '#c2255c', '#e8590c', '#1864ab', '#7048e8'], forest: ['#2b8a3e', '#5c940d', '#087f5b', '#495057', '#a9e34b'], citrus: ['#f59f00', '#e8590c', '#fab005', '#37b24d', '#f76707'], mono: ['#212529', '#495057', '#868e96', '#343a40', '#adb5bd'] };
-  var DARK = { mono: ['#f1f3f5', '#ced4da', '#adb5bd', '#dee2e6', '#868e96'], dusk: ['#b197fc', '#f783ac', '#ffa94d', '#74c0fc', '#9775fa'], forest: ['#8ce99a', '#c0eb75', '#63e6be', '#ced4da', '#a9e34b'] };
+  // Word colours live in the --pal-* tokens (light and dark); these are the fallback.
+  var PALETTES = { dusk: ['#5f3dc4', '#c2255c', '#e8590c', '#1864ab', '#7048e8'], forest: ['#2b8a3e', '#5c940d', '#087f5b', '#495057', '#619f0e'], citrus: ['#d97706', '#e8590c', '#c78400', '#37a34b', '#f76707'], mono: ['#212529', '#495057', '#868e96', '#343a40', '#7c838b'] };
   var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   var st = read(KEY, null); if (!st || typeof st.text !== 'string') st = { text: SAMPLE, palette: 'dusk', font: 'Georgia, serif', vert: true, seed: 7 };
-  $('text').value = st.text; $('palette').value = st.palette; $('font').value = st.font; $('vert').checked = st.vert !== false;
-  function save() { st.text = $('text').value.slice(0, MAXTEXT); st.palette = $('palette').value; st.font = $('font').value; st.vert = $('vert').checked; write(KEY, st); }
-  function isDark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function seg(id, v) { var bs = $(id).querySelectorAll('button'), i = -1; bs.forEach(function (b, n) { var on = b.getAttribute('data-v') === v; b.setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) i = n; }); $(id).style.setProperty('--i', Math.max(0, i)); }
+  function syncControls() { $('text').value = st.text; seg('palette', st.palette); seg('font', st.font); $('vert').checked = st.vert !== false; syncCap(); }
+  function syncCap() { $('sample').hidden = $('text').value !== SAMPLE; $('clear').disabled = !$('text').value; }
+  function save() { st.text = $('text').value.slice(0, MAXTEXT); st.vert = $('vert').checked; write(KEY, st); }
+  syncControls();
+  function palette(name) {
+    var cs = getComputedStyle(document.documentElement), v = cs.getPropertyValue('--pal-' + name).trim();
+    if (!v) { v = cs.getPropertyValue('--pal-dusk').trim(); }
+    var list = v ? v.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+    return list.length ? list : (PALETTES[name] || PALETTES.dusk);
+  }
   function rng(seed) { return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
   function words(text) {
     var counts = {}, total = 0;
@@ -79,10 +153,11 @@
   var placed = [], c = $('c'), ctx = c.getContext('2d');
   function draw() {
     var dpr = Math.min(2, devicePixelRatio || 1), r = c.getBoundingClientRect(), W = r.width, H = r.height; c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var data = words($('text').value), list = data.list, rand = rng(st.seed || 7), pal = (isDark() && DARK[st.palette]) || PALETTES[st.palette] || PALETTES.dusk;
+    var data = words($('text').value), list = data.list, rand = rng(st.seed || 7), pal = palette(st.palette);
     $('stats').textContent = data.total + ' words · ' + data.unique + ' unique · showing the top ' + list.length;
-    var top = $('top'); top.textContent = ''; list.slice(0, 12).forEach(function (w) { var s = document.createElement('span'); s.textContent = w[0]; var b = document.createElement('b'); b.textContent = w[1]; s.append(b); top.append(s); });
-    placed = []; if (!list.length) { ctx.fillStyle = getComputedStyle(document.body).color; ctx.globalAlpha = .5; ctx.font = '16px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Paste some text below', W / 2, H / 2); ctx.globalAlpha = 1; return; }
+    var top = $('top'); top.textContent = ''; list.slice(0, 12).forEach(function (w) { var s = document.createElement('li'); s.textContent = w[0]; var b = document.createElement('b'); b.textContent = w[1]; s.append(b); top.append(s); });
+    c.setAttribute('aria-label', list.length ? 'Word cloud of ' + list.length + ' words. Most used: ' + list.slice(0, 5).map(function (w) { return w[0] + ' ' + w[1]; }).join(', ') : 'Empty word cloud');
+    placed = []; if (!list.length) { ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || getComputedStyle(document.body).color; ctx.font = '16px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Paste some text below', W / 2, H / 2); return; }
     var max = list[0][1], min = list[list.length - 1][1], big = Math.min(W, H) * .2, small = Math.max(10, big * .14);
     // Spiral placement with bounding-box collision checks.
     list.forEach(function (w, i) {
@@ -101,19 +176,39 @@
     });
   }
   var pending = 0; function redraw() { cancelAnimationFrame(pending); pending = requestAnimationFrame(draw); }
-  $('text').addEventListener('input', function () { save(); clearTimeout(redraw.t); redraw.t = setTimeout(redraw, 250); });
-  ['palette', 'font', 'vert'].forEach(function (id) { $(id).addEventListener('change', function () { save(); redraw(); }); });
+  $('text').addEventListener('input', function () { save(); syncCap(); clearTimeout(redraw.t); redraw.t = setTimeout(redraw, 250); });
+  ['palette', 'font'].forEach(function (id) {
+    $(id).addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; st[id] = b.getAttribute('data-v'); seg(id, st[id]); save(); redraw(); });
+  });
+  $('vert').addEventListener('change', function () { save(); redraw(); });
   $('shuffle').addEventListener('click', function () { st.seed = Math.floor(Math.random() * 1e6) + 1; save(); redraw(); });
   $('save').addEventListener('click', function () {
     var out = document.createElement('canvas'); out.width = c.width; out.height = c.height; var o = out.getContext('2d'); o.fillStyle = getComputedStyle($('c').parentNode).backgroundColor; o.fillRect(0, 0, out.width, out.height); o.drawImage(c, 0, 0);
     var a = document.createElement('a'); a.href = out.toDataURL('image/png'); a.download = 'word-cloud.png'; document.body.append(a); a.click(); a.remove();
   });
-  c.addEventListener('pointermove', function (e) { var r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, hit = placed.filter(function (p) { return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h; })[0]; $('hover').textContent = hit ? '“' + hit.word + '” × ' + hit.n : ''; });
+  // Clearing acts at once and offers Undo.
+  var toastTimer = 0;
+  function toast(msg, undo) {
+    var box = $('toasts'), old = box.firstChild; if (old) old.remove(); clearTimeout(toastTimer);
+    var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
+    var s = document.createElement('span'); s.textContent = msg; t.append(s);
+    function close() { clearTimeout(toastTimer); t.classList.add('closing'); var done = function () { t.remove(); }; t.addEventListener('animationend', done, { once: true }); setTimeout(done, 250); }
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.addEventListener('click', function () { undo(); close(); }); t.append(b); }
+    box.append(t); toastTimer = setTimeout(close, undo ? 6000 : 4000);
+  }
+  function setText(v) { $('text').value = v; save(); syncCap(); redraw(); }
+  $('clear').addEventListener('click', function () {
+    var was = $('text').value; if (!was) return;
+    setText(''); toast(was === SAMPLE ? 'Sample text cleared' : 'Text cleared', function () { setText(was); });
+  });
+  function show(e) { var r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, hit = placed.filter(function (p) { return x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h; })[0]; $('hover').textContent = hit ? '“' + hit.word + '” × ' + hit.n : ''; }
+  c.addEventListener('pointermove', show); c.addEventListener('pointerdown', show);
   addEventListener('resize', redraw);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
   addEventListener('reliccolorschemechange', redraw);
-  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
-  addEventListener('storage', function (e) { if (e.key === KEY && document.activeElement !== $('text')) { var n = read(KEY, null); if (n && typeof n.text === 'string') { st = n; $('text').value = st.text; $('palette').value = st.palette; $('font').value = st.font; $('vert').checked = st.vert !== false; redraw(); } } });
+  addEventListener('jonesapplookchange', redraw);
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme', 'data-jones-look'] });
+  addEventListener('storage', function (e) { if (e.key === KEY && document.activeElement !== $('text')) { var n = read(KEY, null); if (n && typeof n.text === 'string') { st = n; syncControls(); redraw(); } } });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw); draw();
 })();
 </script>
