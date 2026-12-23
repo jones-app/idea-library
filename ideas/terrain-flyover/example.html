@@ -104,9 +104,10 @@
   function v3() { return { value: new THREE.Vector3() }; }
   var U = { uZen: v3(), uHor: v3(), uGlow: v3(), uDisc: v3(), uDiscDir: { value: new THREE.Vector3(-.24, .16, -.96).normalize() }, uSunDir: { value: new THREE.Vector3(-.55, .72, -.1).normalize() }, uSunCol: v3(), uAmbSky: v3(), uAmbGnd: v3(), uDeep: v3(), uShallow: v3(), uFoam: v3(), uCloud: v3(), uCloudA: { value: 0 }, uShade: { value: 0 }, uDiscSize: { value: .9995 }, uWind: { value: new THREE.Vector2() }, uTime: { value: 0 }, uNoise: { value: noiseTex }, uDepth: { value: depthTex }, uMesh: { value: new THREE.Vector2() }, uFog: { value: new THREE.Vector2(120, SIZE * .48) } };
   var SKY = 'uniform vec3 uZen,uHor,uGlow,uDiscDir;uniform vec2 uFog;\n' +
-    'vec3 sky0(vec3 d){float s=max(dot(d,uDiscDir),0.);return mix(uHor,uZen,sqrt(max(d.y,0.)))+uGlow*pow(s,5.)*.45;}\n' +
-    'vec3 sky(vec3 d){return sky0(d)+uGlow*pow(max(dot(d,uDiscDir),0.),40.)*.6;}\n' +
-    'vec4 haze(vec3 w){vec3 v=w-cameraPosition;float l=length(v);v/=l;float f=smoothstep(uFog.x,uFog.y,l);f=max(f,.18*exp(-max(w.y+1.5,0.)*.1)*smoothstep(60.,180.,l));return vec4(sky(v),f);}\n';
+    // sky0 is the gradient with only a faint warm tint toward the sun or moon; the halo itself is drawn on the dome alone,
+    // so haze and reflections never turn white.
+    'vec3 sky0(vec3 d){float s=max(dot(d,uDiscDir),0.);return mix(uHor,uZen,sqrt(max(d.y,0.)))+uGlow*pow(s,8.)*.12;}\n' +
+    'vec4 haze(vec3 w){vec3 v=w-cameraPosition;float l=length(v);v/=l;float f=smoothstep(uFog.x,uFog.y,l);f=max(f,.18*exp(-max(w.y+1.5,0.)*.1)*smoothstep(60.,180.,l));return vec4(sky0(v),f);}\n';
   // The land works out its haze per vertex (its grid is fine enough); water and sky per pixel.
   var VS = SKY + 'varying vec3 vW;varying vec3 vN;varying vec3 vC;varying vec4 vH;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal;\n#ifdef USE_COLOR\nvC=color;vH=haze(vW);\n#else\nvH=vec4(sky0(normalize(vW-cameraPosition)),0.);\n#endif\ngl_Position=projectionMatrix*viewMatrix*w;}';
   // Terrain: faceted sun term mixed with the smooth normal, sky-tinted ambient, drifting cloud shadows,
@@ -121,20 +122,20 @@
   // Water: shallow-to-deep colour from the depth map, sky reflection by the Fresnel term, a sun or moon
   // glint on light ripples, and a soft foam edge where it meets the land.
   var water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.ShaderMaterial({ uniforms: U, transparent: true, vertexShader: VS, fragmentShader: SKY +
-    'uniform vec3 uSunDir,uSunCol,uDeep,uShallow,uFoam;uniform vec2 uMesh;uniform float uTime;uniform sampler2D uNoise,uDepth;varying vec3 vW;\n' +
+    'uniform vec3 uDisc,uDeep,uShallow,uFoam;uniform vec2 uMesh;uniform float uTime;uniform sampler2D uNoise,uDepth;varying vec3 vW;\n' +
     'void main(){float d=texture2D(uDepth,((vW.xz-uMesh)/' + (SIZE / N).toFixed(1) + '+' + (N / 2 + .5).toFixed(1) + ')/' + (N + 1).toFixed(1) + ').r;\n' +
     'vec3 v=vW-cameraPosition;float l=length(v);v/=l;vec2 rp=(texture2D(uNoise,vW.xz*.06+uTime*vec2(.011,.007)).gb-.5)*2.*(1.-smoothstep(20.,70.,l));\n' +
     'vec3 n=normalize(vec3(rp.x*.22,1.,rp.y*.22));vec3 r=reflect(v,n);r.y=abs(r.y);float fr=.06+.94*pow(1.-max(-v.y,0.),4.);\n' +
-    'vec3 c=mix(mix(uShallow,uDeep,smoothstep(0.,.55,d)),sky(r),fr*.75)+uSunCol*pow(max(dot(r,uSunDir),0.),90.)*.9+uGlow*pow(max(dot(r,uDiscDir),0.),60.)*1.2;\n' +
+    'float g=max(dot(r,uDiscDir),0.);vec3 c=mix(mix(uShallow,uDeep,smoothstep(0.,.55,d)),sky0(r),fr*.6)+uDisc*pow(g,900.)*.9+uGlow*pow(g,140.)*.35;\n' +
     'float fo=smoothstep(.0,.03,d)*(1.-smoothstep(.04,.12,d));c=mix(c,uFoam,fo*.45);float a=smoothstep(0.,.05,d)*mix(.62,.96,fr);a=max(a,fo*.5);\n' +
     'vec4 h=haze(vW);gl_FragColor=vec4(mix(c,h.rgb,h.a),a);}' }));
   water.rotation.x = -Math.PI / 2; water.position.y = -1.5; scene.add(water);
   // Sky dome around the camera: gradient with horizon haze, sun or moon disc with its glow, and a thin cloud layer.
   var dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, vertexShader: VS, fragmentShader: SKY +
     'uniform vec3 uDisc,uCloud;uniform float uCloudA,uDiscSize;uniform vec2 uWind;uniform sampler2D uNoise;varying vec3 vW;varying vec4 vH;\n' +
-    'void main(){vec3 d=normalize(vW-cameraPosition);float s=dot(d,uDiscDir);vec3 c=vH.rgb+uGlow*pow(max(s,0.),40.)*.6;c=mix(c,uDisc,smoothstep(uDiscSize-.00025,uDiscSize+.00025,s));\n' +
+    'void main(){vec3 d=normalize(vW-cameraPosition);float s=dot(d,uDiscDir);float s0=max(s,0.);vec3 c=vH.rgb+uGlow*(pow(s0,1500.)*.55+pow(s0,160.)*.4);c=mix(c,uDisc,smoothstep(uDiscSize-.00025,uDiscSize+.00025,s));\n' +
     'if(d.y>.015){vec2 p=d.xz/(d.y+.08)*.16+uWind*3.;float k=texture2D(uNoise,p).r;k=smoothstep(.5,.78,k)*smoothstep(.03,.25,d.y);\n' +
-    'c=mix(c,uCloud+uGlow*pow(max(s,0.),4.)*.6,k*uCloudA);}gl_FragColor=vec4(c,1.);}' }));
+    'c=mix(c,uCloud+uGlow*pow(s0,30.)*.5,k*uCloudA);}gl_FragColor=vec4(c,1.);}' }));
   // Drawn after the land, so the depth test skips every pixel the land already covers.
   dome.renderOrder = 1; dome.frustumCulled = false; scene.add(dome);
   var stars = null;
@@ -146,7 +147,7 @@
     PAL = night ? { sky: 0x0b1026, sand: [.36, .34, .3], wet: [.2, .21, .22], bed: [.14, .2, .26], grass: [.12, .28, .2], forest: [.05, .17, .13], rock: [.3, .3, .35], scree: [.24, .25, .3], snow: [.78, .84, .96],
                     zen: [.02, .035, .1], hor: [.11, .15, .3], glow: [.16, .2, .38], disc: [.9, .93, 1], sun: [.42, .5, .78], ambSky: [.22, .27, .45], ambGnd: [.05, .06, .1], deep: [.04, .09, .2], shallow: [.1, .22, .34], foam: [.4, .48, .62], cloud: [.12, .15, .27], cloudA: .55, shade: .15, discSize: .99965 }
                 : { sky: 0xbfe3f5, sand: [.86, .79, .6], wet: [.62, .58, .46], bed: [.55, .62, .55], grass: [.36, .6, .25], forest: [.15, .4, .16], rock: [.52, .49, .47], scree: [.62, .6, .56], snow: [.93, .95, 1],
-                    zen: [.36, .62, .86], hor: [.84, .91, .94], glow: [.6, .45, .25], disc: [1, .99, .93], sun: [.8, .74, .62], ambSky: [.44, .52, .62], ambGnd: [.24, .23, .2], deep: [.08, .36, .55], shallow: [.3, .68, .72], foam: [.95, .98, 1], cloud: [.98, .99, 1], cloudA: .9, shade: .32, discSize: .99955 };
+                    zen: [.3, .57, .85], hor: [.7, .83, .93], glow: [.6, .45, .25], disc: [1, .99, .93], sun: [.8, .74, .62], ambSky: [.44, .52, .62], ambGnd: [.24, .23, .2], deep: [.08, .36, .55], shallow: [.3, .68, .72], foam: [.95, .98, 1], cloud: [.98, .99, 1], cloudA: .9, shade: .32, discSize: .99955 };
     scene.background = new THREE.Color(PAL.sky);
     col('uZen', PAL.zen); col('uHor', PAL.hor); col('uGlow', PAL.glow); col('uDisc', PAL.disc); col('uSunCol', PAL.sun); col('uAmbSky', PAL.ambSky); col('uAmbGnd', PAL.ambGnd);
     col('uDeep', PAL.deep); col('uShallow', PAL.shallow); col('uFoam', PAL.foam); col('uCloud', PAL.cloud); U.uCloudA.value = PAL.cloudA; U.uShade.value = PAL.shade; U.uDiscSize.value = PAL.discSize;
