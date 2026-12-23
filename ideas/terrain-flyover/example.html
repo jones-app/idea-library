@@ -196,18 +196,22 @@
   }
   function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 75 : 60; camera.updateProjectionMatrix(); }
   // Under reduced motion the flight starts stopped, as a still frame; Fly starts it.
-  var heading = 0, targetTurn = 0, paused = reduced, decor = 0, alt = 22, last = performance.now(), raf = 0;
+  var heading = 0, targetTurn = 0, turn = 0, turnV = 0, keyed = false, paused = reduced, decor = 0, alt = 22, last = performance.now(), raf = 0;
   function groundAhead() { var ground = 0; for (var k = 0; k <= 90; k += 30) ground = Math.max(ground, height(ox + Math.sin(heading) * k, oz - Math.cos(heading) * k) - k * .12); return ground; }
   if (paused) alt = groundAhead() + 16; // settle the camera at once so the still frame holds still
   function frame(now) {
     raf = 0;
     var dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (!paused) { heading += targetTurn * dt * .8; var v = s.speed * .6 * dt; ox += Math.sin(heading) * v; oz -= Math.cos(heading) * v; }
+    // Steering eases toward the input on a critically damped spring (exact for any dt): the arrow keys build to a
+    // full bank in about 0.7 s and level out in about 0.45 s; drag and tilt follow within about 0.15 s.
+    var w = keyed ? (targetTurn ? 6.7 : 10.5) : 31, x0 = turn - targetTurn, ek = Math.exp(-w * dt), q = turnV + w * x0;
+    turn = targetTurn + (x0 + q * dt) * ek; turnV = (turnV - w * q * dt) * ek;
+    if (!paused) { heading += turn * dt * .8; var v = s.speed * .6 * dt; ox += Math.sin(heading) * v; oz -= Math.cos(heading) * v; }
     rebuild();
     // Clouds and ripples drift on their own clock, which stands still under reduced motion.
     if (!reducedMq.matches) { decor += dt; U.uTime.value = decor; U.uWind.value.set(decor * .0021, decor * .0009); }
     var ground = groundAhead(); alt += ((ground + 16) - alt) * Math.min(1, dt * 1.2);
-    camera.position.set(ox, alt, oz); camera.rotation.order = 'YXZ'; camera.rotation.y = -heading; camera.rotation.x = -.3; camera.rotation.z = -targetTurn * .25;
+    camera.position.set(ox, alt, oz); camera.rotation.order = 'YXZ'; camera.rotation.y = -heading; camera.rotation.x = -.3; camera.rotation.z = -turn * .25;
     renderer.render(scene, camera);
     if (!document.hidden) raf = requestAnimationFrame(frame);
   }
@@ -220,13 +224,15 @@
   function askTilt() { if (asked) return; asked = true; if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {}); }
   var dragX = null;
   renderer.domElement.addEventListener('pointerdown', function (e) { dragX = e.clientX; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (x) {} });
-  renderer.domElement.addEventListener('pointermove', function (e) { if (dragX == null) return; targetTurn = Math.max(-1, Math.min(1, (e.clientX - dragX) / (innerWidth * .25))); });
+  renderer.domElement.addEventListener('pointermove', function (e) { if (dragX == null) return; keyed = false; targetTurn = Math.max(-1, Math.min(1, (e.clientX - dragX) / (innerWidth * .25))); });
   function release() { dragX = null; targetTurn = 0; }
   renderer.domElement.addEventListener('pointerup', function () { release(); askTilt(); }); renderer.domElement.addEventListener('pointercancel', release);
   function typing(e) { return e.target && e.target.tagName === 'INPUT'; } // the arrows move the speed slider there
-  addEventListener('keydown', function (e) { if (typing(e)) return; if (e.key === 'ArrowLeft') targetTurn = -.8; if (e.key === 'ArrowRight') targetTurn = .8; });
-  addEventListener('keyup', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') targetTurn = 0; });
-  addEventListener('deviceorientation', function (e) { if (dragX != null || e.gamma == null) return; var g = e.gamma; targetTurn = Math.abs(g) > 8 ? Math.max(-1, Math.min(1, g / 35)) : 0; });
+  // The last arrow pressed steers; letting it go hands back to the other one if that is still held.
+  var held = { ArrowLeft: false, ArrowRight: false };
+  addEventListener('keydown', function (e) { if (typing(e) || !(e.key in held)) return; held[e.key] = true; keyed = true; targetTurn = e.key === 'ArrowLeft' ? -.8 : .8; });
+  addEventListener('keyup', function (e) { if (!(e.key in held)) return; held[e.key] = false; keyed = true; targetTurn = held.ArrowLeft ? -.8 : held.ArrowRight ? .8 : 0; });
+  addEventListener('deviceorientation', function (e) { if (dragX != null || e.gamma == null) return; keyed = false; var g = e.gamma; targetTurn = Math.abs(g) > 8 ? Math.max(-1, Math.min(1, g / 35)) : 0; });
   var sp = document.getElementById('speed'); sp.value = s.speed; sp.addEventListener('input', function () { s.speed = +sp.value; save(); });
   document.getElementById('world').addEventListener('click', function () { s.seed = Math.floor(Math.random() * 1e9); save(); reseed(s.seed); offsetDirty = true; askTilt(); });
   var pb = document.getElementById('pause'), pIcon = document.getElementById('pauseIcon'), pLabel = document.getElementById('pauseLabel'), hint = document.getElementById('hint');
