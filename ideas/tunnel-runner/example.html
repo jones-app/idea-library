@@ -31,6 +31,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
   body { font: 15px/1.4 var(--font); color: var(--fg); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body::after { content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(130% 95% at 50% 42%, transparent 55%, rgba(12,6,0,.5)); }
   .hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; align-items: flex-start; pointer-events: none; z-index: 2; }
   .chip { background: var(--hud); color: var(--hud-fg); border-radius: 12px; padding: 5px 10px; min-width: 0; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-shadow: 0 1px 2px rgba(0,0,0,.4); }
   .chip small { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .8; white-space: nowrap; }
@@ -72,13 +73,17 @@
   .debug[hidden] { display: none; }
   .debug .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
   .debug p { margin: 0; }
-  .panels { display: grid; max-height: 30dvh; overflow: auto; border-radius: 14px; } /* keeps Start running on screen */
+  .panels { display: grid; height: min(124px, 22dvh); overflow: auto; border-radius: 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); } /* one height for every tab; longer ones scroll */
+  .panels > dl { padding-bottom: 22px; }
+  #startCard > div { display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom))); }
+  .cbody { display: grid; gap: 10px; padding: 18px 18px 4px; overflow: auto; min-height: 0; } /* scrolls in debug mode or on short screens */
+  .cfoot { display: grid; gap: 8px; padding: 10px 18px 16px; }
   .panels > .controls { grid-area: 1 / 1; align-content: start; }
   .panels > .controls.off { visibility: hidden; }
   .panels > .opts { grid-template-columns: 1fr; gap: 0; padding: 2px 12px; }
   .best { display: grid; justify-items: center; gap: 2px; }
   .best small { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  .best b { font: 800 44px/1.05 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .best b { font: 800 38px/1.05 var(--heading-font); font-variant-numeric: tabular-nums; }
   .card button { font: inherit; font-weight: 700; min-height: 44px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; padding: 0 14px; touch-action: manipulation; transition: transform var(--dur-fast) var(--ease-out); }
   .card button:active { transform: scale(.97); }
   .card button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: 17px; min-height: 48px; }
@@ -139,12 +144,14 @@
 
 <div class="card" id="startCard">
   <div>
+   <div class="cbody">
     <h1>🏮 Tunnel Runner</h1>
     <p>Race through the old tunnel. Grab coins, scrolls and idols, and don't miss a turn.</p>
+    <div class="best"><small id="bestLbl">Best score</small><b id="bestNum"></b><p id="bestLine" class="small"></p></div>
     <div class="seg three" role="tablist" aria-label="Game menu">
+      <button type="button" role="tab" id="tabOptions" aria-selected="true" aria-controls="panelOptions">Options</button>
       <button type="button" role="tab" id="tabControls" aria-selected="false" aria-controls="panelControls" tabindex="-1">Controls</button>
       <button type="button" role="tab" id="tabItems" aria-selected="false" aria-controls="panelItems" tabindex="-1">Items</button>
-      <button type="button" role="tab" id="tabOptions" aria-selected="true" aria-controls="panelOptions">Options</button>
     </div>
     <div class="panels">
       <dl class="controls off" id="panelControls" role="tabpanel" aria-labelledby="tabControls" aria-hidden="true">
@@ -182,9 +189,11 @@
       </div>
       <label class="switch"><span>Can't die (crashes and falls are skipped)</span><input type="checkbox" id="dbgGod"></label>
     </div>
-    <div class="best"><small id="bestLbl">Best score</small><b id="bestNum"></b><p id="bestLine" class="small"></p></div>
+   </div>
+   <div class="cfoot">
     <button class="primary" id="playBtn" type="button">Start running</button>
     <button class="danger" id="resetBtn" type="button">Reset best score</button>
+   </div>
   </div>
 </div>
 
@@ -582,6 +591,7 @@
     cork: new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: .9, flatShading: true }),
     shield: new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: .22, depthWrite: false }),
   };
+  const lathe = (p, n) => new THREE.LatheGeometry(p.flatMap((x, i) => i % 2 ? [] : [new THREE.Vector2(x, p[i + 1])]), n);
   const geos = {
     rib: new THREE.BoxGeometry(W + 0.6, 0.45, 0.46),
     pillar: new THREE.BoxGeometry(0.55, H, 0.66),
@@ -607,25 +617,141 @@
     cork: new THREE.CylinderGeometry(0.07, 0.06, 0.1, 8),
     torch: new THREE.CylinderGeometry(0.06, 0.09, 0.5, 6),
     flame: new THREE.ConeGeometry(0.14, 0.34, 6),
-    beam: new THREE.BoxGeometry(W - 0.3, 0.42, 0.5),
+    // A squared timber with chamfered edges.
+    beam: new THREE.ExtrudeGeometry(new THREE.Shape([-.2, -.21, .2, -.21, .25, -.16, .25, .16, .2, .21, -.2, .21, -.25, .16, -.25, -.16].flatMap((x, i, p) => i % 2 ? [] : [new THREE.Vector2(x, p[i + 1])])), { depth: W - 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-(W - 0.3) / 2, 0, 0),
+    strap: new THREE.BoxGeometry(0.1, 0.45, 0.53),
     beamPost: new THREE.BoxGeometry(0.35, 0.5, 0.35),
     chunk: new THREE.DodecahedronGeometry(0.5, 0),
     boulderA: new THREE.DodecahedronGeometry(0.95, 0),
     boulderB: new THREE.IcosahedronGeometry(0.95, 0),
     boulderC: new THREE.OctahedronGeometry(0.95, 0),
     rubble: new THREE.DodecahedronGeometry(0.95, 0),
-    coin: new THREE.CylinderGeometry(0.34, 0.34, 0.08, 12).rotateX(Math.PI / 2),
+    coin: lathe([0, -.03, .25, -.03, .27, -.05, .31, -.05, .34, -.025, .34, .025, .31, .05, .27, .05, .25, .03, 0, .03], 16).rotateX(Math.PI / 2), // rim and sunken face
+    band: new THREE.TorusGeometry(0.152, 0.018, 4, 12).rotateY(Math.PI / 2),
     scroll: new THREE.CylinderGeometry(0.15, 0.15, 0.62, 8).rotateZ(Math.PI / 2),
     scrollEnd: new THREE.CylinderGeometry(0.2, 0.2, 0.06, 8).rotateZ(Math.PI / 2),
-    idolBody: new THREE.ConeGeometry(0.24, 0.55, 5),
+    idolBody: lathe([0, -.275, .25, -.275, .25, -.2, .16, -.16, .2, .04, .15, .2, .08, .25, 0, .26], 6),
+    idolEye: new THREE.BoxGeometry(0.05, 0.04, 0.04),
     idolHead: new THREE.IcosahedronGeometry(0.17, 0),
-    gold: new THREE.OctahedronGeometry(0.42, 0),
   };
   const arrowGeo = (function () {
     const s = new THREE.Shape();
     s.moveTo(-1.2, -0.35); s.lineTo(0.3, -0.35); s.lineTo(0.3, -0.9); s.lineTo(1.3, 0); s.lineTo(0.3, 0.9); s.lineTo(0.3, 0.35); s.lineTo(-1.2, 0.35); s.closePath();
     return new THREE.ShapeGeometry(s);
   })();
+
+  // ---------- Surface detail and glows ----------
+  // Stone and wood patterns drawn once (own random: Math.random lays out the level), projected along each face's main axis.
+  let seed = 7;
+  const R = () => (seed = seed * 16807 % 2147483647) / 2147483647, cnv = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };
+  function fbm(n0, oct) { // value noise that wraps at the edges
+    const ls = [];
+    for (let o = 0; o < oct; o++) ls.push([n0 << o, Float32Array.from({ length: (n0 << o) ** 2 }, R)]);
+    return (u, v) => {
+      let s = 0, a = 1, w = 0;
+      for (const [n, g] of ls) {
+        const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const at = (p, q) => g[(q % n) * n + p % n];
+        s += a * ((at(i, j) * (1 - sx) + at(i + 1, j) * sx) * (1 - sy) + (at(i, j + 1) * (1 - sx) + at(i + 1, j + 1) * sx) * sy); w += a; a /= 2;
+      }
+      return s / w;
+    };
+  }
+  function patTex(N, fn) {
+    const [c, cx] = cnv(N), im = cx.createImageData(N, N), d = im.data;
+    for (let i = 0; i < N * N; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = fn(i % N / N, Math.floor(i / N) / N) * 255; d[i * 4 + 3] = 255; }
+    cx.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+  function blocks(cols, rows, mortar) { // staggered blocks, each its own shade, with mortar and a soft bevel
+    const n = fbm(8, 4), sh = Float32Array.from({ length: cols * rows }, R);
+    return patTex(256, (u, v) => {
+      const y = v * rows, ry = Math.floor(y), x = u * cols + ry % 2 / 2, rx = Math.floor(x);
+      const e = Math.min(Math.min(x - rx, rx + 1 - x) / cols, Math.min(y - ry, ry + 1 - y) / rows);
+      return 0.15 + Math.min(1, Math.max(0, (e - mortar) / 0.014)) * (0.25 + sh[rx % cols + ry * cols] * 0.35 + (n(u, v) - 0.5) * 0.8);
+    });
+  }
+  const rn = fbm(8, 4), cn = fbm(4, 3), wn = fbm(4, 4);
+  const rockTex = patTex(256, (u, v) => { const n = rn(u, v); return 0.5 + (n - 0.5) * 1.8 + 0.06 * Math.sin((v * 5 + n * 2) * Math.PI * 2) - Math.max(0, 0.015 - Math.abs(cn(u, v) - 0.5)) * 14; });
+  const woodTex = patTex(128, (u, v) => { const w = wn(u, v); return 0.5 + 0.2 * Math.sin((v * 10 + w * 3) * Math.PI * 2) + (w - 0.5) * 0.9; });
+  function surface(s) { // shades colour (tC), bumps light (tB)
+    Object.assign(s.uniforms, this.surf);
+    s.vertexShader = 'uniform float tO;varying vec3 vTP;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '$&\nvTP=mix((modelMatrix*vec4(transformed,1.0)).xyz,transformed,tO);');
+    s.fragmentShader = 'uniform sampler2D tMap;uniform float tS,tC,tB;varying vec3 vTP;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', '$&\nvec3 tW=abs(cross(dFdx(vTP),dFdy(vTP))),tP=vTP*tS;' + // flat faces: one projection each
+        'float tV=texture2D(tMap,tW.x>tW.y&&tW.x>tW.z?tP.zy:tW.y>tW.z?tP.xz:tP.xy).r;diffuseColor.rgb*=1.0+(tV-0.5)*tC;')
+      .replace('#include <normal_fragment_maps>', '$&\nvec3 tX=dFdx(-vViewPosition),tY=dFdy(-vViewPosition),t1=cross(tY,normal),t2=cross(normal,tX);' +
+        'float tD=dot(tX,t1);normal=normalize(abs(tD)*normal-sign(tD)*tB*(dFdx(tV)*t1+dFdy(tV)*t2));');
+  }
+  // Pattern, tiles per metre, contrast, bump, and stuck to the object (it moves) or the world.
+  function detail(names, tex, scale, contrast, bump, obj) {
+    for (const k of names) { mats[k].surf = { tMap: { value: tex }, tS: { value: scale }, tC: { value: contrast }, tB: { value: bump }, tO: { value: obj ? 1 : 0 }, c0: contrast }; mats[k].onBeforeCompile = surface; }
+  }
+  detail(['rock', 'rockD', 'pitRock'], rockTex, 0.3, 0.55, 0.04);
+  detail(['dirt', 'rubble', 'rubble2'], rockTex, 0.6, 0.8, 0.03);
+  // Packed earth: soft variation, worn streaks and scattered pebbles, no joints.
+  const pg = Float32Array.from({ length: 1152 }, R);
+  mats.groove = mats.rib.clone(); // lane grooves stay plain
+  detail(['floor'], patTex(256, (u, v) => {
+    const x = u * 24, y = v * 24, i = Math.floor(x), j = Math.floor(y), k = (j * 24 + i) * 2, n = rn(u, v);
+    const d = Math.hypot(x - i - 0.35 - pg[k] * 0.3, y - j - 0.35 - pg[k + 1] * 0.3), r = 0.12 + pg[(k + 7) % 1152] * 0.2;
+    return 0.5 + (n - 0.5) * 1.3 + (wn(u, v) - 0.5) * 0.4 + 0.05 * Math.sin((u * 3 + n * 1.5) * Math.PI * 2) + (pg[(k + 3) % 1152] < 0.17 ? Math.sqrt(Math.max(0, 1 - d / r)) * 0.3 : 0);
+  }), 0.25, 0.6, 0.04);
+  detail(['stone', 'rib'], blocks(2, 6, 0.008), 0.45, 0.8, 0.05);
+  detail(['wood', 'cartWood'], woodTex, 1.1, 0.7, 0.025, true);
+  // Metal reflects a small warm tunnel, so coins and steel catch the light.
+  const envMap = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map((i) => {
+    const [c, x] = cnv(64), g = x.createLinearGradient(0, 0, 0, 64);
+    [['#3a2616', 0], [i === 3 ? '#120a05' : '#b86a2c', 0.45], ['#4a2c14', 0.62], ['#120a05', 1]].forEach(([k, o]) => g.addColorStop(o, k));
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    if (i < 2 || i > 3) { x.fillStyle = '#ffe2a8'; x.beginPath(); x.arc(14 + i * 9, 27, 5, 0, 7); x.fill(); }
+    return c;
+  }));
+  envMap.needsUpdate = true;
+  for (const k of ['coin', 'gold', 'steel', 'spike', 'rail', 'iron', 'magnet']) mats[k].envMap = envMap;
+  mats.coin.flatShading = true;
+
+  // Soft additive glows: points that flicker on their own phase.
+  const glowT = { value: 0 }, glowPS = { value: 400 };
+  const glowMat = (hex, k) => new THREE.ShaderMaterial({
+    uniforms: { t: glowT, ps: glowPS, c: { value: new THREE.Color(hex).multiplyScalar(k) } },
+    vertexShader: 'attribute vec2 g;uniform float t,ps;varying float a;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;' +
+      'a=0.85+0.15*sin(t*9.0+g.y)*sin(t*5.7+g.y*1.7);gl_PointSize=g.x*a*ps*length(modelMatrix[0].xyz)/-mv.z;a*=1.0-smoothstep(30.0,60.0,-mv.z);}',
+    fragmentShader: 'uniform vec3 c;varying float a;void main(){float d=max(0.0,1.0-length(gl_PointCoord-0.5)*2.0);gl_FragColor=vec4(c*d*d*a,1.0);}',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const torchGlow = glowMat(0, 0), lampGlow = glowMat(0xffc070, 0.5), goldGlow = glowMat(0xffc040, 0.7);
+  const attr = (geo, k, a, n) => geo.setAttribute(k, new THREE.BufferAttribute(a, n));
+  function glowPoints(list, size, mat) { // list of [x, y, z, phase]
+    const geo = new THREE.BufferGeometry();
+    attr(geo, 'position', new Float32Array(list.flatMap((q) => q.slice(0, 3))), 3); attr(geo, 'g', new Float32Array(list.flatMap((q) => [size, q[3]])), 2);
+    const p = new THREE.Points(geo, mat); p.userData.own = true; return p;
+  }
+  const glowScale = (cam) => { glowPS.value = innerHeight * renderer.getPixelRatio() / 2 / Math.tan(cam.fov * Math.PI / 360); };
+
+  // Two lights follow the torches nearest the way ahead, fading out as a third comes closer.
+  const torchLights = [0, 1].map(() => { const l = new THREE.PointLight(0xff9440, 0, 9, 1.5); scene.add(l); return l; });
+  const near = [0, 0, 0], nearD = [0, 0, 0];
+  function lightTorches(x, z) {
+    nearD.fill(1e9); near.fill(null);
+    for (const f of flames) {
+      const w = f.userData.w, d = (w.x - x) ** 2 + (w.z - z) ** 2;
+      for (let i = 0; i < 3; i++) if (d < nearD[i]) { for (let j = 2; j > i; j--) { nearD[j] = nearD[j - 1]; near[j] = near[j - 1]; } nearD[i] = d; near[i] = f; break; }
+    }
+    const far = Math.sqrt(Math.min(nearD[2], 900));
+    torchLights.forEach((l, i) => {
+      const f = near[i];
+      l.intensity = f ? Math.max(0, 1 - Math.sqrt(nearD[i]) / far) * (isDarkNow ? 1.2 : 0.4) * (reduceMotion ? 1 : 0.88 + Math.sin(st.time * 13 + f.userData.phase) * 0.12) : 0;
+      if (f) l.position.copy(f.userData.w);
+    });
+  }
+
+  // A soft shadow under the explorer.
+  const [bc, bx] = cnv(64), bg = bx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  bg.addColorStop(0, 'rgba(0,0,0,.6)'); bg.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = bg; bx.fillRect(0, 0, 64, 64);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: new THREE.CanvasTexture(bc) }));
+  scene.add(blob);
 
   // ---------- Theme ----------
   function isDark() {
@@ -643,11 +769,13 @@
     mats.rock.color.setHex(dark ? 0x5c4634 : 0xa98260);
     mats.rockD.color.copy(mats.rock.color);
     mats.floor.color.setHex(dark ? 0x4a382a : 0x9a7652);
-    mats.rib.color.setHex(dark ? 0x6e5440 : 0xb8916a);
+    mats.rib.color.setHex(dark ? 0x6e5440 : 0xb8916a); mats.groove.color.copy(mats.rib.color);
     mats.stone.color.setHex(dark ? 0x8a7660 : 0xc3a785);
     mats.dirt.color.setHex(dark ? 0x4f3826 : 0x7f5c3c);
     ambient.intensity = dark ? 0.22 : 0.4;
     hemi.intensity = dark ? 0.25 : 0.4;
+    torchGlow.uniforms.c.value.setHex(0xff8a30).multiplyScalar(dark ? 0.6 : 0.4);
+    for (const m of Object.values(mats)) if (m.surf) m.surf.tC.value = m.surf.c0 * (dark ? 1 : 0.6); // lighter colours clip sooner
     isDarkNow = dark;
   }
   applyTheme();
@@ -686,6 +814,15 @@
   const armL = limb(jacket, -0.45, 1.42, 0.17, 0.56), armR = limb(jacket, 0.45, 1.42, 0.17, 0.56);
   const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
   lantern.position.set(0, -0.62, -0.08); armR.add(lantern);
+  {
+    // Hat band, scarf, boots, hands, and a frame and glow on the lantern.
+    const dark = M(0x2e1f12), boot = M(0x3a2414);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.272, 0.275, 0.06, 10), dark); band.position.y = 1.92; rig.add(band);
+    rig.add(box(0.4, 0.1, 0.34, M(0xa8322a), 0, 1.49, 0));
+    for (const l of [legL, legR]) l.add(box(0.27, 0.14, 0.36, boot, 0, -0.63, -0.04));
+    for (const a of [armL, armR]) a.add(box(0.13, 0.13, 0.13, skin, 0, -0.57, 0));
+    lantern.add(box(0.25, 0.05, 0.25, mats.iron, 0, 0.15, 0), box(0.24, 0.04, 0.24, mats.iron, 0, -0.14, 0), glowPoints([[0, 0, 0, 1]], 1.3, lampGlow));
+  }
   armR.rotation.x = 0.7;
   const lanternLight = new THREE.PointLight(0xffbf6a, 1.25, 26, 1.7);
   lanternLight.position.set(0.5, 1.6, -0.9); player.add(lanternLight);
@@ -859,7 +996,7 @@
     }
     // Lane grooves.
     for (const [a, b] of spans(zStart, zCornerNear)) {
-      for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) addMesh(g, new THREE.BoxGeometry(0.08, 0.04, a - b), mats.rib, lx, 0.02, (a + b) / 2, true);
+      for (const lx of [-LANE / 2 - 0.02, LANE / 2 + 0.02]) addMesh(g, new THREE.BoxGeometry(0.08, 0.04, a - b), mats.groove, lx, 0.02, (a + b) / 2, true);
     }
     // Ceiling.
     for (const [a, b] of spans(zStart, zEnd)) {
@@ -947,6 +1084,9 @@
     addTorch(seg, -ts, zCornerNear - 1);
     addTorch(seg, ts, zCornerNear + 0.5);
 
+    // A glow round every flame in one draw; flame positions for the torch lights.
+    g.updateMatrixWorld(true);
+    if (seg.flames.length) g.add(glowPoints(seg.flames.map((f) => { f.userData.w = f.getWorldPosition(new THREE.Vector3()); return [f.position.x * 0.94, f.position.y + 0.08, f.position.z, f.userData.phase]; }), 2.4, torchGlow));
     populate(seg);
     scene.add(g);
     segs.push(seg);
@@ -1329,7 +1469,7 @@
     if (st.y <= 0.001) st.vy = 4.2;
     sfx.hop();
   }
-  let cartTips = 0, camLift = 0, legPhase = 0;
+  let cartTips = 0, camLift = 0, legPhase = 0, baseFov = 78;
   function boardCart(sec) {
     const lane = Math.max(-1, Math.min(1, Math.round(st.laneT)));
     st.cart = { sec, lane, from: lane, hop: 1, clack: st.dist + 3 };
@@ -1372,8 +1512,15 @@
     const x = lane * LANE;
     let m;
     if (kind === 'coin') m = addMesh(seg.group, geos.coin, mats.coin, x, y, -d);
-    else if (kind === 'scroll') { m = new THREE.Group(); m.add(new THREE.Mesh(geos.scroll, mats.scroll)); const a = new THREE.Mesh(geos.scrollEnd, mats.scrollEnd); a.position.x = 0.32; const b = a.clone(); b.position.x = -0.32; m.add(a, b); m.position.set(x, y, -d); seg.group.add(m); }
-    else if (kind === 'idol') { m = new THREE.Group(); const b = new THREE.Mesh(geos.idolBody, mats.idol); const hd = new THREE.Mesh(geos.idolHead, mats.idol); hd.position.y = 0.36; m.add(b, hd); m.position.set(x, y, -d); seg.group.add(m); }
+    else if (kind === 'scroll') { m = new THREE.Group(); m.add(new THREE.Mesh(geos.scroll, mats.scroll), new THREE.Mesh(geos.band, mats.scrollEnd)); const a = new THREE.Mesh(geos.scrollEnd, mats.scrollEnd); a.position.x = 0.32; const b = a.clone(); b.position.x = -0.32; m.add(a, b); m.position.set(x, y, -d); seg.group.add(m); }
+    else if (kind === 'idol' || kind === 'gold') {
+      // Glinting eyes; the golden one is bigger and glows.
+      const gold = kind === 'gold', mat = gold ? mats.gold : mats.idol;
+      m = new THREE.Group(); const b = new THREE.Mesh(geos.idolBody, mat); const hd = new THREE.Mesh(geos.idolHead, mat); hd.position.y = 0.36; m.add(b, hd);
+      for (const ex of [-0.065, 0.065]) { const e = new THREE.Mesh(geos.idolEye, gold ? mats.flame : mats.gold); e.position.set(ex, 0.38, 0.14); m.add(e); }
+      if (gold) { for (const c of m.children) { c.scale.setScalar(1.25); c.position.multiplyScalar(1.25); } m.add(glowPoints([[0, 0.15, 0, 0]], 2.4, goldGlow)); }
+      m.position.set(x, y, -d); seg.group.add(m);
+    }
     else if (kind === 'magnet') {
       m = new THREE.Group(); m.add(new THREE.Mesh(geos.magnet, mats.magnet));
       for (const sx of [-0.3, 0.3]) { const t = new THREE.Mesh(geos.magnetTip, mats.steel); t.position.set(sx, -0.08, 0); m.add(t); }
@@ -1395,7 +1542,6 @@
       const ck = new THREE.Mesh(geos.cork, mats.cork); ck.position.y = 0.33; m.add(ck);
       m.rotation.z = -0.25; m.scale.setScalar(1.3); m.position.set(x, y, -d); seg.group.add(m);
     }
-    else m = addMesh(seg.group, geos.gold, mats.gold, x, y, -d);
     seg.items.push({ kind, lane, x, d, y, mesh: m, taken: false });
   }
 
@@ -1564,6 +1710,12 @@
     o.sting.position.y = o.sting.userData.y + Math.sin(t * 3 + o.phase) * 0.015;
   }
 
+  function beamMesh() {
+    // A timber with two iron straps.
+    const b = new THREE.Mesh(geos.beam, mats.wood);
+    for (const x of [-1.9, 1.9]) addMesh(b, geos.strap, mats.iron, x, 0, 0);
+    return b;
+  }
   function buildArch(seg, d, covered) {
     // A sagging support: a straight beam low across the tunnel on two posts,
     // holding back a wall of dirt and rubble that fills the gap to the ceiling.
@@ -1583,7 +1735,7 @@
       rock(g, geos.chunk, rr(W - 0.8), top + 0.35 + rand() * (H - top - 0.7), 0.12 + rand() * 0.12, k, k * 0.8, k * 0.6);
     }
     // The beam, slightly sagging, and dirt spilling over its front edge.
-    const beam = new THREE.Mesh(geos.beam, mats.wood);
+    const beam = beamMesh();
     beam.scale.set((W + 0.3) / (W - 0.3), 0.95, 1.05);
     beam.position.set(0, beamY, 0.05); beam.rotation.set(rr(0.04), rr(0.03), rr(0.035)); g.add(beam);
     for (let i = 0; i < 7; i++) { const k = 0.18 + rand() * 0.18; rock(g, geos.chunk, rr(W - 0.6), top + 0.02, 0.22 + rand() * 0.1, k * 1.3, k * 0.6, k); }
@@ -1625,7 +1777,7 @@
       } else if (r < 0.26) {
         // Fallen beam: jump.
         const o = { type: 'beam', d, lanes: [-1, 0, 1], mesh: new THREE.Group() };
-        const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; b.rotation.z = (rand() - 0.5) * 0.08; o.mesh.add(b);
+        const b = beamMesh(); b.position.y = 0.62; b.rotation.z = (rand() - 0.5) * 0.08; o.mesh.add(b);
         for (const s of [-1, 1]) { const p = new THREE.Mesh(geos.beamPost, mats.stone); p.position.set(s * (W / 2 - 0.5), 0.25, 0); o.mesh.add(p); }
         o.mesh.position.set(0, 0, -d); seg.group.add(o.mesh); seg.obs.push(o);
         const lane = pick([-1, 0, 1]);
@@ -1890,7 +2042,7 @@
   });
 
   // Controls / Items / Options segmented control (the panels share one grid cell so the card doesn't jump)
-  const tabs = [[$('tabControls'), $('panelControls')], [$('tabItems'), $('panelItems')], [$('tabOptions'), $('panelOptions')]];
+  const tabs = [[$('tabOptions'), $('panelOptions')], [$('tabControls'), $('panelControls')], [$('tabItems'), $('panelItems')]];
   function selectTab(n) {
     tabs.forEach(([t, p], i) => {
       const on = i === n;
@@ -2021,6 +2173,7 @@
       if (st.anti) { st.points += 25; sfx.coin(); toast('Already carrying one: +25'); }
       else { st.anti = 1; $('antiBadge').hidden = false; sfx.pickup(); toast('Antivenom: survives one bite'); }
     } else { st.artifacts++; sfx[it.kind](); }
+    burst(it.kind === 'coin' ? 5 : 12);
     // Fly into the explorer, shrinking and fading, so nothing passes behind them.
     const own = [];
     it.mesh.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; own.push(o.material); } });
@@ -2028,6 +2181,26 @@
   }
 
   const popTarget = new THREE.Vector3();
+  // Pickup sparkles round the explorer (under reduced motion they fade in place).
+  const SPK = 48, spkP = new Float32Array(SPK * 3), spkG = new Float32Array(SPK * 2), spkV = new Float32Array(SPK * 4);
+  const sparks = glowPoints([], 0, glowMat(0xffe6a0, 1));
+  attr(sparks.geometry, 'position', spkP, 3); attr(sparks.geometry, 'g', spkG, 2);
+  sparks.frustumCulled = false; player.add(sparks);
+  let spkI = 0;
+  function burst(n) {
+    while (n--) {
+      const i = spkI++ % SPK, a = R() * 6.3, c = Math.cos(a), sn = Math.sin(a), sp = reduceMotion ? 0 : 1.2 + R() * 2;
+      spkP.set([c * 0.3, 1.1 + R() * 0.5, sn * 0.3 - 0.2], i * 3); spkV.set([c * sp, sp && 1 + R() * 2.5, sn * sp, 0.45 + R() * 0.2], i * 4); spkG[i * 2 + 1] = a * 5;
+    }
+  }
+  function moveSparks(dt) {
+    for (let i = 0; i < SPK; i++) {
+      const o = i * 4; spkV[o + 3] = Math.max(0, spkV[o + 3] - dt); spkV[o + 1] -= 8 * dt;
+      for (let j = 0; j < 3; j++) spkP[i * 3 + j] += spkV[o + j] * dt;
+      spkG[i * 2] = spkV[o + 3] * 0.9;
+    }
+    sparks.geometry.attributes.position.needsUpdate = sparks.geometry.attributes.g.needsUpdate = true;
+  }
   function animatePops(dt) {
     for (let i = pops.length - 1; i >= 0; i--) {
       const p = pops[i]; p.t += dt;
@@ -2142,7 +2315,16 @@
       const back = st.mode === 'menu' ? 5.2 : 6.2;
       camera.position.set(px - fx * back - (st.laneX * 0.25) * Math.cos(st.camYaw), 3.3 + cy, pz - fz * back + (st.laneX * 0.25) * Math.sin(st.camYaw));
       camera.lookAt(px + fx * 8, 1.3 + cy * 0.6, pz + fz * 8);
+      // A slightly wider view at speed and in a rush, not under reduced motion.
+      const fovT = baseFov + (reduceMotion || st.mode !== 'play' ? 0 : (st.speed - 11) * 0.22 + (st.rush ? 3 : 0));
+      if (Math.abs(camera.fov - fovT) > 0.01) { camera.fov = lerp(camera.fov, fovT, 1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+      blob.position.set(px, 0.05, pz);
+      blob.visible = !st.voidFall && st.y > -0.1 && supported(s, st.dist, st.laneX);
+      blob.material.opacity = Math.max(0.25, 1 - st.y / 3); blob.scale.setScalar(st.cart ? 1.6 : blob.material.opacity);
+      lightTorches(px + fx * 6, pz + fz * 6);
     }
+    if (!reduceMotion) glowT.value = st.time;
+    moveSparks(dt);
     animatePops(dt);
   }
 
@@ -2172,7 +2354,7 @@
     ['Rubble', () => { const f = fakeSeg(); buildRubble(f, 0, 0, false); return { obj: f.group }; }],
     ['Rubble heap', () => { const f = fakeSeg(); buildRubble(f, 0, 1, true); return { obj: f.group }; }],
     ['Fallen beam', () => {
-      const g = new THREE.Group(); const b = new THREE.Mesh(geos.beam, mats.wood); b.position.y = 0.62; g.add(b);
+      const g = new THREE.Group(); const b = beamMesh(); b.position.y = 0.62; g.add(b);
       for (const sd of [-1, 1]) { const q = new THREE.Mesh(geos.beamPost, mats.stone); q.position.set(sd * (W / 2 - 0.5), 0.25, 0); g.add(q); }
       return { obj: g };
     }],
@@ -2240,7 +2422,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w < h ? 78 : 66;
+    camera.fov = baseFov = w < h ? 78 : 66;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
@@ -2249,8 +2431,9 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (st.mode === 'viewer') { viewerUpdate(dt); renderer.render(viewer.scene, viewer.cam); requestAnimationFrame(frame); return; }
+    if (st.mode === 'viewer') { viewerUpdate(dt); glowScale(viewer.cam); renderer.render(viewer.scene, viewer.cam); requestAnimationFrame(frame); return; }
     if (st.mode !== 'paused') update(dt);
+    glowScale(camera);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }

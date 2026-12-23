@@ -22,12 +22,16 @@
   button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .egg :focus-visible { outline-color: var(--on-shell); }
-  .egg { width: min(92vw, 360px); background: radial-gradient(circle at 35% 25%, var(--shell), var(--shell2)); border-radius: 48% 48% 44% 44% / 55% 55% 40% 40%; padding: 46px 30px 34px; box-shadow: inset -10px -14px 0 var(--shade), 0 16px 40px var(--dent-deep); display: flex; flex-direction: column; gap: 14px; align-items: center; color: var(--on-shell); }
+  .egg { width: min(92vw, 360px); background: radial-gradient(circle at 35% 25%, var(--shell), var(--shell2)); border-radius: 48% 48% 44% 44% / 55% 55% 40% 40%; padding: 70px 30px 34px; box-shadow: inset -10px -14px 0 var(--shade), 0 16px 40px var(--dent-deep); display: flex; flex-direction: column; gap: 14px; align-items: center; color: var(--on-shell); }
   .name { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; margin: -12px 0; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-weight: 700; letter-spacing: .1em; text-shadow: 0 1px 2px var(--dent-deep); transition: transform var(--dur-fast) var(--ease-out); }
   .name:active { transform: scale(.97); }
   .name span { min-width: 0; overflow-wrap: anywhere; }
   .name svg { flex: none; }
-  .screen { width: 100%; aspect-ratio: 1.1; background: var(--screen); border-radius: 16px; border: 6px solid var(--dent-deep); position: relative; overflow: hidden; }
+  /* The shell's top is an ellipse, so the screen is narrower than the body's content and sits lower, with rounder top
+     corners that follow the curve: its outline stays inside the shell with a bezel all round at every width (checked
+     numerically from 270px to 360px). The padding edge's radius is the outer radius minus the 6px border, and
+     isolation makes WebKit clip the canvas to it. */
+  .screen { width: calc(100% - 28px); margin-top: 8px; aspect-ratio: 1.1; background: var(--screen); border-radius: 32px 32px 16px 16px; border: 6px solid var(--dent-deep); position: relative; overflow: hidden; isolation: isolate; }
   canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   .meters { width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   .meter { background: var(--dent); border-radius: 10px; padding: 4px 6px 6px; font-size: 12px; }
@@ -38,7 +42,11 @@
   .knob { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--btn); box-shadow: 0 5px 0 var(--dent-deep); font-size: 26px; line-height: 1; letter-spacing: 0; transition: transform var(--dur-fast) var(--ease-out); }
   .pad:active .knob { transform: translateY(4px); box-shadow: 0 1px 0 var(--dent-deep); }
   .say { min-height: 20px; text-align: center; font-size: 13px; }
+  .foot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: -6px; }
   .age { font-size: 12px; }
+  .snd { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dent); color: var(--on-shell); transition: transform var(--dur-fast) var(--ease-out); }
+  .snd:active { transform: scale(.94); }
+  .snd[aria-pressed="false"] .on, .snd[aria-pressed="true"] .off { display: none; }
 
   /* The dialog is centred in the part of the screen that is visible: the script sets these from visualViewport while
      it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
@@ -64,7 +72,7 @@
   @media (prefers-reduced-motion: reduce) {
     dialog[open] { animation-name: fade-in; }
     dialog.closing { animation-name: fade-out; }
-    .btn:active, .name:active, .pad:active .knob { transform: none; }
+    .btn:active, .name:active, .pad:active .knob, .snd:active { transform: none; }
   }
 </style>
 </head>
@@ -83,7 +91,10 @@
     <button type="button" class="pad" id="play"><span class="knob" aria-hidden="true">🎾</span>Play</button>
     <button type="button" class="pad" id="sleep"><span class="knob" id="sleepIcon" aria-hidden="true">💤</span><span id="sleepText">Sleep</span></button>
   </div>
-  <div class="age" id="age"></div>
+  <div class="foot">
+    <div class="age" id="age"></div>
+    <button type="button" class="snd" id="snd" aria-pressed="true" aria-label="Sound"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+  </div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT">
   <form id="dlgF" novalidate>
@@ -144,16 +155,102 @@
     if (anim === 'feed') { var fx = still ? 0 : 50 - animT * 30; ctx.fillRect(Math.max(cx + 10, fx), 30, 4, 3); }
     if (anim === 'play') { var bx = still ? 50 : 32 + Math.sin(animT * 6) * 22, by = still ? 30 : 12 + Math.abs(Math.cos(animT * 6)) * 20; ctx.beginPath(); ctx.arc(bx, by, 2.5, 0, 7); ctx.fill(); }
   }
+  // 8-bit sounds. One AudioContext, made in the first tap; every voice goes through a master gain and a compressor.
+  // The choice is kept on this device under its own key ('off' or 'on'; sound is on until someone turns it off).
+  var SKEY = 'pixel-pet:sound', soundOn = true;
+  try { soundOn = localStorage.getItem(SKEY) !== 'off'; } catch (e) {}
+  var ac = null, master = null, noiseBuf = null, VOL = .45;
+  function audio() {
+    if (!ac) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      try { ac = new AC(); } catch (e) { return null; }
+      master = ac.createGain(); master.gain.value = VOL;
+      var comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+      // A silent voice keeps the output running between sounds, so it doesn't power down and pop.
+      var idle = ac.createOscillator(), mute = ac.createGain(); mute.gain.value = 0; idle.connect(mute); mute.connect(master); idle.start();
+      noiseBuf = ac.createBuffer(1, Math.round(ac.sampleRate * .2), ac.sampleRate);
+      var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return ac;
+  }
+  // Called from taps only: resumes a context the browser suspended or interrupted, then brings the master back up.
+  function wake(then) {
+    var c = audio(); if (!c) return;
+    function up() { var n = c.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(VOL, n + .03); if (then) then(); }
+    if (c.state !== 'running') { var r = c.resume(); if (r && r.then) r.then(up, function () {}); else up(); } else up();
+  }
+  function hush() {
+    if (!ac || ac.state !== 'running') return;
+    var n = ac.currentTime; master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + .03);
+    setTimeout(function () { if (ac.state === 'running' && (document.hidden || !soundOn)) ac.suspend(); }, 45);
+  }
+  function tone(at, f, dur, type, vol, f2) {
+    var o = ac.createOscillator(), g = ac.createGain(), end = at + dur;
+    o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, end);
+    g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + .006);
+    g.gain.setValueAtTime(vol, Math.max(at + .006, end - .03)); g.gain.exponentialRampToValueAtTime(.0001, end);
+    o.connect(g); g.connect(master); o.start(at); o.stop(end + .02);
+  }
+  function noise(at, dur, vol) {
+    var src = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(), end = at + dur;
+    src.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = 1800;
+    g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + .005); g.gain.exponentialRampToValueAtTime(.0001, end);
+    src.connect(bp); bp.connect(g); g.connect(master); src.start(at); src.stop(end + .02);
+  }
+  // Square waves stay quieter than triangles.
+  var SFX = {
+    blip: function (t) { tone(t, 988, .05, 'square', .07); },
+    feed: function (t) { tone(t, 784, .07, 'square', .07); tone(t + .08, 1047, .07, 'square', .07); noise(t + .2, .05, .22); noise(t + .34, .05, .22); },
+    full: function (t) { tone(t, 392, .09, 'square', .06); tone(t + .11, 330, .14, 'square', .06); },
+    play: function (t) { [523, 659, 784, 1047].forEach(function (f, i) { tone(t + i * .065, f, .06, 'square', .07); }); tone(t, 262, .26, 'triangle', .16); },
+    sleep: function (t) { tone(t, 784, .18, 'triangle', .18); tone(t + .2, 659, .18, 'triangle', .18); tone(t + .4, 523, .36, 'triangle', .18); },
+    wake: function (t) { tone(t, 523, .09, 'triangle', .18); tone(t + .1, 659, .09, 'triangle', .18); tone(t + .2, 784, .09, 'triangle', .18); tone(t + .3, 1047, .14, 'square', .06); },
+    shh: function (t) { tone(t, 196, .14, 'triangle', .14); },
+    chirp: function (t) { tone(t, 1319, .07, 'square', .05, 1976); tone(t + .09, 1568, .08, 'square', .05, 2349); },
+    warn: function (t) { tone(t, 440, .14, 'triangle', .12); tone(t + .18, 349, .24, 'triangle', .12); },
+    grow: function (t) { [523, 659, 784].forEach(function (f, i) { tone(t + i * .11, f, .1, 'square', .07); }); tone(t + .33, 1047, .36, 'square', .07); tone(t, 262, .3, 'triangle', .16); tone(t + .33, 392, .36, 'triangle', .16); }
+  };
+  // Plays only while sound is on, the page is visible and the context is already running (no sound before a tap).
+  function sfx(name, delay) {
+    if (!soundOn || document.hidden || !ac || ac.state !== 'running') return;
+    SFX[name](ac.currentTime + .02 + (delay || 0));
+  }
+  function tapSfx(name, delay) { if (!soundOn || document.hidden) return; wake(function () { sfx(name, delay); }); }
+  function showSound() { $('snd').setAttribute('aria-pressed', soundOn ? 'true' : 'false'); }
+  $('snd').addEventListener('click', function () {
+    soundOn = !soundOn; showSound();
+    try { localStorage.setItem(SKEY, soundOn ? 'on' : 'off'); } catch (e) {}
+    if (soundOn) tapSfx('blip'); else hush();
+  });
+  window.addEventListener('storage', function (e) { if (e.key === SKEY) { soundOn = e.newValue !== 'off'; showSound(); if (!soundOn) hush(); } });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hush(); });
+  showSound();
+  // A gentle warning once each time a need first runs low (and at most once a minute), never repeated while it stays low.
+  var need = null, warnedAt = -1e9, grown = null;
+  function needOf() { return p.asleep ? 'asleep' : p.food < 25 ? 'hungry' : p.joy < 25 ? 'bored' : p.energy < 25 ? 'sleepy' : ''; }
+  function cues(delay) {
+    var n = needOf(), s = stage();
+    if (need !== null && n !== need && /hungry|bored|sleepy/.test(n) && performance.now() - warnedAt > 60000) { warnedAt = performance.now(); sfx('warn', delay || 0); }
+    if (grown !== null && s !== grown) sfx('grow', delay || 0);
+    need = n; grown = s;
+  }
   function ui() {
     [['mFood', p.food], ['mJoy', p.joy], ['mEnergy', p.energy]].forEach(function (m) { $(m[0]).style.width = m[1] + '%'; $(m[0]).parentNode.setAttribute('aria-valuenow', Math.round(m[1])); });
     var d = Math.floor((Date.now() - p.born) / (24 * HOUR)); $('age').textContent = stage().toUpperCase() + ' · DAY ' + (d + 1);
     $('sleepIcon').textContent = p.asleep ? '☀️' : '💤'; $('sleepText').textContent = p.asleep ? 'Wake' : 'Sleep';
+    cues(.5);
     var m = mood(); if (!anim) $('say').textContent = p.asleep ? 'Shh… sleeping.' : p.food < 25 ? 'I’m hungry!' : p.joy < 25 ? 'Play with me?' : p.energy < 25 ? 'So sleepy…' : m === 'happy' ? '♥' : '';
   }
-  function act(kind, fn, text) { if (p.asleep && kind !== 'sleep') { $('say').textContent = 'Zzz… (it’s asleep)'; return; } fn(); anim = kind === 'sleep' ? null : kind; animT = 0; save(); ui(); $('say').textContent = text; if (navigator.vibrate) navigator.vibrate(20); }
-  $('feed').addEventListener('click', function () { act('feed', function () { tickTo(Date.now()); p.food = clamp(p.food + 30); p.energy = clamp(p.energy + 5); }, p.food > 90 ? 'Too full!' : 'Nom nom!'); });
-  $('play').addEventListener('click', function () { act('play', function () { tickTo(Date.now()); p.joy = clamp(p.joy + 25); p.energy = clamp(p.energy - 10); p.food = clamp(p.food - 5); }, 'Wheee!'); });
-  $('sleep').addEventListener('click', function () { act('sleep', function () { tickTo(Date.now()); p.asleep = !p.asleep; }, p.asleep ? 'Good morning!' : 'Night night…'); });
+  function act(kind, fn, text, sound) {
+    if (p.asleep && kind !== 'sleep') { $('say').textContent = 'Zzz… (it’s asleep)'; tapSfx('shh'); return; }
+    var was = mood(); fn(); anim = kind === 'sleep' ? null : kind; animT = 0; save();
+    var cheer = was !== 'happy' && mood() === 'happy';
+    if (soundOn && !document.hidden) wake(function () { sfx(sound); if (cheer) sfx('chirp', .45); });
+    ui(); $('say').textContent = text; if (navigator.vibrate) navigator.vibrate(20);
+  }
+  $('feed').addEventListener('click', function () { act('feed', function () { tickTo(Date.now()); p.food = clamp(p.food + 30); p.energy = clamp(p.energy + 5); }, p.food > 90 ? 'Too full!' : 'Nom nom!', p.food > 90 ? 'full' : 'feed'); });
+  $('play').addEventListener('click', function () { act('play', function () { tickTo(Date.now()); p.joy = clamp(p.joy + 25); p.energy = clamp(p.energy - 10); p.food = clamp(p.food - 5); }, 'Wheee!', 'play'); });
+  $('sleep').addEventListener('click', function () { act('sleep', function () { tickTo(Date.now()); p.asleep = !p.asleep; }, p.asleep ? 'Good morning!' : 'Night night…', p.asleep ? 'wake' : 'sleep'); });
   // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
   // and keep the focused field in view inside it.
   function fitViewport() {
@@ -175,12 +272,12 @@
     function fin() { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); $('name').focus(); }
     dlg.classList.add('closing'); dlg.addEventListener('animationend', fin, { once: true }); setTimeout(fin, 220);
   }
-  $('name').addEventListener('click', function () { if (dlg.open) return; field.value = p.name; err.hidden = true; dlg.showModal(); fitViewport(); field.focus(); field.select(); });
+  $('name').addEventListener('click', function () { if (dlg.open) return; tapSfx('blip'); field.value = p.name; err.hidden = true; dlg.showModal(); fitViewport(); field.focus(); field.select(); });
   $('dlgF').addEventListener('submit', function (e) {
     e.preventDefault();
     var n = field.value.trim();
     if (!n) { err.hidden = false; field.focus(); return; }
-    p.name = n.slice(0, 10).toUpperCase(); showName(); save(); closeDlg();
+    p.name = n.slice(0, 10).toUpperCase(); showName(); save(); tapSfx('blip'); closeDlg();
   });
   field.addEventListener('input', function () { err.hidden = true; });
   $('dlgC').addEventListener('click', closeDlg);

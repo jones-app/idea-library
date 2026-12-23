@@ -92,6 +92,10 @@
   .flag svg { display: none; }
   .flag[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .flag[aria-pressed="true"] svg { display: block; }
+  /* One reserved line under the flag chips: what the flag just toggled does. */
+  .hint { min-height: 18px; font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur) var(--ease-out); }
+  .hint b { font: 600 13px var(--mono); color: var(--fg); }
+  .hint.out { opacity: 0; transition: opacity 150ms var(--ease-in); }
   .err { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--danger); margin-top: 2px; }
   .err svg { margin-top: 1px; }
 
@@ -138,9 +142,19 @@
   .tip { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
   .cheat { font-size: 13px; color: var(--muted); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; align-items: center; }
   .cheat > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .cheat button.tok { font: 600 14px var(--mono); color: var(--accent); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; min-height: 36px; min-width: 36px; padding: 0 8px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
-  .cheat button.tok:active { transform: scale(.97); }
-  .cheat button.tok[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #cheatDlg button.tok { font: 600 14px var(--mono); color: var(--accent); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; min-height: 36px; min-width: 36px; padding: 0 8px; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  #cheatDlg button.tok:active { transform: scale(.97); }
+  #cheatDlg button.tok[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  /* Flags in the cheat sheet: one row each with what it does; the one just toggled is lit. */
+  .flagHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 18px 0 6px; font-size: 13px; color: var(--muted); }
+  .flagHead h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+  .flagList { display: grid; gap: 2px; }
+  .frow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; margin: 0 -8px; border-radius: 10px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+  .frow .fdesc { min-width: 0; overflow-wrap: anywhere; }
+  .frow .fdesc b { font-weight: 600; color: var(--fg); }
+  .frow .on { font-size: 12px; font-weight: 600; color: var(--accent); visibility: hidden; }
+  .frow.is-on .on { visibility: visible; }
+  .frow.lit { background: var(--hl1); color: var(--fg); }
 
   /* Toast */
   .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
@@ -163,7 +177,7 @@
   @media (prefers-reduced-motion: reduce) {
     dialog[open], #cheatDlg[open], .toast { animation-name: fade !important; }
     dialog.closing, #cheatDlg.closing, .toast.closing { animation-name: fade-out !important; }
-    .btn:active, .chip:active, .quiet:active, .cheat button.tok:active { transform: none; }
+    .btn:active, .chip:active, .quiet:active, #cheatDlg button.tok:active { transform: none; }
   }
 </style>
 </head>
@@ -176,6 +190,7 @@
     <div class="re" id="reBox"><span class="adorn" aria-hidden="true">/</span><input id="pattern" aria-describedby="err" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"><span class="adorn" id="flagsShow" aria-hidden="true">/</span></div>
     <input type="hidden" id="flags">
     <div class="flags" id="flagBox" role="group" aria-label="Flags"></div>
+    <div class="hint out" id="flagHint" aria-live="polite"></div>
     <div class="err" id="err" role="status" aria-live="polite"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden id="errIcon"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 17h.01"/></svg><span id="errMsg"></span></div>
   </div>
   <div class="field">
@@ -197,8 +212,8 @@
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <dialog id="nameDlg" aria-labelledby="nameT"><form id="nameForm" novalidate><h2 id="nameT">Name this pattern</h2><div class="field"><label class="cap" for="nameIn">Name</label><input id="nameIn" class="input" maxlength="40" autocomplete="off" aria-describedby="nameErr"><div class="err" id="nameErr" hidden>Enter a name for the pattern.</div></div><div class="actions"><button type="button" class="btn" id="nameCancel">Cancel</button><button type="submit" class="btn primary">Save pattern</button></div></form></dialog>
 <dialog id="cheatDlg" aria-labelledby="cheatT"><div class="sheetHead"><h2 id="cheatT">Cheat sheet</h2><button type="button" class="quiet" id="cheatClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p class="tip">Tap a piece to put it into the pattern.</p><div class="cheat">
-    <span><code>.</code> any character</span><span><code>\d \w \s</code> digit, word, space</span><span><code>[abc]</code> one of</span><span><code>[^abc]</code> none of</span><span><code>^ $</code> start, end</span><span><code>\b</code> word boundary</span><span><code>* + ?</code> 0+, 1+, 0–1</span><span><code>{2,5}</code> 2 to 5 times</span><span><code>(…)</code> capture group</span><span><code>(?&lt;n&gt;…)</code> named group</span><span><code>(?:…)</code> no capture</span><span><code>a|b</code> either</span><span><code>(?=…)</code> lookahead</span><span><code>*?</code> lazy</span><span><code>g i m s u</code> flags</span>
-  </div></dialog>
+    <span><code>.</code> any character</span><span><code>\d \w \s</code> digit, word, space</span><span><code>[abc]</code> one of</span><span><code>[^abc]</code> none of</span><span><code>^ $</code> start, end</span><span><code>\b</code> word boundary</span><span><code>* + ?</code> 0+, 1+, 0–1</span><span><code>{2,5}</code> 2 to 5 times</span><span><code>(…)</code> capture group</span><span><code>(?&lt;n&gt;…)</code> named group</span><span><code>(?:…)</code> no capture</span><span><code>a|b</code> either</span><span><code>(?=…)</code> lookahead</span><span><code>*?</code> lazy</span>
+  </div><div class="flagHead"><h3 id="flagsT">Flags</h3><span>Tap to turn on or off</span></div><div class="flagList" id="flagList" role="group" aria-labelledby="flagsT"></div></dialog>
 <script>
 (function () {
   // The working draft and each saved pattern live under their own keys.
@@ -210,7 +225,17 @@
     { name: 'Repeated words', p: '\\b(\\w+)\\s+\\1\\b', f: 'gi', t: 'This is is a test of the the doubled word finder.', r: '$1' },
     { name: 'Phone numbers', p: '\\+?\\d[\\d ()-]{7,}\\d', f: 'g', t: 'Call +49 30 1234567 or (555) 010-9999 today.' }
   ];
-  var FLAGS = [['g', 'global'], ['i', 'ignore case'], ['m', 'multiline'], ['s', 'dot matches newline'], ['u', 'unicode'], ['y', 'sticky'], ['d', 'match indices'], ['v', 'unicode sets']];
+  // Letter, chip label, what it does (cheat sheet), and a shorter form for the one-line hint when the full one doesn't fit.
+  var FLAGS = [
+    ['g', 'global', 'global', 'find every match, not just the first', 'every match, not just the first'],
+    ['i', 'ignore case', 'ignore case', 'A matches a', 'A matches a'],
+    ['m', 'multiline', 'multiline', '^ and $ match at each line', '^ and $ match at each line'],
+    ['s', 'dot matches newline', 'dotAll', '. also matches line breaks', '. also matches line breaks'],
+    ['u', 'unicode', 'unicode', 'treat the pattern as code points, enables \\p{…}', 'code points, enables \\p{…}'],
+    ['y', 'sticky', 'sticky', 'match only at lastIndex', 'match only at lastIndex'],
+    ['d', 'match indices', 'indices', 'report where each group starts and ends', 'where each group starts and ends'],
+    ['v', 'unicode sets', 'unicode sets', 'set notation and string properties in classes; cannot be combined with u', 'set notation; not with u']
+  ];
   var $ = function (id) { return document.getElementById(id); };
   var SVGNS = 'http://www.w3.org/2000/svg';
   function icon(d, size) { var s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('width', size || 16); s.setAttribute('height', size || 16); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true'); var p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); s.append(p); return s; }
@@ -230,11 +255,23 @@
     b.addEventListener('click', function () { toggleFlag(x[0]); });
     $('flagBox').append(b);
   });
-  function toggleFlag(f) { var fl = $('flags'); fl.value = fl.value.indexOf(f) >= 0 ? fl.value.split(f).join('') : fl.value + f; run(); }
+  function toggleFlag(f, inSheet) { var fl = $('flags'); fl.value = fl.value.indexOf(f) >= 0 ? fl.value.split(f).join('') : fl.value + f; run(); explain(f, inSheet); }
+  // Say what the flag does as it is toggled: in the sheet its row lights up; from the chips, one line under them for a few seconds.
+  var hintTimer = 0;
+  function explain(f, inSheet) {
+    var x = FLAGS.filter(function (y) { return y[0] === f; })[0], h = $('flagHint');
+    Array.prototype.forEach.call(document.querySelectorAll('#flagList .frow'), function (r) { r.classList.toggle('lit', inSheet && r.dataset.flag === f); });
+    if (inSheet) return;
+    clearTimeout(hintTimer);
+    var put = function (d) { h.textContent = ''; var b = document.createElement('b'); b.textContent = f; h.append(b, ' · ' + x[2] + ': ' + d); };
+    put(x[3]); if (h.scrollWidth > h.clientWidth) put(x[4]);
+    h.classList.remove('out');
+    hintTimer = setTimeout(function () { h.classList.add('out'); }, 4000);
+  }
   function syncFlags() {
     var v = $('flags').value;
     Array.prototype.forEach.call($('flagBox').children, function (b) { b.setAttribute('aria-pressed', String(v.indexOf(b.dataset.flag) >= 0)); });
-    Array.prototype.forEach.call(document.querySelectorAll('#cheatDlg .tok[data-flag]'), function (b) { b.setAttribute('aria-pressed', String(v.indexOf(b.dataset.flag) >= 0)); });
+    Array.prototype.forEach.call(document.querySelectorAll('#cheatDlg .tok[data-flag]'), function (b) { var on = v.indexOf(b.dataset.flag) >= 0; b.setAttribute('aria-pressed', String(on)); b.parentNode.classList.toggle('is-on', on); });
     $('flagsShow').textContent = '/' + v;
   }
 
@@ -386,20 +423,30 @@
   // The cheat sheet's pieces insert themselves into the pattern at the cursor.
   var dlg = $('cheatDlg'), pat = $('pattern'), at = null;
   Array.prototype.forEach.call(dlg.querySelectorAll('.cheat code'), function (code) {
-    var frag = document.createDocumentFragment(), isFlags = /flags\s*$/.test(code.parentNode.textContent);
+    var frag = document.createDocumentFragment();
     code.textContent.split(' ').filter(Boolean).forEach(function (tok) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'tok'; b.textContent = tok;
-      if (isFlags) { b.dataset.flag = tok; b.setAttribute('aria-label', 'Flag ' + tok); } else b.setAttribute('aria-label', 'Insert ' + tok);
+      b.setAttribute('aria-label', 'Insert ' + tok);
       frag.append(b);
     });
     code.replaceWith(frag);
   });
-  $('cheatBtn').addEventListener('click', function () { at = [pat.selectionStart, pat.selectionEnd]; syncFlags(); openDlg(dlg, $('cheatBtn')); });
+  FLAGS.forEach(function (x) {
+    var row = document.createElement('div'); row.className = 'frow'; row.dataset.flag = x[0];
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'tok'; b.textContent = x[0]; b.dataset.flag = x[0];
+    b.setAttribute('aria-label', 'Flag ' + x[0] + ', ' + x[2]); b.setAttribute('aria-describedby', 'fd-' + x[0]);
+    var dsc = document.createElement('span'); dsc.className = 'fdesc'; dsc.id = 'fd-' + x[0];
+    var nm = document.createElement('b'); nm.textContent = x[2]; dsc.append(nm, ': ' + x[3]);
+    var on = document.createElement('span'); on.className = 'on'; on.setAttribute('aria-hidden', 'true'); on.textContent = 'On';
+    row.append(b, dsc, on); $('flagList').append(row);
+  });
+  $('cheatBtn').addEventListener('click', function () { at = [pat.selectionStart, pat.selectionEnd]; syncFlags(); explain('', true); openDlg(dlg, $('cheatBtn')); });
   $('cheatClose').addEventListener('click', function () { closeDlg(dlg); });
   dlg.addEventListener('click', function (e) {
-    var b = e.target.closest('button.tok'); if (!b) return;
+    // A flag's whole row toggles it, not only its letter.
+    var row = e.target.closest('.frow'), b = e.target.closest('button.tok') || (row && row.querySelector('button.tok')); if (!b) return;
     // Flag letters switch the flag on or off; other pieces go in at the cursor, with … left as the place to type.
-    if (b.dataset.flag) { toggleFlag(b.dataset.flag); return; }
+    if (b.dataset.flag) { toggleFlag(b.dataset.flag, true); return; }
     var tok = b.textContent, hole = tok.indexOf('…'), a = at || [pat.value.length, pat.value.length];
     pat.setRangeText(tok.replace('…', ''), a[0], a[1], 'end'); if (hole >= 0) { var c = a[0] + hole; pat.setSelectionRange(c, c); }
     at = [pat.selectionStart, pat.selectionEnd]; pat.dispatchEvent(new Event('input', { bubbles: true })); closeDlg(dlg, pat);
