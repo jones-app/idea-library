@@ -104,24 +104,80 @@
     d.querySelector('button').addEventListener('click', function () { location.reload(); });
     document.body.append(d); return;
   }
-  var renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; document.body.prepend(renderer.domElement);
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setClearColor(0, 0); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.prepend(renderer.domElement);
   var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .1, 200);
+  // Looks only: textures drawn once to canvases with their own seeded noise (Math.random stays the physics' own).
+  var seed = 7; function rnd() { seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function cnv(w, h, draw) { var c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
+  // Key light with soft shadows over the table and a sky/ground fill.
   var hemi = new THREE.HemisphereLight(0xffffff, 0x445566, .7); scene.add(hemi);
-  var sun = new THREE.DirectionalLight(0xffffff, .8); sun.position.set(8, 16, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); ['left', 'bottom'].forEach(function (k) { sun.shadow.camera[k] = -12; }); ['right', 'top'].forEach(function (k) { sun.shadow.camera[k] = 12; }); scene.add(sun);
-  var floorMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: .9 }), floor = new THREE.Mesh(new THREE.BoxGeometry(20, .5, 20), floorMat); floor.position.y = -.25; floor.receiveShadow = true; scene.add(floor);
-  var grid = new THREE.GridHelper(20, 20, 0x999999, 0xbbbbbb); grid.position.y = .01; grid.material.opacity = .35; grid.material.transparent = true; scene.add(grid);
+  var sun = new THREE.DirectionalLight(0xfff3e2, .8); sun.position.set(8, 16, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 2; sun.shadow.bias = -.002; sun.shadow.normalBias = .03;
+  ['left', 'bottom'].forEach(function (k) { sun.shadow.camera[k] = -11.5; }); ['right', 'top'].forEach(function (k) { sun.shadow.camera[k] = 11.5; }); sun.shadow.camera.near = 4; sun.shadow.camera.far = 40; scene.add(sun);
+  // The table: one soft, unrepeated mottle with a vignette toward the rim; tinted by the --floor token.
+  // Smooth value noise in two octaves, written straight to pixels (canvas gradients dither into fine lines).
+  function lattice(n) { var a = []; for (var i = 0; i < (n + 1) * (n + 1); i++) a.push(rnd()); return function (x, y) { x *= n; y *= n; var i = Math.min(n - 1, x | 0), j = Math.min(n - 1, y | 0), u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); var r = j * (n + 1) + i, a0 = a[r] + (a[r + 1] - a[r]) * u, a1 = a[r + n + 1] + (a[r + n + 2] - a[r + n + 1]) * u; return a0 + (a1 - a0) * v; }; }
+  var floorTex = new THREE.CanvasTexture(cnv(128, 128, function (g, w, h) {
+    var n1 = lattice(5), n2 = lattice(13), d = g.createImageData(w, h), p = d.data;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var u = x / w, v = y / h, e = Math.max(Math.abs(u - .5), Math.abs(v - .5)) * 2, r = Math.hypot(u - .5, v - .5) * 2, vig = Math.max(0, Math.min(1, (Math.max(e, r * .85) - .55) / .5));
+      var k = 255 * (.97 - .09 * n1(u, v) - .05 * n2(u, v) - .2 * vig * vig), o = (y * w + x) * 4; p[o] = k * .985; p[o + 1] = k; p[o + 2] = k * 1.01; p[o + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+  }));
+  floorTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  // The plain box under the table stays the (hidden) target for taps; the visible table is drawn below with the shared material.
+  var floor = new THREE.Mesh(new THREE.BoxGeometry(20, .5, 20)); floor.position.y = -.25; floor.visible = false; scene.add(floor);
+  // The backdrop is a soft CSS gradient from the --bg token behind the transparent canvas (no extra pass).
+  // Boxes with slightly rounded edges (the collision shape stays the plain box): a segmented box whose
+  // corners are pushed onto spheres. Shared by every body of that kind.
+  function rbox(w, h, d, r, k) {
+    var n = 2 * k + 1, g = new THREE.BoxGeometry(1, 1, 1, n, n, n), p = g.attributes.position, nm = g.attributes.normal, hs = [w / 2, h / 2, d / 2], v = [0, 0, 0], c = [0, 0, 0], q = [0, 0, 0];
+    for (var i = 0; i < p.count; i++) {
+      v[0] = p.getX(i); v[1] = p.getY(i); v[2] = p.getZ(i); var len = 0;
+      for (var a = 0; a < 3; a++) { var j = Math.round((v[a] + .5) * n), lo = j <= k, t = lo ? (k - j) / k : (j - k - 1) / k, s = (hs[a] - r + r * Math.tan(Math.PI / 4 * t)) * (lo ? -1 : 1); c[a] = Math.max(r - hs[a], Math.min(hs[a] - r, s)); q[a] = s - c[a]; len += q[a] * q[a]; }
+      len = Math.sqrt(len); p.setXYZ(i, c[0] + q[0] / len * r, c[1] + q[1] / len * r, c[2] + q[2] / len * r); nm.setXYZ(i, q[0] / len, q[1] / len, q[2] / len);
+    }
+    return g;
+  }
+  // Painted-wood grain for the tower bricks and the table rim, light enough to keep their colours.
+  var grain = new THREE.CanvasTexture(cnv(128, 128, function (g, w, h) {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 26; i++) { var y = rnd() * h, amp = 1 + rnd() * 2.5, f = .01 + rnd() * .02, ph = rnd() * 7; g.strokeStyle = 'rgba(110,80,50,' + (.05 + rnd() * .09) + ')'; g.lineWidth = .5 + rnd() * 1; g.beginPath(); for (var x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * f + ph) * amp); g.stroke(); }
+  }));
+  // Glossy toy plastic, painted wood and the table share one kind of material (one shader program): each has a
+  // small map and its own shine, and every colour rides on the instance.
+  var white = new THREE.CanvasTexture(cnv(4, 4, function (g) { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); }));
+  var toyMat = new THREE.MeshPhongMaterial({ map: white, shininess: 45, specular: 0x262626 });
+  var woodMat = new THREE.MeshPhongMaterial({ map: grain, shininess: 14, specular: 0x161616 });
+  var floorMat = new THREE.MeshPhongMaterial({ map: floorTex, shininess: 4, specular: 0x080808 });
+  function inst(geo, mat, n) { var m = new THREE.InstancedMesh(geo, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; scene.add(m); return m; }
+  // 0 box, 1 ball (unit sphere, scaled to its radius), 2 brick.
+  var KINDS = [inst(rbox(.9, .9, .9, .09, 1), toyMat, MAX), inst(new THREE.SphereGeometry(1, 28, 18), toyMat, MAX), inst(rbox(1.2, .5, .6, .06, 1), woodMat, MAX)];
+  // Shadows come from coarse twins that sit just inside each shape (plain boxes, a low sphere), so the shapes
+  // don't shadow themselves and the shadow pass stays cheap with a full table. Twins draw nothing in the main pass.
+  function hideTwin() { this.count = 0; }
+  var TWINS = [inst(new THREE.BoxGeometry(.86, .86, .86), toyMat, MAX), inst(new THREE.SphereGeometry(1, 14, 9), toyMat, MAX), inst(new THREE.BoxGeometry(1.16, .46, .56), toyMat, MAX)]; TWINS.forEach(function (t, i) { t.receiveShadow = KINDS[i].castShadow = false; t.onBeforeRender = hideTwin; });
+  // The rim around the table, where the invisible walls are.
+  var rimMesh = inst(rbox(20.8, .8, .4, .1, 2), woodMat, 4), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), C = new THREE.Color();
+  [[0, 10.2, 0], [0, -10.2, 0], [10.2, 0, 1], [-10.2, 0, 1]].forEach(function (w, i) { Q.setFromAxisAngle(V.set(0, 1, 0), w[2] * Math.PI / 2); M4.compose(V.set(w[0], -.05, w[1]), Q, S); rimMesh.setMatrixAt(i, M4); }); rimMesh.count = 4;
+  var table = inst(floor.geometry, floorMat, 1); table.castShadow = false; table.setMatrixAt(0, floor.matrix.compose(floor.position, floor.quaternion, floor.scale)); table.count = 1;
+  // Contact shadows: a soft dark spot under each body that fades and spreads as it lifts off the table.
+  var blobMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cnv(64, 64, function (g) { var gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(.45, '#999'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); })), transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  var blobs = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat, MAX); blobs.castShadow = blobs.receiveShadow = false; blobs.renderOrder = 1;
+  var look = { blob: .5 };
   var world = new CANNON.World(); world.gravity.set(0, st.moon ? -1.6 : -9.82, 0); world.broadphase = new CANNON.NaiveBroadphase(); world.solver.iterations = 10; world.allowSleep = true;
   var ground = new CANNON.Body({ mass: 0 }); ground.addShape(new CANNON.Plane()); ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(ground);
   // Invisible walls keep things on the table.
   [[10, 0, 0, -Math.PI / 2], [-10, 0, 0, Math.PI / 2], [0, 0, 10, Math.PI], [0, 0, -10, 0]].forEach(function (w) { var b = new CANNON.Body({ mass: 0 }); b.addShape(new CANNON.Plane()); b.position.set(w[0], 0, w[2]); b.quaternion.setFromEuler(0, w[3], 0); world.addBody(b); });
   var things = [], PAL = [0xff6b6b, 0x4dabf7, 0xfcc419, 0x69db7c, 0xb197fc, 0xff922b];
   function add(shape, x, y, z, color) {
-    if (things.length >= MAX) { var old = things.shift(); world.remove(old.b); scene.remove(old.m); }
-    var body, mesh, col = color != null ? color : PAL[Math.floor(Math.random() * PAL.length)], mat = new THREE.MeshStandardMaterial({ color: col, roughness: .5 });
-    if (shape === 'ball') { var r = .5 + Math.random() * .3; body = new CANNON.Body({ mass: 1 }); body.addShape(new CANNON.Sphere(r)); mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat); }
-    else { var s = shape === 'brick' ? [1.2, .5, .6] : [.9, .9, .9]; body = new CANNON.Body({ mass: 1 }); body.addShape(new CANNON.Box(new CANNON.Vec3(s[0] / 2, s[1] / 2, s[2] / 2))); mesh = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[1], s[2]), mat); }
+    if (things.length >= MAX) { var old = things.shift(); world.remove(old.b); }
+    // Each body is drawn as one instance of its kind (k), in its colour (c), at its size (s).
+    var body, mesh, col = color != null ? color : PAL[Math.floor(Math.random() * PAL.length)];
+    if (shape === 'ball') { var r = .5 + Math.random() * .3; body = new CANNON.Body({ mass: 1 }); body.addShape(new CANNON.Sphere(r)); mesh = { k: 1, s: r, f: r * 1.9, h: r }; }
+    else { var s = shape === 'brick' ? [1.2, .5, .6] : [.9, .9, .9]; body = new CANNON.Body({ mass: 1 }); body.addShape(new CANNON.Box(new CANNON.Vec3(s[0] / 2, s[1] / 2, s[2] / 2))); mesh = shape === 'brick' ? { k: 2, s: 1, f: 1.35, h: .25 } : { k: 0, s: 1, f: 1.3, h: .45 }; }
     body.position.set(x, y, z); if (shape !== 'brick') body.quaternion.setFromEuler(Math.random(), Math.random(), Math.random()); body.linearDamping = .05; body.angularDamping = .1; body.sleepSpeedLimit = .2;
-    mesh.castShadow = true; mesh.receiveShadow = true; world.addBody(body); scene.add(mesh); things.push({ b: body, m: mesh });
+    mesh.c = new THREE.Color(col); world.addBody(body); things.push({ b: body, m: mesh });
   }
   function tower(x, z) { for (var lvl = 0; lvl < 8; lvl++) for (var i = 0; i < 3; i++) { var rot = lvl % 2; add('brick', x + (rot ? (i - 1) * .62 : 0), .25 + lvl * .51, z + (rot ? 0 : (i - 1) * .62), lvl % 2 ? 0xe8d5b7 : 0xc9a27e); if (rot) things[things.length - 1].b.quaternion.setFromEuler(0, Math.PI / 2, 0); } }
   // Orbit camera controlled by dragging.
@@ -138,7 +194,7 @@
     if (st.shape === 'tower') tower(p.x, p.z); else add(st.shape, p.x, 8, p.z); if (navigator.vibrate) navigator.vibrate(8); });
   // The starting scene: a tower to knock down and a few shapes beside it. Reset brings it back; Clear empties the table.
   function start() { tower(0, 0); for (var i = 0; i < 4; i++) add(i % 2 ? 'ball' : 'box', -4 + i * 2.5, 3 + i, 3); }
-  function clear() { things.forEach(function (t) { world.remove(t.b); scene.remove(t.m); t.m.geometry.dispose(); t.m.material.dispose(); }); things = []; }
+  function clear() { things.forEach(function (t) { world.remove(t.b); }); things = []; }
   // Paused, the world stands still but you can still spin the view and drop shapes that wait in the air.
   // With reduced motion the starting scene is settled out of sight and shown paused, so nothing moves until you press play.
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -163,11 +219,32 @@
   document.getElementById('bomb').addEventListener('click', function () { things.forEach(function (t) { var p = t.b.position, d = Math.max(1, Math.hypot(p.x, p.z)); t.b.wakeUp(); t.b.applyImpulse(new CANNON.Vec3(p.x / d * 8 / d * 3, 6 + Math.random() * 3, p.z / d * 8 / d * 3), p); }); if (navigator.vibrate) navigator.vibrate(60); });
   document.getElementById('clear').addEventListener('click', clear);
   // The sky and the table follow the page tokens, so they match light and dark.
-  function theme() { var cs = getComputedStyle(document.documentElement), m = document.documentElement.getAttribute('data-relic-color-scheme'), dk = m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; scene.background = new THREE.Color(cs.getPropertyValue('--bg').trim() || (dk ? '#0b0e14' : '#eef1f5')); floorMat.color.set(cs.getPropertyValue('--floor').trim() || (dk ? '#1c2230' : '#dfe4ea')); hemi.intensity = dk ? .45 : .7; }
+  function theme() {
+    var cs = getComputedStyle(document.documentElement), m = document.documentElement.getAttribute('data-relic-color-scheme'), dk = m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    var bg = new THREE.Color(cs.getPropertyValue('--bg').trim() || (dk ? '#0b0e14' : '#eef1f5')), top = bg.clone().lerp(new THREE.Color(dk ? 0x26324a : 0xffffff), dk ? .55 : .7), low = bg.clone().lerp(new THREE.Color(dk ? 0x000000 : 0x8592a6), dk ? .35 : .22);
+    renderer.domElement.style.background = 'linear-gradient(#' + top.getHexString() + ', #' + bg.getHexString() + ' 55%, #' + low.getHexString() + ')';
+    table.setColorAt(0, C.set(cs.getPropertyValue('--floor').trim() || (dk ? '#1c2230' : '#dfe4ea')).multiplyScalar(dk ? 1 : .88)); table.instanceColor.needsUpdate = true;
+    hemi.intensity = dk ? .46 : .55; hemi.groundColor.set(dk ? 0x2a3242 : 0x445566); sun.intensity = dk ? .92 : .8;
+    look.blob = dk ? .55 : .5;
+    C.set(dk ? 0x6e5440 : 0xb58a62); for (var i = 0; i < 4; i++) rimMesh.setColorAt(i, C); rimMesh.instanceColor.needsUpdate = true;
+  }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme); addEventListener('reliccolorschemechange', theme); new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme'] });
   // The world only steps while the page is visible, so nothing happens behind your back.
   var last = performance.now();
-  function frame(t) { var dt = Math.min(.033, (t - last) / 1000); last = t; if (!paused && !document.hidden) world.step(1 / 60, dt, 3); things.forEach(function (o) { o.m.position.copy(o.b.position); o.m.quaternion.copy(o.b.quaternion); }); renderer.render(scene, camera); requestAnimationFrame(frame); }
+  var cnt = [0, 0, 0];
+  function draw() {
+    cnt[0] = cnt[1] = cnt[2] = 0; var nb = 0;
+    for (var i = 0; i < things.length; i++) {
+      var o = things[i], b = o.b, d = o.m, im = KINDS[d.k], n = cnt[d.k]++, p = b.position, h = Math.max(0, p.y - d.h);
+      Q.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w); M4.compose(p, Q, S.set(d.s, d.s, d.s)); im.setMatrixAt(n, M4); TWINS[d.k].setMatrixAt(n, M4); im.setColorAt(n, d.c);
+      // Contact shadow: strongest touching the table, gone by about three units up.
+      var sc = d.f * (1 + h * .35), k = look.blob * Math.max(0, 1 - h / 3);
+      if (k > .01) { Q.identity(); M4.compose(V.set(p.x, .004, p.z), Q, S.set(sc, 1, sc)); blobs.setMatrixAt(nb, M4); blobs.setColorAt(nb++, C.setRGB(k, k, k)); }
+    }
+    for (var j = 0; j < 3; j++) { KINDS[j].count = TWINS[j].count = cnt[j]; KINDS[j].instanceMatrix.needsUpdate = KINDS[j].instanceColor.needsUpdate = TWINS[j].instanceMatrix.needsUpdate = true; }
+    blobs.count = nb; blobs.instanceMatrix.needsUpdate = blobs.instanceColor.needsUpdate = true;
+  }
+  function frame(t) { var dt = Math.min(.033, (t - last) / 1000); last = t; if (!paused && !document.hidden) world.step(1 / 60, dt, 3); draw(); renderer.render(scene, camera); requestAnimationFrame(frame); }
   document.addEventListener('visibilitychange', function () { last = performance.now(); });
   addEventListener('resize', resize); theme(); resize(); paint(); start(); if (reduce) { settle(); setPaused(true, STILL); } requestAnimationFrame(frame);
 })();
