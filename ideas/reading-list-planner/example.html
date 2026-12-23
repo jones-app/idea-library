@@ -98,12 +98,18 @@
   .btn.in-card { background: var(--bg); }
   .btn.danger { background: var(--danger); border-color: transparent; color: var(--on-danger); }
   .btn.quiet { justify-self: center; background: none; border-color: transparent; color: var(--muted); font-weight: 400; font-size: 13px; }
-  form.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
-  form.add .f:first-child { grid-column: 1 / -1; }
-  form.add .note { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted); }
-  form.add .note.err { color: var(--danger); }
-  /* The task has its own row; kind, hours (or the due date) and Add share the next. On a phone Add spans a row of its own. */
-  @media (max-width: 480px) { form.add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } form.add .btn { grid-column: 1 / -1; height: 48px; } }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .icon { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); transition: transform var(--dur-fast) var(--ease-out); }
+  .icon:active { transform: scale(.97); }
+  /* Adding a task: a dialog opened by the + in the header. It is centred in the part of the screen the keyboard leaves
+     free: the script sets --vv-top, --vv-bottom and --vv-h from visualViewport while it is open. */
+  dialog.add-dlg { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); }
+  .add-dlg .dh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -10px -10px 12px 0; }
+  .add-dlg .close { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); }
+  .add-dlg .db { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; align-items: start; }
+  .add-dlg .db > :first-child { grid-column: 1 / -1; }
+  .add-dlg .fw { display: grid; gap: 4px; min-width: 0; }
+  .add-dlg p.err { margin: 0; font-size: 13px; color: var(--danger); }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
   /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
@@ -143,20 +149,24 @@
     dialog.ask, .toast, .task.enter { animation-name: fade !important; }
     dialog.ask.closing, .toast.closing { animation-name: fade-out !important; }
     .task.ticked .box::after { animation: none; }
-    .task .x:active, .btn:active { transform: none; }
+    .task .x:active, .btn:active, .icon:active { transform: none; }
     .bar i { transition: none; }
   }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>📚 Study planner</h1></header>
+  <header><h1>📚 Study planner</h1><button class="icon" type="button" id="addBtn" aria-label="Add a task" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header>
   <section class="head"><label class="f">Course<input id="course" maxlength="60" autocomplete="off"></label><div class="two"><label class="f">Start<input type="date" id="start"></label><label class="f">Exam / deadline<input type="date" id="end"></label></div><div class="bar" id="bar" role="img"><div class="track"><i></i></div><b></b></div><div class="sum" id="sum"></div></section>
   <div id="weeks"></div>
-  <form class="add" id="add" novalidate><label class="f">New task<input id="aName" placeholder="Reading or assignment" maxlength="80" autocomplete="off" enterkeyhint="done"></label><label class="f">Kind<select id="aKind"><option value="read">📖 Reading</option><option value="write">✍️ Writing</option><option value="due">📌 Deadline</option></select></label><label class="f" id="aHoursF">Hours<input id="aHours" type="number" min="0.5" max="40" step="0.5" placeholder="1" inputmode="decimal"></label><label class="f" id="aDueF" hidden>Due date<input id="aDue" type="date"></label><button class="btn primary" type="submit">Add task</button><p class="note" id="aNote" role="status" hidden></p></form>
   <p class="muted">Tasks are spread evenly across the weeks you have left, in order. Pinned (📌) deadlines stay in their own week. Unticked work from past weeks rolls forward.</p>
   <button class="btn quiet" type="button" id="noSamples" hidden>Remove sample tasks</button>
 </main>
+<dialog class="ask add-dlg" id="addDlg" aria-labelledby="addTitle"><form id="add" novalidate>
+  <div class="dh"><h2 id="addTitle">Add a task</h2><button class="close" type="button" id="addClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db"><div class="fw"><label class="f">Task<input id="aName" placeholder="Reading or assignment" maxlength="80" autocomplete="off" enterkeyhint="done" aria-describedby="aNameErr"></label><p class="err" id="aNameErr" role="alert" hidden></p></div><label class="f">Kind<select id="aKind"><option value="read">📖 Reading</option><option value="write">✍️ Writing</option><option value="due">📌 Deadline</option></select></label><label class="f" id="aHoursF">Hours<input id="aHours" type="number" min="0.5" max="40" step="0.5" placeholder="1" inputmode="decimal" enterkeyhint="done"></label><div class="fw" id="aDueF" hidden><label class="f">Due date<input id="aDue" type="date" aria-describedby="aDueErr"></label><p class="err" id="aDueErr" role="alert" hidden></p></div></div>
+  <div class="ask-row"><button class="btn in-card" type="button" id="addCancel">Cancel</button><button class="btn primary" type="submit">Add task</button></div>
+</form></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 (function () {
@@ -246,7 +256,7 @@
     if (!p.list.length) {
       var em0 = document.createElement('div'), l1 = document.createElement('p'), l2 = document.createElement('p'), go = document.createElement('button'); em0.className = 'empty';
       l1.textContent = 'No tasks yet'; l2.className = 'muted'; l2.textContent = 'Add a reading, an assignment or a deadline, and it is spread across your weeks.';
-      go.type = 'button'; go.className = 'btn'; go.textContent = 'Add the first task'; go.addEventListener('click', function () { $('aName').focus(); });
+      go.type = 'button'; go.className = 'btn'; go.textContent = 'Add the first task'; go.addEventListener('click', openAdd);
       em0.append(l1, l2, go); box.append(em0); return p;
     }
     p.weeks.forEach(function (w) {
@@ -284,18 +294,61 @@
   // A due date is picked in the form itself (prompt() is blocked in embedded browsers, so adding one did nothing).
   // A due date replaces the hours: it has no reading time of its own.
   function syncKind() { var isDue = $('aKind').value === 'due'; $('aHoursF').hidden = isDue; $('aDueF').hidden = !isDue; if (isDue && !$('aDue').value) $('aDue').value = set.end; }
-  function note(text, err) { var n = $('aNote'); n.textContent = text; n.hidden = !text; n.classList.toggle('err', !!err); n.setAttribute('role', err ? 'alert' : 'status'); }
-  $('aKind').addEventListener('change', syncKind);
-  $('aName').addEventListener('input', function () { if ($('aNote').classList.contains('err')) note(''); });
+  // A problem with the new task is written under the field it concerns; note('') clears both lines.
+  function note(text, field) {
+    [['aName', 'aNameErr'], ['aDue', 'aDueErr']].forEach(function (x) { var on = !!text && field === x[0], n = $(x[1]); n.textContent = on ? text : ''; n.hidden = !on; if (on) $(x[0]).setAttribute('aria-invalid', 'true'); else $(x[0]).removeAttribute('aria-invalid'); });
+  }
+  $('aKind').addEventListener('change', function () { syncKind(); if (!$('aDueErr').hidden) note(''); });
+  $('aName').addEventListener('input', function () { if (!$('aNameErr').hidden) note(''); });
+  $('aDue').addEventListener('input', function () { if (!$('aDueErr').hidden) note(''); });
+  // The add dialog. It sits centred in the visible part of the screen; when a phone's keyboard shrinks the visual
+  // viewport, the dialog moves up with it so the fields and buttons stay above the keyboard.
+  var dlg = $('addDlg'), opener = null, shutting = false, ours = false, vv = window.visualViewport;
+  // Focus goes back to the button that opened the dialog, or to the + when that button is gone (the empty state's).
+  function refocus() { (opener && opener.isConnected && opener !== document.body ? opener : $('addBtn')).focus({ preventScroll: true }); }
+  function fit() {
+    if (!vv || !dlg.open) return;
+    var full = document.documentElement.clientHeight, top = Math.max(0, vv.offsetTop), h = Math.min(vv.height, full - top);
+    dlg.style.setProperty('--vv-top', top + 'px'); dlg.style.setProperty('--vv-bottom', Math.max(0, full - top - h) + 'px'); dlg.style.setProperty('--vv-h', h + 'px');
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  function openAdd() {
+    if (dlg.open) return;
+    opener = document.activeElement; shutting = false; dlg.classList.remove('closing'); note(''); syncKind();
+    dlg.showModal(); fit(); $('aName').focus();
+  }
+  function closeAdd() {
+    if (!dlg.open || shutting) return; shutting = true;
+    var done = false, fin = function () {
+      if (done) return; done = true; dlg.classList.remove('closing'); if (dlg.open) { ours = true; dlg.close(); } shutting = false;
+      ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { dlg.style.removeProperty(p); });
+      refocus();
+    };
+    dlg.classList.add('closing'); dlg.addEventListener('animationend', function (e) { if (e.target === dlg) fin(); }, { once: true }); setTimeout(fin, 340);
+  }
+  $('addBtn').addEventListener('click', openAdd);
+  $('addClose').addEventListener('click', function () { closeAdd(); });
+  $('addCancel').addEventListener('click', function () { closeAdd(); });
+  dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeAdd(); });
+  // Closed some other way (a browser that closes on a second Escape): focus still goes back.
+  dlg.addEventListener('close', function () { if (ours) { ours = false; return; } shutting = false; dlg.classList.remove('closing'); refocus(); });
+  // A tap on the backdrop cancels; a tap on the dialog's own padding does not.
+  dlg.addEventListener('click', function (e) {
+    if (e.target !== dlg) return; var r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeAdd();
+  });
   $('add').addEventListener('submit', function (e) {
     e.preventDefault(); var list = tasks(), name = $('aName').value.trim();
-    if (!name) { note('Give the task a name.', true); $('aName').focus(); return; }
-    if (list.length >= 150) { note('150 tasks is the most this plan holds. Remove one first.', true); return; }
-    var kind = $('aKind').value, due = kind === 'due' ? $('aDue').value : null; if (kind === 'due' && !/^\d{4}-\d{2}-\d{2}$/.test(due)) { note('Pick the date it is due.', true); $('aDue').focus(); return; }
+    if (!name) { note('Give the task a name.', 'aName'); $('aName').focus(); return; }
+    if (list.length >= 150) { note('150 tasks is the most this plan holds. Remove one first.', 'aName'); return; }
+    var kind = $('aKind').value, due = kind === 'due' ? $('aDue').value : null; if (kind === 'due' && !/^\d{4}-\d{2}-\d{2}$/.test(due)) { note('Pick the date it is due.', 'aDue'); $('aDue').focus(); return; }
     var k = TASK + Date.now().toString(36);
     write(k, { name: name, hours: kind === 'due' ? 0 : +$('aHours').value || 1, kind: kind, done: false, o: list.length ? list[list.length - 1].o + 1 : 0, due: due }); e.target.reset(); syncKind();
+    closeAdd();
     var p = render({ enter: k }), wk = p.weeks.filter(function (w) { return w.items.some(function (t) { return t.k === k; }); })[0];
-    note(wk ? 'Added to ' + (+wk.mon === +p.thisMon ? 'this week.' : 'the week of ' + short(wk.mon) + '.') : '');
+    toast(wk ? 'Added to ' + (+wk.mon === +p.thisMon ? 'this week' : 'the week of ' + short(wk.mon)) : 'Task added');
+    // The new row may be below the fold: bring it into view so its arrival is seen.
+    var row = document.querySelector('.task.enter'); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest', behavior: reduce && reduce.matches ? 'auto' : 'smooth' });
   });
   $('noSamples').addEventListener('click', function () {
     var keys = tasks().filter(function (t) { return SAMPLE.test(t.k); }).map(function (t) { return t.k; }), n = keys.length; if (!n) return;

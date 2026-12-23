@@ -115,21 +115,31 @@
   .foot { display: flex; flex-direction: column; align-items: center; gap: 0; padding-top: 4px; font-size: 13px; color: var(--muted); text-align: center; }
   .foot .btn { padding: 0 12px; }
 
-  /* The post sheet. It has text fields, so on a phone it sits near the top, clear of the keyboard. */
+  /* The post sheet: a bottom sheet on a phone. While the on-screen keyboard is open, the script sets --kb to
+     the room the keyboard takes and --vvh to the visible height, so the sheet rests on the keyboard and its
+     head stays in view; without a keyboard both fall back and it sits on the bottom edge. */
   dialog { padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  .sheet { width: calc(100% - 24px); max-width: 560px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: max(16px, env(safe-area-inset-top)) auto auto; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  .sheet { position: fixed; top: auto; right: 0; bottom: var(--kb, 0px); left: 0; width: 100%; max-width: 560px; margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0;
+    max-height: calc(100vh - 32px); max-height: calc(var(--vvh, 100dvh) - max(32px, env(safe-area-inset-top) + 16px)); overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); }
   .sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
   .sheet[open] { display: flex; flex-direction: column; }
   .sheet form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .sheet header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+  .sheet header { position: relative; display: flex; align-items: center; gap: 8px; padding: 16px 8px 8px 16px; border-bottom: 1px solid var(--border); touch-action: none; }
+  .sheet .grab { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 999px; background: var(--muted); opacity: .45; }
   .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); }
-  .sheet .body { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+  .sheet .body { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
   .sheet footer { display: flex; gap: 8px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  /* The keyboard covers the home indicator, so the foot needs no room for it then. */
+  .sheet.kb footer { padding-bottom: 12px; }
+  .sheet.drag { animation: none; transition: none; }
+  .sheet.settle { transition: transform var(--dur) var(--ease-out); }
   @media (min-width: 600px) {
-    .sheet { margin: auto; animation-name: pop; }
+    .sheet { top: 0; width: calc(100% - 24px); margin: auto; border-radius: var(--radius); animation-name: pop; }
     .sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+    .sheet header { padding-top: 8px; touch-action: auto; }
+    .sheet .grab { display: none; }
   }
   .draft { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px 0; font-size: 13px; color: var(--muted); }
   .draft .btn { padding: 0 8px; font-size: 14px; }
@@ -174,7 +184,7 @@
     dialog, .toast, .post.enter { animation-name: fade !important; }
     dialog.closing, .toast.closing { animation-name: fade-out !important; }
     .btn:active, .chip:active { transform: none; }
-    .seg::before { transition: none; }
+    .seg::before, .sheet.settle { transition: none; }
   }
 </style>
 </head>
@@ -193,7 +203,7 @@
 </main>
 <dialog class="sheet" id="sheet" aria-labelledby="fT">
   <form id="form" novalidate>
-    <header><h2 id="fT">New post</h2><button type="button" class="btn quiet" id="fClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
+    <header><span class="grab" aria-hidden="true"></span><h2 id="fT">New post</h2><button type="button" class="btn quiet" id="fClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
     <div class="body">
       <div class="draft" id="fDraft" hidden><span>Unsaved changes from before.</span><button type="button" class="btn quiet" id="fReset">Discard them</button></div>
       <label class="field">Title / hook<input id="fTitle" maxlength="100" autocomplete="off" aria-describedby="fTitleErr"></label>
@@ -270,7 +280,7 @@
     if (!sheet.open || sheet.classList.contains('closing')) return;
     sheet.classList.add('closing');
     var done = false, onEnd = function (e) { if (e.target === sheet) fin(); };
-    function fin() { if (done) return; done = true; sheet.removeEventListener('animationend', onEnd); if (!sheet.classList.contains('closing')) return; sheet.classList.remove('closing'); sheet.close(); if (then) then(); }
+    function fin() { if (done) return; done = true; sheet.removeEventListener('animationend', onEnd); if (!sheet.classList.contains('closing')) return; sheet.classList.remove('closing'); sheet.close(); fit(); if (then) then(); }
     sheet.addEventListener('animationend', onEnd); setTimeout(fin, 340);
   }
   // Focus goes back to the post that was open, or to that day's add button.
@@ -287,7 +297,7 @@
     // What was typed and not saved comes back for the same post (or the next new one), on the day just tapped.
     var kept = draft && draft.k === back.k ? draft.v : null; if (kept && !p) kept.date = ds;
     $('fDraft').hidden = !kept; fill(kept || v);
-    sheet.classList.remove('closing'); if (!sheet.open) sheet.showModal();
+    sheet.classList.remove('closing', 'settle'); sheet.style.transform = ''; if (!sheet.open) sheet.showModal(); fit();
     $('sheet').querySelector('.body').scrollTop = 0; if (!p) $('fTitle').focus();
   }
   // Closing without saving keeps what was typed, until it is saved, discarded or the post is deleted.
@@ -322,6 +332,36 @@
   sheet.addEventListener('cancel', function (e) { e.preventDefault(); dismiss(); });
   var downOn = null; sheet.addEventListener('pointerdown', function (e) { downOn = e.target; });
   sheet.addEventListener('click', function (e) { if (e.target === sheet && downOn === sheet) dismiss(); });
+  // The on-screen keyboard: the sheet's bottom follows the top of the keyboard (the part of the window the
+  // visible area no longer covers), its height is capped to what is visible, and the field being typed in
+  // is scrolled into view inside the sheet. A pinch-zoomed page is not a keyboard, so it is left alone.
+  var vv = window.visualViewport;
+  function fit() {
+    var on = vv && sheet.open && vv.scale < 1.01, kb = on ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+    if (on) { sheet.style.setProperty('--kb', kb + 'px'); sheet.style.setProperty('--vvh', vv.height + 'px'); } else { sheet.style.removeProperty('--kb'); sheet.style.removeProperty('--vvh'); }
+    sheet.classList.toggle('kb', kb > 0); if (kb > 0) reveal();
+  }
+  function reveal() {
+    var f = document.activeElement, body = sheet.querySelector('.body');
+    if (!sheet.open || !f || !body.contains(f) || !/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
+    var el = f.closest('.field') || f, b = body.getBoundingClientRect(), r = el.getBoundingClientRect(), pad = 12;
+    if (r.top < b.top + pad || r.height > b.height - 2 * pad) body.scrollTop -= b.top + pad - r.top;
+    else if (r.bottom > b.bottom - pad) body.scrollTop += r.bottom - b.bottom + pad;
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  sheet.addEventListener('focusin', function () { requestAnimationFrame(reveal); });
+  // Dragging the head down past a short distance closes the sheet, as a tap on the backdrop does.
+  var drag = null, head = sheet.querySelector('header');
+  head.addEventListener('pointerdown', function (e) {
+    if (e.button || e.target.closest('button') || matchMedia('(min-width: 600px)').matches) return;
+    drag = { id: e.pointerId, y: e.clientY, dy: 0 }; head.setPointerCapture(e.pointerId); sheet.classList.remove('settle');
+  });
+  head.addEventListener('pointermove', function (e) { if (!drag || e.pointerId !== drag.id) return; drag.dy = Math.max(0, e.clientY - drag.y); sheet.style.transform = drag.dy ? 'translateY(' + drag.dy + 'px)' : ''; });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return; var dy = drag.dy; drag = null;
+    if (dy > 80) dismiss(); else if (dy) { sheet.classList.add('settle'); sheet.style.transform = ''; }
+  }
+  head.addEventListener('pointerup', endDrag); head.addEventListener('pointercancel', endDrag);
   $('fTitle').addEventListener('input', function () { if (!$('fTitleErr').hidden && $('fTitle').value.trim()) clearErrors(); });
   $('clearSample').addEventListener('click', function () {
     var list = samples(posts()).map(function (p) { return [p.k, raw(p.k)]; }), n = list.length; if (!n) return;

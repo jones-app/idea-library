@@ -44,7 +44,6 @@
   .t { position: relative; aspect-ratio: 1; border: 0; border-radius: 6px; background: var(--tile); color: var(--fg); font: 700 clamp(12px, 3.2vw, 14px)/1 var(--font); padding: 0; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
   .t::after { content: ""; position: absolute; inset: -2px; } /* hit area reaches into the gaps */
   .t:active:not(:disabled) { transform: scale(.94); }
-  .t.hide { color: transparent; }
   .t.ask { background: var(--warn); color: var(--on-warn); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); z-index: 1; }
   .t.ok { background: var(--good); color: var(--on-good); }
   .t.no { background: var(--danger) repeating-linear-gradient(135deg, transparent 0 4px, var(--stripe) 4px 6px); color: var(--on-danger); }
@@ -81,13 +80,13 @@
 <body>
 <main>
   <header><h1>🗺️ States quiz</h1><span class="streak" id="streak"></span></header>
-  <div class="seg" id="modes" role="group" aria-label="Quiz mode"><button type="button" data-m="find">Find the state</button><button type="button" data-m="cap">Capitals</button><button type="button" data-m="learn">Progress</button></div>
+  <div class="seg" id="modes" role="group" aria-label="Quiz mode"><button type="button" data-m="cap">Capitals</button><button type="button" data-m="find">Find the state</button><button type="button" data-m="learn">Progress</button></div>
   <section class="q" id="q" aria-live="polite"></section>
   <div class="map" id="map" role="group" aria-label="Tile map of US states"></div>
   <div class="choices" id="choices" hidden></div>
   <div class="bar"><button type="button" class="btn primary" id="next" hidden>Next question<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><span id="tally"></span></div>
   <div class="legend" id="legend" hidden><span><i class="l-ok"></i>mostly right</span><span><i class="l-ask"></i>mixed</span><span><i class="l-no"></i>mostly wrong (striped)</span><span><i class="l-tile"></i>not asked yet</span></div>
-  <p class="note">This is a tile map: every state gets one equal square, placed roughly where it sits, so small states like Rhode Island are easy to tap. It shows neighbours, not true shapes or sizes. The quiz asks the states you get wrong more often.</p>
+  <p class="note">This is a tile map: every state gets one equal square, placed roughly where it sits, so small states like Rhode Island are easy to tap. It shows neighbours, not true shapes or sizes, so each square carries the state’s postal code. The quiz asks the states you get wrong more often.</p>
 </main>
 <script>
 (function () {
@@ -105,7 +104,7 @@
     ['OK', 'Oklahoma', 'Oklahoma City', 4, 6], ['LA', 'Louisiana', 'Baton Rouge', 5, 6], ['MS', 'Mississippi', 'Jackson', 6, 6], ['AL', 'Alabama', 'Montgomery', 7, 6], ['GA', 'Georgia', 'Atlanta', 8, 6],
     ['HI', 'Hawaii', 'Honolulu', 1, 7], ['TX', 'Texas', 'Austin', 4, 7], ['FL', 'Florida', 'Tallahassee', 9, 7]];
   var BY = {}; S.forEach(function (s) { BY[s[0]] = s; });
-  var mode = read(MODE, 'find'); if (['find', 'cap', 'learn'].indexOf(mode) < 0) mode = 'find';
+  var mode = read(MODE, 'cap'); if (['find', 'cap', 'learn'].indexOf(mode) < 0) mode = 'cap';
   var cur = null, answered = false, streak = 0, session = { right: 0, total: 0 }, choices = [], picked = null, sel = null, advance = 0;
   function stat(c) { var v = read(STAT + c, null); return v && typeof v.r === 'number' ? v : { r: 0, w: 0 }; }
   function record(c, ok) { var v = stat(c); if (ok) v.r++; else v.w++; v.at = Date.now(); write(STAT + c, v); }
@@ -138,10 +137,10 @@
     $('modes').style.setProperty('--i', idx);
     S.forEach(function (s) { var b = tiles[s[0]], cls = 't', label = s[1], dis = false, pressed = null;
       if (mode === 'find') {
-        if (!answered) { cls += ' hide'; label = 'Unlabelled state'; }
+        // Each tile shows its postal code as a hint; the question names the full state.
+        if (!answered) label = s[0];
         else if (s[0] === cur) cls += ' ok ring';
         else if (s[0] === picked) cls += ' no';
-        else cls += ' hide';
         if (answered) label = s[1] + (s[0] === cur ? ', correct answer' : s[0] === picked ? ', your answer' : '');
       } else if (mode === 'cap') { dis = true; if (s[0] === cur) cls += answered ? (picked === BY[cur][2] ? ' ok ring' : ' no ring') : ' ask'; }
       else { var h = heat(s[0]), v = stat(s[0]); if (h) cls += ' ' + h; label = s[1] + ': ' + v.r + ' right, ' + v.w + ' wrong'; pressed = String(sel === s[0]); }
@@ -150,11 +149,11 @@
       if (mode === 'learn') b.title = s[1]; else b.removeAttribute('title');
     });
     var q = $('q'); q.className = 'q';
-    if (mode === 'find') { if (!answered) qset('Tap ' + BY[cur][1], 'Labels are hidden — use the neighbours'); else if (picked === cur) { q.className = 'q good'; qset('✓ ' + BY[cur][1], streak > 2 ? streak + ' in a row!' : 'Nice.'); } else { q.className = 'q bad'; qset('✗ That was ' + BY[picked][1], BY[cur][1] + ' is the green tile with the ring'); } }
+    if (mode === 'find') { if (!answered) qset('Tap ' + BY[cur][1], 'Each tile shows its postal code'); else if (picked === cur) { q.className = 'q good'; qset('✓ ' + BY[cur][1], streak > 2 ? streak + ' in a row!' : 'Nice.'); } else { q.className = 'q bad'; qset('✗ That was ' + BY[picked][1], BY[cur][1] + ' is the green tile with the ring'); } }
     else if (mode === 'cap') { if (!answered) qset('What’s the capital of ' + BY[cur][1] + '?', 'It’s the highlighted tile'); else if (picked === BY[cur][2]) { q.className = 'q good'; qset('✓ ' + BY[cur][2], BY[cur][1]); } else { q.className = 'q bad'; qset('✗ ' + BY[cur][2] + ', not ' + picked, 'Capital of ' + BY[cur][1]); } }
     else if (sel) { var v2 = stat(sel); qset(BY[sel][1], 'Capital: ' + BY[sel][2] + ' · ' + v2.r + ' right, ' + v2.w + ' wrong'); }
     else { var seen = S.filter(function (s) { var v = stat(s[0]); return v.r + v.w > 0; }).length, strong = S.filter(function (s) { return heat(s[0]) === 'ok'; }).length;
-      if (!seen) qset('No states practised yet', 'Play Find the state or Capitals; your results colour this map.');
+      if (!seen) qset('No states practised yet', 'Play Capitals or Find the state; your results colour this map.');
       else qset(strong + ' of ' + S.length + ' states mastered', seen + ' practised · tap a tile for details'); }
     if (pop) { q.classList.remove('pop'); void q.offsetWidth; q.classList.add('pop'); }
     var ch = $('choices'); ch.hidden = mode !== 'cap';

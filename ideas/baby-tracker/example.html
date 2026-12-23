@@ -77,7 +77,9 @@
   .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .btn.wide { width: 100%; min-height: 48px; }
   .btn.quiet { border: 0; background: none; color: var(--muted); font-size: 13px; }
-  .card .btn:not(.primary), dialog .btn:not(.primary) { background: var(--bg); }
+  .btn.danger { color: var(--danger); }
+  .btn.icon { width: 44px; padding: 0; font-size: 16px; }
+  .card .btn:not(.primary), dialog .btn:not(.primary):not(.quiet) { background: var(--bg); }
   #nightBtn { flex: none; padding: 0 12px; }
 
   /* The four giant log buttons */
@@ -97,6 +99,8 @@
   .now { text-align: center; animation: fade var(--dur) var(--ease-out); }
   .now b { display: block; font: 700 40px/1.2 var(--heading-font); font-variant-numeric: tabular-nums; }
   .now .btn.wide { margin-top: 12px; }
+  /* The running timer's label is the button that changes its start */
+  .now .titlebtn { margin: -8px auto 0; text-align: center; }
   .nappyPick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
   .nappyPick .btn { padding: 0 4px; }
 
@@ -109,31 +113,64 @@
   .label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 4px 4px 0; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .label .aside { font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; }
   .line { list-style: none; padding: 0 4px 0 16px; }
-  .ev { display: grid; grid-template-columns: 62px 28px minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 48px; font-variant-numeric: tabular-nums; }
+  .ev { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: center; min-height: 48px; font-variant-numeric: tabular-nums; }
   .ev + .ev { border-top: 1px solid var(--border); }
+  /* Tapping a row opens it for editing; the row dims while pressed */
+  .ev .rowbtn { display: grid; grid-template-columns: 62px 28px minmax(0, 1fr) 16px; gap: 8px; align-items: center; min-height: 48px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+  .ev .rowbtn:active { opacity: .6; }
+  .ev .rowbtn svg { color: var(--muted); }
   .ev time { color: var(--muted); font-size: 13px; white-space: nowrap; }
   .ev .what { min-width: 0; overflow-wrap: anywhere; }
-  .ev button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
-  .ev button:active { transform: scale(.97); }
+  .ev .del { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .ev .del:active { transform: scale(.97); }
   .ev.enter { animation: row-in var(--dur) var(--ease-out); }
   .ev.leaving { animation: fade-out 150ms var(--ease-in) forwards; }
   .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; border: 1px dashed var(--border); border-radius: 10px; text-align: center; }
   .empty small { font-size: 13px; color: var(--muted); }
   .foot { display: flex; justify-content: center; }
 
-  /* Dialog: it holds a text field, so on a phone it sits near the top, above the keyboard */
+  /* Dialog */
   dialog { margin: auto; padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  .ask { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
+  .ask { width: calc(100% - 32px); max-width: 340px; overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
   .ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   .ask form { padding: 18px; }
   .ask h2 { font: 600 18px/1.2 var(--heading-font); }
   .ask .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-  @media (max-width: 600px) { .ask { margin-top: max(24px, calc(env(safe-area-inset-top) + 16px)); } }
+  /* Dialogs are centred in the part of the screen that is visible: the script sets these from visualViewport while
+     one is open, so with the phone keyboard up they sit centred above it and scroll inside. */
+  dialog.ask, dialog.edit { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); }
   .field { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--muted); }
   .field input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
   .error { margin-top: 4px; font-size: 13px; color: var(--danger); }
+  /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
+     native look they fit their cell, and the value is laid out here. */
+  input:is([type="date"], [type="time"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; font-variant-numeric: tabular-nums; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+  input::-webkit-calendar-picker-indicator { margin: 0 0 0 2px; padding: 2px; }
+
+  /* Edit dialog: head, a body that scrolls, a foot with the actions. */
+  .edit { width: calc(100% - 32px); max-width: 440px; animation: pop var(--dur) var(--ease-out); }
+  .edit.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .edit[open] { display: flex; flex-direction: column; }
+  .edit form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .edit .shead { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; border-bottom: 1px solid var(--border); }
+  .edit .shead h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .edit .sbody { padding: 4px 18px 16px; overflow-y: auto; }
+  .edit .sfoot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  .edit .sfoot .danger { margin-right: auto; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  /* On the narrowest phones a date and a time don't both fit on one line: stack them, and drop the rows' chevron */
+  @media (max-width: 359px) { .pair { grid-template-columns: minmax(0, 1fr); gap: 0; } .ev .rowbtn { grid-template-columns: 62px 28px minmax(0, 1fr); } .ev .rowbtn svg { display: none; } }
+  .hint { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  /* Segmented control: one accent pill slides to the chosen segment */
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 2)); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); font-weight: 600; }
+  .seg button:focus-visible { outline-offset: -2px; }
 
   /* Toast */
   .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
@@ -153,7 +190,8 @@
   @media (prefers-reduced-motion: reduce) {
     dialog, .toast, .ev.enter { animation-name: fade !important; }
     dialog.closing, .toast.closing { animation-name: fade-out !important; }
-    .btn:active, .big button:active, .ev button:active { transform: none; }
+    .btn:active, .big button:active, .ev .del:active { transform: none; }
+    .seg::before { transition: none; }
   }
 </style>
 </head>
@@ -169,7 +207,7 @@
     <button type="button" class="sleep" data-kind="sleep"><span>😴</span>Sleep<small id="lastSleep"></small></button>
     <button type="button" class="nappy" id="nappyBtn" aria-expanded="false" aria-controls="nappyPick"><span>🧷</span>Nappy<small id="lastNappy"></small></button>
   </div>
-  <section class="card now" id="timer" hidden><div id="timerLabel"></div><b id="timerTime">00:00</b><button type="button" class="btn primary wide" id="stop">Stop &amp; save</button></section>
+  <section class="card now" id="timer" hidden><button type="button" class="titlebtn" id="timerEdit" aria-haspopup="dialog"><span id="timerLabel"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button><b id="timerTime">00:00</b><button type="button" class="btn primary wide" id="stop">Stop &amp; save</button></section>
   <section class="card now" id="nappyPick" hidden><div>What kind?</div><div class="nappyPick"><button type="button" class="btn" data-n="wet">💧 Wet</button><button type="button" class="btn" data-n="dirty">💩 Dirty</button><button type="button" class="btn" data-n="both">Both</button></div></section>
   <div class="totals"><div>Feeds<b id="tFeeds"></b></div><div>Sleep<b id="tSleep"></b></div><div>Nappies<b id="tNappy"></b></div></div>
   <h2 class="label">Today<span class="aside" id="sampleNote" hidden>with sample entries</span></h2>
@@ -183,6 +221,23 @@
     <label class="field">Shown in the title<input id="nameIn" type="text" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-describedby="nameErr"></label>
     <p class="error" id="nameErr" hidden>Type a name to save.</p>
     <div class="actions"><button type="button" class="btn" id="nameCancel">Cancel</button><button type="submit" class="btn primary">Save name</button></div>
+  </form>
+</dialog>
+<dialog class="edit" id="edit" aria-labelledby="editH">
+  <form id="editForm" novalidate>
+    <div class="shead"><h2 id="editH">Edit entry</h2><button type="button" class="btn quiet icon" id="editClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="sbody">
+      <p class="hint" id="eDraft" hidden>Showing the changes you had not saved.</p>
+      <div class="field" id="eSubF" role="group" aria-labelledby="eSubL"><span id="eSubL">Side</span><div class="seg" id="eSub"></div></div>
+      <div class="pair"><label class="field">Start date<input id="eSd" type="date" required aria-describedby="eStartErr"></label><label class="field">Start time<input id="eSt" type="time" required aria-describedby="eStartErr"></label></div>
+      <p class="error" id="eStartErr" hidden></p>
+      <div id="eMinsF"><label class="field">Duration in minutes<input id="eMins" type="number" inputmode="numeric" min="1" max="1440" step="1" autocomplete="off" enterkeyhint="done" aria-describedby="eMinsErr"></label>
+      <p class="error" id="eMinsErr" hidden></p></div>
+      <div id="eEndF"><div class="pair"><label class="field">End date<input id="eEd" type="date" aria-describedby="eEndErr eLen"></label><label class="field">End time<input id="eEt" type="time" aria-describedby="eEndErr eLen"></label></div>
+      <p class="error" id="eEndErr" hidden></p><p class="hint" id="eLen"></p></div>
+      <p class="hint" id="eRunHint" hidden>The timer keeps running and counts from the new start.</p>
+    </div>
+    <div class="sfoot"><button type="button" class="btn danger" id="eDel">Delete</button><button type="button" class="btn" id="eCancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
   </form>
 </dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -235,6 +290,7 @@
     $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
   }
 
+  var CHEV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   var X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function render(newId) {
     $('titleText').textContent = settings.name + ' · today';
@@ -254,9 +310,13 @@
     var line = $('line'); line.textContent = '';
     mine.slice().sort(function (a, b) { return b.at - a.at; }).forEach(function (e) {
       var row = el('li', { className: 'ev' + (e.id === newId ? ' enter' : '') }), text = describe(e);
-      var del = el('button', { type: 'button', innerHTML: X }); del.setAttribute('aria-label', 'Delete ' + text + ', ' + hm(e.at));
+      var open = el('button', { type: 'button', className: 'rowbtn' }); open.setAttribute('aria-label', 'Edit ' + text + ', ' + hm(e.at)); open.setAttribute('aria-haspopup', 'dialog');
+      open.append(el('time', { textContent: hm(e.at) }), el('span', { textContent: e.kind === 'feed' ? '🍼' : e.kind === 'sleep' ? '😴' : '🧷' }), el('span', { className: 'what', textContent: text }));
+      open.insertAdjacentHTML('beforeend', CHEV);
+      open.onclick = function () { openEdit(e); };
+      var del = el('button', { type: 'button', className: 'del', innerHTML: X }); del.setAttribute('aria-label', 'Delete ' + text + ', ' + hm(e.at));
       del.onclick = function () { deleteEvent(e, row); };
-      row.append(el('time', { textContent: hm(e.at) }), el('span', { textContent: e.kind === 'feed' ? '🍼' : e.kind === 'sleep' ? '😴' : '🧷' }), el('span', { className: 'what', textContent: text }), del);
+      row.dataset.id = e.id; row.append(open, del);
       line.append(row);
     });
     line.hidden = !mine.length; $('empty').hidden = !!mine.length;
@@ -268,15 +328,18 @@
       if (on) b.querySelector('small').textContent = 'Timing · tap to stop';
     });
     $('timer').hidden = !run;
-    if (run) { $('timerLabel').textContent = run.kind === 'feed' ? 'Feeding · ' + (run.side === 'L' ? 'left' : 'right') + ' side' : 'Sleeping since ' + hm(run.at); clock(); }
+    if (run) {
+      $('timerLabel').textContent = (run.kind === 'feed' ? 'Feeding · ' + (run.side === 'L' ? 'left' : 'right') + ' side · since ' : 'Sleeping since ') + hm(run.at);
+      $('timerEdit').setAttribute('aria-label', $('timerLabel').textContent + '. Change the start'); clock();
+    }
   }
 
   // Deleting one entry acts at once and offers Undo; the entry goes back where it was.
   function deleteEvent(e, row) {
     var k = dkey(e.at), list = events(e.at), i = list.findIndex(function (x) { return x.id === e.id; }); if (i < 0) return;
-    var gone = list.splice(i, 1)[0]; write(k, list);
+    var gone = list.splice(i, 1)[0]; write(k, list); delete drafts[gone.id];
     var done = false, fin = function () { if (done) return; done = true; render(); };
-    row.classList.add('leaving'); row.addEventListener('animationend', fin); setTimeout(fin, 220);
+    if (row) { row.classList.add('leaving'); row.addEventListener('animationend', fin); setTimeout(fin, 220); } else fin();
     toast('Deleted ' + describe(gone).split(' · ')[0].toLowerCase() + ' at ' + hm(gone.at), function () {
       var now = read(k, []); if (!Array.isArray(now)) return;
       if (!now.some(function (x) { return x.id === gone.id; })) { now.splice(Math.min(i, now.length), 0, gone); write(k, now); }
@@ -313,17 +376,31 @@
   };
   $('rmSamples').onclick = removeSamples;
 
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+
   // The name is asked in the page. The dialog animates out before it closes; a timeout stands in if animationend never fires.
   var dlg = $('nameDlg');
   function closeDlg() {
     if (!dlg.open || dlg.classList.contains('closing')) return;
-    var done = false, fin = function () { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); $('title').focus(); };
+    var done = false, fin = function () { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); $('title').focus(); };
     dlg.classList.add('closing'); dlg.addEventListener('animationend', function end(ev) { if (ev.target === dlg) { dlg.removeEventListener('animationend', end); fin(); } }); setTimeout(fin, 340);
   }
   $('title').onclick = function () {
     if (dlg.open) return;
     $('nameIn').value = settings.name; $('nameErr').hidden = true;
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    fitViewport();
     $('nameIn').focus(); $('nameIn').select();
   };
   $('nameForm').onsubmit = function (ev) {
@@ -337,6 +414,146 @@
   $('nameCancel').onclick = closeDlg;
   dlg.addEventListener('cancel', function (ev) { ev.preventDefault(); closeDlg(); });
   dlg.addEventListener('click', function (ev) { if (ev.target === dlg) closeDlg(); });
+
+  // Editing one entry (or the running timer) in a sheet. The entry keeps its id and shape, and moves to another day's
+  // key only when its start moves to that day. Closing without Save or Cancel keeps what was typed for that entry.
+  var sheet = $('edit'), editing = null, drafts = {}, opener = null;
+  var SUBS = { feed: [['L', 'Left'], ['R', 'Right']], nappy: [['wet', 'Wet'], ['dirty', 'Dirty'], ['both', 'Both']] };
+  function two(n) { return String(n).padStart(2, '0'); }
+  function dval(t) { var d = new Date(t); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+  function tval(t) { var d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function parseDT(dv, tv) { var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dv || ''), b = /^(\d{1,2}):(\d{2})/.exec(tv || ''); return a && b ? new Date(+a[1], a[2] - 1, +a[3], +b[1], +b[2]).getTime() : NaN; }
+  function dayName(t) { return new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); }
+  function formOf(src, run) {
+    var timed = src.dur != null && isFinite(src.dur);
+    return { sub: src.kind === 'feed' ? src.side || 'L' : src.kind === 'nappy' ? src.type || 'wet' : '', sd: dval(src.at), st: tval(src.at),
+      mins: !run && src.kind === 'feed' && timed ? String(Math.round(src.dur / 60000)) : '',
+      ed: !run && src.kind === 'sleep' && timed ? dval(src.at + src.dur) : '', et: !run && src.kind === 'sleep' && timed ? tval(src.at + src.dur) : '' };
+  }
+  function formNow() { var on = $('eSub').querySelector('[aria-pressed="true"]'); return { sub: on ? on.dataset.v : '', sd: $('eSd').value, st: $('eSt').value, mins: $('eMins').value.trim(), ed: $('eEd').value, et: $('eEt').value }; }
+  function same(a, b) { return ['sub', 'sd', 'st', 'mins', 'ed', 'et'].every(function (k) { return a[k] === b[k]; }); }
+  function setSub(v) {
+    var bs = $('eSub').children; for (var i = 0; i < bs.length; i++) { var on = bs[i].dataset.v === v; bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) $('eSub').style.setProperty('--i', i); }
+  }
+  function errs(show) { ['eStartErr', 'eMinsErr', 'eEndErr'].forEach(function (id) { if (!show || show.id !== id) $(id).hidden = true; }); ['eSd', 'eSt', 'eMins', 'eEd', 'eEt'].forEach(function (id) { $(id).removeAttribute('aria-invalid'); }); }
+  function showLen() {
+    if (!editing || editing.kind !== 'sleep' || editing.run) return;
+    var f = formNow(), a = parseDT(f.sd, f.st), b = parseDT(f.ed, f.et);
+    $('eLen').textContent = isFinite(a) && isFinite(b) && b > a && b - a <= 86400000 ? 'Lasts ' + fmtDur(b - a) + (dval(a) !== dval(b) ? ', past midnight' : '') : '';
+  }
+  function openEdit(e) {
+    var run = !e, src = run ? read(RUN, null) : e; if (!src || sheet.open) return;
+    var noun = src.kind === 'feed' ? 'feed' : src.kind === 'sleep' ? 'sleep' : 'nappy';
+    editing = { run: run, id: run ? 'run' : e.id, kind: src.kind, orig: src, form0: formOf(src, run) };
+    opener = document.activeElement;
+    $('editH').textContent = run ? (src.kind === 'feed' ? 'Edit running feed' : 'Edit running sleep') : 'Edit ' + noun;
+    var subs = SUBS[src.kind], seg = $('eSub'); seg.textContent = ''; $('eSubF').hidden = !subs;
+    if (subs) {
+      $('eSubL').textContent = src.kind === 'feed' ? 'Side' : 'Kind of nappy'; seg.style.setProperty('--n', subs.length);
+      subs.forEach(function (s) { var b = el('button', { type: 'button', textContent: s[1] }); b.dataset.v = s[0]; b.onclick = function () { setSub(s[0]); }; seg.append(b); });
+    }
+    $('eMinsF').hidden = run || src.kind !== 'feed'; $('eEndF').hidden = run || src.kind !== 'sleep'; $('eRunHint').hidden = !run;
+    $('eDel').textContent = run ? 'Discard timer' : 'Delete';
+    var d = drafts[editing.id], f = d && d.kind === src.kind ? d.form : editing.form0;
+    setSub(f.sub); $('eSd').value = f.sd; $('eSt').value = f.st; $('eMins').value = f.mins; $('eEd').value = f.ed; $('eEt').value = f.et;
+    $('eDraft').hidden = f === editing.form0; errs(); showLen();
+    sheet.classList.remove('closing'); if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
+    fitViewport();
+  }
+  function closeSheet(then) {
+    if (!sheet.open || sheet.classList.contains('closing')) return;
+    var id = editing ? editing.id : null; editing = null;
+    var done = false, fin = function () {
+      if (done) return; done = true; sheet.classList.remove('closing'); sheet.close(); fitViewport();
+      if (then) then(); else if (opener && opener.isConnected) opener.focus(); else if (id === 'run') { if (!$('timer').hidden) $('timerEdit').focus(); } else if (id) focusRow(id);
+    };
+    sheet.classList.add('closing'); sheet.addEventListener('animationend', function end(ev) { if (ev.target === sheet) { sheet.removeEventListener('animationend', end); fin(); } }); setTimeout(fin, 340);
+  }
+  // Escape, the backdrop and the close button keep unsaved changes for next time; Cancel drops them.
+  function dismiss() { if (!editing) return; var f = formNow(); if (same(f, editing.form0)) delete drafts[editing.id]; else drafts[editing.id] = { kind: editing.kind, form: f }; closeSheet(); }
+  function cancelEdit() { if (editing) delete drafts[editing.id]; closeSheet(); }
+  function focusRow(id) { var li = $('line').querySelector('[data-id="' + id + '"]'); if (li) li.firstElementChild.focus(); else if (opener && opener.isConnected) opener.focus(); }
+  // Checks the form and returns the entry as it will be saved, or the problem in words.
+  function build() {
+    var f = formNow(), o = editing.form0, src = editing.orig, now = Date.now(), out = Object.assign({}, src);
+    var at = f.sd === o.sd && f.st === o.st ? src.at : parseDT(f.sd, f.st);
+    if (!isFinite(at)) return { id: 'eStartErr', field: f.sd ? 'eSt' : 'eSd', msg: 'Enter the start date and time.' };
+    if (at > now + 60000) return { id: 'eStartErr', field: 'eSt', msg: 'That start is later than now. Pick a time that has passed.' };
+    if (editing.run && now - at > 86400000) return { id: 'eStartErr', field: 'eSd', msg: 'That start is over 24 hours ago. Check the date.' };
+    out.at = at;
+    if (src.kind === 'feed') out.side = f.sub; else if (src.kind === 'nappy') out.type = f.sub;
+    if (editing.run) return { entry: { kind: src.kind, side: src.kind === 'feed' ? f.sub : undefined, at: at } };
+    if (src.kind === 'feed' && f.mins !== o.mins) {
+      var m = Math.round(Number(f.mins));
+      if (f.mins === '' || !isFinite(m)) return { id: 'eMinsErr', field: 'eMins', msg: 'Enter how many minutes the feed lasted.' };
+      if (m < 1) return { id: 'eMinsErr', field: 'eMins', msg: 'A feed can’t last 0 minutes. Enter 1 or more.' };
+      if (m > 1440) return { id: 'eMinsErr', field: 'eMins', msg: 'That’s over 24 hours. Enter at most 1440 minutes.' };
+      out.dur = m * 60000;
+    }
+    if (src.kind === 'sleep') {
+      var hadEnd = o.ed !== '', end;
+      if (f.ed === o.ed && f.et === o.et) end = hadEnd ? src.at + src.dur : null; else end = parseDT(f.ed, f.et);
+      if (end !== null) {
+        if (!isFinite(end)) return { id: 'eEndErr', field: f.ed ? 'eEt' : 'eEd', msg: 'Enter the end date and time.' };
+        if (end < at) return { id: 'eEndErr', field: 'eEd', msg: 'The end is before the start. A sleep past midnight ends on the next day: check the end date.' };
+        if (end - at < 60000) return { id: 'eEndErr', field: 'eEt', msg: 'The sleep ends as it starts. Make it at least a minute long.' };
+        if (end - at > 86400000) return { id: 'eEndErr', field: 'eEd', msg: 'That’s longer than 24 hours. Check the dates.' };
+        if (end > now + 60000) return { id: 'eEndErr', field: 'eEt', msg: 'That end is later than now. Pick a time that has passed.' };
+        out.dur = end - at;
+      }
+    }
+    return { entry: out };
+  }
+  $('editForm').onsubmit = function (ev) {
+    ev.preventDefault(); if (!editing) return;
+    var r = build();
+    if (r.msg) { errs(r); $(r.id).textContent = r.msg; $(r.id).hidden = false; $(r.field).setAttribute('aria-invalid', 'true'); $(r.field).focus(); return; }
+    var id = editing.id, kind = editing.kind;
+    if (editing.run) {
+      var was = read(RUN, null); delete drafts.run;
+      if (!was) { closeSheet(); return toast('The timer was already stopped'); }
+      write(RUN, r.entry); render(); clock();
+      closeSheet(function () { $('timerEdit').focus(); });
+      return toast('Timer now counts from ' + hm(r.entry.at), function () { if (read(RUN, null)) { write(RUN, was); render(); clock(); } });
+    }
+    var oldK = dkey(editing.orig.at), list = events(editing.orig.at), i = list.findIndex(function (x) { return x.id === id; });
+    delete drafts[id];
+    if (i < 0) { closeSheet(); render(); return toast('That entry was deleted meanwhile'); }
+    var prev = list[i], newK = dkey(r.entry.at);
+    if (newK === oldK) { list[i] = r.entry; write(oldK, list); }
+    else { list.splice(i, 1); write(oldK, list); var to = events(r.entry.at); to.push(r.entry); write(newK, to); }
+    render(id);
+    var moved = newK !== dkey(Date.now()) && oldK === dkey(Date.now());
+    toast((moved ? 'Moved ' + kind + ' to ' + dayName(r.entry.at) : 'Saved ' + kind + ' at ' + hm(r.entry.at)), function () {
+      // Undo puts the entry back as it was, in its old day and place.
+      var a = events(r.entry.at).filter(function (x) { return x.id !== id; }); write(newK, a);
+      var b = events(prev.at).filter(function (x) { return x.id !== id; }); b.splice(Math.min(i, b.length), 0, prev); write(oldK, b);
+      render(id);
+    });
+    closeSheet(function () { focusRow(id); });
+  };
+  $('eDel').onclick = function () {
+    if (!editing) return;
+    var id = editing.id; delete drafts[id];
+    if (editing.run) {
+      var was = read(RUN, null); remove(RUN); render();
+      closeSheet(function () { var b = document.querySelector('.big [data-kind="' + (was ? was.kind : 'sleep') + '"]'); if (b) b.focus(); });
+      if (was) toast('Timer discarded', function () { if (!read(RUN, null)) { write(RUN, was); render(); clock(); } });
+      return;
+    }
+    var e = events(editing.orig.at).find(function (x) { return x.id === id; });
+    closeSheet(function () { var first = $('line').querySelector('.rowbtn'); (first || $('nappyBtn')).focus(); });
+    if (e) deleteEvent(e, $('line').querySelector('[data-id="' + id + '"]'));
+  };
+  $('eCancel').onclick = cancelEdit;
+  $('editClose').onclick = dismiss;
+  ['eSd', 'eSt', 'eEd', 'eEt', 'eMins'].forEach(function (id) { $(id).addEventListener('input', function () { errs(); showLen(); }); });
+  sheet.addEventListener('cancel', function (ev) { ev.preventDefault(); dismiss(); });
+  sheet.addEventListener('click', function (ev) {
+    if (ev.target !== sheet) return;
+    var r = sheet.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dismiss();
+  });
+  $('timerEdit').onclick = function () { openEdit(null); };
 
   setInterval(clock, 500);
   setInterval(function () { if (!document.querySelector('.ev.leaving')) render(); }, 60000);
