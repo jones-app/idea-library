@@ -214,8 +214,9 @@
   function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
 
   // ---------- Starter models ----------
+  // A starter is its blocks plus painted ground tiles ({"x,z": colour}).
   function starter(name) {
-    var out = [], seen = {};
+    var out = [], seen = {}, ground = {};
     function put(x, y, z, c) { if (x < 0 || x >= G || y < 0 || y >= H || z < 0 || z >= G) return; var k = x + ',' + y + ',' + z; if (seen[k] != null) out[seen[k]][3] = c; else { seen[k] = out.length; out.push([x, y, z, c]); } }
     if (name === 'house') {
       var x, y, z, k;
@@ -230,7 +231,8 @@
         for (z = 5 + k; z <= 10 - k; z++) { put(3, y, z, 10); put(9, y, z, 10); }
       }
       put(8, 7, 6, 12); put(8, 8, 6, 12);
-      for (z = 11; z <= 14; z++) put(6, 0, z, 15);
+      // The path to the door is painted on the ground, flat.
+      for (z = 11; z < G; z++) ground['6,' + z] = 15;
       for (y = 0; y < 3; y++) put(13, y, 11, 14);
       for (x = -2; x <= 2; x++) for (y = -2; y <= 2; y++) for (z = -2; z <= 2; z++) {
         if (x * x + y * y + z * z <= 4.2) put(13 + x, 4 + y, 11 + z, ((x + y * 3 + z * 5) & 3) === 0 ? 3 : 4);
@@ -257,7 +259,7 @@
       [[7, 4], [8, 4], [7, 11], [8, 11], [4, 7], [4, 8], [11, 7], [11, 8]].forEach(function (p) { put(p[0], 0, p[1], 0); put(p[0], 1, p[1], 0); });
       put(7, 8, 9, 6); put(8, 8, 9, 6); put(7, 7, 9, 6); put(8, 7, 9, 6);
     }
-    return out;
+    return { blocks: out, ground: ground };
   }
 
   // ---------- Three.js scene ----------
@@ -293,6 +295,11 @@
   board.position.y = -0.2; board.receiveShadow = true; scene.add(board);
   var grid = new THREE.GridHelper(G, G, 0x888888, 0x888888);
   grid.position.y = 0.003; grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+  // Painted ground: one instanced flat square per painted cell, lit like the board. It doesn't write depth
+  // (the polygon offset keeps it over the board), so the grid lines still draw over it and nothing z-fights.
+  var tileGeo = new THREE.PlaneGeometry(1, 1); tileGeo.rotateX(-Math.PI / 2);
+  var tiles = new THREE.InstancedMesh(tileGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), G * G);
+  tiles.setColorAt(0, new THREE.Color(1, 1, 1)); tiles.count = 0; tiles.receiveShadow = true; tiles.renderOrder = 1; scene.add(tiles);
 
   var mirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(G, H), new THREE.MeshBasicMaterial({ color: 0x2d6cdf, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
   mirrorPlane.rotation.y = Math.PI / 2; mirrorPlane.position.set(0, H / 2, 0); mirrorPlane.visible = false; scene.add(mirrorPlane);
@@ -332,22 +339,47 @@
     scene.add(mesh);
     blocks.set(k, { x: x, y: y, z: z, c: c, mesh: mesh });
   }
-  function clearAll() { blocks.forEach(function (b) { scene.remove(b.mesh); }); blocks.clear(); }
-  function load(list) {
+  function clearAll() { blocks.forEach(function (b) { scene.remove(b.mesh); }); blocks.clear(); ground.clear(); }
+  // Painted ground tiles, keyed "x,z". History keys them "g:x,z" beside the blocks' "x,y,z".
+  var ground = new Map(), tileMatrix = new THREE.Matrix4(), tileColour = new THREE.Color();
+  function setGround(x, z, c) { if (c == null) ground.delete(x + ',' + z); else ground.set(x + ',' + z, c); }
+  function drawGround() {
+    var i = 0;
+    ground.forEach(function (c, k) {
+      var p = k.split(',');
+      tileMatrix.makeTranslation(+p[0] - G / 2 + 0.5, 0.001, +p[1] - G / 2 + 0.5); tiles.setMatrixAt(i, tileMatrix);
+      tiles.setColorAt(i, tileColour.set(PALETTE[c][1])); i++;
+    });
+    tiles.count = i; tiles.instanceMatrix.needsUpdate = true; tiles.instanceColor.needsUpdate = true; dirty = true;
+  }
+  function validGround(k, c) { var p = String(k).split(','); return p.length === 2 && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && inBounds(+p[0], 0, +p[1]) && !!PALETTE[c]; }
+  function load(list, painted) {
     clearAll();
     (Array.isArray(list) ? list : []).forEach(function (b) {
       if (Array.isArray(b) && inBounds(b[0], b[1], b[2]) && PALETTE[b[3]]) setBlock(b[0], b[1], b[2], b[3]);
     });
-    updateCount(); dirty = true;
+    if (painted && typeof painted === 'object') Object.keys(painted).forEach(function (k) { if (validGround(k, painted[k])) ground.set(k, painted[k]); });
+    drawGround(); updateCount(); dirty = true;
   }
   function serialise() { var out = []; blocks.forEach(function (b) { out.push([b.x, b.y, b.z, b.c]); }); return out; }
-  function save() { write(MODEL_KEY, { v: 1, blocks: serialise() }); }
+  // Painted ground is an extra optional field; versions without it read blocks and ignore it.
+  function save() {
+    var m = { v: 1, blocks: serialise() };
+    if (ground.size) { m.ground = {}; ground.forEach(function (c, k) { m.ground[k] = c; }); }
+    write(MODEL_KEY, m);
+  }
   function updateCount() { var n = blocks.size; document.getElementById('count').textContent = n + (n === 1 ? ' block' : ' blocks'); }
 
   // ---------- History ----------
   var undoStack = [], redoStack = [];
   function runChanges(changes, forward, animate) {
-    changes.forEach(function (ch) { var p = ch.k.split(',').map(Number); setBlock(p[0], p[1], p[2], forward ? ch.after : ch.before, animate); });
+    var painted = false;
+    changes.forEach(function (ch) {
+      var v = forward ? ch.after : ch.before;
+      if (ch.k.charAt(0) === 'g') { var g = ch.k.slice(2).split(',').map(Number); setGround(g[0], g[1], v); painted = true; return; }
+      var p = ch.k.split(',').map(Number); setBlock(p[0], p[1], p[2], v, animate);
+    });
+    if (painted) drawGround();
   }
   function commit(changes, animate) {
     changes = changes.filter(function (c) { return c.before !== c.after; });
@@ -364,11 +396,13 @@
   function updateHistoryButtons() { undoBtn.disabled = !undoStack.length; redoBtn.disabled = !redoStack.length; }
   undoBtn.addEventListener('click', undo); redoBtn.addEventListener('click', redo);
 
-  function replaceWith(list) {
-    var changes = [], next = {};
-    list.forEach(function (b) { next[key(b[0], b[1], b[2])] = b[3]; });
+  function replaceWith(model) {
+    var changes = [], next = {}, painted = model.ground || {};
+    model.blocks.forEach(function (b) { next[key(b[0], b[1], b[2])] = b[3]; });
     blocks.forEach(function (b, k) { if (next[k] == null) changes.push({ k: k, before: b.c, after: null }); });
     Object.keys(next).forEach(function (k) { var cur = blocks.get(k); changes.push({ k: k, before: cur ? cur.c : null, after: next[k] }); });
+    ground.forEach(function (c, k) { if (painted[k] == null) changes.push({ k: 'g:' + k, before: c, after: null }); });
+    Object.keys(painted).forEach(function (k) { var cur = ground.get(k); changes.push({ k: 'g:' + k, before: cur == null ? null : cur, after: painted[k] }); });
     commit(changes, false);
   }
 
@@ -430,7 +464,7 @@
         if (h.face.normal.y < 0.5) continue;
         var gx = Math.floor(h.point.x + G / 2), gz = Math.floor(h.point.z + G / 2);
         if (!inBounds(gx, 0, gz)) return null;
-        return { block: null, place: [gx, 0, gz] };
+        return { block: null, place: [gx, 0, gz], ground: [gx, gz] };
       }
       var d = h.object.userData, n = h.face.normal;
       return { block: [d.x, d.y, d.z], place: [d.x + Math.round(n.x), d.y + Math.round(n.y), d.z + Math.round(n.z)] };
@@ -445,6 +479,12 @@
       targets(p.place).forEach(function (c) { if (inBounds(c[0], c[1], c[2]) && !blocks.has(key(c[0], c[1], c[2]))) changes.push({ k: key(c[0], c[1], c[2]), before: null, after: colour }); });
     } else if (p.block) {
       targets(p.block).forEach(function (c) { var b = blocks.get(key(c[0], c[1], c[2])); if (b) changes.push({ k: key(c[0], c[1], c[2]), before: b.c, after: m === 'erase' ? null : colour }); });
+    } else if (p.ground) {
+      // Paint colours a ground square flat; erase takes the colour off again.
+      targets([p.ground[0], 0, p.ground[1]]).forEach(function (c) {
+        var k = c[0] + ',' + c[2], cur = ground.has(k) ? ground.get(k) : null;
+        if (m === 'erase' ? cur != null : true) changes.push({ k: 'g:' + k, before: cur, after: m === 'erase' ? null : colour });
+      });
     }
     if (commit(changes, m === 'add')) {
       if (navigator.vibrate) navigator.vibrate(m === 'erase' ? 12 : 8);
@@ -453,7 +493,10 @@
   }
   function hover(clientX, clientY) {
     var p = pick(clientX, clientY), cell = p && (mode === 'add' ? p.place : p.block);
-    if (cell && inBounds(cell[0], cell[1], cell[2])) { ghost.position.set(cell[0] - G / 2 + 0.5, cell[1] + 0.5, cell[2] - G / 2 + 0.5); ghost.visible = true; }
+    // Over the ground in Paint (or Erase, on a painted square) the outline lies flat on that square.
+    var flat = !cell && p && p.ground && (mode === 'paint' || (mode === 'erase' && ground.has(p.ground[0] + ',' + p.ground[1])));
+    if (flat) { ghost.scale.set(1, 0.02, 1); ghost.position.set(p.ground[0] - G / 2 + 0.5, 0.01, p.ground[1] - G / 2 + 0.5); ghost.visible = true; }
+    else if (cell && inBounds(cell[0], cell[1], cell[2])) { ghost.scale.set(1, 1, 1); ghost.position.set(cell[0] - G / 2 + 0.5, cell[1] + 0.5, cell[2] - G / 2 + 0.5); ghost.visible = true; }
     else ghost.visible = false;
     dirty = true;
   }
@@ -573,11 +616,12 @@
     b.addEventListener('click', function () {
       var name = b.dataset.starter, n = blocks.size;
       // Nothing to lose on an empty board; otherwise ask first, after the sheet has closed.
-      if (!n) { closeMenu(function () { startFrom(name); menuBtn.focus(); }); return; }
+      if (!n && !ground.size) { closeMenu(function () { startFrom(name); menuBtn.focus(); }); return; }
+      var what = n ? n + (n === 1 ? ' block' : ' blocks') + (ground.size ? ' and painted ground' : '') : 'painted ground';
       closeMenu(function () {
         pending = name;
         document.getElementById('askTitle').textContent = name === 'empty' ? 'Clear the board?' : 'Start again from ' + b.dataset.name + '?';
-        document.getElementById('askText').textContent = 'This replaces the ' + n + (n === 1 ? ' block' : ' blocks') + ' you have now. Undo brings them back until you close the page.';
+        document.getElementById('askText').textContent = 'This replaces the ' + what + ' you have now. Undo brings ' + (n ? 'them' : 'it') + ' back until you close the page.';
         askOk.textContent = name === 'empty' ? 'Clear board' : 'Replace';
         openDialog(ask); ask.querySelector('[data-close]').focus();
       });
@@ -609,13 +653,24 @@
         lines.push('f ' + vi + ' ' + (vi + 1) + ' ' + (vi + 2) + ' ' + (vi + 3)); vi += 4;
       });
     });
+    // Painted ground: a flat, upward-facing square at ground level for each painted cell no block stands on.
+    var flat = [];
+    ground.forEach(function (c, k) { var p = k.split(',').map(Number); if (!blocks.has(key(p[0], 0, p[1]))) flat.push([p[0], p[1], c]); });
+    if (flat.length) {
+      lines.push('o ground');
+      flat.forEach(function (t) {
+        var col = new THREE.Color(PALETTE[t[2]][1]), rgb = ' ' + col.r.toFixed(3) + ' ' + col.g.toFixed(3) + ' ' + col.b.toFixed(3);
+        FACES[2][1].forEach(function (c) { lines.push('v ' + (t[0] - G / 2 + c[0]) + ' 0 ' + (t[1] - G / 2 + c[2]) + rgb); });
+        lines.push('f ' + vi + ' ' + (vi + 1) + ' ' + (vi + 2) + ' ' + (vi + 3)); vi += 4;
+      });
+    }
     var url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }));
     download('block-model.obj', url); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); closeMenu();
   });
 
   // ---------- Sync & theme ----------
   addEventListener('storage', function (e) {
-    if (e.key === MODEL_KEY) { var m = read(MODEL_KEY, null); load(m && m.blocks); undoStack = []; redoStack = []; updateHistoryButtons(); updateHint(); }
+    if (e.key === MODEL_KEY) { var m = read(MODEL_KEY, null); load(m && m.blocks, m && m.ground); undoStack = []; redoStack = []; updateHistoryButtons(); updateHint(); }
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   addEventListener('reliccolorschemechange', applyTheme);
@@ -634,8 +689,8 @@
 
   // ---------- Start ----------
   var stored = read(MODEL_KEY, null);
-  if (stored && Array.isArray(stored.blocks)) load(stored.blocks);
-  else if (!read(SEEDED_KEY, false)) { load(starter('house')); save(); write(SEEDED_KEY, true); }
+  if (stored && Array.isArray(stored.blocks)) load(stored.blocks, stored.ground);
+  else if (!read(SEEDED_KEY, false)) { var first = starter('house'); load(first.blocks, first.ground); save(); write(SEEDED_KEY, true); }
   setMode(mode); setColour(colour); setMirror(mirror); updateHistoryButtons(); updateHint();
   started = true;
   applyTheme(); resize(); resetView();

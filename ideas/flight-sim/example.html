@@ -54,8 +54,13 @@
   .msg { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 22px; font-weight: 700; line-height: 1.2; text-align: center; text-shadow: 0 2px 10px var(--ink-shadow), 0 1px 2px var(--ink-shadow); pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease-in); width: max-content; max-width: 90vw; }
   .msg.show { opacity: 1; transition-timing-function: var(--ease-out); }
   /* The game's own controls: stick on the left, throttle lever on the right */
-  .stick { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  .stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--knob); box-shadow: 0 3px 10px var(--ink-shadow); }
+  /* The stick answers a drag anywhere in the lower-left area: it jumps under the thumb and slides home on release. */
+  .pad { position: fixed; left: 0; bottom: 0; top: 38%; right: calc(max(16px, env(safe-area-inset-right)) + 76px); touch-action: none; cursor: grab; }
+  .pad:active { cursor: grabbing; }
+  .stick { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform var(--dur) var(--ease-move); }
+  .stick.held { transition: none; }
+  .stick::before { content: ""; position: absolute; inset: 20px; border-radius: 50%; border: 1px solid var(--line); }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: var(--knob); box-shadow: 0 3px 10px var(--ink-shadow); }
   .stick span { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; font-weight: 600; pointer-events: none; }
   .throttle { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 64px; height: 170px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); touch-action: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .throttle .fill { position: absolute; left: 6px; right: 6px; bottom: 6px; border-radius: 10px; background: linear-gradient(var(--marker), var(--marker-hot)); }
@@ -85,6 +90,7 @@
   .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(18px); }
+  .card p.modes { margin-top: -8px; padding: 0 2px; text-align: left; }
   .overlay.in { animation: fade var(--dur) var(--ease-out); }
   .overlay.in .card, .overlay.swap .card { animation: pop var(--dur) var(--ease-out); }
   .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
@@ -100,7 +106,7 @@
     .overlay.in .card, .overlay.swap .card { animation-name: fade; }
     .overlay.out .card { animation-name: fade-out; }
     .btn:active, .card button:active { transform: none; }
-    .card .units::before, .switch input::after { transition: none; }
+    .card .units::before, .switch input::after, .stick { transition: none; }
   }
 </style>
 </head>
@@ -119,7 +125,8 @@
 <div class="ai" aria-hidden="true"><div class="horizon" id="horizon"></div><div class="wings"></div></div>
 <div class="nav" id="nav" hidden><span class="arrow" id="navArrow">↑</span><span id="navText"></span><span class="time" id="time">0.0 s</span></div>
 <div class="msg" id="msg" role="status"></div>
-<div class="stick" id="stick" role="group" aria-label="Control stick: drag to bank and climb"><i id="knob"></i><span>Stick</span></div>
+<div class="pad" id="pad" role="group" aria-label="Control stick: drag anywhere here to bank and climb"></div>
+<div class="stick" id="stick" aria-hidden="true"><i id="knob"></i><span>Stick</span></div>
 <div class="throttle" id="throttle" role="group" aria-label="Throttle: drag up for more power"><span id="thrTxt">0%</span><div class="fill" id="thrFill"></div></div>
 <div class="keys" id="keys">↑↓ pitch · ←→ bank · Shift/Ctrl throttle · C camera · P pause</div>
 </div>
@@ -134,12 +141,15 @@
   <div class="units" id="units" role="group" aria-label="Units"><button type="button" data-units="metric">km/h · metres</button><button type="button" data-units="aviation">knots · feet</button></div>
   <label class="switch">Steer by tilting the phone<input type="checkbox" role="switch" id="tilt"></label>
   <label class="switch">Invert pitch (stick up = climb)<input type="checkbox" role="switch" id="invert"></label>
+  <label class="switch">Full control (loops and rolls)<input type="checkbox" role="switch" id="full"></label>
+  <p class="modes">Off: bank and climb are limited, and the wings level when you let go.<br>On: no limits – loop, roll and fly upside down.</p>
 </div></div>
 <div class="overlay" id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle" hidden><div class="card">
   <h2 id="overTitle"></h2>
   <p class="lead" id="overText"></p>
   <button type="button" class="primary" id="retry">Try again</button>
   <div class="row" id="pauseRow"><button type="button" id="restart">Restart</button><button type="button" id="toMenu">Menu</button></div>
+  <label class="switch" id="fullRow" hidden>Full control (loops and rolls)<input type="checkbox" role="switch" id="full2"></label>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -427,7 +437,8 @@
   // ---------- Flight state ----------
   var S, mode = 'rings', running = false, phase = 'menu', camMode = prefs.cam === 'cockpit' ? 'cockpit' : 'chase';
   function reset() {
-    S = { x: 0, y: RUNWAY.h + 1.25, z: RUNWAY.z1 - 40, yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0, vy: 0, ground: true, airborne: false, ring: 0, time: 0, timing: false, over: false, wasAir: false };
+    S = { x: 0, y: RUNWAY.h + 1.25, z: RUNWAY.z1 - 40, yaw: 0, pitch: 0, roll: 0, speed: 0, throttle: 0, vy: 0, ground: true, airborne: false, ring: 0, time: 0, timing: false, over: false, wasAir: false, q: new THREE.Quaternion() };
+    kb.x = kb.y = 0;
     ringCourse.forEach(function (r) { r.visible = mode === 'rings'; r.material.color.set(0xffffff); r.material.opacity = 0.55; });
     document.getElementById('gTime').hidden = mode !== 'rings';
     document.getElementById('nav').hidden = mode !== 'rings';
@@ -438,17 +449,30 @@
 
   // ---------- Input ----------
   var stick = { x: 0, y: 0 }, keys = {}, tiltOn = false, tiltBase = null, tiltIn = { x: 0, y: 0 };
-  var stickEl = document.getElementById('stick'), knob = document.getElementById('knob'), stickId = null;
+  var kb = { x: 0, y: 0 }, inp = { x: 0, y: 0 }, knobAt = '';
+  // The stick: press anywhere in the lower-left area and the stick centres under your thumb, so the input
+  // starts at zero instead of jumping; dragging up to TRAVEL px away gives full deflection.
+  var padEl = document.getElementById('pad'), stickEl = document.getElementById('stick'), knob = document.getElementById('knob'), stickId = null, origin = null, TRAVEL = 54;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function showKnob(x, y) { var t = 'translate(' + (x * TRAVEL).toFixed(1) + 'px,' + (y * TRAVEL).toFixed(1) + 'px)'; if (t !== knobAt) { knobAt = t; knob.style.transform = t; } }
   function stickMove(e) {
-    var r = stickEl.getBoundingClientRect(), rad = r.width / 2;
-    var dx = (e.clientX - r.left - rad) / (rad - 20), dy = (e.clientY - r.top - rad) / (rad - 20), m = Math.hypot(dx, dy);
+    var dx = (e.clientX - origin.x) / TRAVEL, dy = (e.clientY - origin.y) / TRAVEL, m = Math.hypot(dx, dy);
     if (m > 1) { dx /= m; dy /= m; }
-    stick.x = dx; stick.y = dy; knob.style.transform = 'translate(' + dx * (rad - 20) + 'px,' + dy * (rad - 20) + 'px)';
+    stick.x = dx; stick.y = dy; showKnob(dx, dy);
   }
-  stickEl.addEventListener('pointerdown', function (e) { stickId = e.pointerId; stickEl.setPointerCapture(e.pointerId); stickMove(e); });
-  stickEl.addEventListener('pointermove', function (e) { if (e.pointerId === stickId) stickMove(e); });
-  function stickUp(e) { if (e.pointerId !== stickId) return; stickId = null; stick.x = stick.y = 0; knob.style.transform = ''; }
-  stickEl.addEventListener('pointerup', stickUp); stickEl.addEventListener('pointercancel', stickUp);
+  padEl.addEventListener('pointerdown', function (e) {
+    if (stickId != null) return;
+    stickId = e.pointerId; padEl.setPointerCapture(e.pointerId); origin = { x: e.clientX, y: e.clientY };
+    var home = stickEl.getBoundingClientRect(), R = home.width / 2, p = padEl.getBoundingClientRect();
+    var tx = clamp(e.clientX, R + 4, p.right - R) - (home.left + R), ty = clamp(e.clientY, p.top + R, innerHeight - R - 4) - (home.top + R);
+    // getBoundingClientRect includes any move still in progress; measure from the resting place.
+    var cur = new DOMMatrix(getComputedStyle(stickEl).transform); tx -= cur.m41; ty -= cur.m42;
+    stickEl.classList.add('held'); stickEl.style.transform = 'translate(' + tx + 'px,' + ty + 'px)';
+    stick.x = stick.y = 0; showKnob(0, 0);
+  });
+  padEl.addEventListener('pointermove', function (e) { if (e.pointerId === stickId) stickMove(e); });
+  function stickUp(e) { if (e.pointerId !== stickId) return; stickId = null; stick.x = stick.y = 0; stickEl.classList.remove('held'); stickEl.style.transform = ''; }
+  padEl.addEventListener('pointerup', stickUp); padEl.addEventListener('pointercancel', stickUp);
   var thrEl = document.getElementById('throttle'), thrId = null;
   function setThrottle(v) { if (S) S.throttle = Math.max(0, Math.min(1, v)); var t = S ? S.throttle : 0; document.getElementById('thrFill').style.height = 'calc(' + (t * 100) + '% - 12px * ' + t + ')'; document.getElementById('thrTxt').textContent = Math.round(t * 100) + '%'; }
   function thrMove(e) { var r = thrEl.getBoundingClientRect(); setThrottle(1 - (e.clientY - r.top - 10) / (r.height - 20)); }
@@ -477,37 +501,65 @@
     return (typeof req === 'function' ? req.call(DeviceOrientationEvent).then(function (s) { return s === 'granted'; }, function () { return false; }) : Promise.resolve(true))
       .then(function (ok) { if (ok) { addEventListener('deviceorientation', onOrient); tiltOn = true; } return ok; });
   }
-  function controls() {
-    var x = stick.x, y = stick.y;
-    if (tiltOn) { x += tiltIn.x; y += tiltIn.y; }
-    if (keys.ArrowLeft || keys.a) x -= 1; if (keys.ArrowRight || keys.d) x += 1;
-    if (keys.ArrowUp || keys.w) y -= 1; if (keys.ArrowDown || keys.s) y += 1;
+  /** Stick and tilt input: a small dead zone so a resting thumb flies straight, then an expo curve for fine control near the centre. */
+  var DEAD = 0.08, EXPO = 0.45;
+  function shape(v) {
+    var a = Math.abs(v); if (a <= DEAD) return 0;
+    a = Math.min(1, (a - DEAD) / (1 - DEAD)); a = a * (1 - EXPO) + a * a * a * EXPO;
+    return v < 0 ? -a : a;
+  }
+  /** Arrow keys ease in over about a quarter of a second and let go faster, instead of slamming to full deflection. */
+  function ramp(v, target, dt) { var r = target === 0 || target * v < 0 ? 7 : 3.6; return v < target ? Math.min(target, v + r * dt) : Math.max(target, v - r * dt); }
+  function controls(dt) {
+    kb.x = ramp(kb.x, ((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0), dt);
+    kb.y = ramp(kb.y, ((keys.ArrowDown || keys.s) ? 1 : 0) - ((keys.ArrowUp || keys.w) ? 1 : 0), dt);
+    var x = shape(stick.x) + kb.x, y = shape(stick.y) + kb.y;
+    if (tiltOn) { x += shape(tiltIn.x); y += shape(tiltIn.y); }
     if (keys.Shift || keys['+'] || keys['=']) setThrottle(S.throttle + 0.012);
     if (keys.Control || keys['-']) setThrottle(S.throttle - 0.012);
-    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+    x = clamp(x, -1, 1); y = clamp(y, -1, 1); inp.x = x; inp.y = y;
     if (prefs.invert) y = -y;
     return { roll: x, pitch: y };
   }
 
   // ---------- Physics ----------
   var STALL = 30, ROTATE = 33, G = 9.8;
-  var fwd = new THREE.Vector3();
+  var fwd = new THREE.Vector3(), qd = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), axis = new THREE.Vector3(), upV = new THREE.Vector3(), rightV = new THREE.Vector3();
+  var AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), DOWN = new THREE.Vector3(0, -1, 0);
+  // The attitude lives in S.pitch/yaw/roll (heading, climb, bank) and in S.q, a quaternion kept in step with them.
+  // Full control turns the quaternion by the stick about the plane's own axes, so loops and rolls have no gimbal lock.
+  function syncQ() { S.q.setFromEuler(eul.set(S.pitch, S.yaw, S.roll, 'YXZ')); }
+  function syncEuler() { eul.setFromQuaternion(S.q, 'YXZ'); S.pitch = eul.x; S.yaw = eul.y; S.roll = eul.z; }
+  /** Hard limit as before; an attitude past it (after switching full control off in flight) eases back instead of snapping. */
+  function limit(was, v, lim, dt) { var m = Math.max(lim, Math.abs(was) - 1.2 * dt); return clamp(v, -m, m); }
+  function stepFull(c, dt) {
+    S.q.multiply(qd.setFromAxisAngle(AX, c.pitch * 0.85 * Math.min(1, S.speed / 25) * dt));
+    S.q.multiply(qd.setFromAxisAngle(AZ, -c.roll * 2 * dt));
+    // A banked plane turns as in the assisted mode; the turn fades out past 70° of bank and when flying straight up or down.
+    upV.set(0, 1, 0).applyQuaternion(S.q); rightV.set(1, 0, 0).applyQuaternion(S.q); fwd.set(0, 0, -1).applyQuaternion(S.q);
+    var bank = Math.atan2(rightV.y, upV.y), fade = clamp(1 - (Math.abs(bank) - 1.2) / 0.37, 0, 1), level = Math.sqrt(Math.max(0, 1 - fwd.y * fwd.y));
+    S.q.premultiply(qd.setFromAxisAngle(AY, Math.tan(clamp(bank, -1.2, 1.2)) * fade * level * G / Math.max(S.speed, 25) * dt)).normalize();
+    syncEuler();
+  }
   function step(dt) {
-    var c = controls();
-    // Pitch follows the stick (pull back = nose up); banking turns the plane.
-    var pitchRate = c.pitch * 0.55 * Math.min(1, S.speed / 25);
-    S.pitch += pitchRate * Math.cos(S.roll) * dt;
-    S.yaw += pitchRate * Math.sin(S.roll) * dt * 0.5;
-    if (!S.ground) {
-      S.roll += -c.roll * 1.6 * dt;
-      if (Math.abs(c.roll) < 0.05) S.roll *= Math.exp(-0.7 * dt);
-      S.roll = Math.max(-1.35, Math.min(1.35, S.roll));
-      S.yaw += Math.tan(Math.max(-1.2, Math.min(1.2, S.roll))) * G / Math.max(S.speed, 25) * dt;
-    } else {
-      S.roll *= Math.exp(-6 * dt);
-      S.yaw += -c.roll * 0.35 * Math.min(1, S.speed / 10) * dt;
+    var c = controls(dt), roll0 = S.roll, pitch0 = S.pitch;
+    if (prefs.full && !S.ground) stepFull(c, dt);
+    else {
+      // Pitch follows the stick (pull back = nose up); banking turns the plane.
+      var pitchRate = c.pitch * 0.55 * Math.min(1, S.speed / 25);
+      S.pitch += pitchRate * Math.cos(S.roll) * dt;
+      S.yaw += pitchRate * Math.sin(S.roll) * dt * 0.5;
+      if (!S.ground) {
+        S.roll += -c.roll * 1.6 * dt;
+        if (Math.abs(c.roll) < 0.02) S.roll *= Math.exp(-0.7 * dt);
+        S.roll = limit(roll0, S.roll, 1.35, dt);
+        S.yaw += Math.tan(clamp(S.roll, -1.2, 1.2)) * G / Math.max(S.speed, 25) * dt;
+      } else {
+        S.roll *= Math.exp(-6 * dt);
+        S.yaw += -c.roll * 0.35 * Math.min(1, S.speed / 10) * dt;
+      }
+      S.pitch = limit(pitch0, S.pitch, 1.3, dt);
     }
-    S.pitch = Math.max(-1.3, Math.min(1.3, S.pitch));
     // Speed: thrust, drag, and gravity along the flight path.
     var acc = S.throttle * 15 - 0.0017 * S.speed * S.speed - G * Math.sin(S.pitch) * (S.ground ? 0 : 1) - (S.ground ? 0.6 + (S.throttle < 0.05 ? 2.5 : 0) : 0);
     S.speed = Math.max(0, S.speed + acc * dt);
@@ -515,7 +567,14 @@
     var lift = Math.min(1, Math.max(0, (S.speed - STALL * 0.6) / (STALL * 0.4)));
     var sinkTarget = (1 - lift) * 22;
     S.vy += (-sinkTarget - S.vy) * Math.min(1, dt * 1.6);
-    if (lift < 0.9 && !S.ground) S.pitch -= (1 - lift) * 0.6 * dt;
+    if (lift < 0.9 && !S.ground) {
+      if (!prefs.full) S.pitch -= (1 - lift) * 0.6 * dt;
+      else {
+        // The nose falls towards the ground whichever way up the plane is.
+        fwd.set(0, 0, -1).applyQuaternion(S.q); axis.crossVectors(fwd, DOWN);
+        if (axis.lengthSq() > 1e-6) { S.q.premultiply(qd.setFromAxisAngle(axis.normalize(), (1 - lift) * 0.6 * dt)).normalize(); syncEuler(); }
+      }
+    }
     fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
     S.x += fwd.x * S.speed * dt; S.z += fwd.z * S.speed * dt;
     var climb = fwd.y * S.speed + S.vy;
@@ -539,6 +598,7 @@
     if (S.timing) S.time += dt;
     if (S.x * S.x + S.z * S.z > 3000 * 3000) { S.yaw += Math.PI; say('Turning back to the island', 1600); }
     if (S.y > 1500) S.pitch = Math.min(S.pitch, 0);
+    syncQ();
   }
   var lastPos = new THREE.Vector3(), curPos = new THREE.Vector3(), tmp = new THREE.Vector3();
   function checkRing() {
@@ -600,7 +660,10 @@
     document.getElementById('alt').textContent = Math.round(Math.max(0, S.y - 1.25) * u.altK);
     var h = ((-S.yaw * 180 / Math.PI) % 360 + 360) % 360;
     document.getElementById('hdg').textContent = String(Math.round(h) % 360).padStart(3, '0');
-    document.getElementById('horizon').style.transform = 'rotate(' + (-S.roll * 180 / Math.PI) + 'deg) translateY(' + (S.pitch * 60) + 'px)';
+    // Bank turns the horizon (upside down shows the ground on top); climb moves it, kept just inside the dial.
+    document.getElementById('horizon').style.transform = 'rotate(' + (-S.roll * 180 / Math.PI) + 'deg) translateY(' + clamp(S.pitch * 60, -80, 80) + 'px)';
+    // With no thumb on the stick, its knob shows what the keys or the tilt are doing.
+    if (stickId == null) showKnob(running ? inp.x : 0, running ? inp.y : 0);
     if (mode === 'rings') {
       document.getElementById('rings').textContent = S.ring + '/' + ringCourse.length;
       document.getElementById('time').textContent = S.time.toFixed(1) + ' s';
@@ -614,13 +677,21 @@
   }
 
   // ---------- Camera ----------
-  var camPos = null, shake = 0;
+  var camPos = null, shake = 0, camQ = new THREE.Quaternion(), camOff = new THREE.Vector3();
   function toggleCam() { camMode = camMode === 'chase' ? 'cockpit' : 'chase'; prefs.cam = camMode; write(PREFS, prefs); camPos = null; }
   document.getElementById('view').addEventListener('click', toggleCam);
   function placeCamera(dt) {
     plane.position.set(S.x, S.y, S.z); plane.rotation.set(S.pitch, S.yaw, S.roll);
-    body.visible = camMode === 'chase';
-    if (camMode === 'cockpit') {
+    body.visible = camMode === 'chase'; camera.up.set(0, 1, 0);
+    if (camMode === 'chase' && prefs.full) {
+      // Full control: the chase camera swings round behind the plane, rolling with it, so it follows through loops and inverted flight.
+      if (!camPos) { camQ.copy(S.q); camPos = new THREE.Vector3(); } else camQ.slerp(S.q, 1 - Math.exp(-dt * 4));
+      camOff.set(0, 6, 22).applyQuaternion(camQ);
+      camPos.set(S.x, S.y, S.z).add(camOff); camPos.y = Math.max(camPos.y, Math.max(0, height(camPos.x, camPos.z)) + 3);
+      camera.position.copy(camPos); camera.up.set(0, 1, 0).applyQuaternion(camQ);
+      camOff.set(0, 2, -12).applyQuaternion(camQ);
+      camera.lookAt(S.x + camOff.x, S.y + camOff.y, S.z + camOff.z);
+    } else if (camMode === 'cockpit') {
       camera.position.set(S.x, S.y + 1.1, S.z); camera.rotation.order = 'YXZ'; camera.rotation.set(S.pitch, S.yaw, S.roll);
     } else {
       var back = new THREE.Vector3(Math.sin(S.yaw) * 24, 7 - Math.sin(S.pitch) * 10, Math.cos(S.yaw) * 24);
@@ -638,6 +709,11 @@
   invBox.checked = !!prefs.invert; tiltBox.checked = !!prefs.tilt;
   if (!window.DeviceOrientationEvent || !('ontouchstart' in window)) tiltBox.parentElement.hidden = true;
   invBox.addEventListener('change', function () { prefs.invert = invBox.checked; write(PREFS, prefs); });
+  // Full control is an optional field in the same saved settings; versions without it simply ignore it.
+  var fullBoxes = [document.getElementById('full'), document.getElementById('full2')];
+  function showFull() { fullBoxes.forEach(function (b) { b.checked = !!prefs.full; }); }
+  fullBoxes.forEach(function (b) { b.addEventListener('change', function () { prefs.full = b.checked; write(PREFS, prefs); showFull(); camPos = null; }); });
+  showFull();
   tiltBox.addEventListener('change', function () { prefs.tilt = tiltBox.checked; write(PREFS, prefs); });
   function updateBest() { var b = read(BEST, null), el = document.getElementById('best'); el.hidden = b == null; el.textContent = b != null ? '🏆 Best ring course: ' + Number(b).toFixed(1) + ' s' : ''; }
   updateBest();
@@ -656,10 +732,10 @@
   }
   function fillOver(title, text, action, paused) {
     document.getElementById('overTitle').textContent = title; document.getElementById('overText').textContent = text;
-    document.getElementById('retry').textContent = action; document.getElementById('restart').hidden = !paused;
+    document.getElementById('retry').textContent = action; document.getElementById('restart').hidden = !paused; document.getElementById('fullRow').hidden = !paused;
     showCard(over);
   }
-  function releaseControls() { stickId = null; stick.x = stick.y = 0; knob.style.transform = ''; thrId = null; keys = {}; }
+  function releaseControls() { stickId = null; stick.x = stick.y = 0; kb.x = kb.y = inp.x = inp.y = 0; showKnob(0, 0); stickEl.classList.remove('held'); stickEl.style.transform = ''; thrId = null; keys = {}; }
   function fly() { clearTimeout(readyT); playEl.inert = false; phase = 'play'; running = true; last = performance.now(); }
   function startFlight() { reset(); fly(); }
   [].forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
@@ -686,7 +762,7 @@
   pauseBtn.addEventListener('click', togglePause);
   document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
   if (matchMedia('(hover: none)').matches) document.getElementById('keys').hidden = true;
-  addEventListener('storage', function (e) { if (e.key === BEST) updateBest(); if (e.key === PREFS) { prefs = read(PREFS, {}) || {}; invBox.checked = !!prefs.invert; tiltBox.checked = !!prefs.tilt; applyUnits(); } });
+  addEventListener('storage', function (e) { if (e.key === BEST) updateBest(); if (e.key === PREFS) { prefs = read(PREFS, {}) || {}; invBox.checked = !!prefs.invert; tiltBox.checked = !!prefs.tilt; showFull(); applyUnits(); } });
 
   function resize() { var w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 75 : 62; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
