@@ -1,6 +1,6 @@
 ---
 name: jones-artifacts
-description: Create or modify standalone HTML artifacts for the Jones app, with offline operation, syncable localStorage data, and adaptive light and dark appearance. Use when an artifact is intended for import into Jones.
+description: Create or modify standalone HTML artifacts for the Jones app, with offline operation, syncable localStorage data, adaptive light and dark appearance, and optional native Home Screen widgets. Use when an artifact is intended for import into Jones.
 ---
 
 # Jones artifacts
@@ -143,6 +143,29 @@ Keep the context running while the page is visible, even between sounds or aroun
 
 Check offline loading, narrow-screen interaction, both themes and theme changes, and reopening after saved edits. For printing, check the print preview or a printed PDF in both orientations, starting from both light and dark mode, with long titles and a full set of content. For sound, listen on a phone speaker for clicks as sounds start and end, when they overlap, and a second after the last one. For export and import, round-trip a full data set and import a file from another tool in the same standard format. For modifications, also check an existing-state fixture and a fresh install; verify malformed data is not destroyed. If sharing is relevant, check independent-key edits and same-key conflict expectations. Distinguish browser checks from actual Jones/device sync checks and report any checks you could not run.
 
+
+## Home Screen widget (optional)
+
+When this artifact should appear on the iOS or Android Home Screen, publish a small declarative JSON layout with window.jones?.widget?.publish(spec) whenever state changes (or embed <script type="application/jones-widget+json">{...}</script> for an initial snapshot). Always guard with optional chaining so the file still works in a normal browser.
+
+Shape (8 KB max, plain text only, up to 12 blocks):
+- version: 1, optional accent ("#RRGGBB"), optional state ({ key: number | string | boolean }, max 24 keys), optional updatedAt (ISO-8601).
+- blocks: array of:
+  - { type: "text", text, stateKey?, style?: "display" | "hero" | "title" | "body" | "caption" | "mono", tone?: "primary" | "muted" | "accent" | "success" | "danger" } ("display" = large 34pt focal numbers/temps; "hero" = 26pt; reads live state[stateKey] when set)
+  - { type: "metrics", items: [{ label, value, stateKey?, suffix?, tone? }] } (up to 3 tiles; reads live state[stateKey] when set)
+  - { type: "progress", value, max?, stateKey?, label?, style?: "bar" | "ring" }
+  - { type: "timer", target?: ISO-8601, stateKey?, fallback?, mode: "countdown" | "countup" | "relative", label?, size?: "sm" | "md" | "lg" } (ticks natively on iOS; size: "lg" renders large stacked countdown numbers; when stateKey is set, ticks toward state[stateKey] or shows fallback when empty)
+  - { type: "checklist", items: [{ id, label, checked }] } (up to 6 interactive checkable rows)
+  - { type: "list", items: [{ label, detail?, badge? }] } (up to 6 read-only rows)
+  - { type: "actions", shape?: "pill" | "square", items: [{ id, label, icon?, style?: "primary" | "secondary", op: "increment" | "toggle" | "cycle" | "set" | "open" | "refresh", stateKey?, step?, min?, max?, values?, value?, url? }] } (up to 3 pill buttons or 4 square icon/tile buttons; op: "set" assigns value — or "$now" / "$now+1500" for a live future ISO timestamp — directly in-place without opening the app; op: "open" with url opens that external URL or app deep link directly; op: "refresh" immediately runs spec.refresh in place)
+  - { type: "grid", columns: 2..14, label?, square?: true, cells: [{ id?, label?, icon?, level?: 0..4, active?, color?, op?, stateKey?, url? }] } (up to 49 cells for activity heatmaps, habit trackers, or interactive square tile grids; cells may also be shorthand numbers 0..4 or booleans)
+  - { type: "graphic", icon?, viewBox?: "0 0 24 24", paths?: [{ d, fill?, stroke?, strokeWidth? }], size?: "sm" | "md" | "lg", tone?, label? } (up to 8 SVG paths for small custom vector icons/emblems/bar charts/sparklines; icon on graphic/metrics/list/actions/grid accepts a curated name like "flame", "droplet", "play", "pause", "check", "star", "heart", "clock", "trophy", "bolt", "leaf", "coffee", "run", "sparkle", a native emoji like "☀️", or a compact 24×24 SVG path "M...")
+- Optional responsive visibility on any block: add `sizes: ["small"]`, `["medium", "large"]`, or `["large"]` so a block only renders at those widget sizes (omit to show on all sizes). Remember Medium is the same height as Small (just 2× wider), so keep Medium to 2–3 compact vertical blocks and put taller lists/grids/charts on Large.
+- Optional timeline: [{ at: ISO-8601, blocks, state? }] (up to 24 future snapshots for scheduled transitions without opening the app).
+- Optional background refresh: refresh: { url: "https://...", intervalMinutes?: 60, extract: [{ stateKey, path: "a.b.0", round?, prefix?, suffix?, map? }] } — lets iOS WidgetKit and Android WorkManager fetch public read-only HTTPS JSON endpoints in the background and update state keys without opening the app.
+- Full reference & recipes: https://jones.expo.app/widgets.md
+
+Interactive taps on the Home Screen mutate state/checklist locally while Jones is closed and queue events; buttons with op: "open" launch the artifact directly and deliver { actionId, op: "open", at } so the artifact can immediately start a timer or trigger an action. Subscribe with window.jones?.widget?.onAction(event => { ... }) on startup to reconcile { actionId, op, targetKey, value, at } into localStorage and re-publish the updated spec. Call window.jones?.widget?.clear() to revert the widget to the artifact's seal tile.
 
 ## Handoff
 
