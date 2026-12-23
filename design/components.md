@@ -208,9 +208,12 @@ Four kinds, and a page uses each for one job:
 - **Behaves:** fades and scales in and animates out (see
   [motion.md](motion.md)). Escape and a
   tap on the backdrop cancel. Focus starts on the safe choice (or on the text
-  field when there is one) and returns to the button that opened it. With a
-  text field it sits near the top of the screen on a phone, above the
-  keyboard. A dialog asked from a sheet closes the sheet first.
+  field when there is one) and returns to the button that opened it. It is
+  always vertically centred, also with a text field: while it is open,
+  follow `window.visualViewport` (resize and scroll) and centre it in the
+  area the on-screen keyboard leaves free, capping its height to that area
+  with the body scrolling inside, so the field it focuses stays in view. A
+  dialog asked from a sheet closes the sheet first.
 
 ### Sheet
 
@@ -224,7 +227,7 @@ Four kinds, and a page uses each for one job:
 - **Behaves:** closes on Escape, the backdrop and its close button. Closing
   an edited form without saving keeps the draft or asks. A sheet that saves
   as you type ends with Done, not Save and Cancel. With a text field it sits
-  near the top of the screen on a phone, as a dialog does.
+  near the top of the screen on a phone, above the keyboard.
 
 ### Toast and undo
 
