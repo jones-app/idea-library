@@ -8,37 +8,71 @@
 <meta name="jones:category" content="music">
 <title>Sound Visualizer</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f5f3fb; --ink: #221c33; --muted: #7b7390; --panel: rgba(255,255,255,.8); --line: rgba(34,28,51,.14); }
+  /* Chrome tokens. The visuals' own hues live in the drawing code; the canvas ground follows --bg. */
+  :root { color-scheme: light dark; --bg: #f5f3fb; --surface: #ffffff; --glass: rgba(255,255,255,.88); --fg: #221c33; --muted: #645c7a; --border: rgba(34,28,51,.16); --accent: #6741d9; --on-accent: #fff; --danger: #c92a2a; --shadow: 0 8px 28px rgba(34,28,51,.16); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #07060d; --ink: #efeaff; --muted: #9a92b8; --panel: rgba(20,16,34,.8); --line: rgba(239,234,255,.14); }
+    :root:not([data-relic-color-scheme="light"]) { --bg: #07060d; --surface: #1a1530; --glass: rgba(22,18,40,.88); --fg: #efeaff; --muted: #a59dc4; --border: rgba(239,234,255,.16); --accent: #b197fc; --on-accent: #1a1033; --danger: #ff8787; --shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #07060d; --ink: #efeaff; --muted: #9a92b8; --panel: rgba(20,16,34,.8); --line: rgba(239,234,255,.14); }
+  :root[data-relic-color-scheme="dark"] { --bg: #07060d; --surface: #1a1530; --glass: rgba(22,18,40,.88); --fg: #efeaff; --muted: #a59dc4; --border: rgba(239,234,255,.16); --accent: #b197fc; --on-accent: #1a1033; --danger: #ff8787; --shadow: 0 8px 28px rgba(0,0,0,.5); }
+  /* Also on ::backdrop: older WebViews don't let it inherit from :root. */
+  :root, ::backdrop { --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1); --ease-move: cubic-bezier(.4,0,.2,1); }
   [hidden] { display: none !important; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
-  body { background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; }
-  .bar button { flex: none; font: 600 13px -apple-system, sans-serif; color: var(--ink); background: none; border: 0; border-radius: 9px; min-height: 40px; padding: 0 12px; white-space: nowrap; }
-  .bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .note { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; }
-  button:focus-visible { outline: 2px solid #9775fa; outline-offset: 2px; }
-  /* Sideways scrollers keep room below for the scroll bar (sideways). */
-  .bar { padding-top: 10px !important; padding-bottom: 10px !important; }
+  *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  html { touch-action: manipulation; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .sprite { position: absolute; width: 0; height: 0; }
+  .icon { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Status line over the scene: same place and size as before; errors read in --fg. */
+  .note { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); margin: 0; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+  .note.err { color: var(--fg); }
+  .live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--danger); vertical-align: 1px; }
+  /* Panel over the canvas: compact, clear of the home indicator. */
+  .panel { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  button:active { transform: scale(.97); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .btn { min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--surface); color: var(--fg); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-weight: 600; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  /* Segmented control: one pill slides behind the buttons. */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 44px; padding: 3px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,.12); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 4px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; transition: color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  .seg button:active { transform: none; opacity: .6; }
+  @media (max-width: 359px) { .btn { padding: 0 8px; gap: 6px; font-size: 15px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .seg::before { transition: none; }
+    button:active { transform: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Sound visualization"></canvas>
-<div class="note" id="note">Tap ▶ Demo beat or 🎙 Mic to begin</div>
-<div class="bar" role="toolbar"><button type="button" id="demo">▶ Demo beat</button><button type="button" id="mic">🎙 Mic</button><button type="button" data-v="ring">Ring</button><button type="button" data-v="bars">Bars</button><button type="button" data-v="wave">Wave</button></div>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+</svg>
+<canvas id="c" role="img" aria-label="Sound visualization"></canvas>
+<p class="note" id="note" role="status">Tap Start mic or Demo beat to begin</p>
+<div class="panel">
+  <div class="seg" id="seg" role="group" aria-label="Visual"><button type="button" data-v="ring">Ring</button><button type="button" data-v="bars">Bars</button><button type="button" data-v="wave">Wave</button></div>
+  <div class="row"><button type="button" class="btn" id="demo"></button><button type="button" class="btn primary" id="mic"></button></div>
+</div>
 <script>
 (function () {
   // Remembers the chosen visual style.
   var KEY = 'soundviz:style', STYLES = ['ring', 'bars', 'wave'];
   var style = 'ring'; try { var s = localStorage.getItem(KEY); if (STYLES.indexOf(s) >= 0) style = s; } catch (e) {}
-  var $ = function (id) { return document.getElementById(id); }, c = $('c'), ctx = c.getContext('2d'), W, H, dpr;
-  var ac = null, an = null, freq = null, wave = null, src = 'none', stream = null, beatT = 0, idle = 0;
-  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; }
+  var $ = function (id) { return document.getElementById(id); }, c = $('c'), ctx = c.getContext('2d'), W, H, dpr, base = 90;
+  var ac = null, an = null, freq = null, wave = null, src = 'none', stream = null, beatT = 0, idle = 0, asking = 0, pending = false;
+  // Reduced motion: no idle wobble (a still frame until the person starts sound), and the levels glide instead of snapping on each beat.
+  var rm = matchMedia('(prefers-reduced-motion: reduce)'), sm = [], raf = 0;
+  var HINT = 'Tap Start mic or Demo beat to begin';
+  function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; var p = document.querySelector('.panel').getBoundingClientRect(); base = Math.max(90, H - p.top + 16); kick(); }
   function ensure() { if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (!A) return false; ac = new A(); an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .8; freq = new Uint8Array(an.frequencyBinCount); wave = new Uint8Array(an.fftSize);
     // Everything audible goes through a limiter so the beat cannot clip, and a silent tone keeps the output open between sounds.
     bus = ac.createDynamicsCompressor(); bus.threshold.value = -6; bus.knee.value = 6; bus.ratio.value = 12; bus.attack.value = .003; bus.release.value = .25; bus.connect(ac.destination);
@@ -47,25 +81,49 @@
   var demoOut = null, bus = null;
   function note(t, f, dur, type, vol, dest) { var o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .02); return o; }
   function scheduleBeats() { if (src !== 'demo') return; var spb = 60 / 118 / 2; while (beatT < ac.currentTime + .3) { var step = Math.round(beatT / spb) % 16; if (step % 4 === 0) { var o = note(beatT, 120, .25, 'sine', .9, demoOut); o.frequency.exponentialRampToValueAtTime(40, beatT + .2); } if (step % 4 === 2) note(beatT, 8000, .05, 'square', .06, demoOut); if (step === 4 || step === 12) note(beatT, 190, .15, 'triangle', .4, demoOut); var bass = [55, 55, 65.4, 73.4][Math.floor(step / 4)]; if (step % 2 === 0) note(beatT, bass, spb * 1.6, 'sawtooth', .18, demoOut); if (step % 3 === 0) note(beatT, [440, 523, 659, 784][step % 4], spb * 2, 'triangle', .07, demoOut); beatT += spb; } setTimeout(scheduleBeats, 100); }
-  function startDemo() { stopAll(); if (!ensure()) return; demoOut = ac.createGain(); demoOut.gain.value = .6; demoOut.connect(an); demoOut.connect(bus); src = 'demo'; beatT = ac.currentTime + .05; scheduleBeats(); $('note').textContent = ''; paintBtns(); }
-  function startMic() { stopAll(); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('note').textContent = 'Microphone isn’t available here — try the demo beat'; return; } if (!ensure()) return; navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) { stream = st; var m = ac.createMediaStreamSource(st); m.connect(an); src = 'mic'; $('note').textContent = 'Listening… make some noise'; paintBtns(); }, function () { $('note').textContent = 'Microphone access was refused — try the demo beat'; }); }
-  function stopAll() { if (demoOut) { var out = demoOut; out.gain.setTargetAtTime(0, ac.currentTime, .015); setTimeout(function () { try { out.disconnect(); } catch (e) {} }, 150); demoOut = null; } if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } src = 'none'; paintBtns(); }
-  function paintBtns() { $('demo').setAttribute('aria-pressed', src === 'demo'); $('demo').textContent = src === 'demo' ? '■ Stop' : '▶ Demo beat'; $('mic').setAttribute('aria-pressed', src === 'mic'); document.querySelectorAll('[data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === style); }); }
+  function say(text, err) { var n = $('note'); n.textContent = text; n.classList.toggle('err', !!err); }
+  function startDemo() { stopAll(); if (!ensure()) { say('This viewer can’t play sound, so the demo beat can’t run here.', true); return; } demoOut = ac.createGain(); demoOut.gain.value = .6; demoOut.connect(an); demoOut.connect(bus); src = 'demo'; beatT = ac.currentTime + .05; scheduleBeats(); say(''); paintBtns(); kick(); }
+  function startMic() { stopAll(); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !ensure()) { say('This viewer has no microphone access. Play the demo beat instead.', true); return; }
+    var ask = ++asking; pending = true; say('Asking to use the microphone…');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+      // Stopped or hidden while the question was open: let the mic go at once.
+      if (ask === asking) pending = false;
+      if (ask !== asking || document.hidden) { st.getTracks().forEach(function (t) { t.stop(); }); if (ask === asking) say(HINT); return; }
+      stream = st; var m = ac.createMediaStreamSource(st); m.connect(an); src = 'mic'; if (ac.state !== 'running') ac.resume();
+      var n = $('note'); say(''); var dot = document.createElement('span'); dot.className = 'live'; n.appendChild(dot); n.appendChild(document.createTextNode('Mic on · listening. Make some noise')); paintBtns(); kick();
+    }, function (err) {
+      if (ask !== asking) return; pending = false; var name = err && err.name;
+      say(name === 'NotAllowedError' || name === 'SecurityError' ? 'Microphone access was refused. Allow the microphone for this app in your device settings, then tap Start mic again, or play the demo beat.'
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No microphone was found. Connect one and tap Start mic again, or play the demo beat.'
+        : name === 'NotReadableError' ? 'The microphone is busy in another app. Close it and tap Start mic again, or play the demo beat.'
+        : 'The microphone couldn’t start. Tap Start mic to try again, or play the demo beat.', true);
+    }); }
+  function stopAll() { asking++; pending = false; if (demoOut) { var out = demoOut; out.gain.setTargetAtTime(0, ac.currentTime, .015); setTimeout(function () { try { out.disconnect(); } catch (e) {} }, 150); demoOut = null; } if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } src = 'none'; paintBtns(); kick(); }
+  // Stop from a tap or on hide: silence, then suspend the audio context once the fade has finished.
+  function stopAndRest(hint) { stopAll(); say(hint); var a = asking; if (ac) setTimeout(function () { if (a === asking && src === 'none' && ac.state === 'running') try { ac.suspend(); } catch (e) {} }, 150); }
+  function setBtn(b, icon, label, on) { b.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + icon + '"><\/use><\/svg><span>' + label + '<\/span>'; b.setAttribute('aria-pressed', on); }
+  function paintBtns() { setBtn($('demo'), src === 'demo' ? 'stop' : 'play', src === 'demo' ? 'Stop demo' : 'Demo beat', src === 'demo'); setBtn($('mic'), src === 'mic' ? 'stop' : 'mic', src === 'mic' ? 'Stop mic' : 'Start mic', src === 'mic'); var i = STYLES.indexOf(style); $('seg').style.setProperty('--i', i); document.querySelectorAll('[data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === style); }); }
   function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
   function draw(t) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); var dk = dark(); ctx.fillStyle = dk ? 'rgba(7,6,13,.28)' : 'rgba(245,243,251,.35)'; ctx.fillRect(0, 0, W, H);
-    var n = 64, vals = []; if (an && src !== 'none') { an.getByteFrequencyData(freq); an.getByteTimeDomainData(wave); for (var i = 0; i < n; i++) { var a = Math.floor(Math.pow(i / n, 1.7) * freq.length * .7), b2 = Math.max(a + 1, Math.floor(Math.pow((i + 1) / n, 1.7) * freq.length * .7)), s = 0; for (var k = a; k < b2; k++) s += freq[k]; vals.push(s / (b2 - a) / 255); } } else { idle += .016; for (i = 0; i < n; i++) vals.push(.08 + .06 * Math.sin(idle * 2 + i * .3)); }
+    var n = 64, vals = []; if (an && src !== 'none') { an.getByteFrequencyData(freq); an.getByteTimeDomainData(wave); for (var i = 0; i < n; i++) { var a = Math.floor(Math.pow(i / n, 1.7) * freq.length * .7), b2 = Math.max(a + 1, Math.floor(Math.pow((i + 1) / n, 1.7) * freq.length * .7)), s = 0; for (var k = a; k < b2; k++) s += freq[k]; vals.push(s / (b2 - a) / 255); } } else { if (!rm.matches) idle += .016; for (i = 0; i < n; i++) vals.push(.08 + .06 * Math.sin(idle * 2 + i * .3)); }
+    if (rm.matches && src !== 'none') { for (i = 0; i < n; i++) { sm[i] = sm[i] == null ? vals[i] : sm[i] + (vals[i] - sm[i]) * .12; vals[i] = sm[i]; } } else sm = [];
     var energy = vals.slice(0, 8).reduce(function (a, b) { return a + b; }, 0) / 8, cx = W / 2, cy = H / 2 - 20, R = Math.min(W, H) * .18;
     if (style === 'ring') { for (var j = 0; j < n * 2; j++) { var v = vals[j < n ? j : 2 * n - 1 - j], ang = j / (n * 2) * Math.PI * 2 - Math.PI / 2, len = 10 + v * Math.min(W, H) * .28; ctx.strokeStyle = 'hsl(' + (260 + j * 1.6 + t * .01) + ',85%,' + (dk ? 62 : 52) + '%)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx + Math.cos(ang) * R * (1 + energy * .3), cy + Math.sin(ang) * R * (1 + energy * .3)); ctx.lineTo(cx + Math.cos(ang) * (R * (1 + energy * .3) + len), cy + Math.sin(ang) * (R * (1 + energy * .3) + len)); ctx.stroke(); } ctx.fillStyle = 'hsla(' + (280 + energy * 80) + ',80%,60%,' + (.25 + energy * .5) + ')'; ctx.beginPath(); ctx.arc(cx, cy, R * .8 * (1 + energy * .5), 0, 7); ctx.fill(); }
-    else if (style === 'bars') { var bw = W / n; vals.forEach(function (v, i) { var h = 6 + v * H * .7; ctx.fillStyle = 'hsl(' + (190 + i * 2.5) + ',80%,' + (dk ? 60 : 50) + '%)'; ctx.fillRect(i * bw + 1, H - 90 - h, bw - 2, h); ctx.globalAlpha = .25; ctx.fillRect(i * bw + 1, H - 88, bw - 2, h * .3); ctx.globalAlpha = 1; }); }
+    else if (style === 'bars') { var bw = W / n; vals.forEach(function (v, i) { var h = 6 + v * H * .7; ctx.fillStyle = 'hsl(' + (190 + i * 2.5) + ',80%,' + (dk ? 60 : 50) + '%)'; ctx.fillRect(i * bw + 1, H - base - h, bw - 2, h); ctx.globalAlpha = .25; ctx.fillRect(i * bw + 1, H - base + 2, bw - 2, h * .3); ctx.globalAlpha = 1; }); }
     else { ctx.lineWidth = 3; ctx.strokeStyle = 'hsl(' + (320 + energy * 60) + ',85%,' + (dk ? 65 : 50) + '%)'; ctx.beginPath(); for (var x = 0; x < W; x += 3) { var idx = wave && src !== 'none' ? wave[Math.floor(x / W * wave.length)] : 128 + Math.sin(x * .02 + idle * 3) * 10, y = cy + (idx - 128) / 128 * H * .35; if (x) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
-    requestAnimationFrame(draw);
   }
-  $('demo').addEventListener('click', function () { if (src === 'demo') stopAll(); else startDemo(); });
-  $('mic').addEventListener('click', function () { if (src === 'mic') stopAll(); else startMic(); });
-  document.querySelectorAll('[data-v]').forEach(function (b) { b.addEventListener('click', function () { style = b.dataset.v; try { localStorage.setItem(KEY, style); } catch (e) {} paintBtns(); }); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) return; stopAll(); if (ac) setTimeout(function () { if (document.hidden) try { ac.suspend(); } catch (e) {} }, 150); });
-  addEventListener('resize', resize); resize(); paintBtns(); requestAnimationFrame(draw);
+  // The loop runs only while visible, and under reduced motion only while sound plays; otherwise one still frame is drawn.
+  function moving() { return !document.hidden && (src !== 'none' || !rm.matches); }
+  function loop(t) { raf = 0; draw(t); if (moving()) raf = requestAnimationFrame(loop); }
+  function kick() { if (!W || document.hidden || raf) return; if (moving()) raf = requestAnimationFrame(loop); else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); draw(performance.now()); } }
+  $('demo').addEventListener('click', function () { if (src === 'demo') stopAndRest(HINT); else startDemo(); });
+  $('mic').addEventListener('click', function () { if (src === 'mic') stopAndRest(HINT); else startMic(); });
+  document.querySelectorAll('[data-v]').forEach(function (b) { b.addEventListener('click', function () { style = b.dataset.v; try { localStorage.setItem(KEY, style); } catch (e) {} paintBtns(); kick(); }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; if (src !== 'none' || pending) stopAndRest(HINT); else if (ac) try { ac.suspend(); } catch (e) {} } else kick(); });
+  function redraw() { if (raf) return; kick(); }
+  if (rm.addEventListener) rm.addEventListener('change', redraw); var pdm = matchMedia('(prefers-color-scheme: dark)'); if (pdm.addEventListener) pdm.addEventListener('change', redraw); addEventListener('reliccolorschemechange', redraw);
+  addEventListener('resize', resize); paintBtns(); resize();
 })();
 </script>
 </body>
