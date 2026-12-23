@@ -8,123 +8,381 @@
 <meta name="jones:category" content="home">
 <title>Cleaning Rota</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f1f6f7; --surface: #ffffff; --fg: #142326; --muted: #5d7276; --line: #dbe6e8; --fresh: #2b8a3e; --ok: #f59f00; --due: #e8590c; --over: #c92a2a; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-relic-color-scheme="light"]) { --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --line: #223336; --fresh: #51cf66; --ok: #fcc419; --due: #ff922b; --over: #ff6b6b; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f1f6f7; --surface: #ffffff; --fg: #142326; --muted: #566b6f; --border: #d3e0e2;
+    --accent: #0b7285; --on-accent: #ffffff;
+    --good: #2b7a3b; --on-good: #ffffff; --warn: #966400; --due: #b8440b; --danger: #c22727; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(10, 30, 34, .18);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
   }
-  :root[data-relic-color-scheme="dark"] { --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --line: #223336; --fresh: #51cf66; --ok: #fcc419; --due: #ff922b; --over: #ff6b6b; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --border: #2a3d40;
+      --accent: #3bc9db; --on-accent: #062226;
+      --good: #51cf66; --on-good: #0b1f10; --warn: #fcc419; --due: #ff922b; --danger: #ff6b6b; --on-danger: #2b0808;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0b1213; --surface: #142022; --fg: #e3f0f1; --muted: #8fa6a9; --border: #2a3d40;
+    --accent: #3bc9db; --on-accent: #062226;
+    --good: #51cf66; --on-good: #0b1f10; --warn: #fcc419; --due: #ff922b; --danger: #ff6b6b; --on-danger: #2b0808;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  /* Older WebViews don't let ::backdrop inherit from :root. */
+  :root, ::backdrop {
+    --scrim: rgba(6, 18, 20, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: max(12px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); }
-  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
-  .today { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
-  .today h1 { margin: 0; font-size: 20px; }
-  .today p { margin: 4px 0 0; color: var(--muted); }
-  .score { font: 800 32px ui-rounded, -apple-system, sans-serif; }
+  [hidden] { display: none !important; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.4 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { flex: none; }
+
+  /* Today: the page's title and summary, with the data menu at the right. */
+  .today { display: flex; align-items: flex-start; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 10px 14px 14px; }
+  .today > div { flex: 1; min-width: 0; padding-top: 2px; }
+  .today h1 { font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .today p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .card .btn, dialog .btn { background: var(--bg); }
+  .btn.icon { width: 44px; padding: 0; flex: none; }
+  .btn.quiet { width: 44px; padding: 0; flex: none; border: 0; background: none; color: var(--muted); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.wide { width: 100%; min-height: 48px; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn.menu { width: 100%; justify-content: flex-start; }
+
+  /* Rooms */
   #rooms { display: flex; flex-direction: column; gap: 12px; }
-  .room { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
-  .room header { display: flex; align-items: center; gap: 10px; }
-  .room header .emoji { font-size: 26px; }
-  .room header h2 { margin: 0; font-size: 17px; flex: 1; }
-  .fresh { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 6px; }
-  .fresh span { display: block; height: 100%; border-radius: inherit; transition: width .4s; }
-  .task { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
-  .task:first-of-type { border-top: 0; }
-  .task .name { flex: 1; }
-  .task .when { font-size: 13px; color: var(--muted); white-space: nowrap; }
-  .task .when.due { color: var(--due); font-weight: 600; } .task .when.over { color: var(--over); font-weight: 700; }
-  .task button { min-width: 44px; min-height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 18px; }
-  .task button.didit { background: var(--fresh); border-color: var(--fresh); color: #fff; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--fresh); outline-offset: 2px; }
-  details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
-  summary { cursor: pointer; font-weight: 600; min-height: 30px; }
-  /* The task gets a full row; room, how often and Add share the next. */
-  form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; }
-  form #taskName { grid-column: 1 / -1; }
-  form input, form select { font: inherit; color: var(--fg); min-height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 8px; min-width: 0; }
-  form button { min-height: 42px; border-radius: 10px; border: 0; background: var(--fg); color: var(--bg); padding: 0 14px; font: inherit; font-weight: 600; }
-  @media (prefers-reduced-motion: reduce) { .fresh span { transition: none; } }
-  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
-  select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* iOS zooms into a focused field under 16px and stays zoomed: touch screens get 16px fields. */
-  @media (pointer: coarse) { :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { font-size: 16px !important; } }
-  /* Collapsed sections: the summary's text is centred in its tap height, so a closed card has the same space above and
-     below it; the gap to the content only appears when it is open. */
-  details > summary { display: flex !important; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px 4px 14px; }
+  .room header { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .room .emoji { flex: none; width: 30px; font-size: 24px; line-height: 1; text-align: center; }
+  .room h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .tag { flex: none; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .freshline { display: flex; align-items: center; gap: 10px; margin: 0 6px 4px 0; }
+  .bar { flex: 1; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar span { display: block; height: 100%; border-radius: inherit; transform-origin: left; }
+  .pct { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .task { display: flex; align-items: center; gap: 4px; min-height: 48px; border-top: 1px solid var(--border); }
+  .freshline + .task { border-top: 0; }
+  .task .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4px 0; }
+  .task .name { overflow-wrap: anywhere; }
+  .when { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .when.due { color: var(--due); font-weight: 600; }
+  .when.over { color: var(--danger); font-weight: 700; }
+  .task .done { width: 44px; padding: 0; flex: none; margin-left: 4px; }
+  .task .done.didit { border-color: var(--good); background: var(--good); color: var(--on-good); }
+  .none { padding: 10px 0 12px; font-size: 13px; color: var(--muted); border-top: 0; }
+  .task.enter { animation: row-in var(--dur) var(--ease-out); }
+  .leaving { animation: fade-out 150ms var(--ease-in) forwards; pointer-events: none; }
+  .empty { padding: 24px 16px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  .empty p + p { margin: 4px 0 14px; font-size: 13px; color: var(--muted); }
+
+  /* Add a task: a collapsible card. */
+  details.card { padding: 0 14px; }
+  details > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   details > summary::-webkit-details-marker { display: none; }
-  details > summary::before { content: '▸'; flex: none; font-size: .85em; transition: transform .15s; }
-  details[open] > summary::before { transform: rotate(90deg); }
-  details[open] > summary { margin-bottom: 8px; }
-  @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+  details > summary svg { transition: transform var(--dur) var(--ease-out); }
+  details[open] > summary svg { transform: rotate(90deg); }
+  details[open] > summary { margin-bottom: 4px; }
+  #add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; padding-bottom: 16px; }
+  #add .full { grid-column: 1 / -1; }
+  label.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
+  .field input, .field select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
+  .err { font-size: 13px; color: var(--danger); }
+  /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
+  .field select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+
+  /* Dialog, sheet, toast */
+  dialog { margin: auto; padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  .ask { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); padding: 18px; overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
+  .ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .ask h2 { font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .ask p { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .ask .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .sheet { width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); margin: auto auto 0; border-radius: var(--radius) var(--radius) 0 0; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+  .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); }
+  .sheet .body { display: flex; flex-direction: column; gap: 8px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  @media (min-width: 600px) {
+    .sheet { margin: auto; border-radius: var(--radius); animation-name: pop; }
+    .sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+  }
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 36px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .task.enter { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+    details > summary svg { transition: none; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <section class="today"><h1 id="head"></h1><p id="subhead"></p></section>
+  <section class="today">
+    <div><h1 id="head"></h1><p id="subhead"></p></div>
+    <button class="btn icon" type="button" id="menuBtn" aria-label="Data" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  </section>
   <div id="rooms"></div>
-  <details><summary>Add a task</summary>
-    <form id="add"><input id="taskName" placeholder="e.g. Descale kettle" aria-label="Task" maxlength="40"><select id="roomSel" aria-label="Room"></select><select id="freq" aria-label="How often"><option value="1">Daily</option><option value="3">Every 3 days</option><option value="7" selected>Weekly</option><option value="14">Fortnightly</option><option value="30">Monthly</option></select><button type="submit">Add</button></form>
+  <details class="card" id="addCard"><summary><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Add a task</summary>
+    <form id="add" novalidate>
+      <label class="field full">Task<input id="taskName" placeholder="e.g. Descale kettle" maxlength="40" autocomplete="off" enterkeyhint="done"><span class="err" id="taskErr" hidden>Give the task a name.</span></label>
+      <label class="field">Room<select id="roomSel"></select></label>
+      <label class="field">How often<select id="freq"><option value="1">Daily</option><option value="3">Every 3 days</option><option value="7" selected>Weekly</option><option value="14">Fortnightly</option><option value="30">Monthly</option></select></label>
+      <label class="field full" id="newRoomWrap" hidden>New room’s name<input id="newRoom" placeholder="e.g. Study" maxlength="30" autocomplete="off"><span class="err" id="roomErr" hidden>Give the room a name.</span></label>
+      <button class="btn primary wide full" type="submit">Add task</button>
+    </form>
   </details>
 </main>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog class="sheet" id="menu" aria-labelledby="menuTitle">
+  <header><h2 id="menuTitle">Data</h2><button class="btn quiet" type="button" data-close aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <div class="body">
+    <button class="btn menu" type="button" id="dropSamples">Remove sample data</button>
+    <button class="btn menu danger" type="button" id="clearAll">Clear all data</button>
+  </div>
+</dialog>
+<dialog class="ask" id="ask" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2><p id="askText"></p>
+  <div class="actions"><button class="btn" type="button" id="askCancel">Cancel</button><button class="btn danger fill" type="button" id="askOk"></button></div>
+</dialog>
 <script>
 (function () {
   // Each room is its own key with its tasks and when they were last done, so
   // two people ticking off different rooms never collide.
-  var INDEX = 'cleaning:rooms', ROOM = 'cleaning:room:', DAY = 86400000;
+  var INDEX = 'cleaning:rooms', ROOM = 'cleaning:room:', DAY = 86400000, NEW = '__new';
   var $ = function (id) { return document.getElementById(id); };
   function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
   function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  var SEED = {
+    kitchen: ['🍳', 'Kitchen', [['Wipe counters', 1, 0], ['Clean hob', 7, 5], ['Mop floor', 7, 8], ['Clean fridge', 30, 20]]],
+    bathroom: ['🛁', 'Bathroom', [['Wipe sink & mirror', 3, 2], ['Clean toilet', 7, 6], ['Scrub shower', 7, 9], ['Wash bath mats', 14, 4]]],
+    bedroom: ['🛏️', 'Bedroom', [['Change sheets', 7, 3], ['Dust surfaces', 14, 10], ['Vacuum', 7, 1]]],
+    living: ['🛋️', 'Living room', [['Tidy up', 1, 1], ['Vacuum', 7, 4], ['Dust shelves', 14, 16]]],
+    hallway: ['🚪', 'Hallway', [['Sweep', 7, 2], ['Wipe door handles', 14, 12]]],
+  };
   var index = read(INDEX, null);
   if (!Array.isArray(index)) {
-    var now = Date.now(), seed = {
-      kitchen: ['🍳', 'Kitchen', [['Wipe counters', 1, 0], ['Clean hob', 7, 5], ['Mop floor', 7, 8], ['Clean fridge', 30, 20]]],
-      bathroom: ['🛁', 'Bathroom', [['Wipe sink & mirror', 3, 2], ['Clean toilet', 7, 6], ['Scrub shower', 7, 9], ['Wash bath mats', 14, 4]]],
-      bedroom: ['🛏️', 'Bedroom', [['Change sheets', 7, 3], ['Dust surfaces', 14, 10], ['Vacuum', 7, 1]]],
-      living: ['🛋️', 'Living room', [['Tidy up', 1, 1], ['Vacuum', 7, 4], ['Dust shelves', 14, 16]]],
-      hallway: ['🚪', 'Hallway', [['Sweep', 7, 2], ['Wipe door handles', 14, 12]]],
-    };
-    index = Object.keys(seed);
-    index.forEach(function (id) { var r = seed[id]; write(ROOM + id, { emoji: r[0], name: r[1], tasks: r[2].map(function (t, i) { return { id: id + i, name: t[0], every: t[1], last: now - t[2] * DAY }; }) }); });
+    var now = Date.now();
+    index = Object.keys(SEED);
+    index.forEach(function (id) { var r = SEED[id]; write(ROOM + id, { emoji: r[0], name: r[1], tasks: r[2].map(function (t, i) { return { id: id + i, name: t[0], every: t[1], last: now - t[2] * DAY }; }) }); });
     write(INDEX, index);
   }
+  // A starter task still carries the id and name it was seeded with.
+  function isSample(roomId, t) { var s = SEED.hasOwnProperty(roomId) && SEED[roomId][2], m = s && /^\d+$/.test(String(t.id).slice(roomId.length)) && String(t.id).indexOf(roomId) === 0 && s[Number(String(t.id).slice(roomId.length))]; return !!(m && m[0] === t.name); }
   function room(id) { var r = read(ROOM + id, null); return r && Array.isArray(r.tasks) ? r : null; }
   function dueIn(t) { return Math.round((t.last + t.every * DAY - Date.now()) / DAY); }
   function freshness(r) { if (!r.tasks.length) return 1; return r.tasks.reduce(function (s, t) { return s + Math.max(0, Math.min(1, 1 - (Date.now() - t.last) / (t.every * DAY))); }, 0) / r.tasks.length; }
-  function colour(f) { return f > .6 ? 'var(--fresh)' : f > .35 ? 'var(--ok)' : f > .1 ? 'var(--due)' : 'var(--over)'; }
+  function colour(f) { return f > .6 ? 'var(--good)' : f > .35 ? 'var(--warn)' : f > .1 ? 'var(--due)' : 'var(--danger)'; }
+  function el(tag, props) { return Object.assign(document.createElement(tag), props || {}); }
+  var ICON = {
+    check: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    remove: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+    trash: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    over: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.5"/></svg>',
+    due: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/></svg>'
+  };
+  var enterKey = null;
+
   function render() {
-    var box = $('rooms'); box.textContent = ''; var dueCount = 0, total = 0, fsum = 0, n = 0;
+    // Keep keyboard focus on the same control when the list is rebuilt.
+    var a = document.activeElement, focusKey = a && a.dataset && a.dataset.k;
+    var box = $('rooms'); box.textContent = ''; var dueCount = 0, total = 0, rooms = 0;
     index.forEach(function (id) {
-      var r = room(id); if (!r) return; var f = freshness(r); fsum += f; n++;
-      var sec = document.createElement('section'); sec.className = 'room';
-      sec.innerHTML = '<header><span class="emoji"></span><h2></h2><span class="pct"></span></header><div class="fresh"><span></span></div>';
-      sec.querySelector('.emoji').textContent = r.emoji; sec.querySelector('h2').textContent = r.name;
-      sec.querySelector('.pct').textContent = Math.round(f * 100) + '% fresh'; sec.querySelector('.pct').style.color = colour(f);
-      var bar = sec.querySelector('.fresh span'); bar.style.width = Math.max(4, f * 100) + '%'; bar.style.background = colour(f);
+      var r = room(id); if (!r) return; rooms++; var f = freshness(r), sample = r.tasks.some(function (t) { return isSample(id, t); });
+      var sec = el('section', { className: 'room card' }); sec.dataset.room = id;
+      var head = el('header'); head.append(el('span', { className: 'emoji', textContent: r.emoji }), el('h2', { textContent: r.name }));
+      if (sample) head.append(el('span', { className: 'tag', textContent: 'Sample' }));
+      var rm = el('button', { type: 'button', className: 'btn quiet', innerHTML: ICON.trash }); rm.setAttribute('aria-label', 'Remove room ' + r.name); rm.dataset.k = 'room:' + id;
+      rm.addEventListener('click', function () { removeRoom(id, sec); });
+      head.append(rm); sec.append(head);
+      var line = el('div', { className: 'freshline' }), bar = el('div', { className: 'bar' }), fill = el('span');
+      fill.style.transform = 'scaleX(' + Math.max(.04, f) + ')'; fill.style.background = colour(f); bar.append(fill);
+      line.append(bar, el('span', { className: 'pct', textContent: Math.round(f * 100) + '% fresh' })); sec.append(line);
+      if (!r.tasks.length) sec.append(el('p', { className: 'none', textContent: 'No tasks in this room yet. Add one below.' }));
       r.tasks.slice().sort(function (a, b) { return dueIn(a) - dueIn(b); }).forEach(function (t) {
         var d = dueIn(t); total++; if (d <= 0) dueCount++;
-        var row = document.createElement('div'); row.className = 'task';
-        var name = document.createElement('span'); name.className = 'name'; name.textContent = t.name;
-        var when = document.createElement('span'); when.className = 'when' + (d < 0 ? ' over' : d === 0 ? ' due' : '');
-        when.textContent = d < 0 ? Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' overdue' : d === 0 ? 'due today' : 'in ' + d + ' day' + (d === 1 ? '' : 's');
-        var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '✓'; btn.setAttribute('aria-label', 'Done: ' + t.name);
-        if (Date.now() - t.last < 3600000) btn.className = 'didit';
-        btn.addEventListener('click', function () { var cur = room(id), x = cur && cur.tasks.find(function (y) { return y.id === t.id; }); if (!x) return; x.prev = x.last; x.last = Date.now(); write(ROOM + id, cur); if (navigator.vibrate) navigator.vibrate(20); render(); });
-        btn.addEventListener('contextmenu', function (e) { e.preventDefault(); var cur = room(id), x = cur.tasks.find(function (y) { return y.id === t.id; }); if (x && x.prev) { x.last = x.prev; delete x.prev; write(ROOM + id, cur); render(); } });
-        row.append(name, when, btn); sec.append(row);
+        var row = el('div', { className: 'task' }); row.dataset.task = t.id;
+        if (enterKey === id + '|' + t.id) row.classList.add('enter');
+        var txt = el('div', { className: 'txt' }); txt.append(el('span', { className: 'name', textContent: t.name }));
+        var when = el('span', { className: 'when' + (d < 0 ? ' over' : d === 0 ? ' due' : '') });
+        if (d <= 0) when.innerHTML = d < 0 ? ICON.over : ICON.due;
+        when.append(d < 0 ? Math.abs(d) + ' day' + (d === -1 ? '' : 's') + ' overdue' : d === 0 ? 'due today' : 'in ' + d + ' day' + (d === 1 ? '' : 's'));
+        txt.append(when);
+        var btn = el('button', { type: 'button', className: 'btn done', innerHTML: ICON.check }); btn.setAttribute('aria-label', 'Done: ' + t.name); btn.dataset.k = 'done:' + id + '|' + t.id;
+        if (Date.now() - t.last < 3600000) btn.classList.add('didit');
+        btn.addEventListener('click', function () { markDone(id, t.id); });
+        // Long press or right-click still steps the last tick back, as before.
+        btn.addEventListener('contextmenu', function (e) { e.preventDefault(); var cur = room(id), x = cur && cur.tasks.find(function (y) { return y.id === t.id; }); if (x && x.prev) { x.last = x.prev; delete x.prev; write(ROOM + id, cur); render(); } });
+        var del = el('button', { type: 'button', className: 'btn quiet', innerHTML: ICON.remove }); del.setAttribute('aria-label', 'Remove task ' + t.name); del.dataset.k = 'del:' + id + '|' + t.id;
+        del.addEventListener('click', function () { removeTask(id, t.id, row); });
+        row.append(txt, btn, del); sec.append(row);
       });
       box.append(sec);
     });
-    var avg = n ? fsum / n : 1;
-    $('head').innerHTML = ''; var share = total ? dueCount / total : 0;
-    $('head').append(document.createTextNode(share === 0 ? '✨ Looking good' : share <= .3 ? '🧽 A few things to do' : '🧹 Time for a tidy'));
-    $('subhead').textContent = dueCount ? dueCount + ' of ' + total + ' tasks are due or overdue. No rush — one at a time.' : 'Nothing due today. Enjoy it.';
-    var sel = $('roomSel'); sel.textContent = ''; index.forEach(function (id) { var r = room(id); if (r) sel.append(Object.assign(document.createElement('option'), { value: id, textContent: r.name })); });
+    enterKey = null;
+    if (!rooms) {
+      var empty = el('div', { className: 'empty' });
+      var go = el('button', { type: 'button', className: 'btn primary', textContent: 'Add a task' }); go.dataset.k = 'start';
+      go.addEventListener('click', function () { $('addCard').open = true; $('taskName').focus(); });
+      empty.append(el('p', { textContent: 'No rooms yet' }), el('p', { textContent: 'Add a task and choose “New room” to start your rota.' }), go);
+      box.append(empty);
+    }
+    var share = total ? dueCount / total : 0;
+    $('head').textContent = share === 0 ? '✨ Looking good' : share <= .3 ? '🧽 A few things to do' : '🧹 Time for a tidy';
+    $('subhead').textContent = dueCount ? dueCount + ' of ' + total + ' tasks are due or overdue. No rush — one at a time.' : total ? 'Nothing due today. Enjoy it.' : 'No tasks yet. Add your first one below.';
+    var sel = $('roomSel'), keep = sel.value; sel.textContent = '';
+    index.forEach(function (id) { var r = room(id); if (r) sel.append(el('option', { value: id, textContent: r.name })); });
+    sel.append(el('option', { value: NEW, textContent: 'New room…' }));
+    if (keep && Array.prototype.some.call(sel.options, function (o) { return o.value === keep; })) sel.value = keep;
+    $('newRoomWrap').hidden = sel.value !== NEW;
+    $('dropSamples').hidden = !hasSamples();
+    if (focusKey) { var back = box.querySelector('[data-k="' + focusKey.replace(/"/g, '\\"') + '"]'); if (back) back.focus(); }
   }
+  function hasSamples() { return index.some(function (id) { var r = room(id); return r && r.tasks.some(function (t) { return isSample(id, t); }); }); }
+
+  function markDone(id, tid) {
+    var cur = room(id), x = cur && cur.tasks.find(function (y) { return y.id === tid; }); if (!x) return;
+    var had = x.hasOwnProperty('prev'), was = { last: x.last, prev: x.prev };
+    x.prev = x.last; x.last = Date.now(); write(ROOM + id, cur);
+    if (navigator.vibrate) navigator.vibrate(20); render();
+    toast('Done: ' + x.name, function () {
+      var c = room(id), y = c && c.tasks.find(function (z) { return z.id === tid; }); if (!y) return;
+      y.last = was.last; if (had) y.prev = was.prev; else delete y.prev; write(ROOM + id, c); render();
+    });
+  }
+  // Removing acts at once; the row fades out, then the list closes up. Undo puts it back where it was.
+  function leave(node) { node.classList.add('leaving'); var done = false, fin = function () { if (!done) { done = true; render(); } }; node.addEventListener('animationend', fin); setTimeout(fin, 200); }
+  function removeTask(id, tid, row) {
+    var cur = room(id); if (!cur) return; var i = cur.tasks.findIndex(function (y) { return y.id === tid; }); if (i < 0) return;
+    var gone = cur.tasks.splice(i, 1)[0]; write(ROOM + id, cur); leave(row);
+    toast('Removed ' + gone.name, function () { var c = room(id); if (!c) return; if (!c.tasks.some(function (y) { return y.id === tid; })) c.tasks.splice(Math.min(i, c.tasks.length), 0, gone); write(ROOM + id, c); render(); });
+  }
+  function snapshot() { var s = { index: index.slice(), rooms: {} }; index.forEach(function (id) { var r = read(ROOM + id, null); if (r) s.rooms[id] = r; }); return s; }
+  function restore(s) { Object.keys(s.rooms).forEach(function (id) { write(ROOM + id, s.rooms[id]); }); index = s.index.slice(); write(INDEX, index); render(); }
+  function removeRoom(id, sec) {
+    var s = snapshot(), r = s.rooms[id]; index = index.filter(function (x) { return x !== id; }); write(INDEX, index); drop(ROOM + id); leave(sec);
+    toast('Removed ' + (r ? r.name : 'room'), function () { restore(s); });
+  }
+
+  $('roomSel').addEventListener('change', function () { $('newRoomWrap').hidden = this.value !== NEW; if (this.value === NEW) $('newRoom').focus(); });
+  $('taskName').addEventListener('input', function () { $('taskErr').hidden = true; });
+  $('newRoom').addEventListener('input', function () { $('roomErr').hidden = true; });
   $('add').addEventListener('submit', function (e) {
-    e.preventDefault(); var id = $('roomSel').value, r = room(id), name = $('taskName').value.trim(); if (!r || !name) return;
-    r.tasks.push({ id: id + Date.now().toString(36), name: name, every: Number($('freq').value), last: Date.now() - Number($('freq').value) * DAY }); write(ROOM + id, r); $('taskName').value = ''; render();
+    e.preventDefault(); var id = $('roomSel').value, name = $('taskName').value.trim(), every = Number($('freq').value), r;
+    if (!name) { $('taskErr').hidden = false; $('taskName').focus(); return; }
+    if (id === NEW) {
+      var rname = $('newRoom').value.trim(); if (!rname) { $('roomErr').hidden = false; $('newRoom').focus(); return; }
+      id = 'r' + Date.now().toString(36); r = { emoji: '🧹', name: rname, tasks: [] }; index.push(id);
+    } else { r = room(id); if (!r) return; }
+    var tid = id + Date.now().toString(36);
+    r.tasks.push({ id: tid, name: name, every: every, last: Date.now() - every * DAY }); write(ROOM + id, r); write(INDEX, index);
+    $('taskName').value = ''; $('newRoom').value = ''; enterKey = id + '|' + tid; render(); $('roomSel').value = id; $('newRoomWrap').hidden = true;
+    toast('Added ' + name + ' to ' + r.name);
   });
-  render(); setInterval(render, 60000);
+
+  // Toast: one at a time, with an optional Undo.
+  var toastTimer = 0;
+  function dropToast() { var t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return; t.classList.add('closing'); var fin = function () { t.remove(); }; t.addEventListener('animationend', fin); setTimeout(fin, 300); }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', { className: 'toast' }); t.append(el('span', { textContent: text }));
+    if (undo) { var b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', function () { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  // Dialogs and sheets animate out before they close; a timeout stands in if animationend never fires.
+  var opener = null;
+  function openDlg(d) { d.classList.remove('closing'); if (!d.open) d.showModal(); }
+  function closeDlg(d, then) {
+    if (!d.open || d.classList.contains('closing')) { if (then) then(); return; }
+    d.classList.add('closing');
+    var done = false, onEnd = function (e) { if (e.target === d) fin(); };
+    function fin() { if (done) return; done = true; d.removeEventListener('animationend', onEnd); if (!d.classList.contains('closing')) return; d.classList.remove('closing'); d.close(); if (then) then(); }
+    d.addEventListener('animationend', onEnd); setTimeout(fin, 340);
+  }
+  function back() { var o = opener; opener = null; if (o && document.contains(o)) o.focus(); }
+  var askYes = null;
+  var dismiss = { menu: function () { closeDlg($('menu'), back); }, ask: function () { askYes = null; closeDlg($('ask'), back); } };
+  Object.keys(dismiss).forEach(function (id) {
+    var d = $(id);
+    d.addEventListener('cancel', function (e) { e.preventDefault(); dismiss[id](); });
+    d.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) return dismiss[id]();
+      if (e.target !== d) return;
+      var r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dismiss[id]();
+    });
+  });
+  $('menuBtn').addEventListener('click', function () { opener = this; openDlg($('menu')); });
+  $('askCancel').addEventListener('click', dismiss.ask);
+  $('askOk').addEventListener('click', function () { var yes = askYes; askYes = null; closeDlg($('ask'), back); if (yes) yes(); });
+
+  $('dropSamples').addEventListener('click', function () {
+    closeDlg($('menu'), back);
+    var s = snapshot(), n = 0;
+    index = index.filter(function (id) {
+      var r = room(id); if (!r) return true; var before = r.tasks.length;
+      r.tasks = r.tasks.filter(function (t) { return !isSample(id, t); }); n += before - r.tasks.length;
+      // A starter room goes too, unless you added your own tasks to it.
+      if (SEED.hasOwnProperty(id) && !r.tasks.length && before) { drop(ROOM + id); return false; }
+      write(ROOM + id, r); return true;
+    });
+    write(INDEX, index); render();
+    toast('Removed ' + n + ' sample task' + (n === 1 ? '' : 's'), function () { restore(s); });
+  });
+  $('clearAll').addEventListener('click', function () {
+    var rooms = index.filter(function (id) { return room(id); }), tasks = rooms.reduce(function (s, id) { return s + room(id).tasks.length; }, 0);
+    closeDlg($('menu'), function () {
+      $('askTitle').textContent = 'Clear all rooms and tasks?';
+      $('askText').textContent = 'This removes ' + rooms.length + ' room' + (rooms.length === 1 ? '' : 's') + ' and ' + tasks + ' task' + (tasks === 1 ? '' : 's') + ' from this rota.';
+      $('askOk').textContent = 'Clear all';
+      askYes = function () { var s = snapshot(); index.forEach(function (id) { drop(ROOM + id); }); index = []; write(INDEX, index); render(); toast('Cleared the rota', function () { restore(s); }); };
+      openDlg($('ask')); $('askCancel').focus();
+    });
+  });
+
+  render(); setInterval(function () { if (!document.querySelector('.leaving')) render(); }, 60000);
 })();
 </script>
 </body>
