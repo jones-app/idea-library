@@ -276,88 +276,279 @@
   try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); }
   catch (e) { fail('3D is not available here', 'This device or browser could not start WebGL, so the board cannot be drawn. Your model is still saved.'); return; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Colours are sRGB; light is added up in linear space and encoded back on output, so a lit top face
+  // shows the palette colour itself and shaded sides darken without greying out.
+  renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The sun never moves, so the shadow map is redrawn only when the model changes, not while orbiting.
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   stage.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label', '3D building board');
 
+  function lin(hex, out) { return (out || new THREE.Color()).set(hex).convertSRGBToLinear(); }
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
-  var hemi = new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.75); scene.add(hemi);
-  var sun = new THREE.DirectionalLight(0xffffff, 0.75);
-  sun.position.set(10, 22, 14); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  var sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 60;
-  scene.add(sun);
+  // Key light from the upper left of the starting view, a cool fill from the right and a gentle back light,
+  // so top, left and right faces read as three clear tones.
+  var hemi = new THREE.HemisphereLight(0xf6f8ff, 0x9aa0a8, 0.42); scene.add(hemi);
+  var SUN = new THREE.Vector3(-6, 20, 12).normalize();
+  var sun = new THREE.DirectionalLight(0xfff3e4, 0.62);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 2; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+  var sc = sun.shadow.camera;
+  scene.add(sun, sun.target);
+  var fill = new THREE.DirectionalLight(0xdfe8ff, 0.14); fill.position.set(14, 6, 10); scene.add(fill);
+  var rim = new THREE.DirectionalLight(0xffffff, 0.16); rim.position.set(8, 10, -14); scene.add(rim);
 
-  var boardMat = new THREE.MeshLambertMaterial({ color: 0xcccccc });
+  // Backdrop: a soft vertical gradient with a faint glow behind the board, redrawn per theme.
+  var backCanvas = document.createElement('canvas'); backCanvas.width = backCanvas.height = 128;
+  var backTex = new THREE.CanvasTexture(backCanvas); backTex.encoding = THREE.sRGBEncoding;
+  scene.background = backTex;
+  function mixHex(a, b, t) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), o = [];
+    for (var s = 16; s >= 0; s -= 8) o.push(Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t));
+    return 'rgb(' + o.join(',') + ')';
+  }
+  function paintBackdrop(base, dark) {
+    if (!/^#[0-9a-f]{6}$/i.test(base)) base = dark ? '#171a22' : '#e4e9f1';
+    var c = backCanvas.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, mixHex(base, dark ? '#2c3346' : '#ffffff', dark ? 0.3 : 0.6));
+    g.addColorStop(0.55, base);
+    g.addColorStop(1, mixHex(base, dark ? '#000000' : '#aab4c4', dark ? 0.35 : 0.3));
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    var r = c.createRadialGradient(64, 58, 4, 64, 58, 70);
+    r.addColorStop(0, dark ? 'rgba(60,70,96,.2)' : 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = r; c.fillRect(0, 0, 128, 128);
+    backTex.needsUpdate = true;
+  }
+
+  // Board: the same 16×16 slab (it is also the picking surface). Its shader draws thin grid lines, the
+  // painted squares (so they sit exactly in the surface, lit and shadowed like it), a rounded rim and a
+  // contact shadow around blocks standing on it.
+  function dataTex(filter) {
+    var t = new THREE.DataTexture(new Uint8Array(G * G * 4), G, G, THREE.RGBAFormat);
+    t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t;
+  }
+  var paintTex = dataTex(THREE.NearestFilter), occTex = dataTex(THREE.LinearFilter);
+  var boardUniforms = { uPaint: { value: paintTex }, uOcc: { value: occTex }, uGrid: { value: new THREE.Color() }, uGridA: { value: 0.5 } };
+  var boardMat = new THREE.MeshPhongMaterial({ color: 0xcccccc, specular: 0x0a0a0a, shininess: 12 });
+  boardMat.extensions = { derivatives: true };
+  boardMat.onBeforeCompile = function (s) {
+    Object.assign(s.uniforms, boardUniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal; varying vec3 vNrm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position; vNrm = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal; varying vec3 vNrm;\nuniform sampler2D uPaint; uniform sampler2D uOcc; uniform vec3 uGrid; uniform float uGridA;')
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'vec2 gp = vLocal.xz; float top = step(0.5, vNrm.y);',
+        'vec4 paint = texture2D(uPaint, (floor(gp + 8.0) + 0.5) / 16.0);',
+        'if (top * paint.a > 0.5) diffuseColor.rgb = sRGBToLinear(vec4(paint.rgb, 1.0)).rgb;',
+        'vec2 gw = fwidth(gp), gd = abs(fract(gp + 0.5) - 0.5);',
+        'vec2 gl = 1.0 - smoothstep(gw * 0.4, gw * 1.3, gd);',
+        'float edgeD = max(abs(gp.x), abs(gp.y));',
+        'float line = max(gl.x, gl.y) * (1.0 - smoothstep(7.55, 7.9, edgeD)) * (1.0 - smoothstep(0.18, 0.4, max(gw.x, gw.y)));',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uGrid, line * uGridA * top);',
+        'diffuseColor.rgb *= mix(mix(0.55, 0.85, clamp((vLocal.y + 0.2) / 0.4, 0.0, 1.0)), 1.0, top);'
+      ].join('\n'))
+      .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        'vec2 rimB = smoothstep(vec2(7.8), vec2(8.0), abs(gp)) * sign(gp) * top;',
+        'if (top > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(rimB.x, 1.0, rimB.y)), 0.0)).xyz);'
+      ].join('\n'))
+      .replace('#include <aomap_fragment>', [
+        'float cOcc = texture2D(uOcc, (gp + 8.0) / 16.0).r * top;',
+        'float cAo = 1.0 - 0.5 * cOcc * (2.0 - cOcc);',
+        'reflectedLight.indirectDiffuse *= cAo; reflectedLight.directDiffuse *= mix(1.0, cAo, 0.55);'
+      ].join('\n'));
+  };
   var board = new THREE.Mesh(new THREE.BoxGeometry(G, 0.4, G), boardMat);
   board.position.y = -0.2; board.receiveShadow = true; scene.add(board);
-  var grid = new THREE.GridHelper(G, G, 0x888888, 0x888888);
-  grid.position.y = 0.003; grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
-  // Painted ground: one instanced flat square per painted cell, lit like the board. It doesn't write depth
-  // (the polygon offset keeps it over the board), so the grid lines still draw over it and nothing z-fights.
-  var tileGeo = new THREE.PlaneGeometry(1, 1); tileGeo.rotateX(-Math.PI / 2);
-  var tiles = new THREE.InstancedMesh(tileGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), G * G);
-  tiles.setColorAt(0, new THREE.Color(1, 1, 1)); tiles.count = 0; tiles.receiveShadow = true; tiles.renderOrder = 1; scene.add(tiles);
+  // A soft shadow under the slab, so it sits on something rather than floating.
+  var shCanvas = document.createElement('canvas'); shCanvas.width = shCanvas.height = 128;
+  (function () {
+    var c = shCanvas.getContext('2d');
+    c.shadowColor = '#000'; c.shadowBlur = 12; c.shadowOffsetX = 300; c.fillStyle = '#000';
+    c.fillRect(24 - 300, 25, 80, 80);
+  })();
+  var floorShadow = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0x000000, map: new THREE.CanvasTexture(shCanvas), transparent: true, depthWrite: false, opacity: 0.3 }));
+  floorShadow.rotation.x = -Math.PI / 2; floorShadow.position.set(0.5, -0.55, -0.3); scene.add(floorShadow);
 
   var mirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(G, H), new THREE.MeshBasicMaterial({ color: 0x2d6cdf, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
   mirrorPlane.rotation.y = Math.PI / 2; mirrorPlane.position.set(0, H / 2, 0); mirrorPlane.visible = false; scene.add(mirrorPlane);
 
+  // Blocks: one instanced mesh for the whole model. Each instance carries its colour and which of its 26
+  // neighbours are filled (three 9-bit layers); the shader turns those into soft corner and edge shading
+  // (ambient occlusion), a small bevel on every edge and a faint per-face shade variation.
+  var CAP = G * G * H;
   var cube = new THREE.BoxGeometry(1, 1, 1);
-  var mats = PALETTE.map(function (p) { return new THREE.MeshLambertMaterial({ color: p[1] }); });
-  var ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.04, 1.04, 1.04)), new THREE.LineBasicMaterial({ color: 0x2d6cdf }));
+  var nbAttr = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
+  nbAttr.setUsage(THREE.DynamicDrawUsage); cube.setAttribute('aNb', nbAttr);
+  var swatches = PALETTE.map(function (p) { return lin(p[1]); });
+  var blockMat = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x161616, shininess: 36 });
+  var FACE_VARS = 'varying vec2 vFace; varying vec4 vEdge; varying vec4 vCorner; varying vec3 vN; varying vec3 vU; varying float vShade;';
+  blockMat.onBeforeCompile = function (s) {
+    s.vertexShader = s.vertexShader.replace('#include <common>', [
+      '#include <common>', 'attribute vec3 aNb;', FACE_VARS,
+      'float nb(vec3 o) {',
+      '  float layer = o.y < -0.5 ? aNb.x : (o.y > 0.5 ? aNb.z : aNb.y);',
+      '  return mod(floor(layer / exp2((o.x + 1.0) * 3.0 + o.z + 1.0)), 2.0);',
+      '}'
+    ].join('\n')).replace('#include <begin_vertex>', [
+      '#include <begin_vertex>',
+      'vec3 fn = normal, fu = abs(fn.x) > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), fv = cross(fn, fu);',
+      'vFace = vec2(dot(position, fu), dot(position, fv)); vN = fn; vU = fu;',
+      'vEdge = vec4(nb(fn - fu), nb(fn + fu), nb(fn - fv), nb(fn + fv));',
+      'vCorner = vec4(nb(fn - fu - fv), nb(fn + fu - fv), nb(fn - fu + fv), nb(fn + fu + fv));',
+      'vShade = fract(sin(dot(instanceMatrix[3].xyz * 1.7 + fn * 0.37, vec3(12.9898, 78.233, 37.719))) * 43758.5453);'
+    ].join('\n'));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', [
+      '#include <common>', FACE_VARS,
+      'float aoFall(float d) { return 1.0 - smoothstep(0.0, 0.6, d); }'
+    ].join('\n')).replace('#include <color_fragment>', [
+      '#include <color_fragment>',
+      'diffuseColor.rgb *= (0.965 + 0.05 * vShade) * (1.0 - 0.1 * smoothstep(0.475, 0.5, max(abs(vFace.x), abs(vFace.y))));'
+    ].join('\n')).replace('#include <normal_fragment_maps>', [
+      '#include <normal_fragment_maps>',
+      'vec2 bev = smoothstep(vec2(0.42), vec2(0.5), abs(vFace)) * sign(vFace);',
+      'normal = normalize((viewMatrix * vec4(normalize(vN + (vU * bev.x + cross(vN, vU) * bev.y) * 0.8), 0.0)).xyz);'
+    ].join('\n')).replace('#include <aomap_fragment>', [
+      'vec2 fs = vFace + 0.5;',
+      'vec4 fa = vec4(aoFall(fs.x), aoFall(1.0 - fs.x), aoFall(fs.y), aoFall(1.0 - fs.y));',
+      'vec4 eo = vEdge * fa, co = vCorner * fa.xyxy * fa.zzww;',
+      'float occ = max(max(eo.x, eo.y) + max(eo.z, eo.w), max(max(co.x, co.y), max(co.z, co.w)));',
+      'float bAo = 1.0 - 0.3 * min(occ, 1.6);',
+      'reflectedLight.indirectDiffuse *= bAo; reflectedLight.directDiffuse *= mix(1.0, bAo, 0.6); reflectedLight.directSpecular *= bAo;'
+    ].join('\n'));
+  };
+  var inst = new THREE.InstancedMesh(cube, blockMat, CAP);
+  inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  inst.setColorAt(0, swatches[0]); inst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  inst.count = 0; inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
+  scene.add(inst);
+
+  // Hover: a light see-through block (the chosen colour, or red for Erase) inside an accent outline, whose
+  // hidden edges still show faintly through whatever stands in front.
+  var ghostGeo = new THREE.BoxGeometry(1.04, 1.04, 1.04), ghostEdges = new THREE.EdgesGeometry(ghostGeo);
+  var ghostFill = new THREE.Mesh(ghostGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
+  var ghostLines = new THREE.LineSegments(ghostEdges, new THREE.LineBasicMaterial({ color: 0x2d6cdf }));
+  var ghostBehind = new THREE.LineSegments(ghostEdges, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.4, depthTest: false, depthWrite: false }));
+  ghostBehind.material.color = ghostLines.material.color; ghostBehind.renderOrder = 2;
+  var ghost = new THREE.Group(); ghost.add(ghostFill, ghostLines, ghostBehind);
   ghost.visible = false; scene.add(ghost);
+  var eraseTint = new THREE.Color(), WHITE = new THREE.Color(1, 1, 1);
+  function tintGhost() { ghostFill.material.color.copy(mode === 'erase' ? eraseTint : swatches[colour]).lerp(WHITE, 0.3); }
 
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
   function applyTheme() {
-    scene.background = new THREE.Color(cssVar('--scene') || '#e4e9f1');
-    boardMat.color.set(cssVar('--board') || '#cfd8c4');
-    grid.material.color.set(cssVar('--grid') || '#9aa58f');
-    ghost.material.color.set(cssVar('--accent') || '#2d6cdf');
-    mirrorPlane.material.color.set(cssVar('--accent') || '#2d6cdf');
     var m = document.documentElement.dataset.relicColorScheme;
     var dark = m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    hemi.intensity = dark ? 0.6 : 0.75; sun.intensity = dark ? 0.65 : 0.75;
-    dirty = true;
+    paintBackdrop(cssVar('--scene'), dark);
+    lin(cssVar('--board') || '#cfd8c4', boardMat.color);
+    lin(cssVar('--grid') || '#9aa58f', boardUniforms.uGrid.value);
+    boardUniforms.uGridA.value = dark ? 0.26 : 0.5;
+    lin(cssVar('--accent') || '#2d6cdf', ghostLines.material.color);
+    lin(cssVar('--accent') || '#2d6cdf', mirrorPlane.material.color);
+    lin(cssVar('--danger') || '#b42318', eraseTint);
+    floorShadow.material.opacity = dark ? 0.55 : 0.32;
+    hemi.intensity = dark ? 0.32 : 0.42; sun.intensity = dark ? 0.7 : 0.62; fill.intensity = dark ? 0.13 : 0.14; rim.intensity = dark ? 0.2 : 0.16;
+    tintGhost(); dirty = true;
   }
 
   // ---------- Model ----------
   var blocks = new Map();
   function key(x, y, z) { return x + ',' + y + ',' + z; }
   function inBounds(x, y, z) { return x >= 0 && x < G && y >= 0 && y < H && z >= 0 && z < G; }
+  // Which instance stands in each cell (-1 for none), and which block each instance draws.
+  var slot = new Int32Array(CAP).fill(-1), slotKey = [];
+  function cell(x, y, z) { return x + G * (z + G * y); }
+  var instMatrix = new THREE.Matrix4();
+  function placeInstance(b, s) { instMatrix.makeScale(s, s, s).setPosition(b.x - G / 2 + 0.5, b.y + 0.5, b.z - G / 2 + 0.5); inst.setMatrixAt(b.i, instMatrix); inst.instanceMatrix.needsUpdate = true; }
+  // The board counts as filled below the bottom layer, so blocks darken a little where they meet it.
+  function solid(x, y, z) { return y < 0 || (inBounds(x, y, z) && slot[cell(x, y, z)] >= 0); }
+  function neighbours(b) {
+    var l = [0, 0, 0];
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+      if ((dx || dy || dz) && solid(b.x + dx, b.y + dy, b.z + dz)) l[dy + 1] += 1 << ((dx + 1) * 3 + dz + 1);
+    }
+    nbAttr.array[b.i * 3] = l[0]; nbAttr.array[b.i * 3 + 1] = l[1]; nbAttr.array[b.i * 3 + 2] = l[2];
+  }
+  // After a cell changes, only it and its 26 neighbours need new shading; a bulk load does everything once.
+  var bulk = false, shadowFit = true;
+  function shapeChanged(x, y, z) {
+    shadowFit = true;
+    if (y === 0) { occTex.image.data[(z * G + x) * 4] = slot[cell(x, 0, z)] >= 0 ? 255 : 0; occTex.needsUpdate = true; }
+    if (bulk) return;
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+      if (!inBounds(x + dx, y + dy, z + dz)) continue;
+      var i = slot[cell(x + dx, y + dy, z + dz)]; if (i >= 0) neighbours(blocks.get(slotKey[i]));
+    }
+    nbAttr.needsUpdate = true;
+  }
+  function endBulk() { bulk = false; blocks.forEach(neighbours); nbAttr.needsUpdate = true; }
+  function dropSlot(b) {
+    var last = inst.count - 1;
+    if (b.i !== last) {
+      var lb = blocks.get(slotKey[last]), ca = inst.instanceColor.array, na = nbAttr.array, j;
+      inst.getMatrixAt(last, instMatrix); inst.setMatrixAt(b.i, instMatrix);
+      for (j = 0; j < 3; j++) { ca[b.i * 3 + j] = ca[last * 3 + j]; na[b.i * 3 + j] = na[last * 3 + j]; }
+      lb.i = b.i; slotKey[b.i] = slotKey[last]; slot[cell(lb.x, lb.y, lb.z)] = b.i;
+    }
+    slot[cell(b.x, b.y, b.z)] = -1; slotKey.length = last; inst.count = last;
+    inst.instanceMatrix.needsUpdate = true; inst.instanceColor.needsUpdate = true;
+  }
   var pops = [];
   function setBlock(x, y, z, c, animate) {
     var k = key(x, y, z), b = blocks.get(k);
-    if (c == null) { if (b) { scene.remove(b.mesh); blocks.delete(k); } return; }
-    if (b) { b.c = c; b.mesh.material = mats[c]; return; }
-    var mesh = new THREE.Mesh(cube, mats[c]);
-    mesh.position.set(x - G / 2 + 0.5, y + 0.5, z - G / 2 + 0.5);
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    mesh.userData = { x: x, y: y, z: z };
-    if (animate && !reduced) { mesh.scale.setScalar(0.55); pops.push({ mesh: mesh, t: performance.now() }); }
-    scene.add(mesh);
-    blocks.set(k, { x: x, y: y, z: z, c: c, mesh: mesh });
+    if (c == null) { if (b) { dropSlot(b); blocks.delete(k); shapeChanged(x, y, z); } return; }
+    if (b) { b.c = c; inst.setColorAt(b.i, swatches[c]); inst.instanceColor.needsUpdate = true; return; }
+    b = { x: x, y: y, z: z, c: c, i: inst.count++ };
+    slotKey[b.i] = k; slot[cell(x, y, z)] = b.i;
+    var pop = animate && !reduced;
+    placeInstance(b, pop ? 0.55 : 1);
+    if (pop) pops.push({ k: k, t: performance.now() });
+    inst.setColorAt(b.i, swatches[c]); inst.instanceColor.needsUpdate = true;
+    blocks.set(k, b);
+    shapeChanged(x, y, z);
   }
-  function clearAll() { blocks.forEach(function (b) { scene.remove(b.mesh); }); blocks.clear(); ground.clear(); }
+  function clearAll() {
+    blocks.clear(); ground.clear(); slot.fill(-1); slotKey.length = 0; inst.count = 0;
+    occTex.image.data.fill(0); occTex.needsUpdate = true; shadowFit = true;
+  }
   // Painted ground tiles, keyed "x,z". History keys them "g:x,z" beside the blocks' "x,y,z".
-  var ground = new Map(), tileMatrix = new THREE.Matrix4(), tileColour = new THREE.Color();
+  var ground = new Map();
   function setGround(x, z, c) { if (c == null) ground.delete(x + ',' + z); else ground.set(x + ',' + z, c); }
   function drawGround() {
-    var i = 0;
+    var d = paintTex.image.data; d.fill(0);
     ground.forEach(function (c, k) {
-      var p = k.split(',');
-      tileMatrix.makeTranslation(+p[0] - G / 2 + 0.5, 0.001, +p[1] - G / 2 + 0.5); tiles.setMatrixAt(i, tileMatrix);
-      tiles.setColorAt(i, tileColour.set(PALETTE[c][1])); i++;
+      var p = k.split(','), o = (+p[1] * G + +p[0]) * 4, v = parseInt(PALETTE[c][1].slice(1), 16);
+      d[o] = v >> 16 & 255; d[o + 1] = v >> 8 & 255; d[o + 2] = v & 255; d[o + 3] = 255;
     });
-    tiles.count = i; tiles.instanceMatrix.needsUpdate = true; tiles.instanceColor.needsUpdate = true; dirty = true;
+    paintTex.needsUpdate = true; dirty = true;
+  }
+  // The key light's shadow box hugs the model (seen from the sun), so shadows stay crisp for small builds.
+  var corner = new THREE.Vector3();
+  function fitShadow() {
+    shadowFit = false;
+    var x0 = 4, x1 = 11, z0 = 4, z1 = 11, y1 = 3;
+    if (blocks.size) { x0 = z0 = G; x1 = z1 = y1 = 0; blocks.forEach(function (b) { if (b.x < x0) x0 = b.x; if (b.x > x1) x1 = b.x; if (b.z < z0) z0 = b.z; if (b.z > z1) z1 = b.z; if (b.y > y1) y1 = b.y; }); }
+    var ax = x0 - G / 2, bx = x1 + 1 - G / 2, az = z0 - G / 2, bz = z1 + 1 - G / 2, top = y1 + 1;
+    sun.target.position.set((ax + bx) / 2, 0, (az + bz) / 2); sun.position.copy(sun.target.position).addScaledVector(SUN, 40);
+    sc.position.copy(sun.position); sc.lookAt(sun.target.position); sc.updateMatrixWorld();
+    var lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity, lz = Infinity, hz = -Infinity;
+    for (var n = 0; n < 8; n++) {
+      corner.set(n & 1 ? bx : ax, n & 2 ? top : 0, n & 4 ? bz : az).applyMatrix4(sc.matrixWorldInverse);
+      lx = Math.min(lx, corner.x); hx = Math.max(hx, corner.x); ly = Math.min(ly, corner.y); hy = Math.max(hy, corner.y); lz = Math.min(lz, corner.z); hz = Math.max(hz, corner.z);
+    }
+    sc.left = lx - 1; sc.right = hx + 1; sc.bottom = ly - 1; sc.top = hy + 1; sc.near = Math.max(0.5, -hz - 2); sc.far = -lz + 30;
+    sc.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true;
   }
   function validGround(k, c) { var p = String(k).split(','); return p.length === 2 && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && inBounds(+p[0], 0, +p[1]) && !!PALETTE[c]; }
   function load(list, painted) {
-    clearAll();
+    clearAll(); bulk = true;
     (Array.isArray(list) ? list : []).forEach(function (b) {
       if (Array.isArray(b) && inBounds(b[0], b[1], b[2]) && PALETTE[b[3]]) setBlock(b[0], b[1], b[2], b[3]);
     });
+    endBulk();
     if (painted && typeof painted === 'object') Object.keys(painted).forEach(function (k) { if (validGround(k, painted[k])) ground.set(k, painted[k]); });
     drawGround(); updateCount(); dirty = true;
   }
@@ -374,11 +565,13 @@
   var undoStack = [], redoStack = [];
   function runChanges(changes, forward, animate) {
     var painted = false;
+    bulk = changes.length > 60;
     changes.forEach(function (ch) {
       var v = forward ? ch.after : ch.before;
       if (ch.k.charAt(0) === 'g') { var g = ch.k.slice(2).split(',').map(Number); setGround(g[0], g[1], v); painted = true; return; }
       var p = ch.k.split(',').map(Number); setBlock(p[0], p[1], p[2], v, animate);
     });
+    if (bulk) endBulk();
     if (painted) drawGround();
   }
   function commit(changes, animate) {
@@ -456,8 +649,7 @@
     var r = renderer.domElement.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    var meshes = []; blocks.forEach(function (b) { meshes.push(b.mesh); });
-    var hits = ray.intersectObjects(meshes.concat([board]), false);
+    var hits = ray.intersectObjects([inst, board], false);
     for (var i = 0; i < hits.length; i++) {
       var h = hits[i];
       if (h.object === board) {
@@ -466,7 +658,7 @@
         if (!inBounds(gx, 0, gz)) return null;
         return { block: null, place: [gx, 0, gz], ground: [gx, gz] };
       }
-      var d = h.object.userData, n = h.face.normal;
+      var d = blocks.get(slotKey[h.instanceId]), n = h.face.normal;
       return { block: [d.x, d.y, d.z], place: [d.x + Math.round(n.x), d.y + Math.round(n.y), d.z + Math.round(n.z)] };
     }
     return null;
@@ -495,6 +687,7 @@
     var p = pick(clientX, clientY), cell = p && (mode === 'add' ? p.place : p.block);
     // Over the ground in Paint (or Erase, on a painted square) the outline lies flat on that square.
     var flat = !cell && p && p.ground && (mode === 'paint' || (mode === 'erase' && ground.has(p.ground[0] + ',' + p.ground[1])));
+    tintGhost();
     if (flat) { ghost.scale.set(1, 0.02, 1); ghost.position.set(p.ground[0] - G / 2 + 0.5, 0.01, p.ground[1] - G / 2 + 0.5); ghost.visible = true; }
     else if (cell && inBounds(cell[0], cell[1], cell[2])) { ghost.scale.set(1, 1, 1); ghost.position.set(cell[0] - G / 2 + 0.5, cell[1] + 0.5, cell[2] - G / 2 + 0.5); ghost.visible = true; }
     else ghost.visible = false;
@@ -680,9 +873,10 @@
   var dirty = true;
   function frame(t) {
     if (pops.length) {
-      pops = pops.filter(function (p) { var k = Math.min(1, (t - p.t) / 140); p.mesh.scale.setScalar(0.55 + 0.45 * (1 - Math.pow(1 - k, 3))); return k < 1; });
-      dirty = true;
+      pops = pops.filter(function (p) { var b = blocks.get(p.k); if (!b) return false; var k = Math.min(1, (t - p.t) / 140); placeInstance(b, 0.55 + 0.45 * (1 - Math.pow(1 - k, 3))); return k < 1; });
+      renderer.shadowMap.needsUpdate = true; dirty = true;
     }
+    if (shadowFit) { fitShadow(); dirty = true; }
     if (dirty) { renderer.render(scene, camera); dirty = false; }
     requestAnimationFrame(frame);
   }
