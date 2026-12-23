@@ -80,7 +80,10 @@
   // Each chord is [semitones above the key root, 3 for a minor or 4 for a major third]; one chord per bar.
   // Sunrise: C major, C G Am F. Neon: A minor, Am F C G. Rush: G minor, Gm Eb F D (D major leads back home).
   var SONGS = [{ id: 'sunrise', name: 'Sunrise Stroll', bpm: 92, bars: 16, dens: .45, prog: [[0, 4], [7, 4], [9, 3], [5, 4]], root: 60 }, { id: 'neon', name: 'Neon Arcade', bpm: 118, bars: 20, dens: .6, prog: [[0, 3], [8, 4], [3, 4], [10, 4]], root: 57 }, { id: 'rush', name: 'Midnight Rush', bpm: 140, bars: 24, dens: .72, prog: [[0, 3], [8, 4], [10, 4], [7, 4]], root: 55 }];
-  function chordAt(sg, bar) { return sg.prog[bar % sg.prog.length]; }
+  // Every song ends on a cadence wherever its length falls in the loop: the second-to-last bar is the dominant seventh
+  // (major V even in minor keys: G7 in C, E7 in A minor, D7 in G minor) and the last bar, plus the closing backing bar, is the tonic.
+  // A chord's optional third entry replaces the octave lane's tone (the dominant's seventh).
+  function chordAt(sg, bar) { return bar >= sg.bars - 1 ? [0, sg.prog[0][1]] : bar === sg.bars - 2 ? [7, 4, 10] : sg.prog[bar % sg.prog.length]; }
   var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
@@ -94,10 +97,12 @@
   function rng(seed) { var s = 0; for (var i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0; return function () { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
   function build(sg) {
     var r = rng(sg.id), beat = 60 / sg.bpm, out = [], lastLane = 0;
-    for (var b = 2; b < sg.bars * 4; b += .5) { var onBeat = b % 1 === 0; if (r() < (onBeat ? sg.dens + .25 : sg.dens * .5)) { var lane = (lastLane + 1 + Math.floor(r() * 3)) % LANES; lastLane = lane; r(); var ch = chordAt(sg, Math.floor(b / 4)); out.push({ t: b * beat, lane: lane, pitch: sg.root + ch[0] + [0, ch[1], 7, 12][lane], hit: false, miss: false }); } }
+    for (var b = 2; b < sg.bars * 4; b += .5) { var onBeat = b % 1 === 0; if (r() < (onBeat ? sg.dens + .25 : sg.dens * .5)) { var lane = (lastLane + 1 + Math.floor(r() * 3)) % LANES; lastLane = lane; r(); var ch = chordAt(sg, Math.floor(b / 4)); out.push({ t: b * beat, lane: lane, pitch: sg.root + ch[0] + [0, ch[1], 7, ch[2] || 12][lane], hit: false, miss: false }); } }
+    // The very last note lands on the home root: if its lane gives the third or fifth, it plays the root an octave up instead.
+    var last = out[out.length - 1]; if (last && (last.pitch - sg.root) % 12) last.pitch = sg.root + 12;
     return out;
   }
-  // A tapped note plays a tone of the bar's chord, rising with the lane: root, third, fifth, octave.
+  // A tapped note plays a tone of the bar's chord, rising with the lane: root, third, fifth, octave (the seventh in the dominant bar).
   // (The extra r() above once picked a random scale note; it stays so every chart keeps its notes.)
   // The song, the kick and the hats meet in a limiter (out) so they cannot clip together; a silent tone keeps the output open between songs.
   // Every scheduled source is kept in `live`, so leaving a song mid-way can stop what is still queued.
