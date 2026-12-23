@@ -44,7 +44,11 @@
   .rec { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--danger); background: none; color: var(--danger); font: 700 12px var(--font); padding: 0; transition: transform var(--dur-fast) var(--ease-out); }
   .rec.full { border-color: var(--border); color: var(--muted); }
   .rec[aria-pressed="true"] { background: var(--danger); color: var(--on-danger); }
-  .wave { position: relative; min-width: 0; }
+  .wave { position: relative; min-width: 0; border-radius: 10px; }
+  /* A loaded waveform is dragged sideways to shift its timing; only it takes the touch away from scrolling. */
+  .wave.has { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .wave.has.drag { cursor: grabbing; }
+  .off { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; } .off output { font-variant-numeric: tabular-nums; color: var(--fg); }
   canvas { width: 100%; height: 52px; display: block; border-radius: 10px; background: var(--bg); }
   .st { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .st span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 600 13px var(--font); font-variant-numeric: tabular-nums; background: var(--surface); color: var(--fg); border: 1px solid var(--border); }
@@ -152,7 +156,8 @@
   function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
   var set = read(SET, null); if (!set || !(set.bpm >= 60)) set = { bpm: 96, bars: 2, click: false };
   function loopLen() { return Math.min(MAXSEC, set.bars * 4 * 60 / set.bpm); }
-  // Track data: {b64, vol, mute, name, bpm, bars}
+  // Track data: {b64, vol, mute, name, bpm, bars, off?} — off is an optional timing shift in ms (+ later, − earlier)
+  // that corrects mic and processing delay; loops saved without it play at 0, and older versions ignore it.
   var T = []; for (var i = 0; i < N; i++) T.push(null);
   function loadTracks() { for (var i = 0; i < N; i++) { var v = read(TRACK + i, null); T[i] = v && typeof v.b64 === 'string' ? v : null; } }
   function hasAny() { return T.some(Boolean); }
@@ -166,7 +171,15 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) return; if (playing) stop(); setTimeout(function () { if (document.hidden) try { ctx.suspend(); } catch (e) {} }, 120); }); }
     if (ctx.state !== 'running') ctx.resume(); return ctx; }
   function bufFor(i) { if (!T[i]) return null; if (buffers[i] && buffers[i].key === T[i].b64.length + ':' + T[i].b64.slice(0, 40)) return buffers[i].buf; var f = dec(T[i].b64), b = ctx.createBuffer(1, Math.round(loopLen() * RATE), RATE); var d = b.getChannelData(0), edge = Math.min(Math.round(RATE * .004), d.length >> 1); d.set(f.subarray(0, b.length)); for (var k = 0; k < edge; k++) { d[k] *= k / edge; d[d.length - 1 - k] *= k / edge; } buffers[i] = { key: T[i].b64.length + ':' + T[i].b64.slice(0, 40), buf: b }; return b; }
-  function startTrack(i, when) { stopTrack(i); var b = bufFor(i); if (!b) return; var s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; s.loopEnd = loopLen(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(T[i].mute ? 0 : T[i].vol, when + .01); s.connect(g); g.connect(master); var off = ((when - t0) % loopLen() + loopLen()) % loopLen(); s.start(when, off); sources[i] = s; gains[i] = g; }
+  function startTrack(i, when) { stopTrack(i); var b = bufFor(i); if (!b) return; var s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; s.loopEnd = loopLen(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(T[i].mute ? 0 : T[i].vol, when + .01); s.connect(g); g.connect(master); var sh = offMs(i), off = ((when - t0 - sh / 1000) % loopLen() + loopLen()) % loopLen(); s.start(when, off); s._sh = sh; sources[i] = s; gains[i] = g; }
+  // Timing shift, wrapped into half a loop either way and kept to whole milliseconds.
+  function offMs(i) { return T[i] && typeof T[i].off === 'number' && isFinite(T[i].off) ? wrapMs(T[i].off) : 0; }
+  function wrapMs(v) { var L = Math.round(loopLen() * 1000); return Math.round(((v + L / 2) % L + L) % L - L / 2); }
+  // A shift while playing restarts the loop at its new place: the old source fades out over ~10 ms as the new one fades in,
+  // so there is no click. During a drag that happens at most every 90 ms; the last value always lands.
+  var retimeTimer = [];
+  function retime(i) { clearTimeout(retimeTimer[i]); retimeTimer[i] = null; if (playing && sources[i] && sources[i]._sh !== offMs(i)) startTrack(i, ctx.currentTime + .01); }
+  function retimeSoon(i) { if (!retimeTimer[i]) retimeTimer[i] = setTimeout(function () { retime(i); }, 90); }
   // Fade out over a few milliseconds, then stop: cutting a loop mid-wave clicks.
   function stopTrack(i) { if (sources[i]) { var t = ctx.currentTime; try { gains[i].gain.cancelScheduledValues(t); gains[i].gain.setTargetAtTime(0, t, .008); sources[i].stop(t + .05); } catch (e) {} sources[i] = null; } }
   function setLevel(i) { if (gains[i]) gains[i].gain.setTargetAtTime(T[i].mute ? 0 : T[i].vol, ctx.currentTime, .015); }
@@ -229,8 +242,14 @@
     function hit(t, len, fn) { var s = Math.round(t * RATE), m = Math.round(len * RATE); for (var i = 0; i < m && s + i < n; i++) f[s + i] += fn(i / RATE); }
     var beats = set.bars * 4;
     if (kind === 'drums') for (var b = 0; b < beats; b++) { if (b % 2 === 0) hit(b * beat, .3, function (t) { return Math.sin(2 * Math.PI * (50 + 90 * Math.exp(-t * 30)) * t) * Math.exp(-t * 9) * .9; }); else hit(b * beat, .2, function (t) { return rnd() * Math.exp(-t * 18) * .5; }); for (var h = 0; h < 2; h++) hit((b + h / 2) * beat, .05, function (t) { return rnd() * Math.exp(-t * 90) * .22; }); }
-    if (kind === 'bass') { var notes = [41.2, 41.2, 55, 49]; for (b = 0; b < beats; b++) { var fr = notes[Math.floor(b / Math.max(1, beats / 4)) % 4] * 2; hit(b * beat, beat * .9, function (t) { var ph = (fr * t) % 1; return (ph * 2 - 1) * .35 * Math.min(1, t * 200) * Math.exp(-t * 3); }); } }
-    if (kind === 'chords') { var ch = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [196, 233.1, 293.7]], per = Math.max(1, beats / 4); for (var c = 0; c < 4 && c * per < beats; c++) (function (cd, st) { hit(st, per * beat, function (t) { var v = 0; cd.forEach(function (fq) { v += Math.sin(2 * Math.PI * fq * t) + .3 * Math.sin(4 * Math.PI * fq * t); }); return v * .09 * Math.min(1, t * 30) * Math.exp(-t * 1.2); }); })(ch[c], c * per * beat); }
+    // Bass and keys share one progression in A minor: Am – F – C – G (i–VI–III–VII), one chord per bar over 4 bars,
+    // Am | F G over 2 and Am F G over 1, so every loop ends on G and falls back to Am on the 1.
+    // The bass plays each chord's root on every beat; the keys hold the chord in close voicings around middle C.
+    var CH = [{ root: 110, keys: [220, 261.63, 329.63] }, { root: 87.31, keys: [174.61, 220, 261.63] }, { root: 130.81, keys: [196, 261.63, 329.63] }, { root: 98, keys: [196, 246.94, 293.66] }];
+    var PROG = set.bars >= 4 ? [[0, 0, 4], [1, 4, 4], [2, 8, 4], [3, 12, 4]] : set.bars === 2 ? [[0, 0, 4], [1, 4, 2], [3, 6, 2]] : [[0, 0, 2], [1, 2, 1], [3, 3, 1]];
+    function chordAt(b) { for (var p = PROG.length - 1; p > 0; p--) if (b >= PROG[p][1]) return CH[PROG[p][0]]; return CH[PROG[0][0]]; }
+    if (kind === 'bass') for (b = 0; b < beats; b++) (function (fr) { hit(b * beat, beat * .9, function (t) { var ph = (fr * t) % 1; return (ph * 2 - 1) * .35 * Math.min(1, t * 200) * Math.exp(-t * 3); }); })(chordAt(b).root);
+    if (kind === 'chords') PROG.forEach(function (p) { var cd = CH[p[0]].keys; hit(p[1] * beat, p[2] * beat, function (t) { var v = 0; cd.forEach(function (fq) { v += Math.sin(2 * Math.PI * fq * t) + .3 * Math.sin(4 * Math.PI * fq * t); }); return v * .09 * Math.min(1, t * 30) * Math.exp(-t * 1.2); }); });
     for (var i = 0; i < n; i++) f[i] = Math.max(-1, Math.min(1, f[i]));
     return f;
   }
@@ -240,7 +259,8 @@
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="off-only" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="on-only" d="m16 9 6 6m0-6-6 6"/></svg>',
-    clear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'
+    clear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>'
   };
   function render() {
     var locked = hasAny();
@@ -250,7 +270,7 @@
     if ($('play').dataset.on !== String(playing)) { $('play').dataset.on = playing; $('play').innerHTML = playing ? ICON.stop : ICON.play; $('play').setAttribute('aria-label', playing ? 'Stop' : 'Play'); }
     var beats = $('beats'); if (beats.children.length !== set.bars * 4) { beats.textContent = ''; for (var b = 0; b < set.bars * 4; b++) { var s = document.createElement('span'); if (b % 4 === 0) s.className = 'one'; beats.append(s); } }
     if (!playing) [].forEach.call(beats.children, function (s) { s.classList.remove('on'); });
-    if (locked && !rec) note('Tempo is locked while loops are recorded — clear every track to change it. ' + loopLen().toFixed(1) + ' s per loop.');
+    if (locked && !rec) note('Tempo is locked while loops are recorded — clear every track to change it. ' + loopLen().toFixed(1) + ' s per loop. Drag a waveform sideways to line it up with the beat.');
     var box = $('tracks'); if (box.children.length !== N) { box.textContent = ''; for (var i = 0; i < N; i++) box.append(trackEl(i)); }
     for (i = 0; i < N; i++) updateTrack(i);
   }
@@ -268,7 +288,7 @@
   }
   function trackEl(i) {
     var el = document.createElement('section'); el.className = 'track'; el.setAttribute('aria-label', 'Track ' + (i + 1));
-    el.innerHTML = '<button type="button" class="rec"></button><div class="wave"><canvas aria-hidden="true"></canvas><div class="st"></div></div><div class="ctl"><strong class="nm"></strong><span class="vol"><input type="range" min="0" max="1" step=".01" aria-label="Volume, track ' + (i + 1) + '"><output aria-hidden="true"></output></span><button type="button" class="btn ico mute" aria-label="Mute track ' + (i + 1) + '">' + ICON.mute + '</button><button type="button" class="btn ico quiet clr" aria-label="Clear track ' + (i + 1) + '">' + ICON.clear + '</button><span class="dm"><button type="button" class="btn" data-d="drums">Drums</button><button type="button" class="btn" data-d="bass">Bass</button><button type="button" class="btn" data-d="chords">Keys</button><button type="button" class="btn file" aria-label="Load an audio file into track ' + (i + 1) + '">🎵 File</button></span></div>';
+    el.innerHTML = '<button type="button" class="rec"></button><div class="wave"><canvas aria-hidden="true"></canvas><div class="st"></div></div><div class="ctl"><strong class="nm"></strong><span class="vol"><input type="range" min="0" max="1" step=".01" aria-label="Volume, track ' + (i + 1) + '"><output aria-hidden="true"></output></span><button type="button" class="btn ico mute" aria-label="Mute track ' + (i + 1) + '">' + ICON.mute + '</button><button type="button" class="btn ico quiet clr" aria-label="Clear track ' + (i + 1) + '">' + ICON.clear + '</button><span class="off"><span aria-hidden="true">Timing&nbsp;<output></output></span><button type="button" class="btn ico quiet rs" aria-label="Reset timing, track ' + (i + 1) + '">' + ICON.reset + '</button></span><span class="dm"><button type="button" class="btn" data-d="drums">Drums</button><button type="button" class="btn" data-d="bass">Bass</button><button type="button" class="btn" data-d="chords">Keys</button><button type="button" class="btn file" aria-label="Load an audio file into track ' + (i + 1) + '">🎵 File</button></span></div>';
     var q = function (s) { return el.querySelector(s); };
     q('.rec').addEventListener('click', function () { if (rec && rec.i === i) { cancelRec(); return; } if (rec) return; (T[i] ? ask({ text: 'Record over “' + T[i].name + '” on track ' + (i + 1) + '?', ok: 'Record over' }) : Promise.resolve(true)).then(function (yes) { if (yes && !rec) startRec(i); }); });
     q('.file').addEventListener('click', function () { if (!ensure()) return; fileTrack = i; $('audioFile').click(); });
@@ -277,6 +297,17 @@
     q('.mute').addEventListener('click', function () { T[i].mute = !T[i].mute; setLevel(i); write(TRACK + i, T[i]); updateTrack(i); });
     q('.clr').addEventListener('click', function () { clearTrack(i); });
     [].forEach.call(el.querySelectorAll('[data-d]'), function (b) { b.addEventListener('click', function () { if (!ensure()) return; saveTrack(i, demo(b.dataset.d), 'Demo ' + b.textContent.toLowerCase()); if (!playing) play(); }); });
+    // Timing: drag the waveform sideways or use the arrow keys on it (5 ms, 50 ms with Shift, Home resets).
+    // A drag moves 4 ms per pixel (slower than the pointer, so a finger can set latency-sized shifts of a few ms);
+    // the shift plays at once and is saved with the loop.
+    var wave = q('.wave'), drag = null, saveTimer = null;
+    function setOff(v, live) { if (!T[i]) return; var nv = wrapMs(v); if (nv === offMs(i)) return; if (nv) T[i].off = nv; else delete T[i].off; updateTrack(i); if (live) retimeSoon(i); else retime(i); clearTimeout(saveTimer); saveTimer = setTimeout(function () { if (T[i]) write(TRACK + i, T[i]); }, live ? 400 : 250); }
+    wave.addEventListener('pointerdown', function (e) { if (!T[i] || e.button > 0) return; e.preventDefault(); wave.focus({ preventScroll: true }); try { wave.setPointerCapture(e.pointerId); } catch (x) {} drag = { id: e.pointerId, x: e.clientX, off: offMs(i), w: wave.clientWidth || 1 }; wave.classList.add('drag'); });
+    wave.addEventListener('pointermove', function (e) { if (!drag || e.pointerId !== drag.id) return; setOff(drag.off + (e.clientX - drag.x) * Math.min(4, loopLen() * 1000 / drag.w), true); });
+    function endDrag(e) { if (!drag || e.pointerId !== drag.id) return; drag = null; wave.classList.remove('drag'); retime(i); }
+    wave.addEventListener('pointerup', endDrag); wave.addEventListener('pointercancel', endDrag);
+    wave.addEventListener('keydown', function (e) { if (!T[i]) return; var step = e.shiftKey ? 50 : 5, k = e.key, d = k === 'ArrowRight' || k === 'ArrowUp' ? step : k === 'ArrowLeft' || k === 'ArrowDown' ? -step : k === 'PageUp' ? 50 : k === 'PageDown' ? -50 : null; if (k === 'Home') { e.preventDefault(); setOff(0); } else if (d != null) { e.preventDefault(); setOff(offMs(i) + d); } });
+    q('.rs').addEventListener('click', function () { setOff(0); wave.focus({ preventScroll: true }); });
     cvs[i] = q('canvas'); el._q = q; return el;
   }
   function updateTrack(i) {
@@ -284,6 +315,10 @@
     el.classList.toggle('recording', !!r); rb.textContent = r ? '■ Stop' : t ? '● Redo' : '● Rec'; rb.classList.toggle('full', !!t && !r); rb.setAttribute('aria-pressed', !!r); rb.setAttribute('aria-label', (r ? 'Cancel recording on' : t ? 'Record over' : 'Record') + ' track ' + (i + 1));
     q('.nm').textContent = t ? t.name : 'Track ' + (i + 1); q('.vol').hidden = q('.mute').hidden = q('.clr').hidden = !t; q('.dm').hidden = !!t;
     if (t) { q('input').value = t.vol; q('output').textContent = Math.round(t.vol * 100) + '%'; q('.mute').setAttribute('aria-pressed', !!t.mute); }
+    var w = q('.wave'), ms = offMs(i), half = Math.round(loopLen() * 500), txt = (ms > 0 ? '+' : ms < 0 ? '−' : '') + Math.abs(ms) + ' ms';
+    w.classList.toggle('has', !!t); q('.off').hidden = !t || !ms; q('.off output').textContent = txt;
+    if (t) { w.tabIndex = 0; w.setAttribute('role', 'slider'); w.setAttribute('aria-label', 'Timing, track ' + (i + 1) + ', drag or use arrow keys'); w.setAttribute('aria-valuemin', -half); w.setAttribute('aria-valuemax', half); w.setAttribute('aria-valuenow', ms); w.setAttribute('aria-valuetext', ms ? txt + (ms > 0 ? ' later' : ' earlier') : 'On the beat'); }
+    else { w.removeAttribute('tabindex'); w.removeAttribute('role'); ['aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].forEach(function (a) { w.removeAttribute(a); }); }
     status(i); drawWave(i);
   }
   // What a recording track is doing, in words and numbers: the count-in beats, then the time left.
@@ -302,7 +337,9 @@
     var c = cvs[i], W = c.clientWidth, H = c.clientHeight; if (!W) return; var dpr = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
     var g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     var t = T[i]; if (t) { var key = t.b64.length + ':' + t.b64.slice(0, 40) + ':' + Math.round(W); if (!peaks[i] || peaks[i].key !== key) { var f = dec(t.b64), p = new Float32Array(Math.round(W)), per = f.length / p.length; for (var x = 0; x < p.length; x++) { var m = 0; for (var k = Math.floor(x * per); k < Math.floor((x + 1) * per); k++) m = Math.max(m, Math.abs(f[k])); p[x] = m; } peaks[i] = { key: key, p: p }; }
-      g.fillStyle = col('--wave'); g.globalAlpha = t.mute ? .3 : 1; peaks[i].p.forEach(function (m, x) { var h = Math.max(1, m * (H - 6)); g.fillRect(x, (H - h) / 2, 1, h); }); g.globalAlpha = 1; }
+      var sh = offMs(i) / 1000 / loopLen() * W; g.fillStyle = col('--wave'); g.globalAlpha = t.mute ? .3 : 1; peaks[i].p.forEach(function (m, x) { var h = Math.max(1, m * (H - 6)), xx = ((x + sh) % W + W) % W; g.fillRect(xx, (H - h) / 2, 1, h); }); g.globalAlpha = 1;
+      // A shifted loop shows where its own start now falls.
+      if (sh) { g.fillStyle = col('--muted'); g.fillRect(((sh % W) + W) % W, 0, 1, 6); g.fillRect(((sh % W) + W) % W, H - 6, 1, 6); } }
     else if (!(rec && rec.i === i)) { g.fillStyle = col('--muted'); g.font = '13px ' + (col('--font') || 'sans-serif'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(W < 250 ? 'Empty — record or pick a demo' : 'Empty — record, pick a demo, or load a file', W / 2, H / 2); }
     if (head != null) { g.fillStyle = col(rec && rec.i === i ? '--danger' : '--fg'); g.fillRect(head * W, 0, 2, H); }
   }
