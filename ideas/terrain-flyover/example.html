@@ -87,33 +87,115 @@
   var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .5, 900);
   var N = 110, SIZE = 440, geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); geo.rotateX(-Math.PI / 2);
   var colors = new Float32Array(geo.attributes.position.count * 3); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  var mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), mesh = new THREE.Mesh(geo, mat); scene.add(mesh);
-  var water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ transparent: true, opacity: .85 })); water.rotation.x = -Math.PI / 2; water.position.y = -1.5; scene.add(water);
-  var sun = new THREE.DirectionalLight(0xffffff, 1); sun.position.set(-80, 120, -60); scene.add(sun); var amb = new THREE.AmbientLight(0xffffff, .45); scene.add(amb);
+  // Look only. A small tileable noise texture, drawn once from its own seeded generator,
+  // drives the clouds, their shadows and the ripples on the water.
+  function drand(a) { return function () { a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var noiseTex = (function () {
+    var R = 128, d = new Uint8Array(R * R * 4), rnd = drand(4242), lat = [];
+    for (var c = 0; c < 3; c++) { lat[c] = new Float32Array(32 * 32); for (var k = 0; k < 1024; k++) lat[c][k] = rnd(); }
+    function pn(L, x, y, P) { var xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); var x0 = xi % P, y0 = yi % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P, a = L[y0 * 32 + x0], b = L[y0 * 32 + x1], e = L[y1 * 32 + x0], f = L[y1 * 32 + x1]; return a + (b - a) * u + (e - a) * v + (a - b - e + f) * u * v; }
+    for (var y = 0; y < R; y++) for (var x = 0; x < R; x++) for (c = 0; c < 3; c++) { var t = 0, amp = .5, P = c === 0 ? 4 : 8; for (var o = 0; o < 4; o++) { t += pn(lat[c], x / R * P, y / R * P, P) * amp; amp *= .5; P *= 2; } d[(y * R + x) * 4 + c] = Math.min(255, t * 272); }
+    var tx = new THREE.DataTexture(d, R, R, THREE.RGBAFormat); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.magFilter = THREE.LinearFilter; tx.minFilter = THREE.LinearFilter; tx.generateMipmaps = false; tx.needsUpdate = true; return tx;
+  })();
+  // Water depth under each grid point (0 on the shore, 1 at 6 units deep), for a soft shoreline.
+  var depthData = new Uint8Array((N + 1) * (N + 1)), depthTex = new THREE.DataTexture(depthData, N + 1, N + 1, THREE.LuminanceFormat);
+  depthTex.unpackAlignment = 1; depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.generateMipmaps = false;
+  // Sky, sun or moon, fog and light share one set of uniforms, set per theme.
+  function v3() { return { value: new THREE.Vector3() }; }
+  var U = { uZen: v3(), uHor: v3(), uGlow: v3(), uDisc: v3(), uDiscDir: { value: new THREE.Vector3(-.24, .16, -.96).normalize() }, uSunDir: { value: new THREE.Vector3(-.55, .72, -.1).normalize() }, uSunCol: v3(), uAmbSky: v3(), uAmbGnd: v3(), uDeep: v3(), uShallow: v3(), uFoam: v3(), uCloud: v3(), uCloudA: { value: 0 }, uShade: { value: 0 }, uDiscSize: { value: .9995 }, uWind: { value: new THREE.Vector2() }, uTime: { value: 0 }, uNoise: { value: noiseTex }, uDepth: { value: depthTex }, uMesh: { value: new THREE.Vector2() }, uFog: { value: new THREE.Vector2(120, SIZE * .48) } };
+  var SKY = 'uniform vec3 uZen,uHor,uGlow,uDiscDir;uniform vec2 uFog;\n' +
+    'vec3 sky0(vec3 d){float s=max(dot(d,uDiscDir),0.);return mix(uHor,uZen,sqrt(max(d.y,0.)))+uGlow*pow(s,5.)*.45;}\n' +
+    'vec3 sky(vec3 d){return sky0(d)+uGlow*pow(max(dot(d,uDiscDir),0.),40.)*.6;}\n' +
+    'vec4 haze(vec3 w){vec3 v=w-cameraPosition;float l=length(v);v/=l;float f=smoothstep(uFog.x,uFog.y,l);f=max(f,.18*exp(-max(w.y+1.5,0.)*.1)*smoothstep(60.,180.,l));return vec4(sky(v),f);}\n';
+  // The land works out its haze per vertex (its grid is fine enough); water and sky per pixel.
+  var VS = SKY + 'varying vec3 vW;varying vec3 vN;varying vec3 vC;varying vec4 vH;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normal;\n#ifdef USE_COLOR\nvC=color;vH=haze(vW);\n#else\nvH=vec4(sky0(normalize(vW-cameraPosition)),0.);\n#endif\ngl_Position=projectionMatrix*viewMatrix*w;}';
+  // Terrain: faceted sun term mixed with the smooth normal, sky-tinted ambient, drifting cloud shadows,
+  // water-tinted lake beds, and atmospheric perspective toward the sky colour of each view direction.
+  var mat = new THREE.ShaderMaterial({ uniforms: U, vertexColors: true, extensions: { derivatives: true }, vertexShader: VS, fragmentShader: SKY +
+    'uniform vec3 uSunDir,uSunCol,uAmbSky,uAmbGnd,uDeep;uniform float uShade;uniform vec2 uWind;uniform sampler2D uNoise;varying vec3 vW;varying vec3 vN;varying vec3 vC;varying vec4 vH;\n' +
+    'void main(){vec3 fn=normalize(cross(dFdx(vW),dFdy(vW)));if(dot(fn,cameraPosition-vW)<0.)fn=-fn;vec3 n=normalize(mix(normalize(vN),fn,.6));\n' +
+    'float df=max(dot(n,uSunDir),0.);float cl=texture2D(uNoise,vW.xz*.0021+uWind).r;float sh=1.-uShade*smoothstep(.48,.68,cl);\n' +
+    'vec3 c=vC*(mix(uAmbGnd,uAmbSky,n.y*.5+.5)+uSunCol*df*sh);float dp=-1.5-vW.y;if(dp>0.)c=mix(c*vec3(.7,.86,.9),uDeep,smoothstep(0.,6.,dp)*.85);\n' +
+    'gl_FragColor=vec4(mix(c,vH.rgb,vH.a),1.);}' });
+  var mesh = new THREE.Mesh(geo, mat); scene.add(mesh);
+  // Water: shallow-to-deep colour from the depth map, sky reflection by the Fresnel term, a sun or moon
+  // glint on light ripples, and a soft foam edge where it meets the land.
+  var water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.ShaderMaterial({ uniforms: U, transparent: true, vertexShader: VS, fragmentShader: SKY +
+    'uniform vec3 uSunDir,uSunCol,uDeep,uShallow,uFoam;uniform vec2 uMesh;uniform float uTime;uniform sampler2D uNoise,uDepth;varying vec3 vW;\n' +
+    'void main(){float d=texture2D(uDepth,((vW.xz-uMesh)/' + (SIZE / N).toFixed(1) + '+' + (N / 2 + .5).toFixed(1) + ')/' + (N + 1).toFixed(1) + ').r;\n' +
+    'vec3 v=vW-cameraPosition;float l=length(v);v/=l;vec2 rp=(texture2D(uNoise,vW.xz*.06+uTime*vec2(.011,.007)).gb-.5)*2.*(1.-smoothstep(20.,70.,l));\n' +
+    'vec3 n=normalize(vec3(rp.x*.22,1.,rp.y*.22));vec3 r=reflect(v,n);r.y=abs(r.y);float fr=.06+.94*pow(1.-max(-v.y,0.),4.);\n' +
+    'vec3 c=mix(mix(uShallow,uDeep,smoothstep(0.,.55,d)),sky(r),fr*.75)+uSunCol*pow(max(dot(r,uSunDir),0.),90.)*.9+uGlow*pow(max(dot(r,uDiscDir),0.),60.)*1.2;\n' +
+    'float fo=smoothstep(.0,.03,d)*(1.-smoothstep(.04,.12,d));c=mix(c,uFoam,fo*.45);float a=smoothstep(0.,.05,d)*mix(.62,.96,fr);a=max(a,fo*.5);\n' +
+    'vec4 h=haze(vW);gl_FragColor=vec4(mix(c,h.rgb,h.a),a);}' }));
+  water.rotation.x = -Math.PI / 2; water.position.y = -1.5; scene.add(water);
+  // Sky dome around the camera: gradient with horizon haze, sun or moon disc with its glow, and a thin cloud layer.
+  var dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, vertexShader: VS, fragmentShader: SKY +
+    'uniform vec3 uDisc,uCloud;uniform float uCloudA,uDiscSize;uniform vec2 uWind;uniform sampler2D uNoise;varying vec3 vW;varying vec4 vH;\n' +
+    'void main(){vec3 d=normalize(vW-cameraPosition);float s=dot(d,uDiscDir);vec3 c=vH.rgb+uGlow*pow(max(s,0.),40.)*.6;c=mix(c,uDisc,smoothstep(uDiscSize-.00025,uDiscSize+.00025,s));\n' +
+    'if(d.y>.015){vec2 p=d.xz/(d.y+.08)*.16+uWind*3.;float k=texture2D(uNoise,p).r;k=smoothstep(.5,.78,k)*smoothstep(.03,.25,d.y);\n' +
+    'c=mix(c,uCloud+uGlow*pow(max(s,0.),4.)*.6,k*uCloudA);}gl_FragColor=vec4(c,1.);}' }));
+  // Drawn after the land, so the depth test skips every pixel the land already covers.
+  dome.renderOrder = 1; dome.frustumCulled = false; scene.add(dome);
   var stars = null;
   var PAL;
   function dark() { var m = document.documentElement.getAttribute('data-relic-color-scheme'); return m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function col(k, a) { U[k].value.set(a[0], a[1], a[2]); }
   function theme() {
     var night = dark();
-    PAL = night ? { sky: 0x0b1026, fog: 0x0b1026, water: 0x1b3a6b, sand: [.45, .42, .35], grass: [.12, .3, .2], forest: [.06, .2, .14], rock: [.3, .3, .36], snow: [.75, .8, .92], sun: 0x9fb4ff, sunI: .55, amb: .35 }
-                : { sky: 0xbfe3f5, fog: 0xcfe9f5, water: 0x3a8fc7, sand: [.9, .84, .62], grass: [.42, .66, .3], forest: [.22, .46, .22], rock: [.55, .52, .5], snow: [.9, .92, .96], sun: 0xfff1d6, sunI: 1, amb: .5 };
-    scene.background = new THREE.Color(PAL.sky); scene.fog = new THREE.Fog(PAL.fog, 120, SIZE * .48); water.material.color.set(PAL.water); sun.color.set(PAL.sun); sun.intensity = PAL.sunI; amb.intensity = PAL.amb;
+    PAL = night ? { sky: 0x0b1026, sand: [.36, .34, .3], wet: [.2, .21, .22], bed: [.14, .2, .26], grass: [.12, .28, .2], forest: [.05, .17, .13], rock: [.3, .3, .35], scree: [.24, .25, .3], snow: [.78, .84, .96],
+                    zen: [.02, .035, .1], hor: [.11, .15, .3], glow: [.16, .2, .38], disc: [.9, .93, 1], sun: [.42, .5, .78], ambSky: [.22, .27, .45], ambGnd: [.05, .06, .1], deep: [.04, .09, .2], shallow: [.1, .22, .34], foam: [.4, .48, .62], cloud: [.12, .15, .27], cloudA: .55, shade: .15, discSize: .99965 }
+                : { sky: 0xbfe3f5, sand: [.86, .79, .6], wet: [.62, .58, .46], bed: [.55, .62, .55], grass: [.36, .6, .25], forest: [.15, .4, .16], rock: [.52, .49, .47], scree: [.62, .6, .56], snow: [.93, .95, 1],
+                    zen: [.36, .62, .86], hor: [.84, .91, .94], glow: [.6, .45, .25], disc: [1, .99, .93], sun: [.8, .74, .62], ambSky: [.44, .52, .62], ambGnd: [.24, .23, .2], deep: [.08, .36, .55], shallow: [.3, .68, .72], foam: [.95, .98, 1], cloud: [.98, .99, 1], cloudA: .9, shade: .32, discSize: .99955 };
+    scene.background = new THREE.Color(PAL.sky);
+    col('uZen', PAL.zen); col('uHor', PAL.hor); col('uGlow', PAL.glow); col('uDisc', PAL.disc); col('uSunCol', PAL.sun); col('uAmbSky', PAL.ambSky); col('uAmbGnd', PAL.ambGnd);
+    col('uDeep', PAL.deep); col('uShallow', PAL.shallow); col('uFoam', PAL.foam); col('uCloud', PAL.cloud); U.uCloudA.value = PAL.cloudA; U.uShade.value = PAL.shade; U.uDiscSize.value = PAL.discSize;
     if (night && !stars) { var g = new THREE.BufferGeometry(), p = []; for (var i = 0; i < 700; i++) { var th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * .45; p.push(Math.cos(th) * Math.sin(ph) * 600, Math.cos(ph) * 600, Math.sin(th) * Math.sin(ph) * 600); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, fog: false })); scene.add(stars); }
     if (stars) stars.visible = night;
     offsetDirty = true;
   }
-  function colorFor(h) { var c = h < 1.5 ? PAL.sand : h < 11 ? PAL.grass : h < 21 ? PAL.forest : h < 31 ? PAL.rock : PAL.snow; return c; }
-  var pos = geo.attributes.position, base = new Float32Array(pos.count * 2); for (var i = 0; i < pos.count; i++) { base[i * 2] = pos.getX(i); base[i * 2 + 1] = pos.getZ(i); }
+  function sm(a, b, x) { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+  function mixc(o, c, t) { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * t; o[2] += (c[2] - o[2]) * t; }
+  var pos = geo.attributes.position, nrm = geo.attributes.normal, base = new Float32Array(pos.count * 2); for (var i = 0; i < pos.count; i++) { base[i * 2] = pos.getX(i); base[i * 2 + 1] = pos.getZ(i); }
+  var H0 = new Float32Array(pos.count), HM = new Float32Array(pos.count), tmp = [0, 0, 0], R1 = N + 1;
   var ox = 0, oz = 0, cell = SIZE / N, offsetDirty = true, lastCX = null, lastCZ = null;
   function rebuild() {
     // Snap the grid to whole cells so vertices don't swim, then offset the mesh.
     var cx = Math.round(ox / cell) * cell, cz = Math.round(oz / cell) * cell; if (!offsetDirty && cx === lastCX && cz === lastCZ) return; lastCX = cx; lastCZ = cz; offsetDirty = false;
-    for (var i = 0; i < pos.count; i++) { var x = base[i * 2] + cx, z = base[i * 2 + 1] + cz, h = height(x, z); pos.setY(i, h); var c = colorFor(h), j = (fbm(x * .2, z * .2) - .5) * .08; colors[i * 3] = c[0] + j; colors[i * 3 + 1] = c[1] + j; colors[i * 3 + 2] = c[2] + j; }
-    pos.needsUpdate = true; geo.attributes.color.needsUpdate = true; geo.computeVertexNormals(); mesh.position.set(cx, 0, cz); water.position.x = cx; water.position.z = cz;
+    var i, x, z, h, gx, gz, s;
+    // 1. The world's height (the same as height(), which steering and the camera use), with lake beds
+    //    sloping down under the water instead of lying flat.
+    for (i = 0; i < pos.count; i++) { x = base[i * 2] + cx; z = base[i * 2 + 1] + cz; var n = fbm(x * .018, z * .018), ridge = 1 - Math.abs(fbm(x * .009 + 40, z * .009) * 2 - 1), raw = (n - .45) * 130 + (ridge - .8) * 25; H0[i] = raw < -2 ? -2 + Math.max(raw + 2, -26) * .25 : raw; }
+    // 2. Finer, look-only detail: ridged gullies that grow on steep and high ground and leave valley floors and shores smooth.
+    for (i = 0; i < pos.count; i++) {
+      h = H0[i]; if (h <= .5) { HM[i] = h; continue; }
+      var ix = i % R1, iz = (i - ix) / R1; gx = (H0[ix < N ? i + 1 : i] - H0[ix > 0 ? i - 1 : i]) / (2 * cell); gz = (H0[iz < N ? i + R1 : i] - H0[iz > 0 ? i - R1 : i]) / (2 * cell); s = Math.sqrt(gx * gx + gz * gz);
+      x = base[i * 2] + cx; z = base[i * 2 + 1] + cz; var r = 1 - Math.abs(vnoise(x * .045 + 71, z * .045 - 23) * 2 - 1);
+      HM[i] = h + ((r * r - .36) * 6 + (vnoise(x * .11 - 5, z * .11 + 9) - .5) * 1.6) * sm(.5, 10, h) * (.25 + Math.min(s, 1.2));
+    }
+    // 3. Normals, depth map and colour: bands blended by height with noise, rock on steep slopes, snow that only
+    //    settles on gentler ground, wet sand along the water, and darker gullies.
+    for (i = 0; i < pos.count; i++) {
+      ix = i % R1; iz = (i - ix) / R1; h = HM[i]; pos.setY(i, h);
+      var hl = HM[ix > 0 ? i - 1 : i], hr = HM[ix < N ? i + 1 : i], hu = HM[iz > 0 ? i - R1 : i], hd = HM[iz < N ? i + R1 : i];
+      gx = (hr - hl) / (2 * cell); gz = (hd - hu) / (2 * cell); var il = 1 / Math.sqrt(1 + gx * gx + gz * gz); nrm.setXYZ(i, -gx * il, il, -gz * il);
+      gx = H0[ix < N ? i + 1 : i] - H0[ix > 0 ? i - 1 : i]; gz = H0[iz < N ? i + R1 : i] - H0[iz > 0 ? i - R1 : i]; s = Math.sqrt(gx * gx + gz * gz) / (2 * cell); // colour follows the large shape's slope
+      depthData[i] = h < -1.5 ? Math.min(255, (-1.5 - h) * 42.5) : 0;
+      x = base[i * 2] + cx; z = base[i * 2 + 1] + cz; var j = vnoise(x * .07 + 13, z * .07 - 7) - .5, sp = hash(x / cell | 0, z / cell | 0) - .5;
+      tmp[0] = PAL.bed[0]; tmp[1] = PAL.bed[1]; tmp[2] = PAL.bed[2];
+      mixc(tmp, PAL.wet, sm(-3, -1.4, h)); mixc(tmp, PAL.sand, sm(-1.2, .4, h));
+      mixc(tmp, PAL.grass, sm(.8, 3.2, h + j * 3)); mixc(tmp, PAL.forest, sm(9, 14, h + j * 8) * (1 - sm(1.8, 2.8, s)));
+      var rk = Math.max(sm(20, 25, h + j * 6), sm(1.6, 2.6, s + j * .6) * sm(1, 4, h)); mixc(tmp, PAL.scree, rk * .5); mixc(tmp, PAL.rock, rk * (.6 + .4 * Math.sin(h * .7 + j * 4)));
+      mixc(tmp, PAL.snow, sm(29, 33, h + j * 7) * (1 - sm(2.2, 3.4, s)));
+      var ao = 1 + Math.max(-.22, Math.min(.08, (h - (hl + hr + hu + hd) * .25) * .05)) + sp * .05;
+      colors[i * 3] = tmp[0] * ao; colors[i * 3 + 1] = tmp[1] * ao; colors[i * 3 + 2] = tmp[2] * ao;
+    }
+    pos.needsUpdate = true; nrm.needsUpdate = true; geo.attributes.color.needsUpdate = true; depthTex.needsUpdate = true;
+    mesh.position.set(cx, 0, cz); water.position.x = cx; water.position.z = cz; U.uMesh.value.set(cx, cz);
   }
   function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 75 : 60; camera.updateProjectionMatrix(); }
   // Under reduced motion the flight starts stopped, as a still frame; Fly starts it.
-  var heading = 0, targetTurn = 0, paused = reduced, alt = 22, last = performance.now(), raf = 0;
+  var heading = 0, targetTurn = 0, paused = reduced, decor = 0, alt = 22, last = performance.now(), raf = 0;
   function groundAhead() { var ground = 0; for (var k = 0; k <= 90; k += 30) ground = Math.max(ground, height(ox + Math.sin(heading) * k, oz - Math.cos(heading) * k) - k * .12); return ground; }
   if (paused) alt = groundAhead() + 16; // settle the camera at once so the still frame holds still
   function frame(now) {
@@ -121,6 +203,8 @@
     var dt = Math.min(.05, (now - last) / 1000); last = now;
     if (!paused) { heading += targetTurn * dt * .8; var v = s.speed * .6 * dt; ox += Math.sin(heading) * v; oz -= Math.cos(heading) * v; }
     rebuild();
+    // Clouds and ripples drift on their own clock, which stands still under reduced motion.
+    if (!reducedMq.matches) { decor += dt; U.uTime.value = decor; U.uWind.value.set(decor * .0021, decor * .0009); }
     var ground = groundAhead(); alt += ((ground + 16) - alt) * Math.min(1, dt * 1.2);
     camera.position.set(ox, alt, oz); camera.rotation.order = 'YXZ'; camera.rotation.y = -heading; camera.rotation.x = -.3; camera.rotation.z = -targetTurn * .25;
     renderer.render(scene, camera);
