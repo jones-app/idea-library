@@ -46,8 +46,10 @@
   .btn.primary { background: var(--accent); color: var(--on-accent); border: 0; }
   .btn.quiet { background: none; border: 0; color: var(--muted); font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--muted) 45%, transparent); text-underline-offset: 4px; padding: 0 10px; }
   .tools { margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
-  /* Settings stay out of the way of the story: a quiet text button opens them in a dialog. */
-  dialog.settings { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: max(16px, env(safe-area-inset-top), 10vh) auto auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); font: 15px/1.4 var(--font); animation: pop-in var(--dur) var(--ease-out); }
+  /* Settings stay out of the way of the story: a quiet text button opens them in a dialog. It is centred in the part
+     of the screen that is visible: the script sets --vv-* from visualViewport while it is open, so with the phone
+     keyboard up it sits centred above it and scrolls inside. */
+  dialog.settings { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); font: 15px/1.4 var(--font); animation: pop-in var(--dur) var(--ease-out); }
   dialog.settings::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.settings.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   dialog.settings.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
@@ -153,14 +155,26 @@
   });
   // Settings: changes show in the story behind the dialog straight away.
   var dlg = $('settings');
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   function syncSettings() { $('name').value = st.name; Array.prototype.forEach.call(document.querySelectorAll('input[name="hero"]'), function (r) { r.checked = r.value === st.hero; }); }
-  $('openSettings').addEventListener('click', function () { stopReading(); syncSettings(); dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); });
+  $('openSettings').addEventListener('click', function () { stopReading(); syncSettings(); dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); fitViewport(); });
   // The dialog fades and scales out before it closes; focus goes back to Story settings.
   var closeTimer = null;
   function closeSettings() {
     if (!dlg.open || dlg.classList.contains('closing')) return;
     dlg.classList.add('closing');
-    var done = function () { clearTimeout(closeTimer); dlg.removeEventListener('animationend', done); if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); dlg.close(); $('openSettings').focus(); };
+    var done = function () { clearTimeout(closeTimer); dlg.removeEventListener('animationend', done); if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); dlg.close(); fitViewport(); $('openSettings').focus(); };
     dlg.addEventListener('animationend', done); closeTimer = setTimeout(done, 250);
   }
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeSettings(); });

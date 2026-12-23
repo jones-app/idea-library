@@ -96,8 +96,9 @@
   .add-row input { flex: 1; }
   .err { margin: 6px 0 0; color: var(--danger); font-size: 13px; }
 
-  /* The rename dialog sits high enough that the on-screen keyboard leaves its buttons visible. */
-  dialog.ask { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin-top: max(16px, env(safe-area-inset-top), 8vh); margin-bottom: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  /* The rename dialog is centred in the part of the screen that is visible: the script sets --vv-* from visualViewport
+     while it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
   dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
@@ -289,15 +290,27 @@
 
   // Rename or delete, asked in the page: embedded browsers block prompt() and confirm().
   var dlg = $('edit'), editing = null;
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   function openEdit(id) {
     var h = habit(id); if (!h) return;
     editing = id; $('editName').value = h.name; $('editErr').hidden = true;
-    dlg.classList.remove('closing'); dlg.showModal(); $('editName').select();
+    dlg.classList.remove('closing'); dlg.showModal(); fitViewport(); $('editName').select();
   }
   function closeEdit(then) {
     if (!dlg.open || dlg.classList.contains('closing')) return;
     dlg.classList.add('closing'); var done = false;
-    function fin() { if (done) return; done = true; dlg.removeEventListener('animationend', onEnd); dlg.classList.remove('closing'); dlg.close(); if (then) then(); else backToMenu(); }
+    function fin() { if (done) return; done = true; dlg.removeEventListener('animationend', onEnd); dlg.classList.remove('closing'); dlg.close(); fitViewport(); if (then) then(); else backToMenu(); }
     function onEnd(e) { if (e.target === dlg) fin(); }
     dlg.addEventListener('animationend', onEnd); setTimeout(fin, 220);
   }

@@ -101,8 +101,9 @@
   dialog::backdrop { background: var(--backdrop); animation: fade-in var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
   dialog h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
-  .dialog { width: calc(100% - 32px); max-width: 340px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin: auto; border-radius: var(--radius); }
-  .dialog.top { margin-top: max(24px, calc(env(safe-area-inset-top) + 16px)); }
+  /* Dialogs are centred in the part of the screen that is visible: the script sets these from visualViewport while
+     one is open, so with the phone keyboard up they sit centred above it and scroll inside. */
+  .dialog { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(100vh - 32px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; border-radius: var(--radius); }
   .dialog[open] { animation: dialog-in var(--dur) var(--ease-out); }
   .dialog.closing { animation: dialog-out 150ms var(--ease-in) forwards; }
   .dialog .box { padding: 18px; display: flex; flex-direction: column; gap: 14px; max-height: inherit; overflow-y: auto; }
@@ -216,7 +217,7 @@
   </div>
 </div>
 
-<dialog class="dialog top" id="nameDlg" aria-labelledby="nameTitle">
+<dialog class="dialog" id="nameDlg" aria-labelledby="nameTitle">
   <form class="box" id="nameForm">
     <h2 id="nameTitle">Save this place</h2>
     <label class="field"><span class="caption">Name</span>
@@ -360,16 +361,28 @@
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0015)); }, { passive: false });
 
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, all = document.querySelectorAll('dialog[open]'), open = all[all.length - 1];
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   // Dialogs: animate out before closing, with a timeout in case animationend never fires.
   var closers = new Map();
   function stopClosing(d) { var c = closers.get(d); if (c) { clearTimeout(c.timer); d.removeEventListener('animationend', c.fin); closers.delete(d); } d.classList.remove('closing'); }
-  function openDlg(d) { stopClosing(d); if (!d.open) d.showModal(); }
+  function openDlg(d) { stopClosing(d); if (!d.open) d.showModal(); fitViewport(); }
   function closeDlg(d, then) {
     if (!d.open) { if (then) then(); return; }
     stopClosing(d);
     function fin(e) {
       if (e && e.target !== d) return;
-      stopClosing(d); d.close();
+      stopClosing(d); d.close(); fitViewport();
       if (toast.parentNode !== dockSlot && !placesDlg.open) dockSlot.append(toast);
       if (then) then();
     }

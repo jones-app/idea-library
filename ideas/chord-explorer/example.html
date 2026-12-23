@@ -109,13 +109,14 @@
   .chip.on :focus-visible { outline-color: var(--on-accent); outline-offset: -3px; }
   .tip { margin: 0; font-size: 13px; color: var(--muted); }
 
-  /* Dialog: animates out before it closes; sits near the top, above the keyboard. */
+  /* Dialog: animates out before it closes. It is centred in the part of the screen that is visible: the script sets
+     these from visualViewport while it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
   dialog { padding: 0; border: 0; color: var(--fg); background: var(--surface); box-shadow: var(--shadow); font: inherit; overflow: hidden; }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  .dlg { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin-top: max(48px, calc(env(safe-area-inset-top) + 24px)); border-radius: var(--radius); animation: dlg-in var(--dur) var(--ease-out); }
+  .dlg { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); border-radius: var(--radius); animation: dlg-in var(--dur) var(--ease-out); }
   .dlg.closing { animation: dlg-out 150ms var(--ease-in) forwards; }
-  .dlg .in { display: grid; gap: 12px; padding: 18px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .dlg .in { display: grid; gap: 12px; padding: 18px; max-height: calc(var(--vv-h, 100dvh) - 32px); overflow-y: auto; }
   .dlg .title { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
@@ -316,9 +317,22 @@
     toast('Progression cleared', function () { st.p = old; sel = oldSel; save(); render(); });
   });
 
-  // Naming a save: a dialog near the top of the screen. Escape and the backdrop cancel.
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, ds = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { ds.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    ds.setProperty('--vv-top', top + 'px'); ds.setProperty('--vv-h', h + 'px');
+    ds.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+
+  // Naming a save: a dialog centred on the screen. Escape and the backdrop cancel.
   var dlg = $('nameDlg');
-  function closeDlg() { if (!dlg.open || dlg.classList.contains('closing')) return; dlg.classList.add('closing'); after(dlg, 320, function () { dlg.classList.remove('closing'); dlg.close(); $('keep').focus(); }); }
+  function closeDlg() { if (!dlg.open || dlg.classList.contains('closing')) return; dlg.classList.add('closing'); after(dlg, 320, function () { dlg.classList.remove('closing'); dlg.close(); fitViewport(); $('keep').focus(); }); }
   dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDlg(); });
   $('nameCancel').addEventListener('click', closeDlg);
@@ -327,7 +341,7 @@
     if (st.p.some(function (d) { return d == null; })) { toast('Fill all four slots first.'); return; }
     if (presets().length >= MAX) { toast('The saved list is full. Delete one to make room.'); return; }
     $('nameIn').value = st.p.map(function (d) { return DEG[d].r; }).join('–'); $('nameErr').hidden = true;
-    dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); $('nameIn').focus(); $('nameIn').select();
+    dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); fitViewport(); $('nameIn').focus(); $('nameIn').select();
   });
   $('nameForm').addEventListener('submit', function (e) {
     e.preventDefault(); var n = $('nameIn').value.trim().slice(0, 30);

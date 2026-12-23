@@ -141,10 +141,11 @@
   dialog { padding: 0; border: 0; color: var(--fg); background: var(--surface); box-shadow: var(--shadow); font: inherit; overflow: hidden; }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  .dlg { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); border-radius: var(--radius); animation: dlg-in var(--dur) var(--ease-out); }
-  .dlg.top { margin-top: max(48px, calc(env(safe-area-inset-top) + 24px)); }
+  /* Dialogs are centred in the part of the screen that is visible: the script sets these from visualViewport while
+     one is open, so with the phone keyboard up they sit centred above it and scroll inside. */
+  .dlg { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); border-radius: var(--radius); animation: dlg-in var(--dur) var(--ease-out); }
   .dlg.closing { animation: dlg-out 150ms var(--ease-in) forwards; }
-  .dlg .in { display: grid; gap: 12px; padding: 18px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .dlg .in { display: grid; gap: 12px; padding: 18px; max-height: calc(var(--vv-h, 100dvh) - 32px); overflow-y: auto; }
   .dlg p { margin: 0; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
   .actions .btn, .foot .btn { min-height: 48px; }
@@ -237,7 +238,7 @@
   </section>
 </main>
 
-<dialog class="dlg top" id="nextDlg" aria-labelledby="nextTitle">
+<dialog class="dlg" id="nextDlg" aria-labelledby="nextTitle">
   <form class="in" id="nextForm" novalidate>
     <h2 class="title" id="nextTitle">Done!</h2>
     <label class="field"><span id="nextLabel">Next one in how many days?</span><input id="nextDays" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" aria-describedby="nextErr"></label>
@@ -370,13 +371,25 @@
     node.addEventListener('animationend', fin);
   }
 
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, all = document.querySelectorAll('dialog[open]'), open = all[all.length - 1];
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   // Dialogs and sheets: animate out before closing; Escape and the backdrop cancel.
-  function openModal(d) { d.classList.remove('closing'); if (!d.open) d.showModal(); }
+  function openModal(d) { d.classList.remove('closing'); if (!d.open) d.showModal(); fitViewport(); }
   function closeModal(d, then) {
     if (!d.open) { if (then) then(); return; }
     if (d.classList.contains('closing')) return;
     d.classList.add('closing');
-    after(d, 320, function () { d.classList.remove('closing'); d.close(); if (then) then(); });
+    after(d, 320, function () { d.classList.remove('closing'); d.close(); fitViewport(); if (then) then(); });
   }
   function wireModal(d, onCancel) {
     var cancel = function () { if (onCancel) onCancel(); closeModal(d); };

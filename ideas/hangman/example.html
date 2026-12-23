@@ -58,9 +58,9 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
-  /* Dialog: sits near the top on a phone, clear of the on-screen keyboard */
-  dialog { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: max(16px, env(safe-area-inset-top)) auto auto; padding: 18px; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
-  @media (min-width: 600px) and (min-height: 600px) { dialog { margin: auto; } }
+  /* Dialog: centred in the part of the screen that is visible. The script sets --vv-* from visualViewport while it is
+     open, so with the phone keyboard up it sits centred above it and scrolls inside. */
+  dialog { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 18px; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
   dialog[open] { animation: pop-in var(--dur) var(--ease-out); }
   dialog::backdrop { background: var(--scrim); animation: fade-in var(--dur) var(--ease-out); }
   dialog.closing { animation: pop-out 150ms var(--ease-in) forwards; }
@@ -188,14 +188,26 @@
   // Two players: the secret word is asked for in the page, not with prompt().
   var dlg = $('dlg'), secret = $('secret'), closeT = 0;
   function clean(v) { return v.toLowerCase().replace(/[^a-z ]/g, '').replace(/ +/g, ' ').trim(); }
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   function openDlg() {
     clearTimeout(closeT); dlg.classList.remove('closing'); secret.value = ''; $('secretErr').textContent = '';
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
-    secret.focus();
+    fitViewport(); secret.focus();
   }
   function shut() {
     if (!dlg.open || dlg.classList.contains('closing')) return;
-    var done = function () { clearTimeout(closeT); dlg.removeEventListener('animationend', end); if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); secret.value = ''; if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); $('two').focus(); };
+    var done = function () { clearTimeout(closeT); dlg.removeEventListener('animationend', end); if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); secret.value = ''; if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); fitViewport(); $('two').focus(); };
     var end = function (e) { if (e.target === dlg) done(); };
     dlg.classList.add('closing'); dlg.addEventListener('animationend', end); closeT = setTimeout(done, 260);
   }

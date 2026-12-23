@@ -40,7 +40,9 @@
   .say { min-height: 20px; text-align: center; font-size: 13px; }
   .age { font-size: 12px; }
 
-  dialog { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  /* The dialog is centred in the part of the screen that is visible: the script sets these from visualViewport while
+     it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
+  dialog { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
   dialog form { padding: 18px; }
   dialog[open] { animation: pop-in var(--dur) var(--ease-out); }
   dialog::backdrop { background: var(--scrim); animation: fade-in var(--dur) var(--ease-out); }
@@ -55,7 +57,6 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 600 16px/1 var(--font); transition: transform var(--dur-fast) var(--ease-out); }
   .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
   .btn:active { transform: scale(.97); }
-  @media (max-width: 600px) { dialog { margin-top: max(24px, env(safe-area-inset-top)); } }
   @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
   @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
   @keyframes fade-in { from { opacity: 0; } }
@@ -153,16 +154,28 @@
   $('feed').addEventListener('click', function () { act('feed', function () { tickTo(Date.now()); p.food = clamp(p.food + 30); p.energy = clamp(p.energy + 5); }, p.food > 90 ? 'Too full!' : 'Nom nom!'); });
   $('play').addEventListener('click', function () { act('play', function () { tickTo(Date.now()); p.joy = clamp(p.joy + 25); p.energy = clamp(p.energy - 10); p.food = clamp(p.food - 5); }, 'Wheee!'); });
   $('sleep').addEventListener('click', function () { act('sleep', function () { tickTo(Date.now()); p.asleep = !p.asleep; }, p.asleep ? 'Good morning!' : 'Night night…'); });
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   // Renaming asks in the page: a small dialog instead of prompt().
   var dlg = $('dlg'), field = $('dlgN'), err = $('dlgE');
   function showName() { $('nameText').textContent = p.name; $('name').setAttribute('aria-label', 'Rename ' + p.name); }
   function closeDlg() {
     if (!dlg.open || dlg.classList.contains('closing')) return;
     var done = false;
-    function fin() { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); $('name').focus(); }
+    function fin() { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); $('name').focus(); }
     dlg.classList.add('closing'); dlg.addEventListener('animationend', fin, { once: true }); setTimeout(fin, 220);
   }
-  $('name').addEventListener('click', function () { if (dlg.open) return; field.value = p.name; err.hidden = true; dlg.showModal(); field.focus(); field.select(); });
+  $('name').addEventListener('click', function () { if (dlg.open) return; field.value = p.name; err.hidden = true; dlg.showModal(); fitViewport(); field.focus(); field.select(); });
   $('dlgF').addEventListener('submit', function (e) {
     e.preventDefault();
     var n = field.value.trim();

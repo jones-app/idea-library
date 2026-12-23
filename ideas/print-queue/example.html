@@ -145,15 +145,15 @@
   .empty small { color: var(--muted); font-size: 13px; }
   .empty .btn { margin-top: 8px; }
 
-  /* Dialog: with a text field it sits near the top on a phone, above the keyboard. */
-  dialog { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
+  /* Dialog: centred in the part of the screen that is visible. The script sets --vv-* from visualViewport while it is
+     open, so with the phone keyboard up it sits centred above it and scrolls inside. */
+  dialog { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
   dialog.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
   dialog form { display: grid; gap: 12px; padding: 18px; }
   dialog h2 { font: 600 18px/1.2 var(--heading-font); }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-  @media (max-width: 600px) { dialog { margin-top: max(16px, env(safe-area-inset-top)); } }
 
   /* Toast, with Undo after a deletion */
   .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
@@ -484,13 +484,25 @@
   function closeDlg(d, then) {
     if (!d.open || d.classList.contains('closing')) return;
     d.classList.add('closing'); var done = false;
-    function fin() { if (done) return; done = true; d.classList.remove('closing'); d.close(); if (then) then(); }
+    function fin() { if (done) return; done = true; d.classList.remove('closing'); d.close(); fitViewport(); if (then) then(); }
     d.addEventListener('animationend', function end(e) { if (e.target !== d) return; d.removeEventListener('animationend', end); fin(); }); setTimeout(fin, 260);
   }
+  // While the dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   function closePrinter() { closeDlg($('printerDlg'), function () { $('printerName').focus(); }); }
   $('printerName').addEventListener('click', function () {
     var d = $('printerDlg'); if (d.open) return;
-    $('printerInput').value = $('printerText').textContent; d.classList.remove('closing'); d.showModal(); $('printerInput').focus(); $('printerInput').select();
+    $('printerInput').value = $('printerText').textContent; d.classList.remove('closing'); d.showModal(); fitViewport(); $('printerInput').focus(); $('printerInput').select();
   });
   $('printerForm').addEventListener('submit', function (e) { e.preventDefault(); write(PRINTER, $('printerInput').value.trim().slice(0, 40)); showPrinter(); closePrinter(); });
   $('printerCancel').addEventListener('click', closePrinter);

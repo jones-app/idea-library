@@ -110,15 +110,15 @@
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(18px); }
 
-  /* Dialog: it has a text field, so on a phone it sits near the top, above the keyboard. */
+  /* Dialog: centred in the part of the screen that is visible. The script sets these from visualViewport while it is
+     open, so with the phone keyboard up it sits centred above it and scrolls inside. */
   dialog { margin: auto; padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  .ask { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); padding: 18px; overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
+  .ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); padding: 18px; overflow-y: auto; animation: pop var(--dur) var(--ease-out); }
   .ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   .ask h2 { margin-bottom: 12px; font: 600 18px/1.2 var(--heading-font); }
   .ask .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-  @media (max-width: 599px) { .ask { margin-top: max(24px, env(safe-area-inset-top)); } }
 
   /* Toast */
   .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
@@ -309,13 +309,26 @@
     $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
   }
 
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, ds = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { ds.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    ds.setProperty('--vv-top', top + 'px'); ds.setProperty('--vv-h', h + 'px');
+    ds.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+
   // The dialog animates out before it closes; a timeout stands in if animationend never fires.
-  function openDlg(d) { d.classList.remove('closing'); if (!d.open) d.showModal(); }
+  function openDlg(d) { d.classList.remove('closing'); if (!d.open) d.showModal(); fitViewport(); }
   function closeDlg(d, then) {
     if (!d.open || d.classList.contains('closing')) return;
     d.classList.add('closing');
     var over = false, onEnd = function (e) { if (e.target === d) fin(); };
-    function fin() { if (over) return; over = true; d.removeEventListener('animationend', onEnd); if (!d.classList.contains('closing')) return; d.classList.remove('closing'); d.close(); if (then) then(); }
+    function fin() { if (over) return; over = true; d.removeEventListener('animationend', onEnd); if (!d.classList.contains('closing')) return; d.classList.remove('closing'); d.close(); fitViewport(); if (then) then(); }
     d.addEventListener('animationend', onEnd); setTimeout(fin, 340);
   }
 

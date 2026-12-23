@@ -120,7 +120,9 @@
   dialog[open]::backdrop { animation: fade var(--dur) var(--ease-out); }
   dialog.closing { animation: pop-out 150ms var(--ease-in) forwards; }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
-  #nameDlg { width: min(340px, calc(100vw - 32px)); margin: max(16px, env(safe-area-inset-top)) auto auto; }
+  /* The name dialog is centred in the part of the screen that is visible: the script sets --vv-* from visualViewport
+     while it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
+  #nameDlg { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; max-height: calc(var(--vv-h, 100dvh) - 32px); }
   #nameDlg form { display: grid; gap: 14px; }
   #nameDlg h2, .sheetHead h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
   #nameDlg .input { font-family: var(--font); background: var(--bg); }
@@ -305,12 +307,24 @@
   ['pattern', 'flags', 'text', 'rep'].forEach(function (id) { $(id).addEventListener('input', run); });
 
   // Dialogs animate out before they close; Escape and the backdrop cancel.
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   var returnTo = null;
-  function openDlg(dlg, from) { returnTo = from || null; dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); }
+  function openDlg(dlg, from) { returnTo = from || null; dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); fitViewport(); }
   function closeDlg(dlg, focusEl) {
     if (!dlg.open || dlg.classList.contains('closing')) return;
     dlg.classList.add('closing');
-    var done = false, fin = function () { if (done) return; done = true; if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); dlg.close(); var t = focusEl || returnTo; if (t && t.focus) t.focus(); };
+    var done = false, fin = function () { if (done) return; done = true; if (!dlg.classList.contains('closing')) return; dlg.classList.remove('closing'); dlg.close(); fitViewport(); var t = focusEl || returnTo; if (t && t.focus) t.focus(); };
     dlg.addEventListener('animationend', function h(e) { if (e.target === dlg) { dlg.removeEventListener('animationend', h); fin(); } });
     setTimeout(fin, 260);
   }

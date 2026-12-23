@@ -78,11 +78,12 @@
   .empty { text-align: center; padding: 14px 8px 6px; }
   .empty p { margin: 0; } .empty p + p { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .end { display: flex; justify-content: center; }
-  dialog { border: 0; padding: 18px; background: var(--surface); color: var(--fg); border-radius: var(--radius); width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
+  /* Dialogs are centred in the part of the screen that is visible: the script sets these from visualViewport while
+     one is open, so with the phone keyboard up they sit centred above it and scroll inside. */
+  dialog { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; border: 0; padding: 18px; background: var(--surface); color: var(--fg); border-radius: var(--radius); width: min(340px, calc(100vw - 32px)); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; box-shadow: var(--shadow); animation: pop var(--dur) var(--ease-out); }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing { animation: popout 150ms var(--ease-in) forwards; }
   dialog.closing::backdrop { animation: fadeout 150ms var(--ease-in) forwards; }
-  @media (max-width: 600px) { dialog { margin-top: max(24px, env(safe-area-inset-top)); } }
   dialog h3 { margin: 0; font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
   .stack { display: grid; gap: 12px; }
   .stack > * { min-width: 0; }
@@ -149,11 +150,23 @@
     SAMPLES.forEach(function (s) { var d = new Date(); d.setDate(d.getDate() - s[0]); d.setHours(18, 0, 0, 0); write(DAY + iso(d), [{ at: d.getTime(), min: s[1], focus: s[2], note: s[3], mood: 3 + (s[0] % 2) }]); });
   }
 
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
   // Dialogs animate out before they close; Escape and a tap on the backdrop cancel.
-  function openDlg(d, opener, focusEl) { d._tok = (d._tok || 0) + 1; d._opener = opener; d.classList.remove('closing'); if (!d.open) d.showModal(); if (focusEl) focusEl.focus(); }
+  function openDlg(d, opener, focusEl) { d._tok = (d._tok || 0) + 1; d._opener = opener; d.classList.remove('closing'); if (!d.open) d.showModal(); fitViewport(); if (focusEl) focusEl.focus(); }
   function closeDlg(d) {
     if (!d.open || d.classList.contains('closing')) return; var tok = d._tok, done = false; d.classList.add('closing');
-    function fin() { if (done) return; done = true; if (tok !== d._tok) return; d.classList.remove('closing'); d.close(); if (d._opener && d._opener.focus) d._opener.focus(); }
+    function fin() { if (done) return; done = true; if (tok !== d._tok) return; d.classList.remove('closing'); d.close(); fitViewport(); if (d._opener && d._opener.focus) d._opener.focus(); }
     d.addEventListener('animationend', function (e) { if (e.target === d) fin(); }, { once: true }); setTimeout(fin, 240);
   }
   function onCancel(d, fn) {

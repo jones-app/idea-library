@@ -92,13 +92,17 @@
   /* Flying coins on pocket-money day (skipped under reduced motion). */
   .coin { position: fixed; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--coin-hi), var(--coin) 60%, var(--coin-edge)); pointer-events: none; z-index: 9; transition: transform .7s cubic-bezier(.5,-.3,.6,1), opacity .7s; }
 
-  /* Dialogs: they hold text fields, so they sit near the top, above the on-screen keyboard. */
+  /* Dialogs. Settings, a form of several fields, sits near the top, above the on-screen keyboard. */
   dialog { padding: 0; border: 0; color: var(--fg); background: var(--surface); box-shadow: var(--shadow); font: inherit; }
   dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
   dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
   .dlg { width: calc(100% - 32px); max-width: 340px; max-height: calc(100dvh - 32px); margin-top: max(48px, calc(env(safe-area-inset-top) + 24px)); border-radius: var(--radius); overflow: hidden; animation: dlg-in var(--dur) var(--ease-out); }
   .dlg.closing { animation: dlg-out 150ms var(--ease-in) forwards; }
   .dlg form { display: grid; gap: 12px; padding: 18px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+  /* The spend, give and move dialog is centred in the part of the screen that is visible: the script sets --vv-* from
+     visualViewport while it is open, so with the phone keyboard up it sits centred above it and its form scrolls inside. */
+  #sheet { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; }
+  #sheet, #sheet form { max-height: calc(var(--vv-h, 100dvh) - 32px); }
   .dlg h2 { margin: 0; font: 600 18px/1.25 var(--heading-font); }
   .field { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
   .field input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; font: 16px var(--font); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
@@ -194,11 +198,23 @@
   $('pay').addEventListener('click', function () { Object.keys(st.split).forEach(function (k) { st.jars[k] = round(st.jars[k] + st.allowance * st.split[k]); }); add('Pocket money', st.allowance); save(); flyCoins(); setTimeout(render, reduce.matches ? 0 : 500); if (navigator.vibrate) navigator.vibrate([10, 40, 10, 40, 10]); });
 
   // Dialogs: animate out before closing, cancel on Escape and the backdrop, give focus back to the button that opened them.
-  function openDlg(d, focusEl) { if (d._stop) d._stop(); d.classList.remove('closing'); if (!d.open) { d._ret = document.activeElement; d.showModal(); } focusEl.focus(); }
+  // While a dialog is open, keep it centred in the visible part of the screen (above the keyboard on a phone),
+  // and keep the focused field in view inside it.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement;
+    if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+  function openDlg(d, focusEl) { if (d._stop) d._stop(); d.classList.remove('closing'); if (!d.open) { d._ret = document.activeElement; d.showModal(); } fitViewport(); focusEl.focus(); }
   function closeDlg(d) {
     if (!d.open || d.classList.contains('closing')) return;
     d.classList.add('closing');
-    var t, done = function () { d._stop(); d.classList.remove('closing'); d.close(); if (d._ret && d._ret.focus) d._ret.focus(); };
+    var t, done = function () { d._stop(); d.classList.remove('closing'); d.close(); fitViewport(); if (d._ret && d._ret.focus) d._ret.focus(); };
     d._stop = function () { clearTimeout(t); d.removeEventListener('animationend', done); d._stop = null; };
     d.addEventListener('animationend', done); t = setTimeout(done, 220);
   }
