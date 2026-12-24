@@ -31,10 +31,13 @@ const exported = {
 };
 fs.writeFileSync(path.join(OUT, 'ideas.json'), JSON.stringify(exported, null, 2) + '\n');
 
+// The style guide, as a page to try at /styleguide.
+fs.copyFileSync(path.join(ROOT, 'design', 'style-guide.html'), path.join(OUT, 'styleguide.html'));
+
 // The ideas are browsed on the Jones website's idea atlas, which shows the same
 // ideas with fill-in-the-blank prompts, examples and an "Approved" filter. This
 // domain only forwards there, so links already shared keep working (a #idea
-// fragment survives the redirect), and keeps serving ideas.json and examples/.
+// fragment survives the redirect), and keeps serving ideas.json, examples/ and /styleguide.
 fs.writeFileSync(
   path.join(OUT, '_redirects'),
   [`/ ${ATLAS} 302`, `/index.html ${ATLAS} 302`].join('\n') + '\n'
