@@ -269,8 +269,9 @@
 
   // Stop: split across midnight so each entry lives in the day it happened.
   // Returns whether anything was long enough (30 seconds) to be logged.
-  function stop() {
-    if (!running) return false; var s = running.s, end = Date.now(), kept = false;
+  // `at` is when it stopped, when that was not just now (Stop tapped on the Home Screen widget).
+  function stop(at) {
+    if (!running) return false; var s = running.s, end = at || Date.now(), kept = false;
     while (s < end) { var d = new Date(s), mid = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), e = Math.min(end, mid); if (e - s >= 30000) { var k = DAY + iso(d), l = entries(iso(d)); if (l.length < 200) { l.push({ p: running.p, s: s, e: e }); write(k, l); kept = true; } } s = e; }
     running = null; try { localStorage.removeItem(RUN); } catch (e) {}
     return kept;
@@ -340,7 +341,42 @@
     });
     $('logEmpty').hidden = !!items.length;
   }
-  function render() { renderProjects(); renderWeek(); renderLog(); tick(); }
+  function render() { renderProjects(); renderWeek(); renderLog(); tick(); publishWidget(); }
+
+  // Home Screen widget (Jones): the running project as a live clock, with Start and Stop that work on the Home
+  // Screen. With nothing running it is about the project used last (else the first one), and Start starts that.
+  // What is logged carries its date, so it is never read as today's after midnight.
+  var widgetSent = '';
+  function clip(v, n) { v = String(v); return v.length > n ? v.slice(0, n - 1) + '…' : v; }
+  function lastUsed() {
+    var best = null;
+    for (var i = 0; i < 14 && !best; i++) { var d = new Date(); d.setDate(d.getDate() - i); entries(iso(d)).forEach(function (x) { if (proj(x.p).id && (!best || x.e > best.e)) best = x; }); }
+    return best ? proj(best.p) : projects[0] || null;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var p = running ? proj(running.p) : lastUsed(), spec = { version: 1, accent: '#0B7285' };
+      if (!p) spec.blocks = [{ type: 'text', text: 'No projects yet', style: 'title' }, { type: 'text', text: 'Open to add one and start timing.', style: 'caption', tone: 'muted' }];
+      else {
+        var day = new Date(), per = {}, sum = 0, name = clip(p.name, 40);
+        entries(iso(day)).forEach(function (x) { per[x.p] = (per[x.p] || 0) + x.e - x.s; sum += x.e - x.s; });
+        var timer = function (sizes, size) { return { type: 'timer', stateKey: 'since', fallback: '0:00', mode: 'countup', size: size, label: name, sizes: sizes }; };
+        var blocks = [timer(['small'], 'lg'), timer(['medium', 'large'], 'md'),
+          { type: 'text', text: day.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + (sum ? dur(sum) + ' logged' : 'nothing logged yet'), style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }];
+        var ids = Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }), acts = [];
+        if (ids.length) blocks.push({ type: 'list', sizes: ['large'], items: ids.slice(0, 5).map(function (k) { return { label: clip(proj(k).name, 44), badge: dur(per[k]) }; }) });
+        // The action says which project it starts: the page may have moved on by the time the tap arrives.
+        if (p.id && /^[A-Za-z0-9._:-]{1,34}$/.test(p.id)) acts.push({ id: 'start-' + p.id, label: 'Start', icon: 'play', op: 'set', stateKey: 'since', value: '$now', style: 'primary' });
+        if (acts.length || running) acts.push({ id: 'stop', label: 'Stop', op: 'set', stateKey: 'since', value: '', style: 'secondary' });
+        if (acts.length) blocks.push({ type: 'actions', items: acts });
+        spec.state = { since: running ? new Date(running.s).toISOString() : '' }; spec.blocks = blocks;
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
 
   // Toasts: one at a time, with an optional Undo.
   var toastTimer = 0;
@@ -444,6 +480,28 @@
   });
 
   addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('time:') !== 0) return; if (e.key === PROJ) projects = read(PROJ, projects) || projects; if (e.key === RUN) running = read(RUN, null); render(); });
+  // Start and Stop tapped on the widget while the page was closed, in the order they happened and with their own
+  // times: a Start becomes the running timer from that moment (ending whatever ran before it), a Stop logs the
+  // entry up to that moment. A tap older than the timer the page already has is dropped.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'set') return;
+        var id = String(ev.actionId), start = id.indexOf('start-') === 0 ? id.slice(6) : null;
+        if (start == null && id !== 'stop') return;
+        var at = Date.parse(start != null && ev.value ? ev.value : ev.at);
+        if (!isFinite(at)) at = Date.parse(ev.at);
+        if (!isFinite(at) || at > Date.now()) at = Date.now();
+        widgetSent = ''; // the widget has changed by itself, so it is always sent the page's state
+        if (!(start != null && !proj(start).id) && !(running && at < running.s)) {
+          stop(at);
+          if (start != null) { running = { p: start, s: at }; write(RUN, running); }
+        }
+        render();
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   setInterval(tick, 1000);
   render();
 })();

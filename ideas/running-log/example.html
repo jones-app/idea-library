@@ -252,6 +252,47 @@
     fresh = null;
     $('dist').placeholder = settings.units === 'mi' ? '3.1' : '5.0';
     $('distCap').textContent = 'Distance (' + settings.units + ')';
+    publishWidget();
+  }
+  // Home Screen widget (Jones): the distance run in the last 7 days (this page's "this week"), the runs in it and their
+  // average pace; at the large size the eight weeks as bars and the last run. `t` is the moment it is read at.
+  var widgetSent = '', WEEK = 7 * 86400000;
+  function widgetBlocks(t) {
+    var runs = allRuns(), log = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'log-run', label: 'Log a run', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!runs.length) return [{ type: 'text', text: 'No runs yet', style: 'title' }, { type: 'text', text: 'Open to log your first run', style: 'caption', tone: 'muted' }, log];
+    var wk = runs.filter(function (r) { return r.at > t - WEEK && r.at <= t; }), n = wk.length, km = wk.reduce(function (s, r) { return s + r.km; }, 0), secs = wk.reduce(function (s, r) { return s + r.s; }, 0);
+    var total = dist(km), last = runs[runs.length - 1], when = new Date(last.at), avg = n ? { label: 'Average pace', value: pace({ km: km, s: secs }) } : null, pred = Infinity;
+    runs.forEach(function (r) { if (r.at > t - 8 * WEEK) pred = Math.min(pred, r.s * Math.pow(10 / r.km, 1.06)); });
+    var blocks = [{ type: 'text', sizes: ['small', 'large'], text: total, style: 'display' },
+      { type: 'text', sizes: ['small', 'large'], text: 'This week · ' + (n ? n + ' run' + (n === 1 ? '' : 's') : 'no runs'), style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['medium'], items: [{ label: 'This week', value: total, icon: 'run', tone: 'accent' }, { label: 'Runs', value: String(n) }, avg || { label: 'Last run', value: when.toLocaleDateString([], { day: 'numeric', month: 'short' }) }] }];
+    var more = (avg ? [avg] : []).concat(isFinite(pred) ? [{ label: 'Predicted 10k', value: hms(pred) }] : []);
+    if (more.length) blocks.push({ type: 'metrics', sizes: ['large'], items: more });
+    // One bar a week, oldest first, as in the chart: this week in the accent colour, an empty week as a stub.
+    var weeks = [], now = '', rest = '';
+    for (var w = 7; w >= 0; w--) weeks.push(runs.filter(function (r) { return r.at > t - (w + 1) * WEEK && r.at <= t - w * WEEK; }).reduce(function (s, r) { return s + r.km; }, 0));
+    var mx = Math.max.apply(null, weeks) || 1;
+    weeks.forEach(function (v, j) { var h = v ? Math.max(1, Math.round(v / mx * 28)) : 1, d = 'M' + j * 12 + ' 30v-' + h + 'h8v' + h + 'z'; if (j === 7 && v) now = d; else rest += d; });
+    blocks.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 92 30', size: 'lg', label: 'Weekly distance, last 8 weeks', paths: [{ d: rest, fill: 'muted' }].concat(now ? [{ d: now, fill: 'accent' }] : []) });
+    var row = { label: 'Last run · ' + when.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), detail: dist(last.km) + ' in ' + hms(last.s), badge: pace(last) };
+    if (last.feel) row.icon = last.feel;
+    blocks.push({ type: 'list', sizes: ['large'], items: [row] }, log);
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = Date.now(), spec = { version: 1, accent: '#C2410C', blocks: widgetBlocks(t) }, shown = JSON.stringify(spec.blocks), steps = [];
+      // "This week" is the last 7 days, so the numbers drop when a run turns a week old: the next three such moments.
+      allRuns().filter(function (r) { return r.at > t - WEEK && r.at <= t; }).slice(0, 3).forEach(function (r) {
+        var blocks = widgetBlocks(r.at + WEEK), next = JSON.stringify(blocks);
+        if (next !== shown) steps.push({ at: new Date(r.at + WEEK).toISOString(), blocks: blocks }); shown = next;
+      });
+      if (steps.length) spec.timeline = steps;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
   // Toast: one at a time, with Undo after a deletion.
   var toastT = 0, toastFn = null;
@@ -337,6 +378,16 @@
   window.addEventListener('resize', render);
   window.addEventListener('storage', render);
   render();
+  // "Log a run" on the widget opens the page on the form, ready for the distance.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || ev.actionId !== 'log-run') return;
+        $('form').parentNode.scrollIntoView({ block: 'start' }); $('dist').focus({ preventScroll: true });
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

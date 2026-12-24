@@ -91,6 +91,9 @@
   .btn.ghost { color: var(--fg); background: var(--bg); border: 1px solid var(--border); }
   .btn.danger { color: var(--on-danger); background: var(--danger); border: 0; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  /* Reminders: a line of text and a button, only where Jones offers them. */
+  .remind { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .hint { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .step:focus-visible { outline-offset: 0; }
 
@@ -130,7 +133,9 @@
   </div></section>
   <section class="card next" id="next" aria-live="polite"></section>
   <section class="card"><h2>Timeline · tap a step when it’s done</h2><ol id="steps"></ol><p class="note" id="warn" hidden></p>
-    <div class="row"><button type="button" class="btn primary" id="ics">Add to calendar</button><button type="button" class="btn ghost" id="reset">Start a new bake</button></div></section>
+    <div class="row"><button type="button" class="btn primary" id="ics">Add to calendar</button><button type="button" class="btn ghost" id="reset">Start a new bake</button></div>
+    <div class="remind" id="remindRow" hidden><span id="remindText">Remind me at each step</span><button type="button" class="btn ghost" id="remind" aria-describedby="remindText">Turn on</button></div>
+    <p class="hint" id="remindNote" role="status" hidden></p></section>
 </main>
 <dialog id="resetDlg" aria-labelledby="resetTitle">
   <h3 id="resetTitle">Start a new bake?</h3>
@@ -177,6 +182,68 @@
   }
   function fmt(t) { var d = new Date(t), today = new Date(); var day = d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === new Date(today.getTime() + 864e5).toDateString() ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric' }); return [d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), day]; }
   function until(ms) { if (ms <= 0) return 'now'; var mins = Math.round(ms / 6e4), h = Math.floor(mins / 60), m = mins % 60; return 'in ' + (h ? h + ' h ' : '') + m + ' min'; }
+  function noop() {}
+  // Runs a call that may return a promise or a plain value; a refusal or an error never surfaces.
+  function settle(call, ok, bad) { try { Promise.resolve(call()).then(ok || noop, bad || noop).then(null, noop); } catch (e) { if (bad) bad(); } }
+
+  // Optional reminders (Jones): one notification per step that is still to come, at its time. Permission is asked
+  // by the tap that turns them on; after that they follow the plan: a moved bake moves them, a ticked step drops its own.
+  var REMIND = 'sourdough:remind';
+  var notifier = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = !!notifier && read(REMIND, false) === true, sent = {}, firstSync = true;
+  function syncReminders() {
+    if (!notifier || !remindOn) return;
+    var now = Date.now();
+    steps().forEach(function (s) {
+      var id = 'sourdough-' + s[0], want = plan.done.indexOf(s[0]) < 0 && s[5] - now > 2000 && s[5] - now < 365 * 864e5;
+      if (want) {
+        var at = new Date(s[5]).toISOString(); if (sent[id] === at) return;
+        sent[id] = at; settle(function () { return notifier.schedule({ id: id, title: s[1] + ' ' + s[2], body: s[3], at: at }); });
+      } else {
+        // One that has already gone off is left alone; one still to come (ticked early, or the plan moved) is taken back.
+        if (sent[id] ? Date.parse(sent[id]) > now : firstSync && s[5] > now) settle(function () { return notifier.cancel(id); });
+        delete sent[id];
+      }
+    });
+    firstSync = false;
+  }
+
+  // Home Screen widget (Jones): the step that is on now, or the next one, with a countdown, and what follows.
+  // It goes by the clock and skips ticked steps; an entry at each step's time moves it on while the page is closed.
+  var widgetSent = '';
+  function clip(t, n) { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+  function when(t) { var d = new Date(t); return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function widgetBlocks(list, t) {
+    var ready = new Date(plan.ready).getTime(), open = list.filter(function (s) { return plan.done.indexOf(s[0]) < 0; });
+    var say = function (title, caption) { return [{ type: 'text', text: title, style: 'title' }, { type: 'text', text: caption, style: 'caption', tone: 'muted' }]; };
+    if (!open.length) return say('🥳 Bread’s done!', 'Let it cool an hour before cutting.');
+    if (t >= ready) return say('🍞 Bread time', 'Planned out of the oven ' + when(ready) + '. Open to plan the next bake.');
+    var at = 0, on = false; open.forEach(function (s, i) { if (s[5] <= t) { at = i; on = true; } });
+    var lead = open[at], rest = open.slice(at + 1), target = on ? (rest[0] ? rest[0][5] : ready) : lead[5];
+    var label = on ? (rest[0] ? clip('Next: ' + rest[0][2], 48) : 'Until it’s out of the oven') : when(target);
+    var rows = rest.map(function (s) { return { icon: s[1], label: clip(s[2], 44), badge: when(s[5]) }; });
+    rows.push({ icon: '🍞', label: 'Out of the oven', badge: when(ready) });
+    return [{ type: 'text', text: on ? 'Now' : 'Next up', style: 'caption', tone: 'accent' },
+      { type: 'text', text: clip(lead[1] + ' ' + lead[2], 60), style: 'title' },
+      { type: 'timer', target: new Date(target).toISOString(), mode: 'countdown', size: 'lg', label: label },
+      { type: 'list', sizes: ['large'], items: rows.slice(0, 5) }];
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var list = steps(), now = Date.now(), ready = new Date(plan.ready).getTime();
+      var spec = { version: 1, accent: '#A1561B', blocks: widgetBlocks(list, now) };
+      var times = list.filter(function (s) { return plan.done.indexOf(s[0]) < 0 && s[5] > now; }).map(function (s) { return s[5]; });
+      if (ready > now && list.some(function (s) { return plan.done.indexOf(s[0]) < 0; })) times.push(ready);
+      if (times.length) spec.timeline = times.map(function (t) { return { at: new Date(t).toISOString(), blocks: widgetBlocks(list, t) }; });
+      while (spec.timeline && spec.timeline.length > 1 && unescape(encodeURIComponent(JSON.stringify(spec))).length > 7000) spec.timeline.pop(); // the widget takes 8 KB
+      // render() runs every minute; the widget is only published when something it shows has changed.
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
   var popped = null;
   function render() {
     var list = steps(), ol = $('steps'), now = Date.now(), nightly = []; ol.textContent = '';
@@ -210,6 +277,7 @@
       var early = new Date(now + (new Date(plan.ready).getTime() - list[0][5])); early.setSeconds(0, 0); early.setMinutes(Math.ceil(early.getMinutes() / 15) * 15);
       msg.textContent = '⏰ Too soon to start from scratch: the starter needed feeding at ' + fmt(list[0][5]).join(' ') + '. Pick a bake time of ' + fmt(early.getTime()).join(' ') + ' or later.';
     } else msg.textContent = '';
+    syncReminders(); publishWidget();
   }
   function toggle(id) {
     var i = plan.done.indexOf(id); if (i >= 0) plan.done.splice(i, 1); else { plan.done.push(id); popped = id; if (navigator.vibrate) navigator.vibrate(15); }
@@ -249,6 +317,24 @@
     var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jones example//Sourdough//EN'].concat(ev).concat(['END:VCALENDAR']).join('\r\n');
     var a = document.createElement('a'); a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); a.download = 'sourdough-bake.ics'; document.body.append(a); a.click(); a.remove();
   });
+  // The reminder row exists only where Jones offers reminders.
+  function showRemind(note) {
+    $('remind').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindNote').textContent = note || (remindOn ? 'Jones sends the reminders on this device.' : '');
+    $('remindNote').hidden = !$('remindNote').textContent;
+  }
+  $('remindRow').hidden = !notifier;
+  if (notifier) showRemind();
+  $('remind').addEventListener('click', function () {
+    if (!notifier) return;
+    if (remindOn) { remindOn = false; sent = {}; write(REMIND, false); settle(function () { return notifier.cancelAll(); }); showRemind(); return; }
+    var refused = function () { showRemind('Notifications are turned off for this app. Allow them in your phone’s settings, then try again.'); };
+    settle(function () { return typeof notifier.permission === 'function' ? notifier.permission() : 'granted'; }, function (p) {
+      if (!(p === true || p === 'granted' || (p && (p.granted === true || p.status === 'granted')))) { refused(); return; }
+      remindOn = true; firstSync = true; write(REMIND, true); showRemind(); syncReminders();
+    }, refused);
+  });
+
   addEventListener('storage', function (e) { if (e.key === KEY) { var n = read(KEY, null); if (n && typeof n.ready === 'string') { plan = n; if (!Array.isArray(plan.done)) plan.done = []; fill(); render(); } } });
   // "Now" moves on once a minute while the page is visible.
   var tick = null;

@@ -264,6 +264,7 @@
     var c = list('cost'), plan = c.reduce(function (a, x) { return a + (+x.plan || 0); }, 0), left = BUDGET - plan;
     $('kBudget').textContent = money(Math.abs(left)); $('kBudgetCap').textContent = left < 0 ? 'Over budget' : 'Budget left';
     $('kTodo').textContent = list('todo').filter(function (t) { return !t.ok; }).length;
+    publishWidget();
   }
 
   // Removing one record acts at once and offers Undo.
@@ -366,7 +367,54 @@
     });
   });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf(P) === 0 && e.key !== P + 'tab' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });
+  // Home Screen widget (Jones): the days to go, who is coming, the budget, and the next to-dos to tick off.
+  // The count drops at the party's hour each day; under two days a live countdown takes over.
+  var DAY = 864e5, widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  // live: the rows can be ticked. The scheduled later views show them as a plain list, because a tick made on
+  // the widget does not reach those.
+  function widgetBlocks(now, d, live) {
+    var left = day - now, name = 'Summer garden party';
+    var blocks = [left <= 0 ? { type: 'text', text: '🌻 Party time!', style: 'hero', tone: 'accent' } : left < 2 * DAY ? { type: 'timer', target: day.toISOString(), mode: 'countdown', size: 'lg' } : { type: 'text', text: Math.floor(left / DAY) + ' days', style: 'display' },
+      { type: 'text', sizes: ['small'], text: name, style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['medium', 'large'], text: name + ' · ' + day.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), style: 'caption', tone: 'muted' },
+      // The size with rows to tick shows no to-do count: a tick on the widget would leave it behind.
+      { type: 'metrics', sizes: ['medium'], items: d.stats.concat([{ label: 'To-dos left', value: String(d.open.length) }]) },
+      { type: 'metrics', sizes: ['large'], items: d.stats }];
+    if (!d.open.length) blocks.push({ type: 'text', sizes: ['large'], text: d.todos ? 'Every to-do is ticked' : 'No to-dos yet · open to add one', style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: ['large'], text: 'Next to-dos', style: 'caption', tone: 'accent' },
+      live ? { type: 'checklist', sizes: ['large'], items: d.open.slice(0, 5).map(function (t) { return { id: t.k.slice((P + 'todo:').length), label: clip(t.t, 48), checked: false }; }) }
+        : { type: 'list', sizes: ['large'], items: d.open.slice(0, 5).map(function (t) { return { label: clip(t.t, 48) }; }) });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), g = list('guest'), todos = list('todo'), at = day.getTime(), times = [];
+      function heads(v) { return g.filter(function (x) { return x.rsvp === v; }).reduce(function (a, x) { return a + (x.n || 1); }, 0); }
+      var maybe = heads('maybe'), left = BUDGET - list('cost').reduce(function (a, x) { return a + (+x.plan || 0); }, 0);
+      var d = { todos: todos.length, open: todos.filter(function (t) { return !t.ok && t.t && /^[A-Za-z0-9]{1,40}$/.test(t.k.slice((P + 'todo:').length)); }),
+        stats: [{ label: 'Coming', value: heads('yes') + (maybe ? ' +' + maybe : '') }, { label: left < 0 ? 'Over budget' : 'Budget left', value: money(Math.abs(left)), tone: left < 0 ? 'danger' : 'primary' }] };
+      for (var n = Math.floor((at - now) / DAY); n >= 2 && times.length < 4; n--) if (at - n * DAY > now) times.push(at - n * DAY);
+      if (at > now && times.length < 4) times.push(at);
+      var spec = { version: 1, accent: '#C2410C', blocks: widgetBlocks(now, d, true),
+        timeline: times.map(function (t) { return { at: new Date(t).toISOString(), blocks: widgetBlocks(t + 1, d, false) }; }) }; // as it stands just after that moment
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date(now).toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   build();
+  // Ticks made on the widget while the page was closed: each sets its to-do to what the widget showed.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'toggle' || !/^[A-Za-z0-9]{1,40}$/.test(String(ev.actionId))) return;
+        var k = P + 'todo:' + ev.actionId, y = read(k, null); if (!y || typeof y !== 'object') return;
+        y.ok = ev.value !== false; write(k, y); render();
+      } catch (e) {}
+    });
+  }
   show(TABS.indexOf(tab) >= 0 ? tab : 'guests');
 })();
 </script>

@@ -73,6 +73,11 @@
 
   .settings { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
   .settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+  /* Reminder row: its text and a quiet button, across both columns. Only shown where reminders exist. */
+  .remind { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 15px; }
+  .remind[hidden] { display: none; }
+  .remind .quiet { flex: none; padding: 0 12px; }
+  .settings .note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 
   section.log { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
   section.log h2 { margin: 0 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
@@ -134,6 +139,8 @@
     <label>Break length
       <select id="restLen"><option value="5" selected>5 min</option><option value="10">10 min</option><option value="15">15 min</option></select>
     </label>
+    <div class="remind" id="notifyRow" hidden><span id="notifyText">Notify me when a session ends</span><button type="button" class="quiet" id="notify" aria-describedby="notifyText">Turn on</button></div>
+    <p class="note" id="notifyNote" role="status" hidden></p>
   </div>
 
   <section class="log" aria-labelledby="logTitle">
@@ -227,6 +234,70 @@
 
   function save() { state.task = $('task').value.trim(); write(KEYS.state, state); }
 
+  function noop() {}
+  // Runs a call that may return a promise or a plain value; a refusal or an error never surfaces.
+  function settle(call, ok, bad) { try { Promise.resolve(call()).then(ok || noop, bad || noop).then(null, noop); } catch (e) { if (bad) bad(); } }
+
+  // Screen stays on while a session runs. The lock is dropped whenever the page is hidden, so it is asked for again on return.
+  var wake = null;
+  function keepAwake(on) {
+    if (!('wakeLock' in navigator)) return;
+    if (!on) { if (wake) { var old = wake; wake = null; settle(function () { return old.release(); }); } return; }
+    if (wake || document.hidden) return;
+    settle(function () { return navigator.wakeLock.request('screen'); }, function (lock) {
+      if (!state.endsAt || wake) { settle(function () { return lock.release(); }); return; }
+      wake = lock; lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+    });
+  }
+
+  // Optional reminder (Jones): one notification for the end of the running session. Permission is asked by the
+  // tap that turns it on; after that it is kept in step with the session, however the session was started.
+  var notifier = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var NOTE = 'pomodoro-end';
+  function scheduleNote() {
+    if (!notifier || !settings.notify || !state.endsAt || state.endsAt - Date.now() < 2000) return;
+    var focus = state.mode === 'focus', at = new Date(state.endsAt).toISOString();
+    settle(function () { return notifier.schedule({ id: NOTE, title: focus ? 'Focus session done' : 'Break over', body: focus ? 'Time for a ' + settings.rest + '-minute break.' : 'Ready for the next focus session.', at: at }); });
+  }
+  function cancelNote() { if (notifier && settings.notify) settle(function () { return notifier.cancel(NOTE); }); }
+
+  // Home Screen widget (Jones): the session as a live countdown with Start and Stop that work on the Home Screen,
+  // and today's finished sessions. Stop there puts the timer back to what it showed before it ran: the full
+  // session, or the paused time a Start on the widget resumed from (`resumed`).
+  var resumed = null, widgetSent = '';
+  function restTime() { return !state.endsAt ? state.remaining : resumed && resumed.endsAt === state.endsAt ? resumed.remaining : length(state.mode); }
+  function widgetBlocks(items) {
+    var phase = state.mode === 'focus' ? 'Focus' : 'Break', back = restTime(), done = items.length;
+    var timer = function (sizes, size, label) { return { type: 'timer', stateKey: 'endsAt', fallback: fmt(back), mode: 'countdown', size: size, label: label, sizes: sizes }; };
+    var blocks = [timer(['small'], 'lg', done ? phase + ' · ' + done + ' done today' : phase), timer(['medium', 'large'], 'md', phase)];
+    if (done) blocks.push({ type: 'metrics', sizes: ['medium', 'large'], items: [
+      { label: 'Done today', value: String(done) },
+      { label: 'Focus time', value: items.reduce(function (n, i) { return n + i.minutes; }, 0) + ' min' }] });
+    else blocks.push({ type: 'text', text: 'No sessions finished yet today', style: 'caption', tone: 'muted', sizes: ['medium', 'large'] });
+    blocks.push({ type: 'actions', items: [
+      { id: 'start-' + state.mode, label: state.endsAt ? 'Restart' : back < length(state.mode) ? 'Resume' : 'Start', icon: 'play', op: 'set', stateKey: 'endsAt', value: '$now+' + Math.max(1, Math.round(back / 1000)), style: 'primary' },
+      { id: 'stop', label: 'Stop', op: 'set', stateKey: 'endsAt', value: '', style: 'secondary' }] });
+    if (done) blocks.push({ type: 'list', sizes: ['large'], items: items.slice(0, 5).map(function (i) {
+      var name = String(i.task); if (name.length > 44) name = name.slice(0, 43) + '…';
+      return { label: name, badge: new Date(i.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+    }) });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: state.mode === 'focus' ? '#C2410C' : '#2F7D62',
+        state: { endsAt: state.endsAt ? new Date(state.endsAt).toISOString() : '' },
+        blocks: widgetBlocks(log.items) };
+      // Today's sessions stop being today's at midnight.
+      if (log.items.length) { var midnight = new Date(); midnight.setHours(24, 0, 0, 0); spec.timeline = [{ at: midnight.toISOString(), blocks: widgetBlocks([]) }]; }
+      // render() runs four times a second; the widget is only published when something it shows has changed.
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
   function switchTo(mode) {
     state.mode = mode; state.endsAt = null; state.remaining = length(mode); save(); render();
   }
@@ -274,7 +345,16 @@
     var minutes = log.items.reduce(function (n, i) { return n + i.minutes; }, 0);
     $('total').textContent = log.items.length ? log.items.length + ' · ' + minutes + ' min' : '';
     $('empty').hidden = log.items.length > 0;
+
+    // A session started, stopped, or got a new end: the screen lock and the reminder follow. A session stopped
+    // early takes its reminder with it; one that ran out has had it, and that is left alone.
+    if (state.endsAt !== liveEnd) {
+      if (state.endsAt) scheduleNote(); else if (liveEnd > Date.now()) cancelNote();
+      liveEnd = state.endsAt; keepAwake(!!liveEnd);
+    }
+    publishWidget();
   }
+  var liveEnd;
 
   function tick() {
     if (state.endsAt && remaining() <= 0) finish();
@@ -294,12 +374,57 @@
   $('task').addEventListener('input', save);
   ['focusLen', 'restLen'].forEach(function (id) {
     $(id).addEventListener('change', function () {
-      settings = { focus: Number($('focusLen').value), rest: Number($('restLen').value) };
+      settings = { focus: Number($('focusLen').value), rest: Number($('restLen').value), notify: settings.notify };
       write(KEYS.settings, settings);
       if (!state.endsAt) { state.remaining = length(state.mode); save(); }
       render();
     });
   });
+
+  // The reminder row exists only where Jones offers reminders.
+  function showNotify(note) {
+    $('notify').textContent = settings.notify ? 'Turn off' : 'Turn on';
+    $('notifyNote').textContent = note || (settings.notify ? 'Jones sends the notification on this device.' : '');
+    $('notifyNote').hidden = !$('notifyNote').textContent;
+  }
+  $('notifyRow').hidden = !notifier;
+  if (notifier) showNotify();
+  $('notify').addEventListener('click', function () {
+    if (!notifier) return;
+    if (settings.notify) { settings.notify = false; write(KEYS.settings, settings); settle(function () { return notifier.cancelAll(); }); showNotify(); return; }
+    var refused = function () { showNotify('Notifications are turned off for this app. Allow them in your phone’s settings, then try again.'); };
+    settle(function () { return typeof notifier.permission === 'function' ? notifier.permission() : 'granted'; }, function (p) {
+      if (!(p === true || p === 'granted' || (p && (p.granted === true || p.status === 'granted')))) { refused(); return; }
+      settings.notify = true; write(KEYS.settings, settings); showNotify(); scheduleNote();
+    }, refused);
+  });
+
+  // Start and Stop tapped on the widget while the page was closed, in the order they happened. A Start is adopted
+  // as a running session that ends when the widget's countdown does; a Stop cancels the running one.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'set') return;
+        var id = String(ev.actionId), start = /^start-(focus|rest)$/.exec(id), at = Date.parse(ev.at);
+        if (!start && id !== 'stop') return;
+        if (!isFinite(at)) at = Date.now();
+        widgetSent = ''; // the widget has changed by itself, so it is always sent the page's state
+        // A session that had already run out before this tap is finished first, at its own end time.
+        if (state.endsAt && state.endsAt <= at) finish();
+        if (start) {
+          var end = Date.parse(ev.value);
+          if (!isFinite(end) || end <= at) return;
+          if (state.mode !== start[1]) switchTo(start[1]);
+          resumed = { endsAt: end, remaining: restTime() };
+          state.endsAt = end; save();
+          // Ended while the page was away: logged as completed at that time, like any session that ends in the background.
+          if (end <= Date.now()) finish();
+        } else if (state.endsAt) { state.remaining = restTime(); state.endsAt = null; save(); }
+        render();
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && state.endsAt) keepAwake(true); });
 
   // Finish any session that ended while the page was closed.
   if (state.endsAt && remaining() <= 0) finish();

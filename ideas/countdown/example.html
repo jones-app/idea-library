@@ -166,6 +166,8 @@
     units(left).forEach(function (p) { setUnit(p[0], p[1]); });
     var arrived = left <= 0; $('done').hidden = !arrived; $('clock').hidden = arrived;
     if (arrived && !it.celebrated) { it.celebrated = true; write(ITEM + active, it); celebrate(); }
+    // The widget is published again whenever the number of whole days left changes, and on arrival.
+    var step = arrived ? -1 : Math.floor(left / DAY); if (step !== widgetStep) { widgetStep = step; publishWidget(); }
     $('clock').setAttribute('aria-label', arrived ? 'Arrived' : units(left).map(function (p) { return p[1] + ' ' + p[0]; }).join(', '));
   }
   function render() {
@@ -178,8 +180,46 @@
     var d = new Date(it.at), pad = function (n) { return String(n).padStart(2, '0'); };
     $('when').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     $('delete').disabled = index.length < 2;
-    buildClock(); tick();
+    widgetStep = null; buildClock(); tick();
   }
+  // Home Screen widget (Jones): the selected countdown as days left, a live timer for the last two days and
+  // “It’s here!” afterwards; the large size lists the other countdowns. Scheduled entries keep it right while
+  // the page is closed: one for each of the next few times the day count drops, the switch to the timer, and the arrival.
+  var DAY = 86400000, widgetStep = null;
+  function widgetBlocks(now) {
+    var it = item(), left = it.at - now, short = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+    var blocks = [{ type: 'text', text: ((it.emoji || '') + ' ' + it.name).trim(), style: 'title' }];
+    if (left <= 0) blocks.push({ type: 'text', text: '🎉 It’s here!', style: 'hero', tone: 'accent' });
+    else if (left < 2 * DAY) blocks.push({ type: 'timer', target: new Date(it.at).toISOString(), mode: 'countdown', size: 'lg' });
+    else blocks.push({ type: 'text', text: Math.floor(left / DAY) + ' days', style: 'display' });
+    blocks.push({ type: 'text', text: new Date(it.at).toLocaleString([], short), style: 'caption', tone: 'muted' });
+    var others = index.filter(function (id) { return id !== active; }).map(function (id) { return read(ITEM + id, null); })
+      .filter(function (v) { return v && isFinite(v.at); })
+      .sort(function (a, b) { return (a.at <= now) - (b.at <= now) || a.at - b.at; }).slice(0, 5);
+    if (others.length) blocks.push({ type: 'list', sizes: ['large'], items: others.map(function (v) {
+      var l = v.at - now, name = v.name.length > 40 ? v.name.slice(0, 39) + '…' : v.name;
+      return { label: ((v.emoji || '') + ' ' + name).trim(), detail: new Date(v.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }),
+        badge: l <= 0 ? 'Here' : l < 3600000 ? '<1h' : l < DAY ? Math.floor(l / 3600000) + 'h' : Math.floor(l / DAY) + 'd' };
+    }) });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), at = item().at, timeline = [];
+      // Moments at which the widget changes, soonest first: whole days left n, n−1, … 2 (the timer takes over there), then the arrival.
+      for (var n = Math.floor((at - now) / DAY); n >= 2 && timeline.length < 6; n--) if (at - n * DAY > now) timeline.push(at - n * DAY);
+      if (at > now && timeline.length < 6) timeline.push(at);
+      var spec = { version: 1, accent: '#0B7285', blocks: widgetBlocks(now),
+        timeline: timeline.map(function (t) { return { at: new Date(t).toISOString(), blocks: widgetBlocks(t + 1) }; }) }; // as it stands just after that moment
+      while (spec.timeline.length > 1 && unescape(encodeURIComponent(JSON.stringify(spec))).length > 7000) spec.timeline.pop(); // the widget takes 8 KB
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date(now).toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  var widgetSent = '';
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   // The tabs are rebuilt on every render, so focus is put back on the selected one by hand.
   function focusTab() { var b = document.querySelector('#tabs [aria-pressed="true"]'); if (b) { b.focus(); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }
   function swap() { var m = document.querySelector('main'); m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }

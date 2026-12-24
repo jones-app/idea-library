@@ -7,6 +7,7 @@
 <meta name="jones:icon" content="🎯">
 <meta name="jones:category" content="planning">
 <title>Today</title>
+<script type="application/jones-widget+json">{"version":1,"accent":"#A84C18","blocks":[{"type":"text","text":"Plan today","style":"title"},{"type":"text","text":"Open to pick your top three","style":"caption","tone":"muted"}]}</script>
 <style>
   :root { color-scheme: light dark; --bg: #f7f4ee; --surface: #fffdf8; --fg: #26211b; --muted: #746959; --border: #e8e0d2; --rule: #efe7da; --accent: #a84c18; --on-accent: #ffffff;
     --radius: 16px; --font: Georgia, "Times New Roman", serif; --heading-font: Georgia, "Times New Roman", serif; --label-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -96,6 +97,7 @@
     var empty = !page.prio.some(function (p) { return p.t; }) && !page.grat && !page.notes && !Object.keys(page.hours).some(function (h) { return page.hours[h]; });
     if (empty) { try { localStorage.removeItem(key(shown)); } catch (e) {} $('saved').textContent = ''; }
     else $('saved').textContent = write(key(shown), page) ? 'Saved' : 'Not saved: storage is full or unavailable';
+    publishWidget();
   }
   function save() { clearTimeout(t); t = setTimeout(flush, 350); }
   function grow() { var n = $('notes'); n.style.height = 'auto'; n.style.height = n.scrollHeight + 'px'; }
@@ -139,12 +141,57 @@
   $('roll').addEventListener('click', function () { var carry = yesterdayOpen(); page.prio.forEach(function (p) { if (!p.t && carry.length) { p.t = carry.shift().t; } }); save(); flush(); render(); });
   $('prev').addEventListener('click', function () { go(-1); });
   $('next').addEventListener('click', function () { if (shown < today) go(1); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); else publishWidget(); });
   window.addEventListener('pagehide', flush);
   window.addEventListener('resize', grow);
   // Tidy pages beyond the keep window so the artifact stays within Jones's key budget.
   try { var cutoff = key(new Date(today.getTime() - KEEP_DAYS * 86400000)); for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(DAY) === 0 && !/:unreadable$/.test(k) && k < cutoff) localStorage.removeItem(k); } } catch (e) {}
   render();
+
+  // Home Screen widget (Jones): today's top three to tick off, and on the large size what is left on the schedule.
+  // A fresh day has nothing planned yet, which is also what the widget turns to at midnight.
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = new Date(), k = key(now), p = k === key(shown) ? page : read(k, null);
+      if (!p || !Array.isArray(p.prio)) p = blank();
+      var fresh = [{ type: 'text', text: 'Plan today', style: 'title' }, { type: 'text', text: 'Open to pick your top three', style: 'caption', tone: 'muted' }];
+      var rows = [], open = [], later = [], blocks = fresh.slice();
+      // Rows carry their day and place in the id, so a tick made on the widget finds its priority again.
+      p.prio.slice(0, 3).forEach(function (x, i) { if (!x || !x.t) return; rows.push({ id: k.slice(DAY.length) + ':' + i, label: clip(x.t, 48), checked: !!x.d }); if (!x.d) open.push(x.t); });
+      for (var h = Math.max(START, now.getHours()); h <= END; h++) if (p.hours && p.hours[h]) later.push({ label: clip(p.hours[h], 48), badge: String(h).padStart(2, '0') + ':00' });
+      if (rows.length) {
+        var done = rows.length - open.length;
+        blocks = [
+          { type: 'text', sizes: ['small'], text: open.length ? clip(open[0], 40) : 'All done', style: 'title' },
+          { type: 'progress', sizes: ['small'], value: done, max: rows.length, label: done + ' of ' + rows.length + ' done' },
+          { type: 'text', sizes: ['large'], text: 'Top three', style: 'caption', tone: 'accent' },
+          { type: 'checklist', sizes: ['medium', 'large'], items: rows }
+        ];
+      }
+      if (later.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Schedule', style: 'caption', tone: 'accent' }, { type: 'list', sizes: ['large'], items: later.slice(0, 4) });
+      var next = new Date(now); next.setHours(24, 0, 0, 0);
+      var spec = { version: 1, accent: '#A84C18', blocks: blocks, updatedAt: now.toISOString() };
+      if (rows.length || later.length) spec.timeline = [{ at: next.toISOString(), blocks: fresh }];
+      window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  publishWidget();
+  // Ticks made on the widget while the page was closed: each sets its priority to what the widget showed.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        var m = ev && ev.op === 'toggle' ? /^(\d{4}-\d\d-\d\d):([0-2])$/.exec(String(ev.actionId)) : null;
+        if (!m) return;
+        var k = DAY + m[1], on = ev.value !== false;
+        if (k === key(shown)) { flush(); if (!page.prio[m[2]] || !page.prio[m[2]].t) return; page.prio[m[2]].d = on; save(); flush(); render(); return; }
+        var p = read(k, null);
+        if (!p || !Array.isArray(p.prio) || !p.prio[m[2]] || !p.prio[m[2]].t) return;
+        p.prio[m[2]].d = on; write(k, p); publishWidget();
+      } catch (e) {}
+    });
+  }
 })();
 </script>
 </body>
