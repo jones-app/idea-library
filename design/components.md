@@ -65,8 +65,11 @@ Which pattern to use is in [README.md](README.md#navigation).
   areas are a home screen that lists them.
 - **Looks:** full width at the bottom edge, `--surface` with a 1px `--border`
   on top and no shadow. Equal tabs, each a 20px SVG icon over a one-word 12px
-  label, at least 48px tall. The selected one is `--accent` text with a tinted
-  pill behind its icon; the others are `--muted`.
+  label, at least 48px tall. The selected one is `--accent`; the others are
+  `--muted`.
+- **Variants:** the selected tab is also marked by a tinted **pill** behind its
+  icon, or by a 3px `--accent` **line** at the bar's top edge, 40px wide and
+  centred above it. Either is fine; a page uses one.
 - **Clear of the edges:** the background runs to the bottom of the screen and
   the tabs stay above the home indicator, with
   `padding-bottom: max(8px, env(safe-area-inset-bottom))` and
