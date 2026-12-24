@@ -529,28 +529,41 @@
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
   // Every dated next step, soonest first. Rejected applications are left out, as they are from "Follow-ups due".
   function followUps() { return all().filter(function (j) { return isDate(j.nextDate) && j.stage !== 'Rejected'; }).sort(function (a, b) { return a.nextDate < b.nextDate ? -1 : a.nextDate > b.nextDate ? 1 : a.company < b.company ? -1 : 1; }); }
+  // A row of the large size's list is one line: the company, then as much of the detail as fits before the badge
+  // (the fuller detail when there is room for it, otherwise the shorter one).
+  function row(company, detail, short, badge) {
+    var label = clip(company, 22), room = Math.floor((274 - 6.6 * badge.length - 7.3 * label.length) / 6.3), r = { label: label, badge: badge };
+    if (room >= 12) r.detail = detail.length <= room ? detail : clip(short, room);
+    return r;
+  }
   function widgetBlocks(today) {
     var a = all();
-    if (!a.length) return [{ type: 'text', text: 'No applications yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
-    var tiles = { type: 'metrics', sizes: ['medium', 'large'], items: ['Applied', 'Interviewing', 'Offer'].map(function (s) { return { label: s, value: String(a.filter(function (j) { return j.stage === s; }).length) }; }) };
+    if (!a.length) return [{ type: 'text', text: 'No applications yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
+    // On the medium size the three numbers sit at the bottom; on the large one the list does.
+    var counts = ['Applied', 'Interviewing', 'Offer'].map(function (s) { return { label: s, value: String(a.filter(function (j) { return j.stage === s; }).length) }; });
+    var tiles = { type: 'metrics', sizes: ['large'], items: counts }, tilesLow = { type: 'metrics', sizes: ['medium'], items: counts, align: 'bottom' };
     var ups = followUps(), f = ups[0], b;
     if (!f) {
       var live = a.filter(function (j) { return !closed(j); });
-      b = [{ type: 'text', text: 'No follow-ups planned', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: live.length + ' in progress', style: 'caption', tone: 'muted' }, tiles];
-      if (live.length) b.push({ type: 'list', sizes: ['large'], items: live.sort(order).slice(0, 5).map(function (j) { return { label: clip(j.company, 40), detail: clip(j.role || 'Role not set', 40), badge: j.stage }; }) });
+      b = [{ type: 'text', text: 'No follow-ups planned', style: 'title' }, { type: 'text', sizes: ['small'], text: live.length + ' in progress', style: 'caption', tone: 'muted', align: 'bottom' },
+        { type: 'text', sizes: ['large'], text: live.length + ' in progress', style: 'caption', tone: 'muted' }, tilesLow, tiles];
+      if (live.length) b.push({ type: 'list', sizes: ['large'], align: 'bottom', items: live.sort(order).slice(0, 5).map(function (j) { var role = j.role || 'Role not set'; return row(j.company, role, role, j.stage); }) });
       return b;
     }
     var n = days(today, f.nextDate), step = f.next || 'Next step', due = ups.filter(function (j) { return j.nextDate <= today; }).length, more = due > 1 ? '+' + (due - 1) + ' more due' : '';
     var when = n < -1 ? -n + ' days overdue' : n === -1 ? '1 day overdue' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days', tone = n < 0 ? 'danger' : n === 0 ? 'accent' : 'primary';
+    // Small: "2 days overdue" takes two lines, which leaves the company two and the step one (two under a short
+    // company). Medium: a heading long enough to wrap leaves the line under it one line.
+    var tall = when.length > 9, co = clip(f.company, 28), head = when + ' · ' + clip(f.company, 36);
     b = [{ type: 'text', sizes: ['small', 'large'], text: when, style: 'hero', tone: tone },
-      { type: 'text', sizes: ['small'], text: clip(f.company, 40), style: 'body' },
-      { type: 'text', sizes: ['small'], text: more || clip(step, 60), style: 'caption', tone: 'muted' },
-      { type: 'text', sizes: ['medium'], text: when + ' · ' + clip(f.company, 36), style: 'title', tone: tone },
-      { type: 'text', sizes: ['medium'], text: clip(f.stage + ' · ' + step, 64) + (more ? ' · ' + more : ''), style: 'caption', tone: 'muted' },
-      { type: 'text', sizes: ['large'], text: clip(clip(f.company, 40) + ' · ' + f.stage + ' · ' + step, 80), style: 'body' }, tiles];
-    if (ups.length > 1) b.push({ type: 'text', sizes: ['large'], text: 'After that', style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: ups.slice(1, 5).map(function (j) {
-      var d = days(today, j.nextDate);
-      return { label: clip(j.company, 40), detail: clip(j.stage + ' · ' + (j.next || 'Next step'), 40), badge: d < 0 ? 'Overdue' : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dFmt.format(parse(j.nextDate)) };
+      { type: 'text', sizes: ['small'], text: co, style: 'body' },
+      { type: 'text', sizes: ['small'], text: more || clip(step, tall && co.length > 14 ? 17 : 34), style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'text', sizes: ['medium'], text: head, style: 'title', tone: tone },
+      { type: 'text', sizes: ['medium'], text: clip(f.stage + ' · ' + step, head.length > 30 ? (more ? 30 : 46) : 64) + (more ? ' · ' + more : ''), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['large'], text: clip(clip(f.company, 40) + ' · ' + f.stage + ' · ' + step, 80), style: 'body' }, tilesLow, tiles];
+    if (ups.length > 1) b.push({ type: 'text', sizes: ['large'], text: 'After that', style: 'caption', tone: 'muted', align: 'bottom' }, { type: 'list', sizes: ['large'], items: ups.slice(1, 6).map(function (j) {
+      var d = days(today, j.nextDate), next = j.next || 'Next step';
+      return row(j.company, j.stage + ' · ' + next, next, d < 0 ? 'Overdue' : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dFmt.format(parse(j.nextDate)));
     }) });
     return b;
   }

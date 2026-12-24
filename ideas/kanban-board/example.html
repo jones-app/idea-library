@@ -339,31 +339,35 @@
 
   // Home Screen widget (Jones): what is in progress. That is the column named like "Doing" or "In progress", or else
   // the one before the last. The small size has its count and first card, the medium one the counts of the columns
-  // around it, the large one its cards. Due dates show as dates, so nothing in it goes out of date overnight.
+  // around it and its first two cards, the large one its cards. Due dates show as dates, so nothing in it goes out of date overnight.
   var lastWidget = '';
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
   function workCol() { var cs = board.columns; for (var i = 0; i < cs.length; i++) if (/doing|progress|\bnow\b|today|current|wip/i.test(cs[i].name)) return i; return cs.length > 2 ? cs.length - 2 : 0; }
   function widgetBlocks() {
-    var cs = board.columns, di = workCol(), total = 0, rows = [], name = clip(String(board.title || '').trim() || 'My board', 40);
+    var cs = board.columns, di = workCol(), total = 0, rows = [], name = clip(String(board.title || '').trim() || 'My board', 30);
     var counts = cs.map(function (col, ci) {
       var n = 0;
       col.cards.forEach(function (id) {
         var c = card(id); if (!c) return; n++; if (ci !== di) return;
-        var row = { label: clip(c.title, 40) }; if (c.notes) row.detail = clip(c.notes.replace(/\s+/g, ' '), 40);
+        var row = { label: clip(c.title, 30) };
         if (/^\d{4}-\d\d-\d\d$/.test(c.due || '')) row.badge = new Date(c.due + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }).slice(0, 18);
+        // The notes get what the title and the date leave of the line (about 300 wide), or stay out.
+        var room = Math.floor(((row.badge ? 232 : 300) - row.label.length * 7.4) / 6.2); if (c.notes && room >= 8) row.detail = clip(c.notes.replace(/\s+/g, ' '), room);
         rows.push(row);
       });
       total += n; return n;
     });
-    if (!total) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'No cards yet · open to add one', style: 'caption', tone: 'muted' }];
+    if (!total) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'No cards yet · open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
     var cn = clip(cs[di].name, 24), from = Math.max(0, Math.min(di - 1, cs.length - 3)), none = 'Nothing in ' + cn;
-    var tiles = cs.slice(from, from + 3).map(function (col, i) { var m = { label: clip(col.name, 28), value: String(counts[from + i]) }; if (from + i === di) m.tone = 'accent'; return m; });
+    var tiles = cs.slice(from, from + 3).map(function (col, i) { var m = { label: clip(col.name, 13), value: String(counts[from + i]) }; if (from + i === di) m.tone = 'accent'; return m; });
     var b = [{ type: 'text', sizes: ['large'], text: name, style: 'title' }];
-    if (rows.length) b.push({ type: 'text', sizes: ['small'], text: cn, style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['small'], text: String(rows.length), style: 'display', tone: 'accent' }, { type: 'text', sizes: ['small'], text: rows[0].label, style: 'caption' });
-    else b.push({ type: 'text', sizes: ['small'], text: none, style: 'title' }, { type: 'text', sizes: ['small'], text: di > 0 && counts[di - 1] ? counts[di - 1] + ' waiting in ' + clip(cs[di - 1].name, 24) : 'Open to move a card here', style: 'caption', tone: 'muted' });
-    b.push({ type: 'metrics', sizes: ['medium', 'large'], items: tiles },
-      { type: 'text', sizes: ['medium'], text: rows.length ? cn + ': ' + rows[0].label + (rows.length > 1 ? ' +' + (rows.length - 1) + ' more' : '') : none, style: 'caption', tone: rows.length ? 'primary' : 'muted' },
-      { type: 'text', sizes: ['large'], text: rows.length ? cn : none, style: 'caption', tone: 'muted' });
+    if (rows.length) b.push({ type: 'text', sizes: ['small'], text: cn, style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['small'], text: String(rows.length), style: 'display', tone: 'accent' }, { type: 'text', sizes: ['small'], text: clip(rows[0].label, 34) + (rows.length > 1 ? ' +' + (rows.length - 1) : ''), style: 'caption', align: 'bottom' });
+    else b.push({ type: 'text', sizes: ['small'], text: none, style: 'title' }, { type: 'text', sizes: ['small'], text: di > 0 && counts[di - 1] ? counts[di - 1] + ' waiting in ' + clip(cs[di - 1].name, 24) : 'Open to move a card here', style: 'caption', tone: 'muted', align: 'bottom' });
+    // The medium size has room for the first two cards under the counts; without any, its one line sits at the bottom.
+    b.push({ type: 'metrics', sizes: ['medium', 'large'], items: tiles });
+    if (rows.length) b.push({ type: 'text', sizes: ['medium'], text: cn, style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['medium'], items: rows.slice(0, 2) });
+    else b.push({ type: 'text', sizes: ['medium'], text: none, style: 'caption', tone: 'muted', align: 'bottom' });
+    b.push({ type: 'text', sizes: ['large'], text: rows.length ? cn : none, style: 'caption', tone: 'muted' });
     if (rows.length) b.push({ type: 'list', sizes: ['large'], items: rows.slice(0, 5) });
     if (rows.length > 5) b.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 5) + ' more in the app', style: 'caption', tone: 'muted' });
     b.push({ type: 'actions', sizes: ['large'], items: [{ id: 'add', label: 'Add card', icon: 'plus', op: 'open' }] });

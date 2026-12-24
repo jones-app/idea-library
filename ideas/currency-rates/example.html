@@ -324,7 +324,8 @@
     try {
       var spec = { version: 1, accent: '#0E7A53' }, r = rateFor(pair.from, pair.to), places = function (x) { return x >= 10 ? 2 : 4; };
       if (!r) {
-        spec.blocks = [{ type: 'text', text: pair.from + ' → ' + pair.to, style: 'title' }, { type: 'text', text: 'No rates saved yet. Open when connected.', style: 'caption', tone: 'muted' }];
+        spec.blocks = [{ type: 'text', text: pair.from + ' → ' + pair.to, style: 'title' }, { type: 'text', sizes: ['small', 'medium'], text: 'No rates saved yet. Open when connected.', style: 'caption', tone: 'muted', align: 'bottom' },
+          { type: 'text', sizes: ['large'], text: 'No rates saved yet. Open when connected.', style: 'caption', tone: 'muted' }];
       } else {
         // Values are kept as text, written the way a refresh will write them, so the decimals stay put.
         var live = pair.from !== pair.to, dp = places(r.rate), shown = r.rate.toFixed(dp), state = { eq: '= ' + shown, line: '1 ' + pair.from + ' = ' + shown + ' ' + pair.to };
@@ -339,22 +340,26 @@
           extract.push({ stateKey: 'unit', path: 'date', prefix: pair.to + ' · ' }, { stateKey: 'date', path: 'date', prefix: 'Rates of ' });
           blocks.push({ type: 'text', text: state.unit, stateKey: 'unit', style: 'caption', sizes: ['small'] }, { type: 'text', text: state.date, stateKey: 'date', style: 'caption', tone: 'muted', sizes: ['medium', 'large'] });
         } else blocks.push({ type: 'text', text: pair.to, style: 'caption', sizes: ['small'] });
+        // The chart's own numbers, from the saved series.
+        var series = live ? read(K.series + pair.from + '-' + pair.to, null) : null, pts = series && Array.isArray(series.points) ? series.points : [], chart = pts.length > 1;
         // Up to three more pinned pairs. One quoted from the same currency comes in the same table and refreshes with it;
-        // any other keeps its saved rate and says which day that is from.
+        // any other keeps its saved rate and says which day that is from. The first one sits at the bottom edge of the
+        // medium size; on the large size the chart does, or the pinned pairs when there is no chart.
         var more = 0;
         pins.forEach(function (p) {
           var q = (p[0] !== pair.from || p[1] !== pair.to) && more < 3 && rateFor(p[0], p[1]); if (!q) return;
           var d2 = places(q.rate), line = { type: 'text', text: '1 ' + p[0] + ' = ' + q.rate.toFixed(d2) + ' ' + p[1], style: 'body', sizes: more ? ['large'] : ['medium', 'large'] };
           if (live && p[0] === pair.from && p[1] !== p[0]) { line.stateKey = 'pin' + more; state[line.stateKey] = line.text; extract.push({ stateKey: line.stateKey, path: 'rates.' + p[1], round: d2, prefix: '1 ' + p[0] + ' = ', suffix: ' ' + p[1] }); }
           else if (q.date) line.text += ' · ' + q.date;
-          blocks.push(line); more++;
+          if (more) blocks.push(line); else blocks.push(Object.assign({}, line, { sizes: ['medium'], align: 'bottom' }), Object.assign({}, line, { sizes: ['large'] }, chart ? {} : { align: 'bottom' }));
+          more++;
         });
-        // The chart's own numbers, from the saved series.
-        var series = live ? read(K.series + pair.from + '-' + pair.to, null) : null, pts = series && Array.isArray(series.points) ? series.points : [];
-        if (pts.length > 1) {
+        if (chart) {
           var vals = pts.map(function (x) { return x[1]; }), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), ch = (vals[vals.length - 1] - vals[0]) / vals[0] * 100;
-          blocks.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 240 60', size: 'lg', label: 'Last ' + DAYS + ' days', paths: [{ d: vals.map(function (v, i) { return (i ? 'L' : 'M') + Math.round(i / (vals.length - 1) * 240) + ' ' + (4 + (1 - (v - lo) / (hi - lo || 1)) * 52).toFixed(1); }).join(' '), fill: 'none', stroke: 'accent', strokeWidth: 2.5 }] });
-          blocks.push({ type: 'metrics', sizes: more ? ['large'] : ['medium', 'large'], items: [{ label: DAYS + ' days', value: (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(2) + '%' }, { label: 'Low', value: fixed(lo) }, { label: 'High', value: fixed(hi) }] });
+          // The small size closes with the change over the chart's days.
+          blocks.push({ type: 'text', sizes: ['small'], text: (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(2) + '% in ' + DAYS + ' days', style: 'caption', tone: 'muted', align: 'bottom' });
+          blocks.push({ type: 'graphic', sizes: ['large'], align: 'bottom', viewBox: '0 0 240 60', size: 'lg', label: 'Last ' + DAYS + ' days', paths: [{ d: vals.map(function (v, i) { return (i ? 'L' : 'M') + Math.round(i / (vals.length - 1) * 240) + ' ' + (4 + (1 - (v - lo) / (hi - lo || 1)) * 52).toFixed(1); }).join(' '), fill: 'none', stroke: 'accent', strokeWidth: 2.5 }] });
+          blocks.push({ type: 'metrics', sizes: more ? ['large'] : ['medium', 'large'], align: 'bottom', items: [{ label: DAYS + ' days', value: (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(2) + '%' }, { label: 'Low', value: fixed(lo) }, { label: 'High', value: fixed(hi) }] });
         }
         spec.state = state; spec.blocks = blocks;
         if (live) spec.refresh = { url: API + 'latest?base=' + pair.from, intervalMinutes: 360, extract: extract };

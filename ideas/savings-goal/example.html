@@ -383,14 +383,16 @@
       if (!done && g.log.length >= 2) { var perDay = have / Math.max(1, (Date.now() - g.log[0][0]) / DAY), eta = new Date(Date.now() + (g.target - have) / perDay * DAY); if (perDay > 0 && isFinite(eta.getTime())) pace = eta.toLocaleDateString([], { month: 'short', year: 'numeric' }); }
       var more = [done ? { label: 'Status', value: 'Goal reached', tone: 'success' } : { label: 'To go', value: money.format(g.target - have) }];
       if (pace) more.push({ label: 'At this pace', value: pace });
-      var others = [];
-      index.forEach(function (id) { var o = id === active ? null : read(GOAL + id, null); if (!o || !Array.isArray(o.log) || others.length >= 4) return; var s = saved(o); others.push({ label: cut(o.name, 40), detail: cut(money.format(s) + ' / ' + money.format(o.target), 48), badge: Math.round(Math.max(0, Math.min(1, s / o.target)) * 100) + '%' }); });
+      var others = [], sums = money.format(have) + ' / ' + money.format(g.target);
+      index.forEach(function (id) { var o = id === active ? null : read(GOAL + id, null); if (!o || !Array.isArray(o.log) || others.length >= 4) return; var s = saved(o); var row = { label: cut(o.name, 24), badge: Math.round(Math.max(0, Math.min(1, s / o.target)) * 100) + '%' }, both = money.format(s) + ' / ' + money.format(o.target); if (row.label.length + both.length <= 38) row.detail = both; others.push(row); });
       var spec = { version: 1, accent: '#237A35', blocks: [
         { type: 'text', text: cut(g.name, 40), style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
         { type: 'text', text: p100, style: 'display', tone: done ? 'success' : 'primary', sizes: ['small', 'large'] },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: cut(g.name, 18), value: p100, tone: done ? 'success' : 'accent' }].concat(more) },
-        { type: 'progress', value: pct, style: 'bar', label: cut(money.format(have) + ' / ' + money.format(g.target), 48) },
-        { type: 'metrics', sizes: ['large'], items: more }
+        { type: 'metrics', sizes: ['medium'], items: [{ label: cut(g.name, 18), value: p100, tone: done ? 'success' : 'accent' }].concat(more.slice(0, 1)) }, // a third would run into the edge: the pace goes with the bar
+        { type: 'progress', sizes: ['small'], value: pct, style: 'bar', label: sums.length <= 20 ? sums : done ? 'Goal reached' : money.format(g.target - have) + ' to go', align: 'bottom' },
+        { type: 'progress', sizes: ['medium'], value: pct, style: 'bar', label: pace && sums.length + pace.length <= 29 ? sums + ' · at this pace ' + pace : cut(sums, 48) },
+        { type: 'progress', sizes: ['large'], value: pct, style: 'bar', label: cut(sums, 48) },
+        { type: 'metrics', sizes: ['large'], items: more, align: 'bottom' }
       ] };
       if (others.length) spec.blocks.push({ type: 'list', sizes: ['large'], items: others });
       // The goal's id rides in the action, so the tap lands on the goal the widget was showing.

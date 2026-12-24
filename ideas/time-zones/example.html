@@ -292,13 +292,21 @@
     });
     var lead = all[1] || all[0], rest = all.slice(2).concat(all.length > 1 ? [all[0]] : []), where = function (x) { return x.gap + (timed && x.day ? ' · ' + x.day : ''); };
     var blocks = [{ type: 'text', text: lead.name + (timed || lead === all[0] ? (lead === all[0] ? ' · ' : ' ') + where(lead) : ''), style: 'caption', tone: 'muted' }];
-    if (timed) blocks.push({ type: 'text', text: lead.time, style: 'display' });
-    else if (lead === all[0]) blocks.push({ type: 'text', text: 'Open to see the time', style: 'caption' });
-    else blocks.push({ type: 'text', text: lead.gap, style: 'display' }, { type: 'text', text: (lead.sign > 0 ? 'ahead of ' : lead.sign < 0 ? 'behind ' : 'same time as ') + all[0].name, style: 'caption', sizes: ['small', 'large'] });
+    // The lead stays at the top and what follows it sits at the bottom edge (align); a lone home city has its time there.
+    if (timed) blocks.push(lead === all[0] ? { type: 'text', text: lead.time, style: 'display', align: 'bottom' } : { type: 'text', text: lead.time, style: 'display' });
+    else if (lead === all[0]) blocks.push({ type: 'text', text: 'Open to see the time', style: 'caption', align: 'bottom' });
+    else {
+      // "behind Berlin" closes Small, and every size when no other city follows; on Large it stays with its number, above the list.
+      var rel = (lead.sign > 0 ? 'ahead of ' : lead.sign < 0 ? 'behind ' : 'same time as ') + all[0].name;
+      blocks.push({ type: 'text', text: lead.gap, style: 'display' });
+      if (rest.length > 1) blocks.push({ type: 'text', text: rel, style: 'caption', sizes: ['small'], align: 'bottom' }, { type: 'text', text: rel, style: 'caption', sizes: ['large'] });
+      else blocks.push({ type: 'text', text: rel, style: 'caption', align: 'bottom' });
+    }
     if (!timed) rest.pop(); // without times, home has nothing to say
+    if (rest.length && timed) blocks.push({ type: 'text', text: rest[0].name + ' ' + rest[0].time, style: 'caption', sizes: ['small'], align: 'bottom' });
     if (rest.length) blocks.push(
-      { type: 'text', text: rest.slice(0, 2).map(function (x) { return x.name + ' ' + (timed ? x.time : x.gap); }).join(' · '), style: 'caption', sizes: ['medium'] },
-      { type: 'list', sizes: ['large'], items: rest.slice(0, 6).map(function (x) { return timed ? { label: x.name, detail: where(x), badge: x.time } : { label: x.name, badge: x.gap }; }) }
+      { type: 'text', text: rest.slice(0, 2).map(function (x) { return x.name + ' ' + (timed ? x.time : x.gap); }).join(' · '), style: 'caption', sizes: ['medium'], align: 'bottom' },
+      { type: 'list', sizes: ['large'], align: 'bottom', items: rest.slice(0, 6).map(function (x) { return timed ? { label: x.name, detail: where(x), badge: x.time } : { label: x.name, badge: x.gap }; }) }
     );
     return blocks;
   }
@@ -306,7 +314,7 @@
     if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
     try {
       var spec = { version: 1, accent: '#3B5BDB' };
-      if (!st.cities.length) spec.blocks = [{ type: 'text', text: 'No cities yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+      if (!st.cities.length) spec.blocks = [{ type: 'text', text: 'No cities yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
       else {
         var H = 18e5, mark = Math.round(Date.now() / H) * H, steps = [], room = 5900, size = function (o) { return new TextEncoder().encode(JSON.stringify(o)).length + 1; };
         var step = function (n, timed) { return { at: new Date(mark + H / 2 + n * H).toISOString(), blocks: widgetBlocks(new Date(mark + (timed ? n + 1 : n + .5) * H), timed) }; };

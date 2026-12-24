@@ -259,24 +259,29 @@
     publishWidget();
   }
 
-  // Home Screen widget (Jones): the first three KPIs against their targets. The first one on the page leads: alone on
+  // Home Screen widget (Jones): the first four KPIs against their targets. The first one on the page leads: alone on
   // the small size, and on the large size with its trend and the KPIs after it. On or off target is said with a mark
   // or in words as well as by colour.
   var widgetSent = '';
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   function widgetBlocks() {
     var list = items();
-    if (!list.length) return [{ type: 'text', text: 'No KPIs yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    if (!list.length) return [{ type: 'text', text: 'No KPIs yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
     var TONE = { on: 'success', near: 'primary', off: 'danger', none: 'muted' }, MARK = { on: '✓ ', near: '≈ ', off: '✗ ', none: '' }, counts = { on: 0, near: 0, off: 0 };
     var rows = list.map(function (it) {
       var n = it.pts.length, last = n ? it.pts[n - 1][1] : null, s = status(it); if (counts[s[0]] != null) counts[s[0]]++;
       return { it: it, st: s[0], num: last == null ? '–' : fmt(last), value: last == null ? '–' : fmt(last) + it.unit, words: s[2] + ' · target ' + (it.dir === 'up' ? '≥ ' : '≤ ') + fmt(it.target) + it.unit };
     }), lead = rows[0], it = lead.it, n = it.pts.length;
+    // Two tiles to a row on the medium size, so a name fits on one line; the line that sums up sits at the bottom.
+    var cell = function (r) { var m = { label: clip(r.it.name, 22), value: MARK[r.st] + r.num, tone: TONE[r.st] }, of = '/' + fmt(r.it.target) + r.it.unit; if (r.num.length + of.length <= 11) m.suffix = of; return m; }; // the target only where it fits beside the number
     var b = [{ type: 'text', sizes: ['small', 'large'], text: clip(it.name, 40), style: 'caption', tone: 'muted' },
-      { type: 'text', sizes: ['small', 'large'], text: clip(lead.value, 16), style: 'display' },
-      { type: 'text', sizes: ['small', 'large'], text: clip(lead.words, 60), style: 'caption', tone: TONE[lead.st] },
-      { type: 'metrics', sizes: ['medium'], items: rows.slice(0, 3).map(function (r) { return { label: clip(r.it.name, 32), value: MARK[r.st] + r.num, suffix: clip('/' + fmt(r.it.target) + r.it.unit, 16), tone: TONE[r.st] }; }) },
-      { type: 'text', sizes: ['medium'], text: counts.on + ' on target · ' + counts.near + ' close · ' + counts.off + ' off target', style: 'caption', tone: 'muted' }];
+      { type: 'text', sizes: ['small'], text: clip(lead.value, 24), style: lead.value.length > 9 ? 'title' : lead.value.length > 6 ? 'hero' : 'display' }, // a long number gets smaller rather than cut
+      { type: 'text', sizes: ['large'], text: clip(lead.value, 16), style: 'display' },
+      { type: 'text', sizes: ['small'], text: clip(lead.words, 44), style: 'caption', tone: TONE[lead.st], align: 'bottom' },
+      { type: 'text', sizes: ['large'], text: clip(lead.words, 60), style: 'caption', tone: TONE[lead.st] },
+      { type: 'metrics', sizes: ['medium'], items: rows.slice(0, 2).map(cell) }];
+    if (rows.length > 2) b.push({ type: 'metrics', sizes: ['medium'], items: rows.slice(2, 4).map(cell) });
+    b.push({ type: 'text', sizes: ['medium'], text: counts.on + ' on target · ' + counts.near + ' close · ' + counts.off + ' off target', style: 'caption', tone: 'muted', align: 'bottom' });
     if (n > 1) {
       // The trend as on the tile: the weeks as a line, the target as a thin rule across.
       var pts = it.pts.slice(-26), vals = pts.map(function (p) { return p[1]; }).concat([it.target]), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
@@ -285,7 +290,9 @@
         { d: 'M4 ' + Y(it.target) + 'H236', fill: 'none', stroke: 'muted', strokeWidth: 1 },
         { d: pts.map(function (p, i) { return (i ? 'L' : 'M') + Math.round(i / (pts.length - 1) * 232 + 4) + ' ' + Y(p[1]); }).join(''), fill: 'none', stroke: lead.st === 'on' ? 'success' : lead.st === 'off' ? 'danger' : 'accent', strokeWidth: 2.5 }] });
     }
-    if (rows.length > 1) b.push({ type: 'list', sizes: ['large'], items: rows.slice(1, 5).map(function (r) { return { label: clip(r.it.name, 40), detail: clip(r.words, 48), badge: clip(r.value, 24) }; }) });
+    else if (rows.length < 2) b[4].align = 'bottom'; // one KPI without a trend: its last line sits at the bottom
+    if (n > 1 && rows.length < 2) b[b.length - 1].align = 'bottom';
+    if (rows.length > 1) b.push({ type: 'list', sizes: ['large'], align: 'bottom', items: rows.slice(1, 7).map(function (r) { var of = fmt(r.it.target) + r.it.unit, m = { label: clip(r.it.name, 24), badge: r.value.length > 10 ? r.num : r.value }; if (of.length <= 8) m.detail = MARK[r.st] + (r.it.dir === 'up' ? '≥ ' : '≤ ') + of; return m; }) }); // the mark and the target where they fit on the line
     return b;
   }
   function publishWidget() {

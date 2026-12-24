@@ -227,24 +227,29 @@
       if (pts.length < 2) return null;
       var ys = pts.map(function (p) { return p[1]; }), mn = Math.min.apply(null, ys), mx = Math.max.apply(null, ys), span = mx - mn || 1;
       pts.forEach(function (p, j) { var x = p[0] * 4 + 2, y = Math.round(28 - (p[1] - mn) / span * 26), alone = p[0] - prev > 1 && !(pts[j + 1] && pts[j + 1][0] - p[0] === 1); d += alone ? 'M' + (x - 1) + ' ' + y + 'h2' : (p[0] - prev > 1 ? 'M' : 'L') + x + ' ' + y; prev = p[0]; });
-      return { type: 'graphic', sizes: ['large'], viewBox: '0 0 120 30', size: 'lg', label: m.name + ', last 30 days', paths: [{ d: d, fill: 'none', stroke: 'accent', strokeWidth: 2 }] };
+      return { type: 'graphic', sizes: ['large'], viewBox: '0 0 120 30', size: 'lg', label: m.name + ', last 30 days', paths: [{ d: d, fill: 'none', stroke: 'accent', strokeWidth: 2 }], align: 'bottom' }; // the line sits at the bottom, above the button
     }
     var log = { type: 'actions', items: [{ id: 'log-today', label: got.length ? 'Log the rest' : 'Log today', icon: 'plus', op: 'open', style: 'primary' }] }, blocks, chart;
     if (!got.length) {
       var lastDay = ''; try { Object.keys(localStorage).forEach(function (k) { var d = k.slice(DAY.length); if (k.indexOf(DAY) === 0 && /^\d{4}-\d\d-\d\d$/.test(d) && d < today && d > lastDay) lastDay = d; }); } catch (e) {}
       if (!lastDay) return [{ type: 'text', text: 'No numbers yet', style: 'title' }, { type: 'text', text: 'Open to log your first day', style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }, log];
-      blocks = [{ type: 'text', text: 'Nothing logged today', style: 'title' }, { type: 'text', text: 'Last logged ' + fmtDate(lastDay), style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }, log];
+      blocks = [{ type: 'text', text: 'Nothing logged today', style: 'title' }, { type: 'text', text: 'Last logged ' + fmtDate(lastDay), style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }];
       chart = M.map(line).filter(Boolean)[0]; if (chart) blocks.push(chart);
+      blocks.push(log);
       return blocks;
     }
     var lead = got[0], count = got.length + ' of ' + M.length + ' logged today';
+    // Three numbers share a row only while each is short: "7 glasses" beside two more would touch its neighbour.
+    function tiles(a) { return a.some(function (it) { return it.value.length > 7; }) ? a.slice(0, 2) : a; }
     blocks = [{ type: 'text', sizes: ['small', 'large'], text: show(lead, v[lead.k]), style: 'display' },
-      { type: 'text', sizes: ['small', 'large'], text: lead.name + ' · ' + count, style: 'caption', tone: 'muted' },
-      { type: 'metrics', sizes: ['medium'], items: got.slice(0, 3).map(function (m, j) { var it = { label: m.name, value: show(m, v[m.k]) }; if (!j) it.tone = 'accent'; return it; }) }];
-    if (got.length > 1) blocks.push({ type: 'metrics', sizes: ['large'], items: got.slice(1, 4).map(function (m) { return { label: m.name, value: show(m, v[m.k]) }; }) });
-    chart = line(lead); if (chart) blocks.push(chart);
+      { type: 'text', sizes: ['small'], text: lead.name, style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['small'], text: count, style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'text', sizes: ['large'], text: lead.name + ' · ' + count, style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['medium'], items: tiles(got.slice(0, 3).map(function (m, j) { var it = { label: m.name, value: show(m, v[m.k]) }; if (!j) it.tone = 'accent'; return it; })) }];
+    chart = line(lead);
+    if (got.length > 1) { blocks.push({ type: 'metrics', sizes: ['large'], items: tiles(got.slice(1, 4).map(function (m) { return { label: m.name, value: show(m, v[m.k]) }; })) }); if (!chart && got.length === M.length) blocks[blocks.length - 1].align = 'bottom'; }
+    if (chart) blocks.push(chart);
     if (got.length < M.length) { log.sizes = ['medium', 'large']; blocks.push(log); }
-    else blocks.push({ type: 'text', sizes: ['medium'], text: 'All ' + M.length + ' logged today', style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: ['medium'], text: 'All ' + M.length + ' logged today', style: 'caption', tone: 'muted', align: 'bottom' });
     return blocks;
   }
   function publishWidget() {

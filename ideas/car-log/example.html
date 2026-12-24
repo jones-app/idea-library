@@ -285,30 +285,35 @@
   }
   // Home Screen widget (Jones): the service that comes up next, the figures from the top of the page, and a shortcut
   // to add a fill-up. The large size lists the other services too. Services are due by distance, so nothing counts
-  // down by itself; only "fuel this month" starts over when the month turns.
+  // down by itself; only "fuel this month" starts over when the month turns. Distances from 1,000 up are rounded to
+  // the nearest 100 so they fit; the small size has two figures, the next service and the average consumption.
   var widgetSent = '';
   function widgetBlocks(when) {
     var list = fills(), add = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'add-fill', label: 'Add fill-up', icon: 'plus', op: 'open', style: 'primary' }] };
-    if (!list.length) return [{ type: 'text', text: 'No fill-ups yet', style: 'title' }, { type: 'text', text: 'Open to add your first one', style: 'caption', tone: 'muted' }, add];
+    if (!list.length) return [{ type: 'text', text: 'No fill-ups yet', style: 'title' }, { type: 'text', text: 'Open to add your first one', style: 'caption', tone: 'muted', align: 'bottom' }, add];
     var us = units === 'us', du = us ? 'mi' : 'km', t = tanks(list), first = list[0], last = list[list.length - 1], svc = read(SVC, {}) || {};
     var totKm = t.reduce(function (a, x) { return a + x.km; }, 0), totL = t.reduce(function (a, x) { return a + x.l; }, 0), span = last.odo - first.odo, ym = iso(when).slice(0, 7);
     var spend = list.slice(1).reduce(function (a, f) { return a + f.cost; }, 0), month = list.filter(function (f) { return f.date.slice(0, 7) === ym; }).reduce(function (a, f) { return a + f.cost; }, 0);
     var avg = { label: (us ? 'mpg' : 'L/100 km') + ' average', value: totKm ? eff(totKm, totL).toFixed(1) : '–' }, per = { label: us ? 'per 100 mi' : 'per 100 km', value: span ? money(spend / dist(span) * 100) : '–' }, mon = { label: 'fuel this month', value: money(month) };
     // The same states and distances as the service list (due soon from 90% of the interval, overdue past it), the one with the least distance left first.
     var rows = SERVICES.map(function (s) {
-      var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], n = since == null ? '' : Math.round(dist(Math.abs(s[1] - since))).toLocaleString() + ' ' + du;
+      var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], away = since == null ? 0 : dist(Math.abs(s[1] - since)), n = since == null ? '' : (away >= 1000 ? Math.round(away / 100) * 100 : Math.round(away)).toLocaleString() + ' ' + du;
       return { name: s[0], left: since == null ? Infinity : s[1] - since, frac: frac, n: n, lead: s[0] + (frac >= 1 ? ' overdue by' : frac >= .9 ? ' due soon in' : ' in'), words: since == null ? 'Not logged' : frac >= 1 ? 'Overdue by ' + n : (frac >= .9 ? 'Due soon · in ' : 'in ') + n };
     }).sort(function (x, y) { return x.left === y.left ? 0 : x.left < y.left ? -1 : 1; }), next = rows[0].n ? rows[0] : null, b;
-    if (!next) b = [{ type: 'text', text: 'No service logged', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' }, { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
+    var fuel = { type: 'text', sizes: ['medium'], text: 'Fuel this month ' + mon.value, style: 'caption', tone: 'muted', align: 'bottom' };
+    if (!next) b = [{ type: 'text', text: 'No service logged', style: 'title' }, { type: 'text', sizes: ['large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['small'], items: [avg], align: 'bottom' }, { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
     else {
       // Overdue is said in words as well as in the danger tone.
-      var tone = next.frac >= 1 ? 'danger' : 'primary';
-      b = [{ type: 'text', sizes: ['small', 'large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
-        { type: 'text', sizes: ['small', 'large'], text: next.n, style: 'display', tone: tone },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: next.lead, value: next.n, tone: next.frac >= 1 ? 'danger' : 'accent' }, avg, mon] },
+      var tone = next.frac >= 1 ? 'danger' : 'primary', due = { label: next.lead, value: next.n, tone: next.frac >= 1 ? 'danger' : 'accent' };
+      b = [{ type: 'text', sizes: ['large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
+        { type: 'text', sizes: ['large'], text: next.n, style: 'display', tone: tone },
+        { type: 'metrics', sizes: ['small'], items: [{ label: next.name + (next.frac >= 1 ? ' overdue' : ' in'), value: next.n, tone: due.tone }] },
+        { type: 'metrics', sizes: ['small'], items: [avg], align: 'bottom' },
+        { type: 'metrics', sizes: ['medium'], items: [due, avg] }, fuel,
         { type: 'list', sizes: ['large'], items: rows.slice(1).map(function (r) { return { label: r.name, detail: r.words }; }) }];
     }
-    b.push({ type: 'metrics', sizes: ['large'], items: [avg, per, mon] }, add);
+    b.push({ type: 'metrics', sizes: ['large'], items: [avg, per, mon], align: 'bottom' }, add);
     return b;
   }
   function publishWidget() {

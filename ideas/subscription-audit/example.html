@@ -392,15 +392,17 @@
   function upcoming(dayIso) { return items().filter(function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s.renew || '') && s.renew >= dayIso; }).sort(function (a, b) { return a.renew < b.renew ? -1 : a.renew > b.renew ? 1 : a.name < b.name ? -1 : 1; }); }
   function widgetBlocks(day, dated) {
     var all = items();
-    if (!all.length) return [{ type: 'text', text: 'No subscriptions yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    if (!all.length) return [{ type: 'text', text: 'No subscriptions yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
     var yr = all.filter(function (s) { return s.verdict !== 'cut'; }).reduce(function (a, s) { return a + yearly(s); }, 0), up = upcoming(iso(day)), n = up[0];
     var b = [{ type: 'text', sizes: ['small', 'large'], text: 'You pay every year', style: 'caption', tone: 'muted' },
       { type: 'text', sizes: ['small', 'large'], text: money(yr), style: 'display' },
       { type: 'metrics', sizes: ['medium'], items: [{ label: 'Every year', value: money(yr), tone: 'accent' }, { label: 'A month', value: money(yr / 12) }] }];
-    if (!n) { b.push({ type: 'text', text: 'No renewal dates ahead', style: 'caption', tone: 'muted' }); return b; }
-    var days = Math.round((at0(n.renew) - day) / 864e5), rel = dated ? '' : days === 0 ? 'today' : 'in ' + days + ' day' + (days === 1 ? '' : 's'), line = clip(n.name, 40) + ' renews ' + (rel || dateWords(n.renew));
-    b.push({ type: 'text', sizes: ['small'], text: line, style: 'caption' }, { type: 'text', sizes: ['medium'], text: line + ' · ' + money(n.price), style: 'body' },
-      { type: 'list', sizes: ['large'], items: up.slice(0, 5).map(function (s, i) { return { label: clip(s.name, 40), detail: dateWords(s.renew) + (!i && rel ? ' · ' + rel : '') + (s.verdict === 'cut' ? ' · Cut' : ''), badge: clip(money(s.price), 24) }; }) });
+    if (!n) { b.push({ type: 'text', text: 'No renewal dates ahead', style: 'caption', tone: 'muted', align: 'bottom' }); return b; }
+    var days = Math.round((at0(n.renew) - day) / 864e5), rel = dated ? '' : days === 0 ? 'today' : 'in ' + days + ' day' + (days === 1 ? '' : 's'), when = ' renews ' + (rel || dateWords(n.renew));
+    // What renews next sits at the bottom edge of each size; on the large one as a list under its own heading.
+    b.push({ type: 'text', sizes: ['small'], text: clip(n.name, 24) + when, style: 'caption', align: 'bottom' }, { type: 'text', sizes: ['medium'], text: clip(n.name, 40) + when + ' · ' + money(n.price), style: 'body', align: 'bottom' },
+      { type: 'text', sizes: ['large'], text: rel ? 'Next renewal ' + rel : 'Next renewals', style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'list', sizes: ['large'], items: up.slice(0, 5).map(function (s) { var d = dateWords(s.renew) + (s.verdict === 'cut' ? ' · Cut' : ''); return { label: clip(s.name, Math.max(12, 34 - d.length)), detail: d, badge: clip(money(s.price), 24) }; }) });
     return b;
   }
   function publishWidget() {
@@ -413,7 +415,7 @@
         for (var n = 6; n > 0; n--) {
           spec.timeline = [];
           for (var i = 1; i <= n; i++) { var d = new Date(day); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d, i === n) }); }
-          if (encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length <= 6000) break;
+          if (encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length <= 6500) break;
         }
       }
       var json = JSON.stringify(spec); if (json === widgetSent) return; // the page redraws often; publish only what changed

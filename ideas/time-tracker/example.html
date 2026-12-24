@@ -357,19 +357,20 @@
     if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
     try {
       var p = running ? proj(running.p) : lastUsed(), spec = { version: 1, accent: '#0B7285' };
-      if (!p) spec.blocks = [{ type: 'text', text: 'No projects yet', style: 'title' }, { type: 'text', text: 'Open to add one and start timing.', style: 'caption', tone: 'muted' }];
+      if (!p) spec.blocks = [{ type: 'text', text: 'No projects yet', style: 'title' }, { type: 'text', text: 'Open to add one and start timing.', style: 'caption', tone: 'muted', align: 'bottom' }];
       else {
         var day = new Date(), per = {}, sum = 0, name = clip(p.name, 40);
         entries(iso(day)).forEach(function (x) { per[x.p] = (per[x.p] || 0) + x.e - x.s; sum += x.e - x.s; });
-        var timer = function (sizes, size) { return { type: 'timer', stateKey: 'since', fallback: '0:00', mode: 'countup', size: size, label: name, sizes: sizes }; };
+        var timer = function (sizes, size) { return { type: 'timer', stateKey: 'since', fallback: '0:00', mode: 'countup', size: size, label: size === 'lg' ? clip(name, 16) : name, sizes: sizes }; }; // Small has one line for the name
         var blocks = [timer(['small'], 'lg'), timer(['medium', 'large'], 'md'),
           { type: 'text', text: day.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + (sum ? dur(sum) + ' logged' : 'nothing logged yet'), style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }];
         var ids = Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }), acts = [];
-        if (ids.length) blocks.push({ type: 'list', sizes: ['large'], items: ids.slice(0, 5).map(function (k) { return { label: clip(proj(k).name, 44), badge: dur(per[k]) }; }) });
+        if (ids.length) blocks.push({ type: 'list', sizes: ['large'], items: ids.slice(0, 5).map(function (k) { return { label: clip(proj(k).name, 30), badge: dur(per[k]) }; }) });
         // The action says which project it starts: the page may have moved on by the time the tap arrives.
         if (p.id && /^[A-Za-z0-9._:-]{1,34}$/.test(p.id)) acts.push({ id: 'start-' + p.id, label: 'Start', icon: 'play', op: 'set', stateKey: 'since', value: '$now', style: 'primary' });
         if (acts.length || running) acts.push({ id: 'stop', label: 'Stop', op: 'set', stateKey: 'since', value: '', style: 'secondary' });
-        if (acts.length) blocks.push({ type: 'actions', items: acts });
+        // Small stacks the two buttons, each the full width, and leaves out the icon: side by side they are tight there.
+        if (acts.length) blocks.push({ type: 'actions', sizes: ['small'], layout: 'column', items: acts.map(function (a) { a = Object.assign({}, a); delete a.icon; return a; }) }, { type: 'actions', sizes: ['medium', 'large'], items: acts });
         spec.state = { since: running ? new Date(running.s).toISOString() : '' }; spec.blocks = blocks;
       }
       var json = JSON.stringify(spec); if (json === widgetSent) return;

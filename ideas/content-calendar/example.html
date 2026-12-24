@@ -377,7 +377,7 @@
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   function widgetBlocks(all, t) {
     var add = { type: 'actions', sizes: ['large'], items: [{ id: 'add-idea', label: 'Add idea', icon: 'plus', op: 'open', style: 'primary' }] };
-    if (!all.length) { add.sizes = ['medium', 'large']; return [{ type: 'text', text: 'No posts planned', style: 'title' }, { type: 'text', text: 'Open to add an idea', style: 'caption', tone: 'muted' }, add]; }
+    if (!all.length) { add.sizes = ['medium', 'large']; return [{ type: 'text', text: 'No posts planned', style: 'title' }, { type: 'text', text: 'Open to add an idea', style: 'caption', tone: 'muted', align: 'bottom' }, add]; }
     var today = iso(t), from = iso(monday(t)), to = iso(addDays(monday(t), 6)), noon = new Date(today + 'T12:00');
     function away(ds) { return Math.round((new Date(ds + 'T12:00') - noon) / 864e5); }
     function on(ds, fmt) { return new Date(ds + 'T12:00').toLocaleDateString([], fmt); }
@@ -385,12 +385,15 @@
     var p = due[0], n = p ? away(p.date) : 0, blocks = p ? [
       { type: 'text', text: 'Next post · ' + (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? 'in ' + n + ' days' : on(p.date, { day: 'numeric', month: 'short' })), style: 'caption', tone: 'accent' },
       { type: 'text', text: clip(p.title, 40), style: 'title' },
-      { type: 'text', sizes: ['small', 'large'], text: plat(p.plat)[1] + ' · ' + st(p.status)[1], style: 'caption', tone: 'muted' }
-    ] : [{ type: 'text', text: 'Nothing coming up', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: 'Open to plan the next post', style: 'caption', tone: 'muted' }];
-    blocks.push({ type: 'metrics', sizes: ['medium', 'large'], items: STATUS.slice(0, 3).map(function (s) { return { label: s[1], value: String(all.filter(function (x) { return x.date >= from && x.date <= to && x.status === s[0]; }).length) }; }) });
+      { type: 'text', sizes: ['small'], text: plat(p.plat)[1] + ' · ' + st(p.status)[1], style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'text', sizes: ['large'], text: plat(p.plat)[1] + ' · ' + st(p.status)[1], style: 'caption', tone: 'muted' }
+    ] : [{ type: 'text', text: 'Nothing coming up', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: 'Open to plan the next post', style: 'caption', tone: 'muted', align: 'bottom' }];
+    // The week's counts sit at the bottom edge (with the list and the button under them on the large size).
+    blocks.push({ type: 'metrics', sizes: ['medium', 'large'], align: 'bottom', items: STATUS.slice(0, 3).map(function (s) { return { label: s[1], value: String(all.filter(function (x) { return x.date >= from && x.date <= to && x.status === s[0]; }).length) }; }) });
     if (due.length > 1) blocks.push({ type: 'list', sizes: ['large'], items: due.slice(1, 5).map(function (x) {
-      var d = away(x.date), pl = plat(x.plat)[1], cut = pl.indexOf(' ');
-      return { label: clip(x.title, 44), icon: pl.slice(0, cut), detail: pl.slice(cut + 1) + ' · ' + st(x.status)[1], badge: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : on(x.date, d < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) };
+      // A row has room for about 28 characters beside its date: the title first, the status when both fit (the icon says where).
+      var d = away(x.date), pl = plat(x.plat)[1], cut = pl.indexOf(' '), label = clip(x.title, 28), status = st(x.status)[1];
+      return { label: label, icon: pl.slice(0, cut), detail: label.length + status.length <= 24 ? status : undefined, badge: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : on(x.date, d < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) };
     }) });
     blocks.push(add);
     return blocks;

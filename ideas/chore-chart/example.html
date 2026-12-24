@@ -187,21 +187,24 @@
     return { key: WEEK + iso(m), d: d, owner: function (ci) { return ((ci + w) % KIDS.length + KIDS.length) % KIDS.length; } };
   }
   function widgetBlocks(day, t, stars) {
-    var w = weekOf(day), dk = iso(day).replace(/-/g, ''), open = [], ticked = [], rest = [];
+    var w = weekOf(day), dk = iso(day).replace(/-/g, ''), open = [], ticked = [], rest = [], first = '';
     CHORES.forEach(function (c, ci) {
-      var id = ci + '-' + w.d, kid = KIDS[t[id] != null && KIDS[t[id]] ? t[id] : w.owner(ci)], row = { id: id + ':' + dk, label: clip(c.e + ' ' + c.n + ' · ' + kid.a + ' ' + kid.n, 48), checked: t[id] != null && !!KIDS[t[id]] };
-      if (c.days.indexOf(w.d) < 0) rest.push({ label: clip(c.e + ' ' + c.n, 48), detail: clip(kid.a + ' ' + kid.n, 48), badge: clip(c.days.map(function (d) { return DAYS[d]; }).join(' '), 24) });
-      else (row.checked ? ticked : open).push(row);
+      var id = ci + '-' + w.d, kid = KIDS[t[id] != null && KIDS[t[id]] ? t[id] : w.owner(ci)], row = { id: id + ':' + dk, label: clip(c.e + ' ' + c.n + ' · ' + kid.a + ' ' + kid.n, 42), checked: t[id] != null && !!KIDS[t[id]] };
+      if (c.days.indexOf(w.d) < 0) rest.push({ label: clip(c.e + ' ' + c.n, 48), detail: clip(kid.a + ' ' + kid.n, 11), badge: clip(c.days.map(function (d) { return DAYS[d]; }).join(' '), 24) });
+      else { (row.checked ? ticked : open).push(row); if (!row.checked && !first) first = c.e + ' ' + c.n; }
     });
     var n = open.length, all = n + ticked.length, blocks = [];
     if (!all) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: 'No chores today', style: 'title' });
-    else if (!n) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: 'All done today', style: 'title', tone: 'success' }, { type: 'text', sizes: ['small'], text: all + (all === 1 ? ' chore' : ' chores') + ' ticked off', style: 'caption', tone: 'muted' });
-    else blocks.push({ type: 'text', sizes: ['small'], text: String(n), style: 'display' }, { type: 'text', sizes: ['small'], text: (n === 1 ? 'chore' : 'chores') + ' left today', style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['medium'], text: n + (n === 1 ? ' chore' : ' chores') + ' left today', style: 'title' });
-    blocks.push({ type: 'metrics', sizes: ['medium'], items: KIDS.map(function (k, i) { return { label: clip(k.n, 32), value: stars[i] + ' ⭐', icon: k.a }; }) });
+    else if (!n) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: 'All done today', style: 'title', tone: 'success' }, { type: 'text', sizes: ['small'], text: all + (all === 1 ? ' chore' : ' chores') + ' ticked off', style: 'caption', tone: 'muted', align: 'bottom' });
+    else blocks.push({ type: 'text', sizes: ['small'], text: String(n), style: 'display' }, { type: 'text', sizes: ['small'], text: (n === 1 ? 'chore' : 'chores') + ' left today', style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['small'], text: clip(first, 24), style: 'caption', align: 'bottom' }, // the first one still open, at the bottom edge
+      { type: 'text', sizes: ['medium'], text: n + (n === 1 ? ' chore' : ' chores') + ' left today', style: 'title' });
+    blocks.push({ type: 'metrics', sizes: ['medium'], align: 'bottom', items: KIDS.map(function (k, i) { return { label: clip(k.n, 32), value: stars[i] + ' ⭐', icon: k.a }; }) });
     // The large size has the rows and so no count or stars: a tick on the widget would leave them out of date.
     blocks.push({ type: 'text', sizes: ['large'], text: all ? 'Today’s chores' : 'No chores today', style: 'title' });
     if (all) blocks.push({ type: 'checklist', sizes: ['large'], items: open.concat(ticked).slice(0, 6) });
-    if (rest.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Other days this week', style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: rest.slice(0, all > 3 ? 2 : 3) });
+    // The other days' chores sit at the bottom edge, under today's rows (six chores in all, so they always fit).
+    if (rest.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Other days this week', style: 'caption', tone: 'muted', align: 'bottom' }, { type: 'list', sizes: ['large'], items: rest.slice(0, 6) });
     return blocks;
   }
   function publishWidget(again) {

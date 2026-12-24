@@ -391,24 +391,32 @@
   function jobs(m, have) { var ks = Object.keys(have); return { sow: ks.filter(function (k) { return CROPS[k][2].indexOf(m) >= 0; }), har: ks.filter(function (k) { return CROPS[k][3].indexOf(m) >= 0; }) }; }
   function names(ks) { return ks.map(function (k) { return CROPS[k][1]; }).join(', '); }
   function rows(ks, n) { return ks.slice(0, n).map(function (k) { return { label: clip(CROPS[k][1], 40), icon: CROPS[k][0] }; }); }
+  // For the small size: the first crop and how many more.
+  function few(ks) { return ks.length ? clip(CROPS[ks[0]][1], 14) + (ks.length > 1 ? ' +' + (ks.length - 1) : '') : 'nothing'; }
   function widgetBlocks(m, have) {
-    if (!Object.keys(have).length) return [{ type: 'text', text: 'Nothing planted yet', style: 'title' }, { type: 'text', text: 'Open to plant a bed', style: 'caption', tone: 'muted' }];
+    if (!Object.keys(have).length) return [{ type: 'text', text: 'Nothing planted yet', style: 'title' }, { type: 'text', text: 'Open to plant a bed', style: 'caption', tone: 'muted', align: 'bottom' }];
     var w = jobs(m, have), b = [{ type: 'text', text: MONTHS[m - 1], style: 'title' }];
     if (!w.sow.length && !w.har.length) {
       b.push({ type: 'text', text: 'Nothing to sow or harvest', style: 'body' });
       for (var i = 1; i < 12; i++) {
         var n = (m - 1 + i) % 12 + 1, x = jobs(n, have); if (!x.sow.length && !x.har.length) continue;
-        b.push({ type: 'text', text: clip('From ' + MONTHS[n - 1] + ': ' + (x.sow.length ? 'sow ' + names(x.sow) : 'harvest ' + names(x.har)), 80), style: 'caption', tone: 'muted' }); break;
+        // What comes next closes the widget, at the bottom: in short on the small size, as a list on the large one.
+        var ks = x.sow.length ? x.sow : x.har, job = 'From ' + MONTHS[n - 1] + ': ' + (x.sow.length ? 'sow' : 'harvest');
+        b.push({ type: 'text', sizes: ['small'], text: job + ' ' + few(ks), style: 'caption', tone: 'muted', align: 'bottom' },
+          { type: 'text', sizes: ['medium'], text: clip(job + ' ' + names(ks), 80), style: 'caption', tone: 'muted', align: 'bottom' },
+          { type: 'text', sizes: ['large'], text: job, style: 'caption', tone: 'muted', align: 'bottom' }, { type: 'list', sizes: ['large'], items: rows(ks, 5) }); break;
       }
       return b;
     }
-    b.push({ type: 'text', sizes: ['small', 'medium'], text: clip('Sow: ' + (names(w.sow) || 'nothing this month'), 80), style: 'body' },
-      { type: 'text', sizes: ['small', 'medium'], text: clip('Harvest: ' + (names(w.har) || 'nothing this month'), 80), style: 'body' });
-    // The large size lists up to five crops, shared between the two jobs.
+    b.push({ type: 'text', sizes: ['small'], text: 'Sow: ' + few(w.sow), style: 'body' }, { type: 'text', sizes: ['small'], text: 'Harvest: ' + few(w.har), style: 'body', align: 'bottom' },
+      { type: 'text', sizes: ['medium'], text: clip('Sow: ' + (names(w.sow) || 'nothing this month'), 80), style: 'body' },
+      { type: 'text', sizes: ['medium'], text: clip('Harvest: ' + (names(w.har) || 'nothing this month'), 80), style: 'body', align: 'bottom' });
+    // The large size lists up to five crops, shared between the two jobs: sowing under the month, harvest at the bottom.
     var s = Math.min(w.sow.length, Math.max(2, 5 - w.har.length)), h = Math.min(w.har.length, 5 - s);
-    [['Sow / plant', w.sow, s, 'Nothing to sow this month'], ['Harvest', w.har, h, 'Nothing to harvest this month']].forEach(function (p) {
-      if (!p[1].length) { b.push({ type: 'text', sizes: ['large'], text: p[3], style: 'caption', tone: 'muted' }); return; }
-      b.push({ type: 'text', sizes: ['large'], text: p[0] + (p[1].length > p[2] ? ' · ' + p[1].length + ' crops' : ''), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: rows(p[1], p[2]) });
+    [['Sow / plant', w.sow, s, 'Nothing to sow this month'], ['Harvest', w.har, h, 'Nothing to harvest this month']].forEach(function (p, i) {
+      var head = { type: 'text', sizes: ['large'], text: p[1].length ? p[0] + (p[1].length > p[2] ? ' · ' + p[1].length + ' crops' : '') : p[3], style: 'caption', tone: 'muted' };
+      if (i) head.align = 'bottom';
+      b.push(head); if (p[1].length) b.push({ type: 'list', sizes: ['large'], items: rows(p[1], p[2]) });
     });
     return b;
   }

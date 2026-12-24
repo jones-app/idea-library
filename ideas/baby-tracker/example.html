@@ -337,6 +337,7 @@
 
   // Home Screen widget (Jones): how long since the last feed, then the last sleep and nappy. Its buttons start a
   // feed or sleep timer in the page, or log a nappy right on the Home Screen (the nappy time is live state there).
+  // The small size is four shortcuts (feed left, feed right, sleep, nappy), or the running timer with its Stop.
   var widgetSent = '';
   function publishWidget() {
     if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
@@ -348,16 +349,19 @@
       var feeding = !!run && run.kind === 'feed', sleeping = !!run && run.kind === 'sleep', blocks = [], facts = [];
       var lead = feeding ? { type: 'timer', target: stamp(run.at), mode: 'countup', label: 'Feeding · ' + side(run.side) + ' side' }
         : feed ? { type: 'timer', target: stamp(feed.at), mode: 'relative', label: 'Last feed · ' + side(feed.side) + ' side' } : null;
-      if (lead) blocks.push(Object.assign({ size: 'lg', sizes: ['small', 'large'] }, lead), Object.assign({ size: 'md', sizes: ['medium'] }, lead));
-      else blocks.push({ type: 'text', text: 'No feed logged yet', style: 'title' }, { type: 'text', text: 'Open to log one', style: 'caption', tone: 'muted', sizes: ['small'] });
+      if (sleeping) blocks.push({ type: 'timer', sizes: ['small'], target: stamp(run.at), mode: 'countup', size: 'lg', label: 'Sleeping' });
+      if (!run) blocks.push({ type: 'grid', sizes: ['small'], columns: 2, cells: [['start-feed-L', '🍼', 'Left'], ['start-feed-R', '🍼', 'Right'], ['start-sleep', '😴', 'Sleep'], ['open-nappy', '🧷', 'Nappy']].map(function (n) {
+        return { id: n[0], icon: n[1], label: n[2], op: 'open' }; }) });
+      if (lead) blocks.push(Object.assign({ size: 'lg', sizes: feeding ? ['small', 'large'] : ['large'] }, lead), Object.assign({ size: 'md', sizes: ['medium'] }, lead));
+      else blocks.push({ type: 'text', text: 'No feed logged yet', style: 'title', sizes: ['medium', 'large'] });
       if (sleeping) facts.push({ label: 'Asleep since', value: hm(run.at) }); else if (sleep) facts.push({ label: 'Sleep · ' + fmtDur(sleep.dur || 0), value: hm(sleep.at) });
       if (nappy) facts.push({ label: 'Nappy · ' + nappy.type, value: hm(nappy.at) });
       if (facts.length) blocks.push({ type: 'metrics', sizes: ['medium'], items: facts });
-      blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: run ? [{ id: 'stop-' + run.kind, label: 'Stop & save', op: 'open', style: 'primary' }]
+      blocks.push({ type: 'actions', sizes: run ? ['small', 'medium', 'large'] : ['medium', 'large'], items: run ? [{ id: 'stop-' + run.kind, label: 'Stop & save', op: 'open', style: 'primary' }]
         : [{ id: 'start-feed-L', label: 'Feed left', op: 'open' }, { id: 'start-feed-R', label: 'Feed right', op: 'open' }, { id: 'start-sleep', label: 'Sleep', op: 'open' }] });
       if (sleeping) blocks.push({ type: 'timer', sizes: ['large'], target: stamp(run.at), mode: 'countup', size: 'sm', label: 'Sleeping' });
       else if (sleep) blocks.push({ type: 'timer', sizes: ['large'], target: stamp(sleep.at), mode: 'relative', size: 'sm', label: 'Last sleep · ' + fmtDur(sleep.dur || 0) });
-      blocks.push({ type: 'timer', sizes: ['large'], stateKey: 'nappyAt', fallback: 'None yet', mode: 'relative', size: 'sm', label: 'Last nappy' },
+      blocks.push({ type: 'timer', sizes: ['large'], stateKey: 'nappyAt', fallback: 'None yet', mode: 'relative', size: 'sm', label: 'Last nappy', align: 'bottom' },
         { type: 'actions', sizes: ['large'], items: [['wet', 'Wet', '💧'], ['dirty', 'Dirty', '💩'], ['both', 'Both']].map(function (n) {
           var a = { id: 'nappy-' + n[0], label: n[1], op: 'set', stateKey: 'nappyAt', value: '$now' }; if (n[2]) a.icon = n[2]; return a; }) });
       var spec = { version: 1, accent: '#6741D9', state: { nappyAt: nappy ? stamp(nappy.at) : '' }, blocks: blocks };
@@ -595,7 +599,8 @@
   // Keep a rolling window of days so the log stays inside Jones's key budget.
   try { var cutoff = dkey(Date.now() - KEEP * 86400000); for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(DAY) === 0 && !/:unreadable$/.test(k) && k < cutoff) localStorage.removeItem(k); } } catch (e) {}
   // Taps on the widget, in the order they happened: a nappy is logged at the moment it was tapped; Feed and Sleep
-  // start the timer as the big buttons do; Stop & save ends the timer it was shown for.
+  // start the timer as the big buttons do; Stop & save ends the timer it was shown for; Nappy (small size) opens
+  // the page's own wet, dirty or both choice.
   if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
     window.jones.widget.onAction(function (ev) {
       try {
@@ -613,6 +618,8 @@
           write(RUN, { kind: kind, side: side, at: at }); render();
         } else if (ev.op === 'open' && (m = /^stop-(feed|sleep)$/.exec(id))) {
           if (run && run.kind === m[1] && run.at < at) stop(at);
+        } else if (ev.op === 'open' && id === 'open-nappy') {
+          pick(true); $('nappyBtn').scrollIntoView({ block: 'center' });
         }
       } catch (e) {}
     });

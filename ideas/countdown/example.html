@@ -188,16 +188,20 @@
   var DAY = 86400000, widgetStep = null;
   function widgetBlocks(now) {
     var it = item(), left = it.at - now, short = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
-    var blocks = [{ type: 'text', text: ((it.emoji || '') + ' ' + it.name).trim(), style: 'title' }];
-    if (left <= 0) blocks.push({ type: 'text', text: '🎉 It’s here!', style: 'hero', tone: 'accent' });
+    // The small size gets a shorter name, a smaller number and the date without the time, so everything stays on its line.
+    var full = ((it.emoji || '') + ' ' + it.name).trim(), blocks = it.name.length > 22 ? [{ type: 'text', sizes: ['small'], text: ((it.emoji || '') + ' ' + it.name.slice(0, 21)).trim() + '…', style: 'title' }, { type: 'text', sizes: ['medium', 'large'], text: full, style: 'title' }] : [{ type: 'text', text: full, style: 'title' }];
+    if (left <= 0) blocks.push({ type: 'text', sizes: ['small'], text: 'It’s here!', style: 'hero', tone: 'accent' }, { type: 'text', sizes: ['medium', 'large'], text: '🎉 It’s here!', style: 'hero', tone: 'accent' });
     else if (left < 2 * DAY) blocks.push({ type: 'timer', target: new Date(it.at).toISOString(), mode: 'countdown', size: 'lg' });
-    else blocks.push({ type: 'text', text: Math.floor(left / DAY) + ' days', style: 'display' });
-    blocks.push({ type: 'text', text: new Date(it.at).toLocaleString([], short), style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: ['small'], text: Math.floor(left / DAY) + ' days', style: 'hero' }, { type: 'text', sizes: ['medium', 'large'], text: Math.floor(left / DAY) + ' days', style: 'display' });
+    // The date sits at the bottom edge; on the large size the other countdowns do, and the date stays under the number.
+    var date = function (sizes, fmt, pin) { var b = { type: 'text', sizes: sizes, text: new Date(it.at).toLocaleString([], fmt), style: 'caption', tone: 'muted' }; if (pin) b.align = 'bottom'; return b; };
     var others = index.filter(function (id) { return id !== active; }).map(function (id) { return read(ITEM + id, null); })
       .filter(function (v) { return v && isFinite(v.at); })
       .sort(function (a, b) { return (a.at <= now) - (b.at <= now) || a.at - b.at; }).slice(0, 5);
-    if (others.length) blocks.push({ type: 'list', sizes: ['large'], items: others.map(function (v) {
-      var l = v.at - now, name = v.name.length > 40 ? v.name.slice(0, 39) + '…' : v.name;
+    blocks.push(date(['small'], { weekday: 'short', day: 'numeric', month: 'short' }, true));
+    if (others.length) blocks.push(date(['medium'], short, true), date(['large'], short, false)); else blocks.push(date(['medium', 'large'], short, true));
+    if (others.length) blocks.push({ type: 'list', sizes: ['large'], align: 'bottom', items: others.map(function (v) {
+      var l = v.at - now, name = v.name.length > 24 ? v.name.slice(0, 23) + '…' : v.name;
       return { label: ((v.emoji || '') + ' ' + name).trim(), detail: new Date(v.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }),
         badge: l <= 0 ? 'Here' : l < 3600000 ? '<1h' : l < DAY ? Math.floor(l / 3600000) + 'h' : Math.floor(l / DAY) + 'd' };
     }) });

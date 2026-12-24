@@ -400,27 +400,33 @@
   function allTasks() { var all = []; index.forEach(function (id) { var r = room(id); if (r) r.tasks.forEach(function (t) { all.push({ rid: id, room: r.name, t: t }); }); }); return all; }
   function dueAt(all, at) { return all.map(function (x) { return { rid: x.rid, room: x.room, t: x.t, d: dueOn(x.t, at) }; }).sort(function (a, b) { return a.d - b.d; }); }
   function widgetBlocks(all, at, fresh) {
-    if (!all.length) return [{ type: 'text', text: 'No tasks yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    if (!all.length) return [{ type: 'text', text: 'No tasks yet', style: 'title' }, { type: 'text', sizes: ['small', 'medium'], text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }, { type: 'text', sizes: ['large'], text: 'Open to add one', style: 'caption', tone: 'muted' }];
     var k = dayKey(at), open = [], ticked = [], later = [], blocks = [];
     dueAt(all, at).forEach(function (x) { if (x.d <= 0) open.push(x); else if (!fresh && dayKey(x.t.last) === k) ticked.push(x); else later.push(x); });
     var rows = open.concat(ticked).filter(function (x) { return /^[A-Za-z0-9._-]{1,30}$/.test(x.t.id); }).map(function (x) {
-      var tail = ' · ' + clip(x.room, 14) + (x.d < 0 ? ' · overdue' : '');
-      return { id: x.t.id + ':' + k, label: clip(x.t.name, 48 - tail.length) + tail, checked: x.d > 0 };
+      var tail = ' · ' + clip(x.room, 12) + (x.d < 0 ? ' · overdue' : ''); // 40 characters fit a row
+      return { id: x.t.id + ':' + k, label: clip(x.t.name, 40 - tail.length) + tail, checked: x.d > 0 };
     });
     var over = open.filter(function (x) { return x.d < 0; }).length, some = rows.length ? ['small'] : ['small', 'medium', 'large'];
-    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: (open.length === 1 ? 'task' : 'tasks') + ' due today' + (over ? ' · ' + over + ' overdue' : ''), style: 'caption', tone: 'muted' });
-    else blocks.push({ type: 'text', sizes: some, text: 'Nothing due today', style: 'title', tone: 'success' }, { type: 'text', sizes: some, text: later.length ? 'Next: ' + clip(later[0].t.name, 24) + ' in ' + days(later[0].d) : 'Enjoy it.', style: 'caption', tone: 'muted' });
+    var next = later.length ? 'Next: ' + clip(later[0].t.name, 24) + ' in ' + days(later[0].d) : '';
+    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: (open.length === 1 ? 'task' : 'tasks') + ' due today' + (over ? ' · ' + over + ' overdue' : ''), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['small'], text: clip(open[0].t.name, 36), style: 'caption', align: 'bottom' }); // the most pressing one, at the bottom edge
+    else blocks.push({ type: 'text', sizes: some, text: 'Nothing due today', style: 'title', tone: 'success' }, { type: 'text', sizes: ['small', 'medium'].filter(function (z) { return some.indexOf(z) >= 0; }), text: next || 'Enjoy it.', style: 'caption', tone: 'muted', align: 'bottom' });
+    if (!open.length && !rows.length) blocks.push({ type: 'text', sizes: ['large'], text: next || 'Enjoy it.', style: 'caption', tone: 'muted' });
     // Beside the rows there is no count: a tick on the widget would leave it out of date.
     if (rows.length) {
       blocks.push({ type: 'text', sizes: ['medium'], text: 'Due today', style: 'caption', tone: 'muted' }, { type: 'checklist', sizes: ['medium'], items: rows.slice(0, 3) });
       if (rows.length > 3) blocks.push({ type: 'text', sizes: ['medium'], text: '+' + (rows.length - 3) + ' more in the app', style: 'caption', tone: 'muted' });
+      else if (next) blocks.push({ type: 'text', sizes: ['medium'], text: next, style: 'caption', tone: 'muted', align: 'bottom' });
       blocks.push({ type: 'text', sizes: ['large'], text: 'Due today', style: 'title' }, { type: 'checklist', sizes: ['large'], items: rows.slice(0, 6) });
-      if (rows.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
+      if (rows.length > 6) blocks.push(Object.assign({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 6) + ' more in the app', style: 'caption', tone: 'muted' }, later.length ? {} : { align: 'bottom' }));
     }
-    var space = rows.length ? Math.min(3, 6 - rows.length) : 5;
+    // What comes next sits at the bottom edge of the large size, as many rows as fit under today's (the days sent ahead
+    // keep to three, so that all of them fit in the layout's 8 KB).
+    var space = rows.length ? Math.min(fresh ? 3 : 6, 9 - Math.min(rows.length, 7)) : fresh ? 5 : 6;
     if (later.length && space > 0) {
-      if (rows.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted' });
-      blocks.push({ type: 'list', sizes: ['large'], items: later.slice(0, space).map(function (x) { return { label: clip(x.t.name, 40), detail: clip(x.room, 30), badge: 'in ' + days(x.d) }; }) });
+      if (rows.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted', align: 'bottom' });
+      blocks.push({ type: 'list', sizes: ['large'], align: 'bottom', items: later.slice(0, space).map(function (x) { return { label: clip(x.t.name, 22), detail: clip(x.room, 10), badge: 'in ' + days(x.d) }; }) });
     }
     return blocks;
   }
@@ -431,7 +437,7 @@
       if (all.length) {
         spec.timeline = [];
         for (var i = 1; i <= 3; i++) { var m = new Date(); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(all, m.getTime(), true) }); }
-        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 7200) spec.timeline.pop(); // the layout may be 8 KB at most
       }
       var json = JSON.stringify(spec); if (json === lastWidget && !again) return; // the page redraws every minute; publish only what changed
       lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);

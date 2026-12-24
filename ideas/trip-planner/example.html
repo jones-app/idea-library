@@ -260,7 +260,7 @@
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
   function widgetBlocks(t) {
     var name = clip(document.querySelector('h1').textContent.trim(), 28), n = PLAN.length, k = 0, blocks;
-    if (t >= dateOf(n).getTime()) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'Trip finished', style: 'caption', tone: 'muted' }];
+    if (t >= dateOf(n).getTime()) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'Trip finished', style: 'caption', tone: 'muted', align: 'bottom' }];
     if (t < start.getTime()) {
       while (k < 400 && dateOf(-k).getTime() > t) k++; // whole days to go, dropping at midnight
       var total = 0, got = 0; Object.keys(PACK).forEach(function (g) { PACK[g].forEach(function (it) { total++; if (ticks['pack:' + it]) got++; }); });
@@ -268,19 +268,22 @@
       if (k > 2) blocks = [{ type: 'text', text: String(k), style: 'display' }, { type: 'text', text: 'days to ' + name + ' · ' + when, style: 'caption', tone: 'muted' }];
       else blocks = [{ type: 'timer', target: start.toISOString(), mode: 'countdown', size: 'lg', label: clip('until ' + name + ' · ' + when, 48) }];
       blocks.push({ type: 'metrics', sizes: ['medium'], items: [{ label: 'Packed', value: String(got), suffix: '/' + total, tone: got === total ? 'success' : 'primary' }, { label: 'Trip', value: n + ' days' }] });
-      blocks.push({ type: 'progress', sizes: ['large'], value: got, max: total, style: 'bar', label: packed });
-      if (first.items.length) blocks.push({ type: 'text', sizes: ['large'], text: clip('Day 1 · ' + first.title, 60), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: first.items.slice(0, 3).map(function (it) { return it[0] ? { label: clip(it[1], 40), badge: it[0] } : { label: clip(it[1], 40) }; }) });
+      // The packing bar closes Small, and on Large it and the first day sit at the bottom edge, under the count.
+      blocks.push({ type: 'progress', sizes: ['small', 'large'], value: got, max: total, style: 'bar', label: packed, align: 'bottom' });
+      if (first.items.length) blocks.push({ type: 'text', sizes: ['large'], text: clip('Day 1 · ' + first.title, 60), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: first.items.slice(0, 3).map(function (it) { return it[0] ? { label: clip(it[1], 32), badge: it[0] } : { label: clip(it[1], 40) }; }) });
       return blocks;
     }
     while (k < n - 1 && dateOf(k + 1).getTime() <= t) k++;
     var d = day(k), open = d.items.filter(function (it) { return !ticks[k + ':' + it[1]]; }), head = 'Day ' + (k + 1) + ' of ' + n;
     blocks = [{ type: 'text', sizes: ['small'], text: head, style: 'title' }, { type: 'text', sizes: ['small'], text: clip(d.title, 40), style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['medium', 'large'], text: clip(head + ' · ' + d.title, 60), style: 'title' }];
-    if (!open.length) blocks.push({ type: 'text', text: d.items.length ? 'All done for today' : 'Nothing planned today', style: 'body', tone: d.items.length ? 'success' : 'muted' });
+    if (!open.length) blocks.push({ type: 'text', text: d.items.length ? 'All done for today' : 'Nothing planned today', style: 'body', tone: d.items.length ? 'success' : 'muted', align: 'bottom' });
     else {
-      var row = function (it) { var r = { label: clip(it[1], 40) }; if (it[0]) r.badge = it[0]; return r; };
-      blocks.push({ type: 'text', sizes: ['small'], text: clip((open[0][0] ? open[0][0] + ' ' : '') + open[0][1], 60), style: 'body' });
-      blocks.push({ type: 'list', sizes: ['medium'], items: open.slice(0, 2).map(row) });
-      blocks.push({ type: 'list', sizes: ['large'], items: open.slice(0, 6).map(function (it) { var r = row(it); if (it[2]) r.detail = clip(it[2], 48); return r; }) });
+      var row = function (it) { var r = { label: clip(it[1], it[0] ? 32 : 40) }; if (it[0]) r.badge = it[0]; return r; };
+      blocks.push({ type: 'text', sizes: ['small'], text: clip((open[0][0] ? open[0][0] + ' ' : '') + open[0][1], 40), style: 'body', align: 'bottom' });
+      blocks.push({ type: 'list', sizes: ['medium'], items: open.slice(0, 3).map(row) });
+      // A row holds about 36 characters beside its time: the note gets what the name leaves.
+      blocks.push({ type: 'list', sizes: ['large'], items: open.slice(0, 6).map(function (it) { var r = row(it), room = 36 - r.label.length; if (it[2] && room > 7) r.detail = clip(it[2], room); return r; }) });
+      if (k < n - 1) blocks.push({ type: 'text', sizes: ['large'], text: clip('Tomorrow: ' + day(k + 1).title, 60), style: 'caption', tone: 'muted', align: 'bottom' });
     }
     return blocks;
   }

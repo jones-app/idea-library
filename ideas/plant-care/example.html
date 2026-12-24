@@ -341,7 +341,7 @@
   function dueOn(p, t) { return Math.ceil((lastWater(p) + p.every * DAY - t) / DAY); } // as dueIn, at another moment
   function days(n) { return n + (n === 1 ? ' day' : ' days'); }
   function widgetBlocks(list, t, fresh) {
-    if (!list.length) return [{ type: 'text', text: 'No plants yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    if (!list.length) return [{ type: 'text', text: 'No plants yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }];
     var k = dayKey(t), open = [], ticked = [], later = [], blocks = [];
     list.forEach(function (x) { var d = dueOn(x.p, t), y = { id: x.id, p: x.p, d: d }; if (d <= 0) open.push(y); else if (!fresh && dayKey(lastWater(x.p)) === k) ticked.push(y); else later.push(y); });
     var byDue = function (a, b) { return a.d - b.d; }; open.sort(byDue); later.sort(byDue);
@@ -350,21 +350,23 @@
       return { id: x.id + ':' + k, label: clip((x.p.icon || '🪴') + ' ' + clip(x.p.name, late ? 22 : 30) + late, 48), checked: x.d > 0 };
     });
     var next = later.length ? 'Next: ' + clip(later[0].p.name, 24) + ' in ' + days(later[0].d) : 'Nothing else coming up';
+    // The line under the lead sits at the bottom edge (align), and so does whatever closes the larger sizes.
     var some = rows.length ? ['small'] : ['small', 'medium', 'large'];
-    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: clip('to water: ' + open.map(function (x) { return x.p.name; }).join(', '), 60), style: 'caption', tone: 'muted' });
-    else blocks.push({ type: 'text', sizes: some, text: 'All watered', style: 'title', tone: 'success' }, { type: 'text', sizes: some, text: next, style: 'caption', tone: 'muted' });
+    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: clip('to water: ' + open.map(function (x) { return x.p.name; }).join(', '), 60), style: 'caption', tone: 'muted', align: 'bottom' });
+    else blocks.push({ type: 'text', sizes: some, text: 'All watered', style: 'title', tone: 'success' }, { type: 'text', sizes: rows.length ? some : ['small', 'medium'], text: next, style: 'caption', tone: 'muted', align: 'bottom' });
     // Beside the rows there is no count: a tick on the widget would leave it out of date.
     if (rows.length) {
       blocks.push({ type: 'text', sizes: ['medium'], text: 'To water today', style: 'caption', tone: 'muted' }, { type: 'checklist', sizes: ['medium'], items: rows.slice(0, 3) });
-      if (rows.length > 3) blocks.push({ type: 'text', sizes: ['medium'], text: '+' + (rows.length - 3) + ' more in the app', style: 'caption', tone: 'muted' });
+      if (rows.length > 3) blocks.push({ type: 'text', sizes: ['medium'], text: '+' + (rows.length - 3) + ' more in the app', style: 'caption', tone: 'muted', align: 'bottom' });
+      else blocks.push({ type: 'text', sizes: ['medium'], text: next, style: 'caption', tone: 'muted', align: 'bottom' });
       blocks.push({ type: 'text', sizes: ['large'], text: 'To water today', style: 'title' }, { type: 'checklist', sizes: ['large'], items: rows.slice(0, 6) });
       if (rows.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
     }
-    var room = rows.length ? Math.min(3, 6 - rows.length) : 5;
-    if (later.length && room > 0) {
-      if (rows.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted' });
+    var room = rows.length > 6 ? 3 : rows.length > 5 ? 4 : 5;
+    if (later.length) {
+      blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted', align: 'bottom' });
       blocks.push({ type: 'list', sizes: ['large'], items: later.slice(0, room).map(function (x) { return { label: clip(x.p.name, 30), icon: x.p.icon || '🪴', badge: 'in ' + days(x.d) }; }) });
-    }
+    } else if (rows.length && rows.length <= 6) blocks.push({ type: 'text', sizes: ['large'], text: next, style: 'caption', tone: 'muted', align: 'bottom' });
     return blocks;
   }
   function publishWidget(again) {

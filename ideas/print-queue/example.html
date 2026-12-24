@@ -419,7 +419,7 @@
       var q = queue(), done = all().filter(function (i) { return i.doneAt; }), spec = { version: 1, accent: '#BF430D' };
       if (!q.length) {
         spec.blocks = [{ type: 'text', text: 'The queue is empty', style: 'title' },
-          { type: 'text', text: done.length ? 'Everything is printed · open to add a model' : 'Open to add a model', style: 'caption', tone: 'muted' }];
+          { type: 'text', text: done.length ? 'Everything is printed · open to add a model' : 'Open to add a model', style: 'caption', tone: 'muted', align: 'bottom' }];
       } else {
         var mine = function (i) { return filter !== 'all' && key(i) === filter; }, order = q.filter(mine).concat(q.filter(function (i) { return !mine(i); }));
         var lead = order[0], qty = Math.max(1, +lead.qty || 1), got = Math.max(0, Math.min(qty, +lead.printed || 0)), total = 0, printed = 0;
@@ -427,13 +427,19 @@
         done.forEach(function (i) { total += +i.qty || 0; printed += +i.qty || 0; });
         var count = { label: 'Copies printed', value: String(got), suffix: '/' + qty, icon: 'check', tone: 'accent' }, tap = /^[A-Za-z0-9.:-]{1,38}$/.test(lead.id);
         if (tap) { count.stateKey = 'printed'; spec.state = { printed: got }; }
-        spec.blocks = [{ type: 'text', text: clip(lead.name, 40), style: 'title' },
-          { type: 'text', sizes: ['small'], text: 'Next · ' + (qty > 1 ? got + ' of ' + qty + ' · ' : '') + clip(key(lead), 30), style: 'caption', tone: 'muted' },
-          { type: 'progress', sizes: ['small'], value: printed, max: total, label: printed + ' of ' + total + ' printed' },
-          { type: 'metrics', sizes: ['medium', 'large'], items: [count, { label: 'Filament', value: clip(key(lead), 24) }] }];
+        // Each size gets the name and the filament at a length that fits it; a long filament shows as material under its colour.
+        var fil = key(lead).length > 12 ? { label: clip(lead.colour, 20), value: clip(lead.material, 11) } : { label: 'Filament', value: key(lead) };
+        spec.blocks = [{ type: 'text', sizes: ['small'], text: clip(lead.name, 24), style: 'title' }, { type: 'text', sizes: ['medium'], text: clip(lead.name, 30), style: 'title' }, { type: 'text', sizes: ['large'], text: clip(lead.name, 40), style: 'title' },
+          { type: 'text', sizes: ['small'], text: clip('Next · ' + (qty > 1 ? got + ' of ' + qty + ' · ' : '') + key(lead), 40), style: 'caption', tone: 'muted' },
+          { type: 'progress', sizes: ['small'], value: printed, max: total, label: printed + ' of ' + total + ' printed', align: 'bottom' },
+          { type: 'metrics', sizes: ['medium', 'large'], items: [count, fil] }];
         if (tap) spec.blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'p:' + lead.id, label: '+1 printed', icon: 'plus', op: 'increment', stateKey: 'printed', step: 1, min: 0, max: qty, style: 'primary' }] });
-        if (order.length > 1) spec.blocks.push({ type: 'text', sizes: ['large'], text: 'After that', style: 'caption', tone: 'muted' },
-          { type: 'list', sizes: ['large'], items: order.slice(1, 5).map(function (i) { return { label: clip(i.name, 40), detail: clip(key(i), 40), badge: (+i.printed || 0) + '/' + (+i.qty || 1) }; }) });
+        if (order.length > 1) spec.blocks.push({ type: 'text', sizes: ['large'], text: 'After that', style: 'caption', tone: 'muted', align: 'bottom' },
+          { type: 'list', sizes: ['large'], items: order.slice(1, 6).map(function (i) {
+            var name = clip(i.name, 28), room = 36 - name.length, row = { label: name, badge: (+i.printed || 0) + '/' + (+i.qty || 1) };
+            if (key(i).length <= room) row.detail = key(i); else if (String(i.material).length <= room) row.detail = String(i.material);
+            return row;
+          }) });
       }
       var json = JSON.stringify(spec); if (json === widgetSent) return;
       widgetSent = json; spec.updatedAt = new Date().toISOString();

@@ -626,27 +626,33 @@
     list.forEach(function (e) { by[e.cat] = (by[e.cat] || 0) + e.amt; spent += e.amt; });
     cats.forEach(function (c) { budget += limits[c.id] > 0 ? +limits[c.id] : 0; });
     var add = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'add-expense', label: 'Add expense', icon: 'plus', op: 'open', style: 'primary' }] };
-    if (!budget && !spent) return [{ type: 'text', text: 'No expenses in ' + name, style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }, add];
-    var left = budget - spent, over = left < 0, b;
+    if (!budget && !spent) return [{ type: 'text', text: 'No expenses in ' + name, style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted', align: 'bottom' }, add];
+    // The key number, smaller on the small size when it is too long for one line there.
+    var left = budget - spent, over = left < 0, b, big = function (text, tone) {
+      var t = { type: 'text', text: text, style: 'display', sizes: ['small', 'large'] }; if (tone) t.tone = tone;
+      return text.length > 6 ? [Object.assign({}, t, { style: 'hero', sizes: ['small'] }), Object.assign({}, t, { sizes: ['large'] })] : [t];
+    };
     if (!budget) {
-      b = [{ type: 'text', text: 'Spent in ' + name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
-        { type: 'text', text: whole(spent), style: 'display', sizes: ['small', 'large'] },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: 'Spent in ' + name, value: whole(spent), tone: 'accent' }] }];
+      b = [{ type: 'text', text: 'Spent in ' + name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] }].concat(big(whole(spent)),
+        { type: 'text', text: list.length + (list.length === 1 ? ' expense' : ' expenses') + ' so far', style: 'caption', tone: 'muted', sizes: ['small'], align: 'bottom' },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: 'Spent in ' + name, value: whole(spent), tone: 'accent' }] });
     } else {
       // Over budget is said in words as well as in the danger tone.
       var lead = (over ? 'Over budget in ' : 'Left in ') + name, bar = { type: 'progress', value: Math.round(Math.min(spent, budget) * 100) / 100, max: budget, style: 'bar' };
-      b = [{ type: 'text', text: lead, style: 'caption', tone: over ? 'danger' : 'muted', sizes: ['small', 'large'] },
-        { type: 'text', text: whole(Math.abs(left)), style: 'display', tone: over ? 'danger' : 'primary', sizes: ['small', 'large'] },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: lead, value: whole(Math.abs(left)), tone: over ? 'danger' : 'accent' }, { label: 'Spent', value: whole(spent) }, { label: 'Budget', value: whole(budget) }] },
+      // Three figures side by side as long as they fit (seven characters each); two beyond that. The bar sits at the bottom edge.
+      var trio = [{ label: lead, value: whole(Math.abs(left)), tone: over ? 'danger' : 'accent' }, { label: 'Spent', value: whole(spent) }, { label: 'Budget', value: whole(budget) }];
+      if (trio.some(function (m) { return m.value.length > 7; })) trio.pop();
+      b = [{ type: 'text', text: lead, style: 'caption', tone: over ? 'danger' : 'muted', sizes: ['small', 'large'] }].concat(big(whole(Math.abs(left)), over ? 'danger' : 'primary'),
+        { type: 'metrics', sizes: ['medium'], items: trio },
         Object.assign({ sizes: ['medium'] }, bar),
-        Object.assign({ sizes: ['small', 'large'], label: whole(spent) + ' of ' + whole(budget) + ' spent' }, bar)];
+        Object.assign({ sizes: ['small', 'large'], label: whole(spent) + ' of ' + whole(budget) + ' spent', align: 'bottom' }, bar));
     }
     var top = Object.keys(by).filter(function (k) { return by[k] > 0; }).sort(function (x, y) { return by[y] - by[x]; }).slice(0, 4).map(function (k) {
-      var c = catOf(k), lim = c.removed ? 0 : limits[k] || 0, row = { label: cut(c.emoji + ' ' + c.name, 40), badge: cut(whole(by[k]) + (lim ? ' / ' + lim : ''), 24) };
-      if (lim && by[k] > lim) row.detail = 'Over budget';
+      var c = catOf(k), lim = c.removed ? 0 : limits[k] || 0, row = { label: cut(c.emoji + ' ' + c.name, 24), badge: cut(whole(by[k]) + (lim ? ' / ' + lim : ''), 24) };
+      if (lim && by[k] > lim) { row.label = cut(row.label, 16); row.detail = 'Over budget'; } // a shorter name leaves room for the words
       return row;
     });
-    if (top.length) b.push({ type: 'list', sizes: ['large'], items: top });
+    if (top.length) b.push(budget ? { type: 'list', sizes: ['large'], items: top } : { type: 'list', sizes: ['large'], items: top, align: 'bottom' });
     b.push(add);
     return b;
   }

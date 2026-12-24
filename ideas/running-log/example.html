@@ -259,12 +259,13 @@
   var widgetSent = '', WEEK = 7 * 86400000;
   function widgetBlocks(t) {
     var runs = allRuns(), log = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'log-run', label: 'Log a run', icon: 'plus', op: 'open', style: 'primary' }] };
-    if (!runs.length) return [{ type: 'text', text: 'No runs yet', style: 'title' }, { type: 'text', text: 'Open to log your first run', style: 'caption', tone: 'muted' }, log];
+    if (!runs.length) return [{ type: 'text', text: 'No runs yet', style: 'title' }, { type: 'text', text: 'Open to log your first run', style: 'caption', tone: 'muted', align: 'bottom' }, log];
     var wk = runs.filter(function (r) { return r.at > t - WEEK && r.at <= t; }), n = wk.length, km = wk.reduce(function (s, r) { return s + r.km; }, 0), secs = wk.reduce(function (s, r) { return s + r.s; }, 0);
     var total = dist(km), last = runs[runs.length - 1], when = new Date(last.at), avg = n ? { label: 'Average pace', value: pace({ km: km, s: secs }) } : null, pred = Infinity;
     runs.forEach(function (r) { if (r.at > t - 8 * WEEK) pred = Math.min(pred, r.s * Math.pow(10 / r.km, 1.06)); });
     var blocks = [{ type: 'text', sizes: ['small', 'large'], text: total, style: 'display' },
       { type: 'text', sizes: ['small', 'large'], text: 'This week · ' + (n ? n + ' run' + (n === 1 ? '' : 's') : 'no runs'), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['small'], text: avg ? 'Average pace ' + avg.value : 'Last run · ' + when.toLocaleDateString([], { day: 'numeric', month: 'short' }), style: 'caption', tone: 'muted', align: 'bottom' },
       { type: 'metrics', sizes: ['medium'], items: [{ label: 'This week', value: total, icon: 'run', tone: 'accent' }, { label: 'Runs', value: String(n) }, avg || { label: 'Last run', value: when.toLocaleDateString([], { day: 'numeric', month: 'short' }) }] }];
     var more = (avg ? [avg] : []).concat(isFinite(pred) ? [{ label: 'Predicted 10k', value: hms(pred) }] : []);
     if (more.length) blocks.push({ type: 'metrics', sizes: ['large'], items: more });
@@ -274,9 +275,12 @@
     var mx = Math.max.apply(null, weeks) || 1;
     weeks.forEach(function (v, j) { var h = v ? Math.max(1, Math.round(v / mx * 28)) : 1, d = 'M' + j * 12 + ' 30v-' + h + 'h8v' + h + 'z'; if (j === 7 && v) now = d; else rest += d; });
     blocks.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 92 30', size: 'lg', label: 'Weekly distance, last 8 weeks', paths: [{ d: rest, fill: 'muted' }].concat(now ? [{ d: now, fill: 'accent' }] : []) });
-    var row = { label: 'Last run · ' + when.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), detail: dist(last.km) + ' in ' + hms(last.s), badge: pace(last) };
-    if (last.feel) row.icon = last.feel;
-    blocks.push({ type: 'list', sizes: ['large'], items: [row] }, log);
+    // The latest two runs close the large size, above the button at the bottom edge.
+    var rows = runs.slice(-2).reverse().map(function (r) {
+      var row = { label: new Date(r.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), detail: dist(r.km) + ' in ' + hms(r.s), badge: pace(r) };
+      if (r.feel) row.icon = r.feel; return row;
+    });
+    blocks.push({ type: 'text', sizes: ['large'], text: rows.length > 1 ? 'Latest runs' : 'Last run', style: 'caption', tone: 'muted', align: 'bottom' }, { type: 'list', sizes: ['large'], items: rows }, log);
     return blocks;
   }
   function publishWidget() {
