@@ -144,6 +144,10 @@
   .btn.menu { width: 100%; justify-content: flex-start; }
   .btn:active, .iconbtn:active, .quiet:active, .chip:active, .seg button:active { transform: scale(.97); }
   .btn:disabled { opacity: .5; pointer-events: none; }
+  /* Renewal reminders (shown in Jones only): what they do on the left, the button on the right */
+  .remind { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  .remind .label { grid-column: 1 / -1; margin: 0; }
+  .remind p { font-size: 13px; color: var(--muted); }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   select:not([multiple]):not([size]) { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
   /* iOS gives date and time fields a native width that ignores width: 100%, so they overflow narrow cells. Without the
@@ -221,6 +225,7 @@
     <button class="btn primary full" type="submit">Add subscription</button>
     <p class="error full" id="eAdd" role="alert"></p>
   </form>
+  <section class="card remind" id="remind" hidden><h2 class="label">Renewal reminders</h2><p id="remindText"></p><button type="button" class="btn" id="remindBtn">Turn on</button></section>
 </main>
 
 <dialog class="sheet" id="menu" aria-labelledby="menuTitle">
@@ -373,7 +378,100 @@
     }
     $('clearSample').hidden = !all.some(function (s) { return isSample(s.k); });
     $('clearAll').disabled = !all.length;
+    publishWidget(); syncReminders();
   }
+  // Home Screen widget (Jones): the yearly total the page leads with and the renewal that comes next; the large size
+  // lists the next renewals with their prices. "In 3 days" is counted again at each of the coming midnights, and the
+  // last of those names the date instead, so a widget that is not opened for a while never counts wrongly.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function at0(s) { return new Date(s + 'T00:00'); }
+  function dateWords(s) { return at0(s).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); }
+  // Everything with a renewal date on or after that day, soonest first (as in "Renewing soon", Cut ones included:
+  // they renew until they are cancelled).
+  function upcoming(dayIso) { return items().filter(function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s.renew || '') && s.renew >= dayIso; }).sort(function (a, b) { return a.renew < b.renew ? -1 : a.renew > b.renew ? 1 : a.name < b.name ? -1 : 1; }); }
+  function widgetBlocks(day, dated) {
+    var all = items();
+    if (!all.length) return [{ type: 'text', text: 'No subscriptions yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var yr = all.filter(function (s) { return s.verdict !== 'cut'; }).reduce(function (a, s) { return a + yearly(s); }, 0), up = upcoming(iso(day)), n = up[0];
+    var b = [{ type: 'text', sizes: ['small', 'large'], text: 'You pay every year', style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['small', 'large'], text: money(yr), style: 'display' },
+      { type: 'metrics', sizes: ['medium'], items: [{ label: 'Every year', value: money(yr), tone: 'accent' }, { label: 'A month', value: money(yr / 12) }] }];
+    if (!n) { b.push({ type: 'text', text: 'No renewal dates ahead', style: 'caption', tone: 'muted' }); return b; }
+    var days = Math.round((at0(n.renew) - day) / 864e5), rel = dated ? '' : days === 0 ? 'today' : 'in ' + days + ' day' + (days === 1 ? '' : 's'), line = clip(n.name, 40) + ' renews ' + (rel || dateWords(n.renew));
+    b.push({ type: 'text', sizes: ['small'], text: line, style: 'caption' }, { type: 'text', sizes: ['medium'], text: line + ' · ' + money(n.price), style: 'body' },
+      { type: 'list', sizes: ['large'], items: up.slice(0, 5).map(function (s, i) { return { label: clip(s.name, 40), detail: dateWords(s.renew) + (!i && rel ? ' · ' + rel : '') + (s.verdict === 'cut' ? ' · Cut' : ''), badge: clip(money(s.price), 24) }; }) });
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var day = new Date(); day.setHours(0, 0, 0, 0);
+      var spec = { version: 1, accent: '#C2255C', blocks: widgetBlocks(day) };
+      if (upcoming(iso(day)).length) {
+        // As many of the next six midnights as fit (the layout may be 8 KB at most).
+        for (var n = 6; n > 0; n--) {
+          spec.timeline = [];
+          for (var i = 1; i <= n; i++) { var d = new Date(day); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d, i === n) }); }
+          if (encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length <= 6000) break;
+        }
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // the page redraws often; publish only what changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
+  // Renewal reminders (Jones only, and only once switched on): a notification at 9 on the morning before each of the
+  // nearest renewals, as many as the 32 that can be scheduled. Each change and each opening of the page drops the ones
+  // that no longer apply and adds the missing ones.
+  var REMIND = 'subs:remind', MAX_REMIND = 32;
+  var notify = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = false, remindSig = '', remindN = 0;
+  function quiet() {}
+  function tell(name, arg) { try { return Promise.resolve(notify[name](arg)); } catch (e) { return Promise.reject(e); } }
+  function paintRemind() {
+    $('remindBtn').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindText').textContent = !remindOn ? 'Off. Turn on to get a notification the morning before a subscription renews.' : (remindN ? 'On for the next ' + remindN + (remindN === 1 ? ' renewal' : ' renewals') + ', the morning before each.' : 'On. Give a subscription a renewal date to be reminded of it.') + ' Reminders come from Jones on this device.';
+  }
+  function syncReminders(again) {
+    if (!notify || !remindOn) return;
+    var now = Date.now(), want = [], byId = {};
+    upcoming(iso(new Date())).forEach(function (s) {
+      var at = at0(s.renew); at.setDate(at.getDate() - 1); at.setHours(9, 0, 0, 0);
+      if (want.length >= MAX_REMIND || at.getTime() - now < 5000 || at.getTime() - now > 360 * 864e5) return;
+      var id = 'renew-' + s.k.slice(ITEM.length) + '-' + s.renew.replace(/-/g, '');
+      want.push(byId[id] = { id: id, title: clip(s.name, 40) + ' renews tomorrow · ' + money(s.price), body: dateWords(s.renew) + ', ' + money(s.price) + ' per ' + perWord(s) + (s.verdict === 'cut' ? '. You marked it Cut.' : '.'), at: at });
+    });
+    var sig = want.map(function (w) { return w.id + w.at.getTime() + w.title + w.body; }).join('|');
+    remindN = want.length; paintRemind();
+    if (sig === remindSig && !again) return; remindSig = sig;
+    tell('list').then(function (have) { return Array.isArray(have) ? have : []; }, function () { return []; }).then(function (have) {
+      var same = {}, stops = [], ok = 0, bad = 0;
+      have.forEach(function (h) {
+        if (!h || typeof h.id !== 'string' || h.id.indexOf('renew-') !== 0) return;
+        var w = byId[h.id], at = new Date(h.at).getTime();
+        if (w) { if (at === w.at.getTime() && h.title === w.title && (h.body == null || h.body === w.body)) same[h.id] = 1; }
+        // Not wanted any more (removed, or the date changed): cancel what is still ahead, and leave a delivered one on the screen.
+        else if (at > Date.now()) stops.push(tell('cancel', h.id).then(quiet, quiet));
+      });
+      return Promise.all(stops).then(function () {
+        return Promise.all(want.map(function (w) {
+          if (same[w.id]) return 0;
+          return tell('schedule', { id: w.id, title: w.title, body: w.body, at: w.at.toISOString() }).then(function () { ok++; }, function () { bad++; });
+        }));
+      }).then(function () { if (bad && !ok && remindOn) toast('Reminders couldn’t be set. Check that notifications are allowed.'); });
+    }).then(quiet, quiet);
+  }
+  function allowed(p) { return p === true || p === 'granted' || !!(p && (p.granted === true || p.status === 'granted')); }
+  $('remindBtn').addEventListener('click', function () {
+    if (!notify) return;
+    if (remindOn) { remindOn = false; remindSig = ''; write(REMIND, false); tell('cancelAll').then(quiet, quiet); paintRemind(); return; }
+    tell('permission').then(allowed, function () { return false; }).then(function (ok) {
+      if (!ok) { toast('Reminders stay off: notifications aren’t allowed for this page.'); return; }
+      remindOn = true; write(REMIND, true); syncReminders(true);
+    });
+  });
+  if (notify) { remindOn = read(REMIND, false) === true; $('remind').hidden = false; paintRemind(); }
   // Add form: errors are written under the field and what was typed stays.
   function fieldError(input, errEl, msg) { errEl.textContent = msg; if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
   ['aName', 'aPrice'].forEach(function (id) { $(id).addEventListener('input', function () { fieldError(this, $(id === 'aName' ? 'eName' : 'ePrice'), ''); $('eAdd').textContent = ''; }); });
@@ -414,6 +512,8 @@
   });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf('subs:') === 0) { cur = read(CUR, cur) || cur; render(); } });
   render();
+  // Back on screen, perhaps on another day: bring the widget and the reminders up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { publishWidget(); syncReminders(); } });
 })();
 </script>
 </body>

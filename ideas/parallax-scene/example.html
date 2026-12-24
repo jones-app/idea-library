@@ -128,13 +128,57 @@
   function unavailable() { tiltOn = false; btn.textContent = 'Enable tilt'; hint.textContent = 'Tilt isn’t available here — drag across the card instead'; }
   function start() {
     addEventListener('deviceorientation', orient); tiltOn = true; takeOver(); btn.textContent = 'Recentre'; setHint();
-    clearTimeout(check); check = setTimeout(function () { if (!heard) { removeEventListener('deviceorientation', orient); unavailable(); } }, 1500);
+    clearTimeout(check); check = setTimeout(function () { if (!heard) { removeEventListener('deviceorientation', orient); nativeTilt(); } }, 1500);
   }
-  if (!window.DeviceOrientationEvent) btn.hidden = true;
+  // Where the browser gives no tilt events (missing, refused, or silent), Jones's native accelerometer
+  // stands in: its gravity reading becomes the same beta and gamma and goes through orient().
+  var native = false, natStop = null, natRun = 0, grav = null;
+  function hasAccel() {
+    try {
+      if (!window.jones || !window.jones.sensors) return Promise.resolve(false);
+      return Promise.resolve(window.jones.sensors.available()).then(function (k) { return !!k && typeof k.indexOf === 'function' && k.indexOf('accelerometer') >= 0; }, function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  // A reading is taken as { x, y, z } (also under values or data, or as an array), in g or m/s²: only its
+  // direction is used. Whether it points with gravity (iOS) or against it (Android, the web) does not matter:
+  // that turns beta by half a circle, which drops out against the recentred pose once beta is kept continuous.
+  function onAccel(r) {
+    var v = r && (r.values || r.data || r.acceleration || r); if (!v) return;
+    if (v.length) v = { x: v[0], y: v[1], z: v[2] };
+    var x = +v.x, y = +v.y, z = +v.z, b;
+    if (!(Math.abs(x) + Math.abs(y) + Math.abs(z) > 0)) return;
+    grav = grav ? { x: grav.x + (x - grav.x) * .4, y: grav.y + (y - grav.y) * .4, z: grav.z + (z - grav.z) * .4, b: grav.b } : { x: x, y: y, z: z };
+    x = grav.x; y = grav.y; z = grav.z;
+    b = Math.atan2(y, (z < 0 ? -1 : 1) * Math.sqrt(x * x + z * z)) * 57.29578;
+    if (grav.b != null) b += Math.round((grav.b - b) / 360) * 360;
+    grav.b = b;
+    orient({ beta: b, gamma: x || z ? Math.atan(-x / z) * 57.29578 : 0 });
+  }
+  function nativeOff() { natRun++; if (natStop) { var stop = natStop; natStop = null; try { stop(); } catch (e) {} } }
+  function nativeFailed() { nativeOff(); native = false; unavailable(); }
+  function nativeOn() {
+    if (!native || natStop || document.hidden) return;
+    var run = ++natRun, r; grav = null;
+    try {
+      r = window.jones.sensors.subscribe('accelerometer', function (v) { if (run === natRun) onAccel(v); }, { intervalMs: 50, onError: function () { if (run === natRun) nativeFailed(); } });
+    } catch (e) { return nativeFailed(); }
+    Promise.resolve(r).then(function (stop) { if (typeof stop !== 'function') return; if (run === natRun) natStop = stop; else try { stop(); } catch (e) {} }, function () { if (run === natRun) nativeFailed(); });
+  }
+  // Tried when the web events fail; without an accelerometer in Jones it ends as before.
+  function nativeTilt() {
+    hasAccel().then(function (yes) {
+      if (!yes) return unavailable();
+      native = tiltOn = true; takeOver(); btn.textContent = 'Recentre'; setHint(); nativeOn();
+    });
+  }
+  // The stream stops while the page is hidden and picks up again when it is back.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) nativeOff(); else nativeOn(); });
+  if (!window.DeviceOrientationEvent) { btn.hidden = true; hasAccel().then(function (yes) { if (yes) { btn.hidden = false; if (!tiltOn) setHint(); } }); }
   btn.addEventListener('click', function () {
     base = null;
     if (tiltOn) return; // Recentre: the next reading becomes level.
-    if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') start(); else unavailable(); }, unavailable);
+    if (!window.DeviceOrientationEvent) nativeTilt();
+    else if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') start(); else nativeTilt(); }, nativeTilt);
     else start();
   });
 

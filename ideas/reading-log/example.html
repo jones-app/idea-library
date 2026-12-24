@@ -347,8 +347,59 @@
     if (!cur.length) cb.innerHTML = '<p class="empty">Nothing on the go — start a book below.</p>';
     heat();
     $('removeSamples').hidden = !sampleKeys().length;
+    publishWidget();
   }
-  function pagesPerDay(id) { var tot = 0, days = 0; for (var i = 0; i < 14; i++) { var d = new Date(); d.setDate(d.getDate() - i); var v = read(DAY + iso(d), {}) || {}; if (v[id]) { tot += v[id]; days++; } } return days ? tot / 14 : 0; }
+  function pagesPerDay(id, on) { var tot = 0, days = 0; for (var i = 0; i < 14; i++) { var d = on ? new Date(on) : new Date(); d.setDate(d.getDate() - i); var v = read(DAY + iso(d), {}) || {}; if (v[id]) { tot += v[id]; days++; } } return days ? tot / 14 : 0; }
+
+  // Home Screen widget (Jones): books finished this year against the goal, the book being read and how far in, and
+  // pages a day over the last two weeks; at the large size the latest finished books. `t` is the day it is read on.
+  var widgetSent = '';
+  function cut(text, max) { text = String(text || ''); return text.length > max ? text.slice(0, max - 1).trim() + '…' : text; }
+  // The book the widget shows and "Log pages" opens: the one pages were last logged for, else the one started last.
+  function leadBook(cur) {
+    var days = keys(DAY).sort().reverse();
+    for (var i = 0; i < days.length; i++) {
+      var v = read(days[i], null), hit = v && typeof v === 'object' ? cur.filter(function (b) { return +v[b.id] > 0; }) : [];
+      if (hit.length) return hit.sort(function (a, b) { return (b.started || 0) - (a.started || 0); })[0];
+    }
+    return cur.slice().sort(function (a, b) { return (b.started || 0) - (a.started || 0); })[0] || null;
+  }
+  function widgetBlocks(t) {
+    var all = books(), y = t.getFullYear(), done = all.filter(function (b) { return b.finished && new Date(b.finished).getFullYear() === y; }).sort(function (a, b) { return b.finished - a.finished; });
+    var cur = all.filter(function (b) { return !b.finished; }), b = leadBook(cur), n = done.length, tot = 0, i;
+    var act = { type: 'actions', sizes: ['medium', 'large'], items: [b ? { id: 'log-pages', label: 'Log pages', icon: 'plus', op: 'open', style: 'primary' } : { id: 'start-book', label: 'Start a book', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!all.length) return [{ type: 'text', text: 'No books yet', style: 'title' }, { type: 'text', text: 'Open to start your first book', style: 'caption', tone: 'muted' }, act];
+    for (i = 0; i < 14; i++) { var d = new Date(t); d.setDate(d.getDate() - i); var v = read(DAY + iso(d), {}) || {}; Object.keys(v).forEach(function (k) { tot += +v[k] || 0; }); }
+    var top = [{ label: 'Books in ' + y, value: n + ' of ' + goal, icon: 'book', tone: 'accent' }];
+    if (tot) top.push({ label: 'Pages a day', value: String(Math.max(1, Math.round(tot / 14))) });
+    var blocks = [{ type: 'text', sizes: ['small', 'large'], text: n + ' of ' + goal, style: 'display' },
+      { type: 'progress', sizes: ['small', 'large'], value: Math.min(n, goal), max: goal, style: 'bar', label: 'Books in ' + y },
+      { type: 'metrics', sizes: ['medium'], items: top }];
+    if (b) {
+      var pct = Math.round(b.read / b.pages * 100) + '%', pace = pagesPerDay(b.id, t);
+      blocks.push({ type: 'progress', sizes: ['medium', 'large'], value: b.read, max: b.pages, style: 'bar', label: cut(b.title, 41) + ' · ' + pct });
+      blocks.push({ type: 'text', sizes: ['large'], text: 'Page ' + b.read + ' of ' + b.pages + (pace ? ' · about ' + Math.ceil((b.pages - b.read) / pace) + ' days to go at your pace' : ''), style: 'caption', tone: 'muted' });
+    } else blocks.push({ type: 'text', sizes: ['medium', 'large'], text: 'Nothing on the go', style: 'caption', tone: 'muted' });
+    if (n) blocks.push({ type: 'list', sizes: ['large'], items: done.slice(0, 4).map(function (x) { var row = { label: cut(x.title, 48) }; if (x.author) row.detail = cut(x.author, 48); if (x.rating) row.badge = '★'.repeat(Math.min(5, x.rating)); return row; }) });
+    blocks.push(act);
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), spec = { version: 1, accent: '#9C4221', blocks: widgetBlocks(t) }, shown = JSON.stringify(spec.blocks), steps = [];
+      // The pace looks back two weeks from today, and the count starts again in a new year: the next three midnights.
+      for (var i = 1; i <= 3; i++) {
+        var at = new Date(t); at.setDate(at.getDate() + i); at.setHours(0, 0, 0, 0);
+        var blocks = widgetBlocks(at), next = JSON.stringify(blocks);
+        if (next !== shown) steps.push({ at: at.toISOString(), blocks: blocks }); shown = next;
+      }
+      if (steps.length) spec.timeline = steps;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
 
   // Pages per day: the last 12 weeks as squares; a tap or hover names the day.
   var heatVals = [];
@@ -517,6 +568,18 @@
     toast('Deleted “' + b.title + '”', function () { var s = {}; s[k] = was; restore(s); render(); });
   });
   render();
+  // The widget's button opens the page on the pages field of the book it shows, or on the title of a new one.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || (ev.actionId !== 'log-pages' && ev.actionId !== 'start-book')) return;
+        var cur = books().filter(function (b) { return !b.finished; }), b = leadBook(cur), field = b && $('current').querySelectorAll('.book')[cur.indexOf(b)];
+        field = field ? field.querySelector('input') : $('bT');
+        field.scrollIntoView({ block: 'center' }); field.focus({ preventScroll: true });
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

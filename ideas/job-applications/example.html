@@ -57,7 +57,7 @@
   .btn.menu { width: 100%; justify-content: flex-start; text-align: left; }
   .btn.grow { flex: 1; }
   /* Inside a card or sheet a secondary button takes the ground's fill, as fields do. */
-  .job .btn, .sheet .btn:not(.primary):not(.quiet) { background: var(--bg); }
+  .job .btn, .remind .btn, .sheet .btn:not(.primary):not(.quiet) { background: var(--bg); }
 
   /* Summary */
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -118,6 +118,11 @@
   .job select.stage:not([multiple]):not([size]) { flex: 0 1 auto; width: auto; padding-left: 32px; cursor: pointer;
     background-image: radial-gradient(circle, var(--sc) 0 5px, transparent 5.5px), linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px));
     background-position: 11px 50%, calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 12px 12px, 6px 6px, 6px 6px; }
+
+  /* Follow-up reminders (shown in Jones only): what they do on the left, the button on the right */
+  .remind { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .remind div { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .remind .btn { flex: none; }
 
   /* Empty states */
   .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 16px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; overflow-wrap: anywhere; }
@@ -203,6 +208,7 @@
 
   <div id="lists"></div>
   <p class="hint" id="sampleNote" hidden>Sample entries show how it works. Remove them from the ⋯ menu at the top.</p>
+  <section class="remind" id="remind" aria-labelledby="remindTitle" hidden><div><h2 class="label" id="remindTitle">Follow-up reminders</h2><p class="hint" id="remindText"></p></div><button type="button" class="btn" id="remindBtn">Turn on</button></section>
 </main>
 
 <dialog class="sheet top" id="edit" aria-labelledby="formTitle">
@@ -427,6 +433,7 @@
     });
     var samples = all().some(function (j) { return j.sample; });
     $('clearSamples').hidden = !samples; $('sampleNote').hidden = !samples; $('csv').disabled = !all().length;
+    publishWidget(); syncReminders();
   }
 
   // --- form -----------------------------------------------------------
@@ -513,6 +520,111 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     closeDlg($('menu')); toast(rows.length === 2 ? 'Exported 1 application' : 'Exported ' + (rows.length - 1) + ' applications');
   };
+
+  // --- Home Screen widget (Jones) --------------------------------------
+  // The follow-up that is due next, with how far off or overdue it is, and how many applications sit at the live
+  // stages; the large size lists the follow-ups after it. "In 2 days" is counted again at each of the coming
+  // midnights, so the widget stays right while the page is closed.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  // Every dated next step, soonest first. Rejected applications are left out, as they are from "Follow-ups due".
+  function followUps() { return all().filter(function (j) { return isDate(j.nextDate) && j.stage !== 'Rejected'; }).sort(function (a, b) { return a.nextDate < b.nextDate ? -1 : a.nextDate > b.nextDate ? 1 : a.company < b.company ? -1 : 1; }); }
+  function widgetBlocks(today) {
+    var a = all();
+    if (!a.length) return [{ type: 'text', text: 'No applications yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var tiles = { type: 'metrics', sizes: ['medium', 'large'], items: ['Applied', 'Interviewing', 'Offer'].map(function (s) { return { label: s, value: String(a.filter(function (j) { return j.stage === s; }).length) }; }) };
+    var ups = followUps(), f = ups[0], b;
+    if (!f) {
+      var live = a.filter(function (j) { return !closed(j); });
+      b = [{ type: 'text', text: 'No follow-ups planned', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: live.length + ' in progress', style: 'caption', tone: 'muted' }, tiles];
+      if (live.length) b.push({ type: 'list', sizes: ['large'], items: live.sort(order).slice(0, 5).map(function (j) { return { label: clip(j.company, 40), detail: clip(j.role || 'Role not set', 40), badge: j.stage }; }) });
+      return b;
+    }
+    var n = days(today, f.nextDate), step = f.next || 'Next step', due = ups.filter(function (j) { return j.nextDate <= today; }).length, more = due > 1 ? '+' + (due - 1) + ' more due' : '';
+    var when = n < -1 ? -n + ' days overdue' : n === -1 ? '1 day overdue' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days', tone = n < 0 ? 'danger' : n === 0 ? 'accent' : 'primary';
+    b = [{ type: 'text', sizes: ['small', 'large'], text: when, style: 'hero', tone: tone },
+      { type: 'text', sizes: ['small'], text: clip(f.company, 40), style: 'body' },
+      { type: 'text', sizes: ['small'], text: more || clip(step, 60), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['medium'], text: when + ' · ' + clip(f.company, 36), style: 'title', tone: tone },
+      { type: 'text', sizes: ['medium'], text: clip(f.stage + ' · ' + step, 64) + (more ? ' · ' + more : ''), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['large'], text: clip(clip(f.company, 40) + ' · ' + f.stage + ' · ' + step, 80), style: 'body' }, tiles];
+    if (ups.length > 1) b.push({ type: 'text', sizes: ['large'], text: 'After that', style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: ups.slice(1, 5).map(function (j) {
+      var d = days(today, j.nextDate);
+      return { label: clip(j.company, 40), detail: clip(j.stage + ' · ' + (j.next || 'Next step'), 40), badge: d < 0 ? 'Overdue' : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : dFmt.format(parse(j.nextDate)) };
+    }) });
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#4B4FD6', blocks: widgetBlocks(todayIso()) };
+      if (followUps().length) {
+        // As many of the next five midnights as fit (the layout may be 8 KB at most).
+        for (var n = 5; n > 0; n--) {
+          spec.timeline = [];
+          for (var i = 1; i <= n; i++) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(iso(d)) }); }
+          if (encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length <= 6000) break;
+        }
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // the list is drawn often; publish only what changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
+  // --- Follow-up reminders (Jones only, and only once switched on) ------
+  // A notification at 9 on the morning of each of the nearest follow-up dates, as many as the 32 that can be
+  // scheduled. Each change and each opening of the page drops the ones that no longer apply (step done, date moved,
+  // application deleted or rejected) and adds the missing ones.
+  var REMIND = 'jobs:remind', MAX_REMIND = 32;
+  var notify = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = false, remindSig = '', remindN = 0;
+  function quiet() {}
+  function tell(name, arg) { try { return Promise.resolve(notify[name](arg)); } catch (e) { return Promise.reject(e); } }
+  function paintRemind() {
+    $('remindBtn').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindText').textContent = !remindOn ? 'Off. Turn on to get a notification on the morning a follow-up is due.' : (remindN ? 'On for the next ' + remindN + (remindN === 1 ? ' follow-up' : ' follow-ups') + ', at 9:00 on the day.' : 'On. Give an application a next step with a date to be reminded of it.') + ' Reminders come from Jones on this device.';
+  }
+  function syncReminders(again) {
+    if (!notify || !remindOn) return;
+    var now = Date.now(), want = [], byId = {};
+    followUps().forEach(function (j) {
+      var at = parse(j.nextDate); at.setHours(9, 0, 0, 0);
+      if (want.length >= MAX_REMIND || !/^[\w-]{1,40}$/.test(j.id) || !(at.getTime() - now >= 5000) || at.getTime() - now > 360 * 864e5) return;
+      var id = 'follow-' + j.id + '-' + j.nextDate.replace(/-/g, '');
+      want.push(byId[id] = { id: id, title: clip(clip(j.company, 36) + ' · ' + (j.next || 'follow-up due today'), 80), body: clip('Due today · ' + j.stage + (j.role ? ' · ' + j.role : ''), 200), at: at });
+    });
+    var sig = want.map(function (w) { return w.id + w.at.getTime() + w.title + w.body; }).join('|');
+    remindN = want.length; paintRemind();
+    if (sig === remindSig && !again) return; remindSig = sig;
+    tell('list').then(function (have) { return Array.isArray(have) ? have : []; }, function () { return []; }).then(function (have) {
+      var same = {}, stops = [], ok = 0, bad = 0;
+      have.forEach(function (h) {
+        if (!h || typeof h.id !== 'string' || h.id.indexOf('follow-') !== 0) return;
+        var w = byId[h.id], at = new Date(h.at).getTime();
+        if (w) { if (at === w.at.getTime() && h.title === w.title && (h.body == null || h.body === w.body)) same[h.id] = 1; }
+        // Not wanted any more: cancel what is still ahead, and leave a delivered one on the screen.
+        else if (at > Date.now()) stops.push(tell('cancel', h.id).then(quiet, quiet));
+      });
+      return Promise.all(stops).then(function () {
+        return Promise.all(want.map(function (w) {
+          if (same[w.id]) return 0;
+          return tell('schedule', { id: w.id, title: w.title, body: w.body, at: w.at.toISOString() }).then(function () { ok++; }, function () { bad++; });
+        }));
+      }).then(function () { if (bad && !ok && remindOn) toast('Reminders couldn’t be set. Check that notifications are allowed.'); });
+    }).then(quiet, quiet);
+  }
+  function allowed(p) { return p === true || p === 'granted' || !!(p && (p.granted === true || p.status === 'granted')); }
+  $('remindBtn').onclick = function () {
+    if (!notify) return;
+    if (remindOn) { remindOn = false; remindSig = ''; write(REMIND, false); tell('cancelAll').then(quiet, quiet); paintRemind(); return; }
+    tell('permission').then(allowed, function () { return false; }).then(function (ok) {
+      if (!ok) { toast('Reminders stay off: notifications aren’t allowed for this page.'); return; }
+      remindOn = true; write(REMIND, true); syncReminders(true);
+    });
+  };
+  if (notify) { remindOn = read(REMIND, false) === true; $('remind').hidden = false; paintRemind(); }
+  // Back on screen, perhaps on another day: bring the widget and the reminders up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { publishWidget(); syncReminders(); } });
 
   load(); seed(); render();
   if (filter !== 'All') try { var cs = $('chips'), cb = chipEls[filter].b; cs.scrollLeft = Math.max(0, cb.offsetLeft - cs.offsetLeft - 16); } catch (e) {}

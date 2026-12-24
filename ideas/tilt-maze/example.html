@@ -222,12 +222,63 @@
     if (ang === 90) { x = gy; y = -gx; } else if (ang === -90 || ang === 270) { x = -gy; y = gx; } else if (ang === 180) { x = -gx; y = -gy; }
     tilt.x = Math.max(-1, Math.min(1, x)); tilt.y = Math.max(-1, Math.min(1, y));
   }
+  // Where the browser gives no tilt events (missing, refused, or silent), Jones's native accelerometer
+  // stands in. Its gravity reading becomes the same beta and gamma, so recentre and rotation work alike.
+  // The stream only runs while the marble can roll: play() starts it, any overlay or a hidden page stops it.
+  var heard = false, native = false, natStop = null, natRun = 0, grav = null;
+  function onWebOrient(e) {
+    if (!heard && e.beta != null && e.gamma != null) { heard = true; if (native) { native = false; nativeOff(); } }
+    onOrient(e);
+  }
+  function hasAccel() {
+    try {
+      if (!window.jones || !window.jones.sensors) return Promise.resolve(false);
+      return Promise.resolve(window.jones.sensors.available()).then(function (k) { return !!k && typeof k.indexOf === 'function' && k.indexOf('accelerometer') >= 0; }, function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  // A reading is taken as { x, y, z } (also under values or data, or as an array), in g or m/s²: only its
+  // direction is used. Whether it points with gravity (iOS) or against it (Android, the web) does not matter:
+  // that turns beta by half a circle, which drops out against the recentred pose once beta is kept continuous.
+  function onAccel(r) {
+    var v = r && (r.values || r.data || r.acceleration || r); if (!v) return;
+    if (v.length) v = { x: v[0], y: v[1], z: v[2] };
+    var x = +v.x, y = +v.y, z = +v.z, b;
+    if (!(Math.abs(x) + Math.abs(y) + Math.abs(z) > 0)) return;
+    grav = grav ? { x: grav.x + (x - grav.x) * .4, y: grav.y + (y - grav.y) * .4, z: grav.z + (z - grav.z) * .4, b: grav.b } : { x: x, y: y, z: z };
+    x = grav.x; y = grav.y; z = grav.z;
+    b = Math.atan2(y, (z < 0 ? -1 : 1) * Math.sqrt(x * x + z * z)) * 57.29578;
+    if (grav.b != null) b += Math.round((grav.b - b) / 360) * 360;
+    grav.b = b;
+    onOrient({ beta: b, gamma: x || z ? Math.atan(-x / z) * 57.29578 : 0 });
+  }
+  function nativeOff() { natRun++; if (natStop) { var stop = natStop; natStop = null; try { stop(); } catch (e) {} } }
+  function nativeFailed() {
+    nativeOff(); native = false; if (heard) return;
+    useTilt = false; tilt.x = tilt.y = 0;
+    $('help').textContent = 'Tilt isn’t available here – drag on the board or use arrow keys'; $('calib').hidden = true;
+  }
+  function nativeOn() {
+    if (!native || natStop || !running || document.hidden) return;
+    var run = ++natRun, r; grav = null;
+    try {
+      r = window.jones.sensors.subscribe('accelerometer', function (v) { if (run === natRun) onAccel(v); }, { intervalMs: 50, onError: function () { if (run === natRun) nativeFailed(); } });
+    } catch (e) { return nativeFailed(); }
+    Promise.resolve(r).then(function (stop) { if (typeof stop !== 'function') return; if (run === natRun) natStop = stop; else try { stop(); } catch (e) {} }, function () { if (run === natRun) nativeFailed(); });
+  }
+  function nativeTilt() {
+    return hasAccel().then(function (yes) { if (yes && !heard) { native = useTilt = true; nativeOn(); } return yes; });
+  }
   function enableTilt() {
     base = null;
-    if (!window.DeviceOrientationEvent) return Promise.resolve(false);
+    if (!window.DeviceOrientationEvent) return nativeTilt();
     var req = DeviceOrientationEvent.requestPermission;
     var p = typeof req === 'function' ? req.call(DeviceOrientationEvent).then(function (s) { return s === 'granted'; }, function () { return false; }) : Promise.resolve(true);
-    return p.then(function (ok) { if (ok) { addEventListener('deviceorientation', onOrient); useTilt = true; } return ok; });
+    return p.then(function (ok) {
+      if (!ok) return nativeTilt();
+      addEventListener('deviceorientation', onWebOrient); useTilt = true;
+      setTimeout(function () { if (!heard) nativeTilt(); }, 1500);
+      return ok;
+    });
   }
   var canvas = document.getElementById('c'), stage = document.getElementById('stage');
   canvas.addEventListener('pointerdown', function (e) { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY }; });
@@ -311,7 +362,7 @@
       $('hud').inert = $('stage').inert = false;
       return;
     }
-    mode = state;
+    mode = state; nativeOff();
     ['go', 'noTilt', 'next', 'again', 'resume', 'restart', 'pick'].forEach(function (id) { $(id).hidden = STATES[state].indexOf(id) < 0; });
     $('winTime').hidden = state !== 'win';
     $('ovHint').hidden = state !== 'start';
@@ -332,6 +383,7 @@
     show(null); running = true; paused = false; last = performance.now();
     // A short beat before the marble rolls; the clock only starts once you move it.
     readyUntil = last + (reduced ? 400 : READY_MS);
+    nativeOn();
   }
   function win() {
     var p = progress(), n = level.n, best = p.best[n], t = elapsed;
@@ -394,7 +446,7 @@
     if (running) { running = false; paused = true; show('pause'); }
   }
   $('pause').addEventListener('click', togglePause);
-  document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && running) togglePause(); if (document.hidden) nativeOff(); });
 
   // ---------- Drawing ----------
   var ctx = canvas.getContext('2d'), board = document.createElement('canvas'), bctx = board.getContext('2d');

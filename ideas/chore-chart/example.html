@@ -172,6 +172,62 @@
       t.append(tr);
     });
     $('sample').hidden = !sampleLeft();
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): today's chores with whose turn each is, to tick off on the large size; how many are
+  // left on the small one; and everyone's stars on the medium one. Rows carry their day in the id, so a tick made on
+  // the widget lands on the day it was made. The next three midnights are sent along, each with its own day's chores.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  // The week a day belongs to: its Monday, which day of the week it is, and whose turn each chore is that week.
+  function weekOf(day) {
+    var m = new Date(day.getFullYear(), day.getMonth(), day.getDate()), d = (m.getDay() + 6) % 7; m.setDate(m.getDate() - d);
+    var w = Math.floor((m - new Date(2026, 0, 5)) / 6048e5);
+    return { key: WEEK + iso(m), d: d, owner: function (ci) { return ((ci + w) % KIDS.length + KIDS.length) % KIDS.length; } };
+  }
+  function widgetBlocks(day, t, stars) {
+    var w = weekOf(day), dk = iso(day).replace(/-/g, ''), open = [], ticked = [], rest = [];
+    CHORES.forEach(function (c, ci) {
+      var id = ci + '-' + w.d, kid = KIDS[t[id] != null && KIDS[t[id]] ? t[id] : w.owner(ci)], row = { id: id + ':' + dk, label: clip(c.e + ' ' + c.n + ' · ' + kid.a + ' ' + kid.n, 48), checked: t[id] != null && !!KIDS[t[id]] };
+      if (c.days.indexOf(w.d) < 0) rest.push({ label: clip(c.e + ' ' + c.n, 48), detail: clip(kid.a + ' ' + kid.n, 48), badge: clip(c.days.map(function (d) { return DAYS[d]; }).join(' '), 24) });
+      else (row.checked ? ticked : open).push(row);
+    });
+    var n = open.length, all = n + ticked.length, blocks = [];
+    if (!all) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: 'No chores today', style: 'title' });
+    else if (!n) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: 'All done today', style: 'title', tone: 'success' }, { type: 'text', sizes: ['small'], text: all + (all === 1 ? ' chore' : ' chores') + ' ticked off', style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: ['small'], text: String(n), style: 'display' }, { type: 'text', sizes: ['small'], text: (n === 1 ? 'chore' : 'chores') + ' left today', style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['medium'], text: n + (n === 1 ? ' chore' : ' chores') + ' left today', style: 'title' });
+    blocks.push({ type: 'metrics', sizes: ['medium'], items: KIDS.map(function (k, i) { return { label: clip(k.n, 32), value: stars[i] + ' ⭐', icon: k.a }; }) });
+    // The large size has the rows and so no count or stars: a tick on the widget would leave them out of date.
+    blocks.push({ type: 'text', sizes: ['large'], text: all ? 'Today’s chores' : 'No chores today', style: 'title' });
+    if (all) blocks.push({ type: 'checklist', sizes: ['large'], items: open.concat(ticked).slice(0, 6) });
+    if (rest.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Other days this week', style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: rest.slice(0, all > 3 ? 2 : 3) });
+    return blocks;
+  }
+  function publishWidget(again) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var day = new Date(); day.setHours(0, 0, 0, 0);
+      var e = earned(), stars = KIDS.map(function (k, i) { return e[i] - (spent[i] || 0); }), key = weekOf(day).key;
+      var spec = { version: 1, accent: '#1971C2', blocks: widgetBlocks(day, key === wkKey ? ticks : read(key, {}) || {}, stars), timeline: [] };
+      // A new day starts with its own chores, none ticked; on a Monday the turns move on too.
+      for (var i = 1; i <= 3; i++) { var d = new Date(day); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d, {}, stars) }); }
+      var json = JSON.stringify(spec); if (json === lastWidget && !again) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // A tick or untick on the widget sets that chore's box for the day it was made on, as a tap on the chart does.
+  function widgetAction(ev) {
+    try {
+      var m = ev && ev.op === 'toggle' ? /^(\d+)-(\d):(\d{4})(\d\d)(\d\d)$/.exec(String(ev.actionId)) : null, ci = m ? +m[1] : -1, c = CHORES[ci];
+      if (!c) return;
+      var day = new Date(+m[3], +m[4] - 1, +m[5]), w = weekOf(day), id = ci + '-' + m[2];
+      if (isNaN(day.getTime()) || day > new Date() || w.d !== +m[2] || c.days.indexOf(w.d) < 0) return;
+      var t = w.key === wkKey ? ticks : read(w.key, {}) || {}, on = t[id] != null;
+      if (ev.value === false ? !on : on) { publishWidget(true); return; }
+      if (on) delete t[id]; else { t[id] = w.owner(ci); if (w.key === wkKey) popId = id; toast('⭐ +1 for ' + KIDS[t[id]].n); }
+      write(w.key, t); render();
+    } catch (e) {}
   }
   // Removes the sample ticks that are still as they were put in; Undo puts them back.
   $('unsample').addEventListener('click', function () {
@@ -186,6 +242,10 @@
   // First visit: a few ticks so the stars and chart show how it works.
   if (!Object.keys(ticks).length && !Object.keys(localStorage).some(function (k) { return k.indexOf(WEEK) === 0; })) { var ids = {}; for (var d = 0; d < todayIdx; d++) { ticks['0-' + d] = ids['0-' + d] = owner(0); ticks['1-' + d] = ids['1-' + d] = owner(1); } write(wkKey, ticks); if (todayIdx > 0) write(SAMPLE, { week: wkKey, ids: ids }); }
   addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('chores:') !== 0) return; if (e.key === PEOPLE && editing >= 0) return; loadPeople(); ticks = read(wkKey, {}) || {}; spent = read(SPENT, {}) || {}; render(); });
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   render();
   var sc = document.querySelector('.scroll'), cellW = 56; sc.scrollLeft = Math.max(0, todayIdx - 3) * cellW;
 })();

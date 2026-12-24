@@ -7,6 +7,7 @@
 <meta name="jones:icon" content="💊">
 <meta name="jones:category" content="home">
 <title>Medication Checklist</title>
+<script type="application/jones-widget+json">{"version":1,"accent":"#1A6FC0","blocks":[{"type":"text","text":"Medication","style":"title"},{"type":"text","text":"Open to see today’s doses","style":"caption","tone":"muted"}]}</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -149,7 +150,7 @@
 <body>
 <main>
   <header><h1>💊 Today’s medication</h1><span class="date" id="date"></span></header>
-  <p class="note">This page can’t remind you while it’s closed — keep your phone’s own alarms for anything important.</p>
+  <p class="note" id="note">This page can’t remind you while it’s closed — keep your phone’s own alarms for anything important.</p>
   <section class="ring" id="ring"></section>
   <div id="slots"></div>
   <section class="card"><h2 class="label"><span>Last 14 days</span><button type="button" class="btn quiet" id="export">Copy for doctor</button></h2><div class="histScroll"><table class="hist" id="hist"></table></div><p class="legend" id="legend"><span><i class="mark ok"></i>Taken</span><span><i class="mark miss"></i>Missed</span><span><i class="mark"></i>Not yet today</span></p><p class="empty" id="histEmpty" hidden>The history fills in here once there is a medicine to tick off.</p></section>
@@ -163,6 +164,7 @@
       <button class="btn primary wide full" type="submit">Add medicine</button>
     </form>
   </section>
+  <section class="card" id="remind" hidden><h2 class="label"><span>Dose reminders</span><button type="button" class="btn quiet" id="remindBtn">Turn on</button></h2><p class="date" id="remindText"></p></section>
   <p class="samples" id="samples" hidden><span>Medicines marked “example” came with the page to show how it works.</span><button type="button" class="btn quiet" id="samplesBtn" aria-haspopup="dialog">Remove the examples</button></p>
 </main>
 
@@ -245,7 +247,116 @@
     var ex = meds.filter(function (m) { return SAMPLE[m.id]; }); $('samples').hidden = !ex.length;
     $('samplesBtn').textContent = ex.length > 1 ? 'Remove the examples' : 'Remove the example';
     if (held && document.activeElement === document.body) focusKey(held);
+    publishWidget(); syncReminders();
   }
+
+  // Home Screen widget (Jones): the next dose with a live "in 2 hr", how many are taken today, and on the large size
+  // today's doses to tick off. Rows carry their day in the id, so a tick made on the widget lands on the day it was made.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function doseAt(day, m) { var d = new Date(day), p = (m.time || '00:00').split(':'); d.setHours(+p[0] || 0, +p[1] || 0, 0, 0); return d; }
+  function byTime(a, b) { return mins(a.time) - mins(b.time); }
+  function widgetBlocks(day, ticks) {
+    if (!meds.length) return [{ type: 'text', text: 'No medicines yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var all = meds.slice().sort(byTime), open = all.filter(function (m) { return !ticks[m.id]; }), taken = all.filter(function (m) { return ticks[m.id]; }), dk = iso(day).replace(/-/g, '');
+    var blocks = [
+      open.length ? { type: 'timer', sizes: ['small', 'medium'], target: doseAt(day, open[0]).toISOString(), mode: 'relative', size: 'lg', label: clip(open[0].name, 40) + ' · ' + open[0].time }
+        : { type: 'text', sizes: ['small', 'medium'], text: 'All taken', style: 'title', tone: 'success' },
+      { type: 'progress', sizes: ['small', 'medium'], value: taken.length, max: all.length, label: taken.length + ' of ' + all.length + ' taken today' },
+      // The large size is only the checklist: a count or a next dose beside it would be out of date after a tick there.
+      { type: 'text', sizes: ['large'], text: 'Today’s doses', style: 'title' },
+      { type: 'checklist', sizes: ['large'], items: open.concat(taken).slice(0, 6).map(function (m) { return { id: m.id + ':' + dk, label: clip(m.time + ' ' + m.name, 48), checked: !!ticks[m.id] }; }) }
+    ];
+    if (all.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (all.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
+    return blocks;
+  }
+  function publishWidget(again) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var day = new Date(); day.setHours(0, 0, 0, 0);
+      var spec = { version: 1, accent: '#1A6FC0', blocks: widgetBlocks(day, read(DAY + iso(day), {}) || {}) };
+      // At each of the next three midnights the day starts over with nothing taken, so yesterday's ticks never stand in for today's.
+      if (meds.length) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var d = new Date(day); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d, {}) }); }
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      }
+      var json = JSON.stringify(spec); if (json === lastWidget && !again) return; // the page redraws every minute; publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // A tick on the widget marks the dose taken at the time of the tap. Unticking there never clears a taken dose (that
+  // is asked about in the page, to avoid a double dose): the widget is sent the page's state again instead.
+  function widgetAction(ev) {
+    try {
+      var p = ev && ev.op === 'toggle' ? /^(.+):(\d{4})(\d\d)(\d\d)$/.exec(String(ev.actionId)) : null, m = p && meds.filter(function (x) { return x.id === p[1]; })[0];
+      if (!m) return;
+      var day = p[2] + '-' + p[3] + '-' + p[4], t = read(DAY + day, {}) || {};
+      if (day > iso(new Date())) return;
+      if (ev.value === false) { if (t[m.id]) toast(m.name + ' stays marked taken. Untick it here if that was a mistake.'); publishWidget(true); return; }
+      if (t[m.id]) return;
+      var at = new Date(ev.at); if (isNaN(at.getTime())) at = new Date();
+      t[m.id] = String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0'); write(DAY + day, t); render();
+    } catch (e) {}
+  }
+
+  // Dose reminders (Jones only, and only once switched on): a notification at each dose time, as far ahead as the 32
+  // that can be scheduled reach. Each change and each opening of the page drops the ones no longer due and adds more.
+  var REMIND = 'meds:remind', MAX_REMIND = 32, NOTE = $('note').textContent;
+  var notify = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = false, remindSig = '', remindTo = null, stopped = {};
+  function quiet() {}
+  function tell(name, arg) { try { return Promise.resolve(notify[name](arg)); } catch (e) { return Promise.reject(e); } }
+  function remindId(m, day) { return 'dose-' + m.id + '-' + iso(day).replace(/-/g, ''); }
+  function paintRemind() {
+    $('remindBtn').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindText').textContent = !remindOn ? 'Off. Turn on to get a notification when each dose is due.' : remindTo ? 'On, set up to ' + remindTo.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' }) + '. Open this page now and then to add more days.' : 'On. Add a medicine to get reminders.';
+    $('note').textContent = remindOn ? 'Reminders are on, but keep your phone’s own alarms for anything important.' : NOTE;
+  }
+  function syncReminders(again) {
+    if (!notify || !remindOn) return;
+    var now = Date.now(), today = new Date(), ticks = read(DAY + iso(today), {}) || {}, all = meds.slice().sort(byTime), want = [], byId = {};
+    today.setHours(0, 0, 0, 0);
+    for (var i = 0; i < 60 && all.length && want.length < MAX_REMIND; i++) {
+      var day = new Date(today); day.setDate(day.getDate() + i);
+      all.forEach(function (m) {
+        var at = doseAt(day, m); if (want.length >= MAX_REMIND || at.getTime() - now < 5000 || (!i && ticks[m.id])) return;
+        want.push(byId[remindId(m, day)] = { id: remindId(m, day), title: 'Time for ' + m.name, body: m.time + (m.note ? ' · ' + m.note : ''), at: at });
+      });
+    }
+    var done = all.filter(function (m) { return ticks[m.id]; }).map(function (m) { return remindId(m, today); });
+    var sig = want.map(function (w) { return w.id + w.at.getTime() + w.title + w.body; }).concat(done).join('|');
+    remindTo = want.length ? want[want.length - 1].at : null; paintRemind();
+    if (sig === remindSig && !again) return; remindSig = sig;
+    // A dose ticked off needs no reminder any more, delivered or not.
+    done.forEach(function (id) { if (!stopped[id]) { stopped[id] = 1; tell('cancel', id).then(quiet, quiet); } });
+    tell('list').then(function (have) { return Array.isArray(have) ? have : []; }, function () { return []; }).then(function (have) {
+      var same = {}, stops = [], ok = 0, bad = 0, day = iso(new Date()).replace(/-/g, '');
+      have.forEach(function (h) {
+        if (!h || typeof h.id !== 'string' || h.id.indexOf('dose-') !== 0) return;
+        var w = byId[h.id], at = new Date(h.at).getTime();
+        if (w) { if (at === w.at.getTime() && h.title === w.title) same[h.id] = 1; }
+        // Not wanted any more (medicine removed): cancel what is still ahead, and leave a delivered one on the screen.
+        else if (at > Date.now() || h.id.slice(-8) > day) stops.push(tell('cancel', h.id).then(quiet, quiet));
+      });
+      return Promise.all(stops).then(function () {
+        return Promise.all(want.map(function (w) {
+          if (same[w.id]) return 0; delete stopped[w.id];
+          return tell('schedule', { id: w.id, title: w.title, body: w.body, at: w.at.toISOString() }).then(function () { ok++; }, function () { bad++; });
+        }));
+      }).then(function () { if (bad && !ok && remindOn) toast('Reminders couldn’t be set. Check that notifications are allowed.'); });
+    }).then(quiet, quiet);
+  }
+  function allowed(p) { return p === true || p === 'granted' || !!(p && (p.granted === true || p.status === 'granted')); }
+  $('remindBtn').addEventListener('click', function () {
+    if (!notify) return;
+    if (remindOn) { remindOn = false; remindSig = ''; write(REMIND, false); tell('cancelAll').then(quiet, quiet); paintRemind(); return; }
+    tell('permission').then(allowed, function () { return false; }).then(function (ok) {
+      if (!ok) { toast('Reminders stay off: notifications aren’t allowed for this page.'); return; }
+      remindOn = true; write(REMIND, true); syncReminders(true);
+    });
+  });
+  if (notify) { remindOn = read(REMIND, false) === true; $('remind').hidden = false; paintRemind(); }
   $('samplesBtn').addEventListener('click', function () {
     var n = meds.filter(function (m) { return SAMPLE[m.id]; }).length;
     ask(n > 1 ? 'Remove the ' + n + ' example medicines?' : 'Remove the example medicine?', 'Medicines you added yourself stay.', 'Remove', true, function () {
@@ -266,6 +377,9 @@
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf('meds:') === 0) { meds = read(MEDS, meds) || meds; render(); } });
   setInterval(render, 60000);
   render();
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  // Back on screen, perhaps on another day: bring the widget and the reminders up to date without waiting for the next minute.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { publishWidget(); syncReminders(); } });
   // The table can be wider than a phone: start at its right end, where today is. The names stay put.
   $('hist').parentNode.scrollLeft = 1e4;
 })();

@@ -284,7 +284,26 @@
     var btn = this;
     copy(text).then(function () { toast('CSV copied. Paste it into a spreadsheet.'); btn.focus(); }, function () { toast('Couldn’t copy here.'); });
   });
-  build();
+  // Keep the screen on while any stopwatch is running. The lock ends whenever the page is hidden, so it is asked for
+  // again on return; every tap checks it, since a tap is what starts, stops, removes or restores a running time.
+  var wake = null, wakeAsk = false;
+  function awake() { return index.some(function (id) { return !!(runners[id] && runners[id].startedAt); }); }
+  function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    if (!awake() || document.hidden) { if (wake) { var old = wake; wake = null; try { Promise.resolve(old.release()).then(null, function () {}); } catch (e) {} } return; }
+    if (wake || wakeAsk) return;
+    wakeAsk = true;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (lock) {
+        wakeAsk = false;
+        if (wake || !awake() || document.hidden) { try { Promise.resolve(lock.release()).then(null, function () {}); } catch (e) {} return; }
+        wake = lock; if (lock.addEventListener) lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }, function () { wakeAsk = false; });
+    } catch (e) { wakeAsk = false; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('click', keepAwake);
+  build(); keepAwake();
   (function loop() { paint(); requestAnimationFrame(loop); })();
 })();
 </script>

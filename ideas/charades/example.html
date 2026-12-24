@@ -141,7 +141,11 @@
   function setWord(t) { var w = $('word'); w.textContent = t; w.classList.remove('pop'); void w.offsetWidth; w.classList.add('pop'); }
   function play(d) {
     lastDeck = d; deck = d; cards = shuffle(d.w.slice()); log = []; locked = false;
-    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(function () {});
+    playing = true; wake(); clearTimeout(natWait);
+    if (native) nativeOn();
+    else if (!window.DeviceOrientationEvent) nativeTilt();
+    else if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') natWait = setTimeout(nativeTilt, 1500); else nativeTilt(); }, nativeTilt);
+    else natWait = setTimeout(nativeTilt, 1500);
     show('game'); $('game').className = ''; var n = 3;
     setWord('Ready…'); $('timer').textContent = ''; $('tiltHint').textContent = 'Place the phone on your forehead';
     var cd = setInterval(function () { setWord(n); if (navigator.vibrate) navigator.vibrate(30); if (n-- <= 0) { clearInterval(cd); begin(); } }, 900);
@@ -158,7 +162,7 @@
     setTimeout(function () { if (ends && Date.now() < ends) next(); }, 700);
   }
   function finish() {
-    clearInterval(tmr); ends = 0; var score = log.filter(function (x) { return x[1]; }).length;
+    clearInterval(tmr); ends = 0; roundOver(); var score = log.filter(function (x) { return x[1]; }).length;
     var prev = best[deck.id] || 0; if (score > prev) { best[deck.id] = score; write(BEST, best); }
     $('rDeck').textContent = deck.e + ' ' + deck.name; $('rScore').textContent = score; $('rBest').textContent = score > prev && prev ? 'New best! (was ' + prev + ')' : 'Best: ' + Math.max(prev, score);
     var l = $('rList'); l.textContent = ''; if (!log.length) l.innerHTML = '<div><span class="muted">No cards played</span></div>';
@@ -169,7 +173,7 @@
   $('passBtn').addEventListener('click', function () { mark(false); });
   // Holding the phone up, any tap counts: the left half of the screen passes, the right half scores.
   $('game').addEventListener('click', function (e) { if (e.target.closest('button')) return; mark(e.clientX >= innerWidth / 2); });
-  $('quit').addEventListener('click', function () { if (ends) finish(); else { clearInterval(tmr); show('menu'); } });
+  $('quit').addEventListener('click', function () { if (ends) finish(); else { clearInterval(tmr); roundOver(); show('menu'); } });
   $('again').addEventListener('click', function () { play(lastDeck); });
   $('back').addEventListener('click', function () { renderDecks(); show('menu'); });
   // Phone held upright in landscape against the forehead reads gamma ≈ ±90.
@@ -178,7 +182,8 @@
   // The upright sign is only trusted after it has held steady for 300 ms,
   // so the momentary flip while passing vertical doesn't confuse it.
   var upSign = 0, candSign = 0, candSince = 0, tilts = false;
-  addEventListener('deviceorientation', function (e) {
+  addEventListener('deviceorientation', function (e) { if (e.gamma != null && !heard) { heard = true; native = false; nativeOff(); } onTilt(e); });
+  function onTilt(e) {
     if (e.gamma != null && !tilts) { tilts = true; if (ends) $('tiltHint').textContent = 'Tilt down = got it · tilt up = pass'; }
     if (!ends || e.gamma == null) return; var g = Math.abs(e.gamma), sign = e.gamma >= 0 ? 1 : -1, now = Date.now();
     if (g > 65) {
@@ -189,7 +194,54 @@
     }
     candSign = 0;
     if (neutral && upSign && g < 35) { neutral = false; mark(sign !== upSign); }
-  });
+  }
+  // Where the browser gives no tilt events (missing, refused, or silent), Jones's native accelerometer
+  // stands in for the length of a round: its gravity reading becomes the same gamma and goes through onTilt().
+  // A reading is taken as { x, y, z } (also under values or data, or as an array), in g or m/s²: only its
+  // direction is used, and gamma reads the same whether it points with gravity (iOS) or against it (Android).
+  var playing = false, heard = false, native = false, natStop = null, natRun = 0, natWait = 0, grav = null;
+  function onAccel(r) {
+    var v = r && (r.values || r.data || r.acceleration || r); if (!v) return;
+    if (v.length) v = { x: v[0], y: v[1], z: v[2] };
+    var x = +v.x, y = +v.y, z = +v.z;
+    if (!(Math.abs(x) + Math.abs(y) + Math.abs(z) > 0)) return;
+    grav = grav ? { x: grav.x + (x - grav.x) * .5, y: grav.y + (y - grav.y) * .5, z: grav.z + (z - grav.z) * .5 } : { x: x, y: y, z: z };
+    if (grav.x || grav.z) onTilt({ gamma: Math.atan(-grav.x / grav.z) * 57.29578 });
+  }
+  function nativeOff() { natRun++; if (natStop) { var stop = natStop; natStop = null; try { stop(); } catch (e) {} } }
+  function nativeFailed() { nativeOff(); native = false; if (!heard) { tilts = false; if (ends) $('tiltHint').textContent = 'Tap the left side to pass · the right side if you got it'; } }
+  function nativeOn() {
+    if (!native || natStop || !playing || document.hidden) return;
+    var run = ++natRun, r; grav = null;
+    try {
+      r = window.jones.sensors.subscribe('accelerometer', function (v) { if (run === natRun) onAccel(v); }, { intervalMs: 50, onError: function () { if (run === natRun) nativeFailed(); } });
+    } catch (e) { return nativeFailed(); }
+    Promise.resolve(r).then(function (stop) { if (typeof stop !== 'function') return; if (run === natRun) natStop = stop; else try { stop(); } catch (e) {} }, function () { if (run === natRun) nativeFailed(); });
+  }
+  function nativeTilt() {
+    if (heard || native || !playing || !window.jones || !window.jones.sensors) return;
+    try {
+      Promise.resolve(window.jones.sensors.available()).then(function (k) { if (heard || !k || typeof k.indexOf !== 'function' || k.indexOf('accelerometer') < 0) return; native = true; nativeOn(); }, function () {});
+    } catch (e) {}
+  }
+  // The phone sits on a forehead with nobody touching it, so the screen is kept awake for the round.
+  var lock = null;
+  function wake() {
+    if (lock || !playing || document.hidden || !('wakeLock' in navigator)) return;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (l) {
+        if (!l) return;
+        if (!playing || lock) { try { Promise.resolve(l.release()).catch(function () {}); } catch (e) {} return; }
+        lock = l; if (l.addEventListener) l.addEventListener('release', function () { if (lock === l) lock = null; });
+      }, function () {});
+    } catch (e) {}
+  }
+  function roundOver() {
+    playing = false; clearTimeout(natWait); nativeOff();
+    if (lock) { var l = lock; lock = null; try { Promise.resolve(l.release()).catch(function () {}); } catch (e) {} }
+  }
+  // Both are dropped while the page is hidden; a round still going picks them up again.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) nativeOff(); else { nativeOn(); wake(); } });
   document.addEventListener('keydown', function (e) { if (!ends) return; if (e.key === ' ' && e.target.closest && e.target.closest('button')) return; // Space on a focused button presses that button
     if (e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); mark(true); } if (e.key === 'ArrowUp') mark(false); });
   renderLen(); renderDecks(); show('menu');

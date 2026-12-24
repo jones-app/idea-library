@@ -293,7 +293,7 @@
       var del = el('button', 'btn danger', 'Delete recipe'); del.type = 'button'; del.addEventListener('click', function () { removeRecipe(r, det); });
       var more = el('div', 'more'); more.append(ul, del); det.append(sum, more); lib.append(det);
     });
-    fresh = null;
+    fresh = null; publishWidget();
   }
   // Deleting one recipe acts at once and offers Undo. A recipe of the person's own is one key;
   // a starter recipe is remembered as deleted, since it is part of the page.
@@ -322,7 +322,7 @@
   }
   function shopState(items) { var n = items.filter(function (x) { return got[x.key]; }).length; $('gotCount').textContent = n + ' of ' + items.length + ' ticked'; $('uncheck').disabled = !n; }
   function renderShop() {
-    var items = shoppingItems(), box = $('list'); box.textContent = '';
+    var items = shoppingItems(), box = $('list'); box.textContent = ''; publishWidget();
     $('shopLabel').hidden = $('shopActions').hidden = !items.length;
     if (!items.length) {
       var em = el('div', 'blank'), go = el('button', 'btn', 'Open the plan'); go.type = 'button'; go.addEventListener('click', function () { tab(false, true); $('tPlan').focus(); });
@@ -334,7 +334,7 @@
       var sec = el('div', 'card aisle'); sec.append(el('h3', 'label', a[0]));
       these.forEach(function (x) {
         var lab = el('label', 'item' + (got[x.key] ? ' got' : '')), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!got[x.key];
-        cb.addEventListener('change', function () { if (cb.checked) got[x.key] = 1; else delete got[x.key]; write(GOT + WEEK, got); lab.classList.toggle('got', cb.checked); shopState(items); });
+        cb.addEventListener('change', function () { if (cb.checked) got[x.key] = 1; else delete got[x.key]; write(GOT + WEEK, got); lab.classList.toggle('got', cb.checked); shopState(items); publishWidget(); });
         lab.append(cb, el('span', '', x.label), el('small', '', x.from.length > 1 ? x.from.length + ' meals' : x.from[0])); sec.append(lab);
       });
       box.append(sec);
@@ -391,6 +391,48 @@
     if (e.key === HIDDEN) hidden = readHidden();
     if (e.key.indexOf('meals:') === 0 && e.key !== VIEW) { if ($('shop').hidden) renderPlan(); else renderShop(); }
   });
+  // ---------- Home Screen widget (Jones) ----------
+  // Tonight's dinner leads, with tomorrow's under it; the large size lists the rest of the week and says how much of
+  // the shopping list is still open. The next three midnights are sent along, so each day shows its own dinner.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function weekOf(d) { var m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - (m.getDay() + 6) % 7); return iso(m); }
+  function dinnerOn(d) {
+    var w = weekOf(d), p = plan;
+    if (w !== WEEK) { p = null; try { p = JSON.parse(localStorage.getItem(PLAN + w)); } catch (e) {} }
+    var id = Array.isArray(p) ? p[(d.getDay() + 6) % 7] : null; if (id === 'out') return { name: 'Eating out' };
+    var r = id && byId(id); return r ? { name: r.name, mins: r.mins } : null;
+  }
+  function widgetBlocks(d) {
+    var on = function (n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); };
+    var tonight = dinnerOn(d), next = dinnerOn(on(1)), rows = [], any = !!tonight, left = 6 - (d.getDay() + 6) % 7;
+    for (var i = 1; i <= left; i++) {
+      var x = dinnerOn(on(i)), row = { label: x ? clip(x.name, 40) : 'Nothing planned', badge: on(i).toLocaleDateString([], { weekday: 'short' }).slice(0, 12) };
+      if (x) { any = true; if (x.mins) row.detail = x.mins + ' min'; } rows.push(row);
+    }
+    if (!any) return [{ type: 'text', text: 'No dinners planned', style: 'title' }, { type: 'text', text: 'Open to plan the week', style: 'caption', tone: 'muted' }];
+    // The shopping list belongs to the week that is open here; for a day in another week it is not known.
+    var items = weekOf(d) === WEEK ? shoppingItems() : [], open = items.filter(function (x) { return !got[x.key]; }).length;
+    var after = 'Tomorrow: ' + (next ? clip(next.name, 30) : 'nothing planned');
+    var blocks = [{ type: 'text', text: 'Tonight' + (tonight && tonight.mins ? ' · ' + tonight.mins + ' min' : ''), style: 'caption', tone: 'muted' },
+      { type: 'text', text: tonight ? clip(tonight.name, 40) : 'Nothing planned', style: 'title' },
+      { type: 'text', sizes: rows.length ? ['small'] : ['small', 'large'], text: after, style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['medium'], text: after + (items.length ? ' · ' + (open ? open + ' to buy' : 'shopping done') : ''), style: 'caption', tone: 'muted' }];
+    if (rows.length) blocks.push({ type: 'list', sizes: ['large'], items: rows });
+    if (items.length) blocks.push({ type: 'text', sizes: ['large'], text: open === items.length ? open + ' to buy on the shopping list' : open ? open + ' of ' + items.length + ' still to buy on the shopping list' : 'Shopping done: all ' + items.length + ' ticked', style: 'caption', tone: 'muted' });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), spec = { version: 1, accent: '#3C7A2B', blocks: widgetBlocks(t), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(m) }); }
+      var json = JSON.stringify(spec); if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   savePlan(); tab(read(VIEW, 'plan') === 'shop');
 })();
 </script>

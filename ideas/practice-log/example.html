@@ -183,7 +183,7 @@
   MOODS.forEach(function (m, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = m; b.setAttribute('aria-label', 'Session felt ' + (i + 1) + ' of 5'); b.addEventListener('click', function () { rating = i + 1; paintRate(); }); $('rate').append(b); });
   function paintRate() { $('rate').querySelectorAll('button').forEach(function (b, i) { b.setAttribute('aria-pressed', i + 1 === rating); }); }
   function fmt(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-  function tick() { var t = fmt(run ? Math.max(0, Date.now() - run.start) : 0), g = run ? 'Finish session' : 'Start practising'; $('timer').classList.toggle('run', !!run); if ($('clock').textContent !== t) $('clock').textContent = t; if ($('go').textContent !== g) $('go').textContent = g; }
+  function tick() { var t = fmt(run ? Math.max(0, Date.now() - run.start) : 0), g = run ? 'Finish session' : 'Start practising'; $('timer').classList.toggle('run', !!run); if ($('clock').textContent !== t) $('clock').textContent = t; if ($('go').textContent !== g) $('go').textContent = g; if ((run ? run.start : 0) + iso(new Date()) !== widgetKey) publishWidget(); }
 
   var sDlg = $('sDlg'), gDlg = $('gDlg');
   function askSession() { paintRate(); $('mNote').value = pending.note || ''; $('mT').textContent = pending.min + ' min of ' + String(pending.focus).toLowerCase() + ' — nice!'; openDlg(sDlg, $('go'), $('mNote')); }
@@ -225,6 +225,46 @@
     });
     if (!all.length) ul.innerHTML = '<li class="empty" style="display:block"><p>No sessions yet</p><p>Press Start practising to time your first one.</p></li>';
     $('end').hidden = !all.some(isSample);
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): the minutes practised this week against the goal, the streak and whether today is
+  // done; at the large size the last four weeks as a heatmap. A running session shows as a live timer. `now` is the
+  // moment the widget is read at, so the same function also says what it shows after each of the next midnights.
+  var widgetSent = '', widgetKey = '';
+  function widgetBlocks(now) {
+    var t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), mon = new Date(t0), wk = 0, cells = [], d, i, m;
+    function mins(x) { return day(x).reduce(function (a, s) { return a + (s.min || 0); }, 0); }
+    var act = { type: 'actions', sizes: ['medium', 'large'], items: [run ? { id: 'finish', label: 'Finish session', icon: 'check', op: 'open', style: 'primary' } : { id: 'start', label: 'Start practising', icon: 'play', op: 'open', style: 'primary' }] };
+    if (!run && !dayKeys().some(function (k) { return k.slice(-11) !== ':unreadable'; })) return [{ type: 'text', text: 'No sessions yet', style: 'title' }, { type: 'text', text: 'Open to time your first one', style: 'caption', tone: 'muted' }, act];
+    mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+    for (i = 0; i < 7; i++) { d = new Date(mon); d.setDate(mon.getDate() + i); wk += mins(d); }
+    var streak = 0, c = new Date(t0); if (!day(c).length) c.setDate(c.getDate() - 1); while (day(c).length) { streak++; c.setDate(c.getDate() - 1); }
+    // One cell a day, oldest first, today last: the darkest is one and a half times a day's share of the goal.
+    for (i = 27; i >= 0; i--) { d = new Date(t0); d.setDate(d.getDate() - i); m = mins(d); cells.push(m ? Math.max(1, Math.min(4, Math.floor(m / (set.goal / 7) * 2) + 1)) : 0); }
+    var today = mins(t0), days = streak + (streak === 1 ? ' day' : ' days');
+    return [{ type: 'text', sizes: ['small', 'large'], text: wk + ' min', style: 'display' },
+      { type: 'metrics', sizes: ['medium'], items: [{ label: 'This week', value: String(wk), suffix: '/' + set.goal, icon: 'music', tone: 'accent' }, { label: 'Streak', value: days, icon: 'flame' }, { label: 'Today', value: today ? today + ' min' : run ? 'Practising' : 'Not yet' }] },
+      { type: 'progress', value: Math.min(wk, set.goal), max: set.goal, label: 'Weekly goal · ' + set.goal + ' min' },
+      run ? { type: 'timer', sizes: ['small', 'large'], target: new Date(run.start).toISOString(), mode: 'countup', size: 'sm', label: 'Practising now' }
+        : { type: 'text', sizes: ['small', 'large'], text: (today ? 'Practised today' : 'Not yet today') + (streak ? ' · ' + streak + '-day streak' : ''), style: 'caption', tone: today ? 'success' : 'muted' },
+      { type: 'grid', sizes: ['large'], columns: 7, label: 'Last 4 weeks', cells: cells }, act];
+  }
+  function publishWidget() {
+    widgetKey = (run ? run.start : 0) + iso(new Date());
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = new Date(), spec = { version: 1, accent: '#6741D9', blocks: widgetBlocks(now) }, shown = JSON.stringify(spec.blocks), steps = [];
+      // Today's status, the streak and (on a Monday) the week start again at midnight: the next three.
+      for (var i = 1; i <= 3; i++) {
+        var at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), blocks = widgetBlocks(at), next = JSON.stringify(blocks);
+        if (next !== shown) steps.push({ at: at.toISOString(), blocks: blocks }); shown = next;
+      }
+      if (steps.length) spec.timeline = steps;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = now.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
 
   $('goalBtn').addEventListener('click', function () { $('gIn').value = set.goal; $('gErr').hidden = true; openDlg(gDlg, $('goalBtn'), $('gIn')); $('gIn').select(); });
@@ -243,6 +283,17 @@
   addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('practice:') !== 0) return; if (e.key === RUN) run = read(RUN, null); if (e.key === SET) { set = read(SET, set) || set; paintFocus(); } render(); tick(); });
   setInterval(tick, 1000);
   paintFocus(); tick(); render();
+  // The widget's button opens the page straight into the session: it starts the timer, or finishes the running one
+  // (which asks how it went). Only for a tap made just now, never for one delivered late.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || Date.now() - Date.parse(ev.at) > 120000 || document.querySelector('dialog[open]')) return;
+        if (ev.actionId === 'start' ? !run : ev.actionId === 'finish' && run) $('go').click();
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

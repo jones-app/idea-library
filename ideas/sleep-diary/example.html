@@ -291,11 +291,69 @@
     $('next').disabled = iso(weekEnd) >= iso(yesterday);
     $('samples').hidden = !samples.length;
     $('samplesTxt').textContent = samples.length + ' sample night' + (samples.length === 1 ? ' shows' : 's show') + ' how the diary works.';
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): last night's sleep and how rested it felt, the average of the last seven nights and,
+  // at the large size, those nights as bars. `day` is the morning it is read on: last night is the night before it.
+  var widgetSent = '';
+  function widgetBlocks(day) {
+    var ns = [], bars = '', gaps = '', i;
+    for (i = 6; i >= 0; i--) ns.push(night(iso(addDays(day, -1 - i))));
+    var n = ns[6], logged = ns.filter(Boolean), log = { type: 'actions', items: [{ id: 'log-last-night', label: 'Log last night', icon: 'moon', op: 'open', style: 'primary' }] };
+    if (!logged.length && !nightDates().length) return [{ type: 'text', text: 'No nights logged yet', style: 'title' }, { type: 'text', text: 'Open each morning to log your sleep', style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }, log];
+    var avg = logged.length ? hm(logged.reduce(function (a, x) { return a + asleep(x); }, 0) / logged.length) : '', blocks;
+    if (n) {
+      var felt = WORDS[n.rested - 1] ? FACES[n.rested - 1] + ' ' + WORDS[n.rested - 1] : '';
+      blocks = [{ type: 'text', sizes: ['small', 'large'], text: hm(asleep(n)), style: 'display' },
+        { type: 'text', sizes: ['small', 'large'], text: 'Last night' + (felt ? ' · ' + felt : ''), style: 'caption', tone: 'muted' },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: 'Last night', value: hm(asleep(n)), icon: 'moon', tone: 'accent' }].concat(felt ? [{ label: 'Felt', value: felt }] : [], [{ label: '7-night average', value: avg }]) },
+        { type: 'text', sizes: ['medium'], text: 'Lights out ' + n.bed + ' · up ' + n.wake, style: 'caption', tone: 'muted' }];
+    } else {
+      blocks = [{ type: 'text', text: 'Last night isn’t logged', style: 'title' }];
+      if (logged.length) blocks.push({ type: 'text', sizes: ['small', 'medium'], text: '7-night average ' + avg, style: 'caption', tone: 'muted' });
+      blocks.push(log);
+    }
+    if (logged.length) {
+      var late = function (x) { var m = mins(x.bed); return m < 720 ? m + 1440 : m; };
+      var rest = logged.reduce(function (a, x) { return a + x.rested; }, 0) / logged.length;
+      blocks.push({ type: 'metrics', sizes: ['large'], items: [{ label: '7-night average', value: avg }, { label: 'Usual bedtime', value: clock(logged.reduce(function (a, x) { return a + late(x); }, 0) / logged.length) }, { label: 'Rested', value: (FACES[Math.round(rest) - 1] || '') + ' ' + rest.toFixed(1) }] });
+      // One bar a night, ten hours tall; a night that is not logged leaves a stub.
+      ns.forEach(function (x, j) { var h = x ? Math.max(1, Math.min(30, Math.round(asleep(x) / 20))) : 0; if (x) bars += 'M' + j * 12 + ' 30v-' + h + 'h8v' + h + 'z'; else gaps += 'M' + j * 12 + ' 30v-1h8v1z'; });
+      blocks.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 80 30', size: 'lg', label: 'Hours asleep, last 7 nights', paths: [{ d: bars, fill: 'accent' }].concat(gaps ? [{ d: gaps, fill: 'muted' }] : []) });
+    }
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var day = new Date(), spec = { version: 1, accent: '#5A50E6', blocks: widgetBlocks(day) }, shown = JSON.stringify(spec.blocks), steps = [];
+      // At each of the next three midnights "last night" moves on a night, and the seven nights with it.
+      for (var i = 1; i <= 3; i++) {
+        var at = addDays(day, i); at.setHours(0, 0, 0, 0);
+        var blocks = widgetBlocks(at), now = JSON.stringify(blocks);
+        if (now !== shown) steps.push({ at: at.toISOString(), blocks: blocks }); shown = now;
+      }
+      if (steps.length) spec.timeline = steps;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
   $('prev').addEventListener('click', function () { weekEnd = addDays(weekEnd, -7); render(true); });
   $('next').addEventListener('click', function () { weekEnd = addDays(weekEnd, 7); if (weekEnd > yesterday) weekEnd = yesterday; render(true); });
   window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PREFIX) === 0) render(); });
   fill(iso(yesterday)); render();
+  // "Log last night" on the widget opens the form on last night.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || ev.actionId !== 'log-last-night') return;
+        fill(iso(addDays(new Date(), -1))); render(); $('form').scrollIntoView({ block: 'start' });
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

@@ -256,6 +256,45 @@
     [['on', '--good', 'on target'], ['near', '--warn', 'close'], ['off', '--danger', 'off target']].forEach(function (x) { var sp = el('span'); sp.innerHTML = '<i><\/i>'; sp.firstChild.style.background = 'var(' + x[1] + ')'; sp.append(counts[x[0]] + ' ' + x[2]); sm.append(sp); });
     $('end').hidden = !samples;
     $('sampleNote').textContent = samples === list.length ? 'These KPIs are sample data, to show how the page works.' : samples + (samples === 1 ? ' of these KPIs is' : ' of these KPIs are') + ' sample data.';
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): the first three KPIs against their targets. The first one on the page leads: alone on
+  // the small size, and on the large size with its trend and the KPIs after it. On or off target is said with a mark
+  // or in words as well as by colour.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function widgetBlocks() {
+    var list = items();
+    if (!list.length) return [{ type: 'text', text: 'No KPIs yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var TONE = { on: 'success', near: 'primary', off: 'danger', none: 'muted' }, MARK = { on: '✓ ', near: '≈ ', off: '✗ ', none: '' }, counts = { on: 0, near: 0, off: 0 };
+    var rows = list.map(function (it) {
+      var n = it.pts.length, last = n ? it.pts[n - 1][1] : null, s = status(it); if (counts[s[0]] != null) counts[s[0]]++;
+      return { it: it, st: s[0], num: last == null ? '–' : fmt(last), value: last == null ? '–' : fmt(last) + it.unit, words: s[2] + ' · target ' + (it.dir === 'up' ? '≥ ' : '≤ ') + fmt(it.target) + it.unit };
+    }), lead = rows[0], it = lead.it, n = it.pts.length;
+    var b = [{ type: 'text', sizes: ['small', 'large'], text: clip(it.name, 40), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['small', 'large'], text: clip(lead.value, 16), style: 'display' },
+      { type: 'text', sizes: ['small', 'large'], text: clip(lead.words, 60), style: 'caption', tone: TONE[lead.st] },
+      { type: 'metrics', sizes: ['medium'], items: rows.slice(0, 3).map(function (r) { return { label: clip(r.it.name, 32), value: MARK[r.st] + r.num, suffix: clip('/' + fmt(r.it.target) + r.it.unit, 16), tone: TONE[r.st] }; }) },
+      { type: 'text', sizes: ['medium'], text: counts.on + ' on target · ' + counts.near + ' close · ' + counts.off + ' off target', style: 'caption', tone: 'muted' }];
+    if (n > 1) {
+      // The trend as on the tile: the weeks as a line, the target as a thin rule across.
+      var pts = it.pts.slice(-26), vals = pts.map(function (p) { return p[1]; }).concat([it.target]), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+      var Y = function (x) { return Math.round(4 + (1 - (x - mn) / (mx - mn || 1)) * 64); };
+      b.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 240 72', size: 'md', label: 'Last ' + pts.length + ' weeks', paths: [
+        { d: 'M4 ' + Y(it.target) + 'H236', fill: 'none', stroke: 'muted', strokeWidth: 1 },
+        { d: pts.map(function (p, i) { return (i ? 'L' : 'M') + Math.round(i / (pts.length - 1) * 232 + 4) + ' ' + Y(p[1]); }).join(''), fill: 'none', stroke: lead.st === 'on' ? 'success' : lead.st === 'off' ? 'danger' : 'accent', strokeWidth: 2.5 }] });
+    }
+    if (rows.length > 1) b.push({ type: 'list', sizes: ['large'], items: rows.slice(1, 5).map(function (r) { return { label: clip(r.it.name, 40), detail: clip(r.words, 48), badge: clip(r.value, 24) }; }) });
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#3B5BDB', blocks: widgetBlocks() }, json = JSON.stringify(spec);
+      if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
 
   // Toast, with Undo after a deletion

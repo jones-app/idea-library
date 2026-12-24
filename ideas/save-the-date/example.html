@@ -82,7 +82,36 @@
   $('date').textContent = WHEN.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
   // A tap anywhere finishes the opening reveal at once.
   document.addEventListener('pointerdown', function () { document.querySelector('.card').classList.add('shown'); }, { once: true });
-  tick(); setInterval(tick, 30000);
+  // Home Screen widget (Jones): the names, the days to go (a live timer for the last two days, “Today” on the day)
+  // and the date. Scheduled entries keep it right while the card is closed: one each time the day count drops.
+  var DAY = 864e5, PLACE = 'Porto, Portugal', widgetSent = '';
+  function widgetBlocks(now) {
+    var left = WHEN - now, day = new Date(WHEN).setHours(0, 0, 0, 0), date = $('date').textContent;
+    var blocks = [{ type: 'text', text: 'Ana & Leo', style: 'title' }];
+    if (left >= 2 * DAY) blocks.push({ type: 'text', text: Math.floor(left / DAY) + ' days', style: 'display' });
+    else if (left > 0) blocks.push(now >= day ? { type: 'timer', target: WHEN.toISOString(), mode: 'countdown', size: 'lg', label: 'Today' } : { type: 'timer', target: WHEN.toISOString(), mode: 'countdown', size: 'lg' });
+    else if (now < day + DAY) blocks.push({ type: 'text', text: 'Today', style: 'hero', tone: 'accent' });
+    blocks.push({ type: 'text', text: date, style: 'caption', tone: 'muted', sizes: ['small'] }, { type: 'text', text: date + ' · ' + PLACE, style: 'caption', tone: 'muted', sizes: ['medium', 'large'] });
+    if (left > 0) blocks.push({ type: 'text', text: 'Formal invitation to follow', style: 'caption', tone: 'muted', sizes: ['large'] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), at = WHEN.getTime(), day = new Date(at).setHours(0, 0, 0, 0), times = [];
+      // Moments at which the widget changes, soonest first: whole days left n, n−1, … 2 (the timer takes over there), the morning of the day, the hour itself, the day after.
+      for (var n = Math.floor((at - now) / DAY); n >= 2 && times.length < 6; n--) if (at - n * DAY > now) times.push(at - n * DAY);
+      [day, at, day + DAY].forEach(function (t) { if (t > now && times.length < 6) times.push(t); });
+      var spec = { version: 1, accent: '#46663B', blocks: widgetBlocks(now),
+        timeline: times.map(function (t) { return { at: new Date(t).toISOString(), blocks: widgetBlocks(t + 1) }; }) }; // as it stands just after that moment
+      if (!spec.timeline.length) delete spec.timeline;
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date(now).toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the card's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  tick(); setInterval(function () { tick(); publishWidget(); }, 30000); publishWidget();
 })();
 </script>
 </body>

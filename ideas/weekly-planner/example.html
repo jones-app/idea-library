@@ -140,6 +140,7 @@
   function save() {
     var empty = !data.priorities && !data.notes && data.days.every(function (d) { return !d.length; }); try { if (empty) localStorage.removeItem(key()); else write(key(), data); } catch (e) {}
     if (inSampleWeek()) { sampleState = hasSamples() ? iso(start) : 'removed'; seeded = false; write(SAMPLES, sampleState); }
+    publishWidget();
   }
   function snap() { return { k: key(), v: raw(key()), s: raw(SAMPLES) }; }
   function restore(s) { put(s.k, s.v); put(SAMPLES, s.s); load(); render(); }
@@ -248,7 +249,7 @@
       ta.addEventListener('input', function () { data[p[1]] = ta.value; save(); $('sample').hidden = !(inSampleWeek() && hasSamples()); });
       sec.append(h, ta); box.append(sec);
     });
-    fresh = popped = null;
+    fresh = popped = null; publishWidget();
     if (again && !again.disabled) {
       if (typed && keep.kind === 'add') again.value = typed[0];
       again.focus();
@@ -275,7 +276,65 @@
   // Only re-render for a synced change to the week on screen, and never
   // while the user is typing into it.
   window.addEventListener('storage', function (e) { if ((e.key === key() || e.key === SAMPLES) && !document.activeElement.closest('.day, .side')) { bars = {}; load(); render(); } });
-  load(); render();
+  // Home Screen widget (Jones): today's tasks to tick off and the week's priorities, from the week today is in,
+  // whichever week is on screen. Tasks have no ids, so a row's id is a mark of its text, its turn among tasks
+  // with that text, and its day: a tick made on the widget finds its task again, also when it arrives a day later.
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function mark(t) { var h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function weekAt(d) {
+    var m = iso(monday(d)); if (m === iso(start)) return data;
+    var w = read(PREFIX + m, null); if (w && Array.isArray(w.days) && w.days.length === 7) return w;
+    if (m === iso(monday(new Date())) && sampleState == null && !raw(PREFIX + m)) return { days: SAMPLE_DAYS.map(function (x) { return x.map(function (t) { return { t: t, d: false }; }); }), priorities: SAMPLE_PRIO };
+    return null;
+  }
+  function widgetBlocks(d) {
+    var w = weekAt(d), list = w && Array.isArray(w.days[(d.getDay() + 6) % 7]) ? w.days[(d.getDay() + 6) % 7] : [], seen = {}, open = [], ticked = [];
+    var prio = String(w && w.priorities || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3);
+    var blocks = [{ type: 'text', text: d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' }), style: 'caption', tone: 'accent' }];
+    list.forEach(function (x) { var t = String(x.t), m = mark(t); seen[m] = (seen[m] || 0) + 1; (x.d ? ticked : open).push({ id: m + '.' + seen[m] + ':' + iso(d), label: clip(t, 48), checked: !!x.d }); });
+    if (!list.length) blocks.push({ type: 'text', text: 'Nothing planned today', style: 'title' }, { type: 'text', sizes: prio.length ? ['small', 'medium'] : ['small', 'medium', 'large'], text: 'Open to add a task', style: 'caption', tone: 'muted' });
+    else {
+      // The sizes with rows to tick show no count: a tick on the widget would leave it behind.
+      var brief = open.length ? ['small'] : ['small', 'medium'];
+      blocks.push({ type: 'text', sizes: brief, text: open.length ? clip(open[0].label, 40) : 'All done today', style: 'title' },
+        { type: 'progress', sizes: brief, value: ticked.length, max: list.length, label: ticked.length + ' of ' + list.length + ' done' });
+      if (open.length) blocks.push({ type: 'checklist', sizes: ['medium'], items: open.slice(0, 2) });
+      blocks.push({ type: 'checklist', sizes: ['large'], items: open.concat(ticked).slice(0, 5) });
+      if (list.length > 5) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (list.length - 5) + ' more in the planner', style: 'caption', tone: 'muted' });
+    }
+    if (prio.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Priorities this week', style: 'caption', tone: 'accent' }, { type: 'list', sizes: ['large'], items: prio.map(function (x) { return { label: clip(x, 48) }; }) });
+    return blocks;
+  }
+  var widgetSent = '';
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      // Each of the next three midnights brings that day's page of the planner.
+      var t = new Date(), spec = { version: 1, accent: '#A8452D', blocks: widgetBlocks(t), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(m) }); }
+      while (spec.timeline.length > 1 && unescape(encodeURIComponent(JSON.stringify(spec))).length > 7000) spec.timeline.pop(); // the widget takes 8 KB
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = t.toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  load();
+  // Ticks made on the widget while the page was closed: each sets its task to what the widget showed, in the
+  // week of the day it was made on.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      var shown = start;
+      try {
+        var m = ev && ev.op === 'toggle' ? /^([0-9a-z]+)\.(\d+):(\d{4})-(\d\d)-(\d\d)$/.exec(String(ev.actionId)) : null; if (!m) return;
+        var d = new Date(+m[3], m[4] - 1, +m[5]), n = 0, hit = null;
+        if (iso(monday(d)) !== iso(start)) { start = monday(d); load(); }
+        data.days[(d.getDay() + 6) % 7].forEach(function (x) { if (mark(String(x.t)) === m[1] && ++n === +m[2]) hit = x; });
+        if (hit) { hit.d = ev.value !== false; save(); }
+      } catch (e) {}
+      try { if (start !== shown) { start = shown; load(); } render(); } catch (e) {}
+    });
+  }
+  render();
 })();
 </script>
 </body>

@@ -116,7 +116,39 @@
     });
     counter();
   }
-  function counter() { var c = 0; for (var d = 1; d <= 24; d++) if (opened.indexOf(d) >= 0) c++; $('count').textContent = c + ' of 24 doors opened'; }
+  function counter() { var c = 0; for (var d = 1; d <= 24; d++) if (opened.indexOf(d) >= 0) c++; $('count').textContent = c + ' of 24 doors opened'; publishWidget(); }
+  // Home Screen widget (Jones): today's door and whether it has been opened, the doors opened so far, and a button
+  // that opens the calendar at today's door. It goes by the real date only (the preview outside December never
+  // shows there), and scheduled entries bring the next door at each of the coming midnights.
+  var widgetSent = '';
+  function widgetBlocks(d) {
+    var dec = d.getMonth() === 11, day = d.getDate(), c = 0, n;
+    for (n = 1; n <= 24; n++) if (opened.indexOf(n) >= 0) c++;
+    if (!dec) {
+      n = Math.round((new Date(d.getFullYear(), 11, 1) - new Date(d.getFullYear(), d.getMonth(), day)) / 864e5);
+      return [{ type: 'text', text: n + (n === 1 ? ' day' : ' days'), style: 'display' }, { type: 'text', text: 'until the first door opens', style: 'caption', tone: 'muted' }];
+    }
+    var grid = { type: 'grid', sizes: ['large'], columns: 6, cells: ORDER.map(function (k) { return opened.indexOf(k) >= 0 ? { label: String(k), active: true } : { label: String(k) }; }) };
+    if (day > 24) return [{ type: 'text', text: 'Merry Christmas!', style: 'title' }, { type: 'text', text: c + ' of 24 doors opened', style: 'caption', tone: 'muted' }, grid];
+    var isOpen = opened.indexOf(day) >= 0, status = isOpen ? 'Opened today' : 'Door ' + day + ' is waiting';
+    return [{ type: 'text', text: 'Door ' + day, style: 'display' },
+      { type: 'text', text: status, style: 'caption', tone: isOpen ? 'muted' : 'accent', sizes: ['small', 'large'] },
+      { type: 'progress', value: c, max: 24, style: 'bar', label: status + ' · ' + c + ' of 24', sizes: ['medium'] },
+      { type: 'progress', value: c, max: 24, style: 'bar', label: c + ' of 24 doors opened', sizes: ['large'] }, grid,
+      { type: 'actions', items: [{ id: 'open-today', label: isOpen ? 'See today’s door' : 'Open today’s door', icon: 'star', op: 'open', style: isOpen ? 'secondary' : 'primary' }] }];
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var d = new Date(), spec = { version: 1, accent: '#B3261E', blocks: widgetBlocks(d), timeline: [] };
+      for (var k = 1; k <= 7; k++) { var m = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(m) }); }
+      while (spec.timeline.length > 3 && unescape(encodeURIComponent(JSON.stringify(spec))).length > 7000) spec.timeline.pop(); // the widget takes 8 KB
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = d.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the calendar's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   var modal = $('modal'), opener = null, closeTimer = 0, toastTimer = 0;
   function show(n, from) {
     var g = GIFTS[n - 1]; $('mIcon').textContent = g[0]; $('mTitle').textContent = 'Day ' + n + ' · ' + g[1]; $('mText').textContent = g[2];
@@ -146,6 +178,14 @@
   var sky = document.createElement('div'); sky.className = 'snowfall'; sky.setAttribute('aria-hidden', 'true'); document.body.append(sky);
   for (var i = 0; i < 24; i++) { var s = document.createElement('div'); s.className = 'snow'; s.textContent = '❄'; s.style.left = Math.random() * 100 + 'vw'; s.style.fontSize = 8 + Math.random() * 12 + 'px'; s.style.animationDuration = 8 + Math.random() * 10 + 's'; s.style.animationDelay = -Math.random() * 18 + 's'; sky.append(s); }
   render();
+  // “Open today’s door” on the widget: the door is tapped for the person, so the calendar's own rules decide what happens.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(function (ev) {
+    try {
+      if (!ev || ev.op !== 'open' || ev.actionId !== 'open-today') return;
+      var d = new Date(), door = d.getMonth() === 11 ? $('grid').querySelectorAll('.door')[ORDER.indexOf(d.getDate())] : null;
+      if (door) door.click();
+    } catch (e) { /* ignored */ }
+  });
 })();
 </script>
 </body>

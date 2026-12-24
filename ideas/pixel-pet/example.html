@@ -47,6 +47,7 @@
   .snd { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--dent); color: var(--on-shell); transition: transform var(--dur-fast) var(--ease-out); }
   .snd:active { transform: scale(.94); }
   .snd[aria-pressed="false"] .on, .snd[aria-pressed="true"] .off { display: none; }
+  .snd[hidden] { display: none; }
 
   /* The dialog is centred in the part of the screen that is visible: the script sets these from visualViewport while
      it is open, so with the phone keyboard up it sits centred above it and scrolls inside. */
@@ -94,6 +95,7 @@
   <div class="foot">
     <div class="age" id="age"></div>
     <button type="button" class="snd" id="snd" aria-pressed="true" aria-label="Sound"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+    <button type="button" class="snd" id="bell" aria-pressed="false" aria-label="Hunger reminder" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/><path class="off" d="M4 3l16 18"/></svg></button>
   </div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgT">
@@ -115,7 +117,7 @@
   var p;
   try { p = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!p || typeof p.food !== 'number') p = fresh();
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} publishWidget(); syncNote(); }
   function clamp(v) { return Math.max(0, Math.min(100, v)); }
   function tickTo(now) {
     var h = Math.max(0, (now - p.at) / HOUR);
@@ -239,7 +241,7 @@
     var d = Math.floor((Date.now() - p.born) / (24 * HOUR)); $('age').textContent = stage().toUpperCase() + ' · DAY ' + (d + 1);
     $('sleepIcon').textContent = p.asleep ? '☀️' : '💤'; $('sleepText').textContent = p.asleep ? 'Wake' : 'Sleep';
     cues(.5);
-    var m = mood(); if (!anim) $('say').textContent = p.asleep ? 'Shh… sleeping.' : p.food < 25 ? 'I’m hungry!' : p.joy < 25 ? 'Play with me?' : p.energy < 25 ? 'So sleepy…' : m === 'happy' ? '♥' : '';
+    var m = mood(); if (!anim && Date.now() > sayHold) $('say').textContent = p.asleep ? 'Shh… sleeping.' : p.food < 25 ? 'I’m hungry!' : p.joy < 25 ? 'Play with me?' : p.energy < 25 ? 'So sleepy…' : m === 'happy' ? '♥' : '';
   }
   function act(kind, fn, text, sound) {
     if (p.asleep && kind !== 'sleep') { $('say').textContent = 'Zzz… (it’s asleep)'; tapSfx('shh'); return; }
@@ -284,12 +286,121 @@
   dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDlg(); });
   showName();
+
+  // What the pet will be like at a later moment if nobody opens the page: the page's own catch-up (tickTo) run on
+  // a copy, so the widget and the reminder follow exactly the rule the pet follows when the page is opened.
+  function petAt(time) {
+    var real = p, q = {}, out, k;
+    for (k in real) q[k] = real[k];
+    p = q;
+    try { tickTo(time); var days = Math.floor((time - p.born) / (24 * HOUR)); out = { food: p.food, joy: p.joy, energy: p.energy, asleep: p.asleep, face: mood(), need: needOf(), age: (days < 1 ? 'Baby' : days < 4 ? 'Kid' : 'Adult') + ' · day ' + (days + 1) }; } finally { p = real; }
+    return out;
+  }
+
+  // Home Screen widget (Jones): the pet's face and how it feels, its three meters, and Feed and Play, which open
+  // the page and do just that. The timeline carries the hours ahead: each moment the face or the mood changes,
+  // with a few in between for the meters, up to the point where nothing changes any more.
+  // The sprite's rectangles as one path on a 40×23 grid; eyes and mouth are holes (drawn the other way round).
+  var BODY = 'M6 2h24v3h2v10h-2v3h-24v-3h-2v-10h2zM2 1h3v2h-3zM1 6h3v2h-3zM2 11h2v2h-2zM31 1h3v2h-3zM32 6h3v2h-3zM32 11h2v2h-2zM30 15h5v-2h4v3h-1v3h-10v-1h2zM8 18h3v4h-3zM24 18h3v4h-3z';
+  var EYES = 'M10 6v4h4v-4zM22 6v4h4v-4zM11 7h2v2h-2zM23 7h2v2h-2z', SHUT = 'M10 7v1h5v-1zM21 7v1h5v-1z';
+  var MOUTH = { happy: 'M15 12v1h6v-1zM14 11v1h1v-1zM21 11v1h1v-1z', sad: 'M15 13v1h6v-1zM14 14v1h1v-1zM21 14v1h1v-1z', meh: 'M16 12v1h4v-1z', asleep: 'M16 12v1h4v-1z' };
+  var FEELS = { asleep: 'is asleep', hungry: 'is hungry', bored: 'wants to play', sleepy: 'is sleepy' };
+  var STEP = 600000, widgetSent = '';
+  function widgetBlocks(q) {
+    var pct = function (v) { return Math.round(v) + '%'; };
+    var low = q.food <= q.joy && q.food <= q.energy ? ['Food', q.food] : q.joy <= q.energy ? ['Joy', q.joy] : ['Energy', q.energy];
+    var blocks = [
+      { type: 'graphic', viewBox: '0 0 40 23', size: 'md', paths: [{ d: BODY + (q.asleep ? SHUT : EYES) + MOUTH[q.face], fill: 'accent' }], label: p.name + ' ' + (FEELS[q.need] || (q.face === 'happy' ? 'is happy' : 'is okay')) },
+      { type: 'progress', sizes: ['small'], style: 'bar', value: Math.round(low[1]), max: 100, label: low[0] + ' ' + pct(low[1]) },
+      { type: 'metrics', sizes: ['medium', 'large'], items: [{ label: 'Food', value: pct(q.food) }, { label: 'Joy', value: pct(q.joy) }, { label: 'Energy', value: pct(q.energy) }] },
+      { type: 'text', sizes: ['large'], style: 'caption', tone: 'muted', text: q.age }];
+    if (!q.asleep) blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'feed', label: 'Feed', icon: '🍤', op: 'open', style: 'primary' }, { id: 'play', label: 'Play', icon: '🎾', op: 'open' }] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var sig = function (q, blocks) { return blocks[0].label + q.face + q.age; }, q = petAt(p.at);
+      var spec = { version: 1, accent: '#C2255C', blocks: widgetBlocks(q) };
+      // The next 24 hours in ten-minute steps on the clock's grid, so the same moments come out at every save.
+      var first = Math.ceil((Date.now() + 1000) / STEP) * STEP, shots = [], marks = [], seen = sig(q, spec.blocks), was = JSON.stringify(spec.blocks), end = -1, i, j;
+      for (i = 0; i < 144; i++) {
+        q = petAt(first + i * STEP); var blocks = widgetBlocks(q), json = JSON.stringify(blocks);
+        shots.push(blocks);
+        if (json !== was) end = i;
+        if (sig(q, blocks) !== seen && marks.length < 5) marks.push(i);
+        was = json; seen = sig(q, blocks);
+      }
+      if (end >= 0 && marks.indexOf(end) < 0) marks.push(end);
+      // Fill the longest waits (over two hours) with a snapshot half way, so the meters keep moving.
+      while (marks.length < 6) {
+        var at = -1, gap = 12;
+        for (j = 0; j < marks.length; j++) { var from = j ? marks[j - 1] : -1; if (marks[j] - from > gap) { gap = marks[j] - from; at = j; } }
+        if (at < 0) break;
+        marks.splice(at, 0, (at ? marks[at - 1] : -1) + Math.floor(gap / 2));
+      }
+      if (marks.length) spec.timeline = marks.map(function (m) { return { at: new Date(first + m * STEP).toISOString(), blocks: shots[m] }; });
+      var out = JSON.stringify(spec); if (out === widgetSent) return;
+      widgetSent = out; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
+  // Optional reminder (Jones): one notification for the moment the pet gets hungry (food under 25, when it says
+  // so on the page), moved whenever it is fed or plays. Hunger does not pause while it sleeps, so neither does
+  // the reminder. The bell is only there where Jones offers reminders; the choice is kept under its own key.
+  var notifier = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var RKEY = 'pixel-pet:remind', NOTE = 'pixel-pet-hungry', remindOn = false, noteAt = 0, noteFor = '', sayHold = 0;
+  try { remindOn = !!notifier && localStorage.getItem(RKEY) === 'on'; } catch (e) {}
+  function noop() {}
+  function settle(call, ok, bad) { try { Promise.resolve(call()).then(ok || noop, bad || noop).then(null, noop); } catch (e) { if (bad) bad(); } }
+  function syncNote() {
+    if (!notifier || !remindOn) return;
+    var lo = p.at, hi = p.at + 48 * HOUR, at = 0;
+    if (p.food >= 25 && petAt(hi).food < 25) { while (hi - lo > 1000) { var mid = Math.round((lo + hi) / 2); if (petAt(mid).food < 25) hi = mid; else lo = mid; } at = hi; }
+    if (!at || at - Date.now() < 2000) {
+      // Already hungry: a reminder that has gone off is left alone, one still to come is not needed any more.
+      if (noteAt > Date.now()) settle(function () { return notifier.cancel(NOTE); });
+      noteAt = 0; return;
+    }
+    if (noteFor === p.name && Math.abs(at - noteAt) < 60000) return;
+    noteAt = at; noteFor = p.name;
+    settle(function () { return notifier.schedule({ id: NOTE, title: p.name + ' is getting hungry', body: 'Open Pixel Pet to feed it.', at: new Date(at).toISOString() }); });
+  }
+  function showBell(note) { $('bell').setAttribute('aria-pressed', remindOn ? 'true' : 'false'); if (note) { $('say').textContent = note; sayHold = Date.now() + 6000; } }
+  $('bell').hidden = !notifier;
+  showBell();
+  $('bell').addEventListener('click', function () {
+    if (!notifier) return;
+    tapSfx('blip');
+    if (remindOn) {
+      remindOn = false; noteAt = 0; try { localStorage.setItem(RKEY, 'off'); } catch (e) {}
+      settle(function () { return notifier.cancelAll(); }); showBell('Reminder off'); return;
+    }
+    var refused = function () { showBell('Allow notifications in Settings first'); };
+    settle(function () { return typeof notifier.permission === 'function' ? notifier.permission() : 'granted'; }, function (r) {
+      if (!(r === true || r === 'granted' || (r && (r.granted === true || r.status === 'granted')))) { refused(); return; }
+      remindOn = true; try { localStorage.setItem(RKEY, 'on'); } catch (e) {}
+      showBell('Jones will remind you on this device'); syncNote();
+    }, refused);
+  });
+
   var last = performance.now(), saveT = 0;
   (function loop(now) { var dt = Math.min(.1, (now - last) / 1000); last = now; t += dt; if (anim) { animT += dt; if (animT > 1.6) anim = null; } saveT += dt; if (saveT > 10) { saveT = 0; tickTo(Date.now()); save(); ui(); } draw(); requestAnimationFrame(loop); })(last);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
   // Coming back to the page catches the needs up at once.
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { tickTo(Date.now()); save(); ui(); } });
   save(); ui();
+  // Feed and Play tapped on the widget: the page opens and its own button does the rest. No tap has reached the
+  // page then, so no sound can start: it stays silent rather than leave a sound waiting for the next tap.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      if (!ev || ev.op !== 'open' || (ev.actionId !== 'feed' && ev.actionId !== 'play')) return;
+      var loud = soundOn;
+      try { if (!(navigator.userActivation && navigator.userActivation.isActive)) soundOn = false; $(ev.actionId).click(); } catch (e) {}
+      soundOn = loud;
+    });
+  }
 })();
 </script>
 </body>

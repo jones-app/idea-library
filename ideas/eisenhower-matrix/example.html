@@ -246,6 +246,7 @@
   function counts() {
     var n = {}; index.forEach(function (id) { var t = task(id); if (t && !t.done) n[quadOf(t)] = (n[quadOf(t)] || 0) + 1; });
     ['do', 'plan', 'delegate', 'drop'].forEach(function (q) { $('q-' + q).querySelector('.aside').textContent = n[q] ? n[q] + ' open' : ''; });
+    publishWidget();
   }
   function review() {
     var weekAgo = Date.now() - 7 * 86400000, done = index.map(task).filter(function (t) { return t && t.done && t.doneAt > weekAgo; });
@@ -354,6 +355,50 @@
       gone.forEach(function (g) { write(TASK + g[0], g[1]); }); index = before; write(INDEX, index); render();
     });
   });
+
+  // Home Screen widget (Jones): what is in "Do now". The small size has the number of open tasks there and the first
+  // of them; the wider sizes list them to tick off, with no count beside the rows, because a tick made on the widget
+  // could not update it. Nothing in it depends on the day, so it stays right while the page is closed.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function widgetBlocks() {
+    var open = { inbox: [], 'do': [], plan: [], delegate: [], drop: [] }, any = 0;
+    index.forEach(function (id) { var t = task(id); if (!t) return; any++; if (!t.done) open[quadOf(t)].push({ id: id, label: clip(t.text, 48), checked: false }); });
+    if (!any) return [{ type: 'text', text: 'No tasks yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var rows = open['do'], rest = [], add = { type: 'actions', sizes: ['large'], items: [{ id: 'add', label: 'Add task', icon: 'plus', op: 'open' }] };
+    if (open.plan.length) rest.push(open.plan.length + ' to schedule'); if (open.inbox.length) rest.push(open.inbox.length + ' in the inbox');
+    rest = rest.join(' · ');
+    if (!rows.length) return [{ type: 'text', text: 'Nothing to do now', style: 'title' }, { type: 'text', text: rest || 'Open to sort the next tasks', style: 'caption', tone: 'muted' }, add];
+    var tap = rows.every(function (r) { return /^[A-Za-z0-9._:-]{1,40}$/.test(r.id); }), kind = tap ? 'checklist' : 'list';
+    var b = [{ type: 'text', sizes: ['small', 'medium'], text: 'Do now', style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['large'], text: 'Do now', style: 'title' },
+      { type: 'text', sizes: ['small'], text: String(rows.length), style: 'display', tone: 'accent' }, { type: 'text', sizes: ['small'], text: clip(rows[0].label, 40), style: 'caption' },
+      { type: kind, sizes: ['medium'], items: rows.slice(0, 2) }, { type: kind, sizes: ['large'], items: rows.slice(0, 6) }];
+    if (rows.length > 6) rest = 'More in the app' + (rest ? ' · ' + rest : '');
+    if (rest) b.push({ type: 'text', sizes: ['large'], text: clip(rest, 80), style: 'caption', tone: 'muted' });
+    b.push(add); return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#5F3DC4', blocks: widgetBlocks() }, json = JSON.stringify(spec);
+      if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // A tick made on the widget sets the task to what the widget shows (ticking twice changes nothing) and counts as
+  // done at the time of the tap, for the weekly review. "Add task" opens the page with the capture field ready.
+  function widgetAction(ev) {
+    try {
+      if (!ev) return;
+      if (ev.op === 'open' && ev.actionId === 'add') { if (sheet.open) { clearTimeout(sheetTimer); sheetFor = null; sheet.classList.remove('closing'); sheet.close(); } $('text').focus(); return; }
+      if (ev.op !== 'toggle' || index.indexOf(ev.actionId) < 0) return;
+      var t = task(ev.actionId), on = ev.value !== false; if (!t) return;
+      if (!!t.done !== on) { var at = new Date(ev.at).getTime(); t.done = on; t.doneAt = on ? (at > 0 && at < Date.now() ? at : Date.now()) : null; write(TASK + ev.actionId, t); }
+      lastWidget = ''; render(); // sent again either way, so the widget and the page agree
+    } catch (e) {}
+  }
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
   render();
 })();
 </script>

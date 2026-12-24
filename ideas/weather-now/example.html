@@ -252,6 +252,63 @@
     }).then(function () { delete loading[p.id]; render(); });
   }
 
+  // Home Screen widget: the selected place from its saved forecast. Jones refreshes the bound values in the background
+  // with the request the page makes; the timeline walks the saved hourly forecast, so it also moves on without a connection.
+  var widgetSent = '';
+  function widgetBytes(s) { try { return new TextEncoder().encode(s).length; } catch (e) { return s.length * 2; } }
+  function widgetView(name, d, temp, code, k) {
+    var dy = d.daily, rain = dy.precipitation_probability_max ? dy.precipitation_probability_max[k] : null;
+    var state = { temp: deg(temp), cond: wmo(code)[0], hi: deg(dy.temperature_2m_max[k]), lo: deg(dy.temperature_2m_min[k]) };
+    var items = [{ label: 'High', value: state.hi, stateKey: 'hi' }, { label: 'Low', value: state.lo, stateKey: 'lo' }];
+    if (typeof rain === 'number') { state.rain = Math.round(rain) + '%'; items.push({ label: 'Rain', value: state.rain, stateKey: 'rain' }); }
+    var blocks = [
+      { type: 'text', text: name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+      { type: 'text', text: state.temp, stateKey: 'temp', style: 'display' },
+      { type: 'text', text: state.cond, stateKey: 'cond', style: 'body' },
+      { type: 'metrics', sizes: ['medium', 'large'], items: items }
+    ], rows = [];
+    for (var i = k + 1; i < dy.time.length && rows.length < 5; i++) rows.push({ label: new Date(dy.time[i] + 'T12:00').toLocaleDateString([], { weekday: 'short' }), icon: wmo(dy.weather_code[i])[1], badge: deg(dy.temperature_2m_min[i]) + ' / ' + deg(dy.temperature_2m_max[i]) });
+    if (rows.length) blocks.push({ type: 'list', sizes: ['large'], items: rows });
+    return { state: state, blocks: blocks };
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var p = place(), saved = read(K.fc + p.id, null), d = saved && saved.data, name = p.name.length > 40 ? p.name.slice(0, 39) + '…' : p.name;
+      var spec = { version: 1, accent: '#1558B0' };
+      if (!d || !d.current || !d.daily || !d.hourly) {
+        spec.blocks = [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'No forecast yet. Open to fetch it.', style: 'caption', tone: 'muted' }];
+      } else {
+        // Hourly times are local to the place: turn each into an instant, keep the hour that is running now and the ones ahead.
+        var h = d.hourly, off = d.utc_offset_seconds * 1000, now = Date.now(), ahead = [], cur = null;
+        if (isFinite(off)) for (var j = 0; j < h.time.length; j++) {
+          var at = Date.parse(h.time[j] + ':00Z') - off, k = d.daily.time.indexOf(h.time[j].slice(0, 10));
+          if (k < 0 || !isFinite(at) || typeof h.temperature_2m[j] !== 'number') continue;
+          var slot = { at: at, temp: h.temperature_2m[j], code: h.weather_code[j], k: k };
+          if (at > now) { if (ahead.length < 12) ahead.push(slot); } else if (at > saved.at && now - at < 36e5) cur = slot;
+        }
+        // Like the page, it shows what was fetched; once an hour has turned since then, that hour of the saved forecast.
+        var v = cur ? widgetView(name, d, cur.temp, cur.code, cur.k) : widgetView(name, d, d.current.temperature_2m, d.current.weather_code, 0);
+        spec.state = v.state; spec.blocks = v.blocks;
+        spec.timeline = ahead.map(function (s) { var e = widgetView(name, d, s.temp, s.code, s.k); return { at: new Date(s.at).toISOString(), blocks: e.blocks, state: e.state }; });
+        var words = {}; Object.keys(WMO).forEach(function (c) { words[c] = WMO[c][0]; }); words['*'] = wmo()[0];
+        spec.refresh = { url: forecastUrl(p), intervalMinutes: 60, extract: [
+          { stateKey: 'temp', path: 'current.temperature_2m', round: 0, suffix: '°' },
+          { stateKey: 'cond', path: 'current.weather_code', map: words },
+          { stateKey: 'hi', path: 'daily.temperature_2m_max.0', round: 0, suffix: '°' },
+          { stateKey: 'lo', path: 'daily.temperature_2m_min.0', round: 0, suffix: '°' },
+          { stateKey: 'rain', path: 'daily.precipitation_probability_max.0', round: 0, suffix: '%' }
+        ] };
+        // Each hour repeats the layout, so keep only as many as leave the widget well under the 8 KB it may weigh.
+        while (spec.timeline.length && widgetBytes(JSON.stringify(spec)) > 5900) spec.timeline.pop();
+        if (!spec.timeline.length) delete spec.timeline;
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
   function ago(ms) { var m = Math.round((Date.now() - ms) / 6e4); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; var h = Math.round(m / 60); if (h < 24) return h + ' h ago'; return Math.round(h / 24) + ' days ago'; }
 
   var chipSig = null;
@@ -270,7 +327,7 @@
   function chip() { for (var i = 0; i < places.length; i++) if (places[i].id === selected) return $('places').children[i]; return null; }
 
   function render() {
-    renderPlaces();
+    renderPlaces(); publishWidget();
     var p = place(), saved = read(K.fc + p.id, null), now = $('now'), facts = $('facts'), hours = $('hours'), days = $('days');
     now.textContent = ''; facts.textContent = ''; hours.textContent = ''; days.textContent = '';
     var has = !!saved, wait = !!loading[p.id], retry = $('retry');
@@ -373,7 +430,7 @@
     var ps = read(K.places, places); if (Array.isArray(ps) && ps.length) places = ps; render();
   });
   // Old forecasts refresh when the page comes back into view.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(place()); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(place()); publishWidget(); } });
   render(); load(place());
 })();
 </script>
