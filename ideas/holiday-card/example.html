@@ -108,10 +108,40 @@
   document.getElementById('globe').addEventListener('click', function () {
     shake(1);
     // iOS asks for motion permission on the first tap; afterwards shaking works too.
-    if (!asked && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') { asked = true; DeviceMotionEvent.requestPermission().catch(function () {}); }
+    if (!asked && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') { asked = true; DeviceMotionEvent.requestPermission().then(function (s) { if (s === 'granted') setTimeout(nativeShake, 1500); else nativeShake(); }, nativeShake); }
+    else if (!asked) { asked = true; if (window.DeviceMotionEvent) setTimeout(nativeShake, 1500); else nativeShake(); }
   });
-  var lastShake = 0;
-  addEventListener('devicemotion', function (e) { var a = e.accelerationIncludingGravity || e.acceleration; if (!a) return; var m = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (m > 22 && Date.now() - lastShake > 400) { lastShake = Date.now(); shake(.8); } });
+  var lastShake = 0, heard = false;
+  addEventListener('devicemotion', function (e) { var a = e.accelerationIncludingGravity || e.acceleration; if (!a) return; if (!heard && (a.x != null || a.y != null || a.z != null)) { heard = true; native = false; nativeOff(); } var m = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (m > 22 && Date.now() - lastShake > 400) { lastShake = Date.now(); shake(.8); } });
+  // Where the browser gives no motion events (missing, refused, or silent after the first tap), Jones's
+  // native accelerometer listens for the same shake. A reading is taken as { x, y, z } (also under values
+  // or data, or as an array) in g or m/s²: a resting size near 1 means g, and it is scaled to m/s².
+  var native = false, natStop = null, natRun = 0, rest = 0;
+  function onAccel(r) {
+    var v = r && (r.values || r.data || r.acceleration || r); if (!v) return;
+    if (v.length) v = { x: v[0], y: v[1], z: v[2] };
+    var m = Math.hypot(+v.x || 0, +v.y || 0, +v.z || 0);
+    rest = rest ? rest + (m - rest) * .05 : m;
+    if (m * (rest < 4 ? 9.81 : 1) > 22 && Date.now() - lastShake > 400) { lastShake = Date.now(); shake(.8); }
+  }
+  function nativeOff() { natRun++; if (natStop) { var stop = natStop; natStop = null; try { stop(); } catch (e) {} } }
+  function nativeFailed() { nativeOff(); native = false; }
+  function nativeOn() {
+    if (!native || natStop || document.hidden) return;
+    var run = ++natRun, r; rest = 0;
+    try {
+      r = window.jones.sensors.subscribe('accelerometer', function (v) { if (run === natRun) onAccel(v); }, { intervalMs: 50, onError: function () { if (run === natRun) nativeFailed(); } });
+    } catch (e) { return nativeFailed(); }
+    Promise.resolve(r).then(function (stop) { if (typeof stop !== 'function') return; if (run === natRun) natStop = stop; else try { stop(); } catch (e) {} }, function () { if (run === natRun) nativeFailed(); });
+  }
+  function nativeShake() {
+    if (heard || native || !window.jones || !window.jones.sensors) return;
+    try {
+      Promise.resolve(window.jones.sensors.available()).then(function (k) { if (heard || !k || typeof k.indexOf !== 'function' || k.indexOf('accelerometer') < 0) return; native = true; nativeOn(); }, function () {});
+    } catch (e) {}
+  }
+  // The stream stops while the card is hidden and picks up again when it is back.
+  document.addEventListener('visibilitychange', function () { if (document.hidden) nativeOff(); else nativeOn(); });
   addEventListener('resize', function () { if (size()) { init(); kick(); } });
   // The scene has a day and a night version: redraw when the theme changes.
   if (darkMq.addEventListener) darkMq.addEventListener('change', kick);

@@ -245,8 +245,8 @@
   // Data this version can't read is copied aside once, never silently discarded.
   function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
-  function saveCounter(c) { var copy = Object.assign({}, c); delete copy.id; write(COUNTER + c.id, copy); }
-  function saveIndex() { write(INDEX, counters.map(function (c) { return c.id; })); }
+  function saveCounter(c) { var copy = Object.assign({}, c); delete copy.id; write(COUNTER + c.id, copy); queueWidget(); }
+  function saveIndex() { write(INDEX, counters.map(function (c) { return c.id; })); queueWidget(); }
   var SAMPLES = { a: 'Robins', b: 'Blackbirds' };
   var ids = read(INDEX, null), counters;
   if (Array.isArray(ids)) {
@@ -264,12 +264,13 @@
   function dayKey(t) { var d = new Date(t); return d.toDateString(); }
   function clone(c) { return JSON.parse(JSON.stringify(c)); }
 
-  // `run` groups the steps of one press-and-hold into a single history entry.
-  function change(c, delta, run) {
+  // `run` groups the steps of one press-and-hold into a single history entry. `at` is given for a tap made
+  // on the Home Screen widget earlier, which is logged at that time.
+  function change(c, delta, run, at) {
     var before = c.value; c.value = Math.max(0, c.value + delta); delta = c.value - before;
     if (!delta) return;
     if (run && c.log[0] && c.log[0].run === run) { c.log[0].d += delta; c.log[0].v = c.value; c.log[0].at = Date.now(); }
-    else c.log.unshift(run ? { d: delta, v: c.value, at: Date.now(), run: run } : { d: delta, v: c.value, at: Date.now() });
+    else c.log.unshift(run ? { d: delta, v: c.value, at: Date.now(), run: run } : { d: delta, v: c.value, at: at || Date.now() });
     if (c.log.length > MAX_LOG) c.log.length = MAX_LOG;
     saveCounter(c);
     if (navigator.vibrate) navigator.vibrate(10);
@@ -408,7 +409,60 @@
     var c = { id: Date.now().toString(36), name: name.slice(0, 30), value: 0, step: 1, log: [] };
     counters.push(c); saveCounter(c); saveIndex(); $('newName').value = ''; addError(''); render(c.id);
   });
+
+  // Home Screen widget (Jones): the counter counted last, with − and + that work on the Home Screen, and the
+  // other counters beside it. It is published again a moment after anything is saved.
+  function widgetLead() {
+    var lead = counters[0];
+    counters.forEach(function (c) { if (c.log[0] && (!lead.log[0] || c.log[0].at > lead.log[0].at)) lead = c; });
+    return lead;
+  }
+  function publishWidget() {
+    clearTimeout(widgetTimer); widgetTimer = 0;
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#1D6FD6', blocks: [] };
+      var lead = widgetLead();
+      if (!lead) {
+        spec.blocks.push({ type: 'text', text: 'No counters yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' });
+      } else {
+        var others = counters.filter(function (c) { return c !== lead; }), step = lead.step > 0 ? lead.step : 1;
+        spec.state = { n: lead.value };
+        spec.blocks.push(
+          { type: 'text', text: lead.name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+          { type: 'text', text: String(lead.value), stateKey: 'n', style: 'display', sizes: ['small', 'large'] },
+          { type: 'metrics', sizes: ['medium'], items: [{ label: lead.name, value: String(lead.value), stateKey: 'n', tone: 'accent' }].concat(others.slice(0, 2).map(function (c) { return { label: c.name, value: String(c.value) }; })) },
+          { type: 'actions', items: [
+            { id: 'dec:' + lead.id, label: '−' + step, op: 'increment', stateKey: 'n', step: -step, min: 0, style: 'secondary' },
+            { id: 'inc:' + lead.id, label: '+' + step, op: 'increment', stateKey: 'n', step: step, style: 'primary' }
+          ] }
+        );
+        if (others.length) spec.blocks.push({ type: 'list', sizes: ['large'], items: others.slice(0, 5).map(function (c) { return { label: c.name, badge: String(c.value) }; }) });
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  var widgetSent = '';
+  var widgetTimer; // declared without a value: saving the first counters above may already have set it
+  function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+  document.addEventListener('visibilitychange', function () { if (document.hidden && widgetTimer) publishWidget(); });
+  // Taps made on the widget while the page was closed: each goes through change(), so it is saved and logged at its own time.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        var m = ev && ev.op === 'increment' && /^(inc|dec):(.+)$/.exec(String(ev.actionId));
+        var c = m && counters.filter(function (x) { return x.id === m[2]; })[0];
+        if (!c) return;
+        var at = Date.parse(ev.at);
+        change(c, (m[1] === 'inc' ? 1 : -1) * c.step, null, isFinite(at) ? at : Date.now());
+        widgetSent = ''; publishWidget(); // the widget has counted on by itself, so it is always sent the page's value
+      } catch (e) {}
+    });
+  }
   render();
+  publishWidget();
 })();
 </script>
 </body>

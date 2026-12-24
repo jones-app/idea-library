@@ -266,6 +266,7 @@
     $('histCount').textContent = g.log.length > 30 ? 'Latest 30 of ' + g.log.length : '';
     if (!g.log.length) { var em = document.createElement('li'); em.className = 'empty'; em.innerHTML = '<div><p>No deposits yet.</p><p class="muted">Type an amount above and tap Add to drop the first coins in the jar.</p></div>'; log.append(em); }
     $('tail').hidden = !nSamples;
+    publishWidget();
   }
   function coins(n) {
     if (reduced.matches) return;
@@ -370,6 +371,48 @@
     dlg.classList.remove('closing'); dlg.showModal(); $('delNo').focus();
   });
   $('newGoal').addEventListener('click', function () { var id = Date.now().toString(36); write(GOAL + id, { name: 'New goal', target: 500, log: [] }); index.push(id); write(INDEX, index); active = id; write(ACTIVE, active); clearErr(); render(); $('editCard').open = true; $('gname').focus(); $('gname').select(); });
+  // Home Screen widget (Jones): the goal that is open here, how full its jar is and what is still to go, with the
+  // other goals beside it. It is built again after every render but sent only when something it shows has changed.
+  var widgetSent = '';
+  function cut(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var g = goal(), have = saved(g), pct = Math.max(0, Math.min(1, have / g.target)), p100 = Math.round(pct * 100) + '%', done = have >= g.target, pace = '';
+      // The same pace as on the page: the average over the saving period so far.
+      if (!done && g.log.length >= 2) { var perDay = have / Math.max(1, (Date.now() - g.log[0][0]) / DAY), eta = new Date(Date.now() + (g.target - have) / perDay * DAY); if (perDay > 0 && isFinite(eta.getTime())) pace = eta.toLocaleDateString([], { month: 'short', year: 'numeric' }); }
+      var more = [done ? { label: 'Status', value: 'Goal reached', tone: 'success' } : { label: 'To go', value: money.format(g.target - have) }];
+      if (pace) more.push({ label: 'At this pace', value: pace });
+      var others = [];
+      index.forEach(function (id) { var o = id === active ? null : read(GOAL + id, null); if (!o || !Array.isArray(o.log) || others.length >= 4) return; var s = saved(o); others.push({ label: cut(o.name, 40), detail: cut(money.format(s) + ' / ' + money.format(o.target), 48), badge: Math.round(Math.max(0, Math.min(1, s / o.target)) * 100) + '%' }); });
+      var spec = { version: 1, accent: '#237A35', blocks: [
+        { type: 'text', text: cut(g.name, 40), style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+        { type: 'text', text: p100, style: 'display', tone: done ? 'success' : 'primary', sizes: ['small', 'large'] },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: cut(g.name, 18), value: p100, tone: done ? 'success' : 'accent' }].concat(more) },
+        { type: 'progress', value: pct, style: 'bar', label: cut(money.format(have) + ' / ' + money.format(g.target), 48) },
+        { type: 'metrics', sizes: ['large'], items: more }
+      ] };
+      if (others.length) spec.blocks.push({ type: 'list', sizes: ['large'], items: others });
+      // The goal's id rides in the action, so the tap lands on the goal the widget was showing.
+      spec.blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: [{ id: /^[A-Za-z0-9._-]{1,32}$/.test(active) ? 'add:' + active : 'add', label: 'Add savings', icon: 'plus', op: 'open', style: 'primary' }] });
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // The pace date moves with the calendar, so it is looked at again whenever the page comes back.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  // "Add savings" on the widget opens that goal with the amount ready to type.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        var m = ev && ev.op === 'open' && /^add(?::(.+))?$/.exec(String(ev.actionId)); if (!m) return;
+        if (m[1] && m[1] !== active && index.indexOf(m[1]) >= 0) { active = m[1]; write(ACTIVE, active); clearErr(); render(); }
+        var wait = dlg.open; if (wait) closeDlg('cancel');
+        setTimeout(function () { try { $('amt').focus(); } catch (e) {} }, wait ? 220 : 0);
+      } catch (e) {}
+    });
+  }
   render();
   // The coins move from here on; the first look is complete without animating.
   requestAnimationFrame(function () { requestAnimationFrame(function () { $('jar').classList.add('live'); }); });

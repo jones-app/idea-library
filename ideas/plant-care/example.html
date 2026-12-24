@@ -113,6 +113,10 @@
   .empty small { font-size: 13px; color: var(--muted); }
   .empty .btn { margin-top: 8px; }
   .sample { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; font-size: 13px; color: var(--muted); padding-left: 4px; }
+  /* Reminders (shown in Jones only): what they do at the left, the switch at the right. */
+  .remind { display: flex; align-items: center; gap: 12px; }
+  .remind div { flex: 1; min-width: 0; }
+  .remind p { margin-top: 4px; font-size: 13px; color: var(--muted); }
 
   /* Edit sheet: it has text fields, so on a phone it sits near the top, above the keyboard. */
   dialog { padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
@@ -176,6 +180,7 @@
       <button type="submit" class="btn primary wide full">Add plant</button>
     </form>
   </section>
+  <section class="add remind" id="remind" aria-labelledby="remindTitle" hidden><div><h2 id="remindTitle">Watering reminders</h2><p id="remindText"></p></div><button type="button" class="btn" id="remindBtn">Turn on</button></section>
   <div class="sample" id="sample" hidden><span id="sampleText"></span><button type="button" class="btn quiet" id="unsample">Remove sample plants</button></div>
 </main>
 <dialog id="editDlg" aria-labelledby="eTitle"><form id="editForm" novalidate>
@@ -260,18 +265,19 @@
       list.append(em);
     }
     $('head').textContent = due.length ? '💧 ' + due.length + ' plant' + (due.length === 1 ? '' : 's') + ' to water' : shown ? '🌿 Everyone’s happy' : '🪴 Plant care';
-    $('sub').textContent = due.length ? due.join(', ') : shown ? 'Nothing needs water today. Artifacts can’t send reminders, so check back here.' : 'Add your plants below to see which ones need water each day.';
+    $('sub').textContent = due.length ? due.join(', ') : shown ? 'Nothing needs water today.' + (remindOn ? '' : ' Artifacts can’t send reminders, so check back here.') : 'Add your plants below to see which ones need water each day.';
     var samples = sampleIds();
     $('sample').hidden = !samples.length;
     $('sampleText').textContent = samples.length === 1 ? 'One sample plant is still here.' : samples.length + ' sample plants are still here.';
+    publishWidget(); syncReminders();
   }
   function sampleIds() { return index.filter(function (id) { return SAMPLES.indexOf(id) >= 0 && plant(id); }); }
 
   // Watering and feeding log at once; Undo puts the plant back exactly as it was.
-  function log(id, field, max, verb) {
+  function log(id, field, max, verb, at) {
     var cur = plant(id); if (!cur) return; var before = raw(PLANT + id);
-    cur[field] = arr(cur[field]); cur[field].push(Date.now()); cur[field] = cur[field].slice(-max); write(PLANT + id, cur);
-    if (field === 'watered' && navigator.vibrate) navigator.vibrate(20);
+    cur[field] = arr(cur[field]); cur[field].push(at || Date.now()); cur[field] = cur[field].slice(-max); write(PLANT + id, cur);
+    if (field === 'watered' && !at && navigator.vibrate) navigator.vibrate(20);
     render(); toast(verb + cur.name, function () { restore(PLANT + id, before); render(); });
   }
   // Removing acts at once; Undo writes the plants back and returns them to their places in the index.
@@ -326,6 +332,128 @@
     var id = editing, p = plant(id); if (!p) return;
     closeEdit(); removeIds([id], 'Removed ' + p.name);
   });
+  // ---------- Home Screen widget (Jones) ----------
+  // Which plants need water today, to tick off as they are watered; the count alone on the small size. Rows carry
+  // their day in the id. The next three midnights are sent along, so plants that come due show up by themselves.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function dayKey(t) { var d = new Date(t); return String(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()); }
+  function dueOn(p, t) { return Math.ceil((lastWater(p) + p.every * DAY - t) / DAY); } // as dueIn, at another moment
+  function days(n) { return n + (n === 1 ? ' day' : ' days'); }
+  function widgetBlocks(list, t, fresh) {
+    if (!list.length) return [{ type: 'text', text: 'No plants yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var k = dayKey(t), open = [], ticked = [], later = [], blocks = [];
+    list.forEach(function (x) { var d = dueOn(x.p, t), y = { id: x.id, p: x.p, d: d }; if (d <= 0) open.push(y); else if (!fresh && dayKey(lastWater(x.p)) === k) ticked.push(y); else later.push(y); });
+    var byDue = function (a, b) { return a.d - b.d; }; open.sort(byDue); later.sort(byDue);
+    var rows = open.concat(ticked).map(function (x) {
+      var late = x.d < 0 ? ' · thirsty ' + days(-x.d) : '';
+      return { id: x.id + ':' + k, label: clip((x.p.icon || '🪴') + ' ' + clip(x.p.name, late ? 22 : 30) + late, 48), checked: x.d > 0 };
+    });
+    var next = later.length ? 'Next: ' + clip(later[0].p.name, 24) + ' in ' + days(later[0].d) : 'Nothing else coming up';
+    var some = rows.length ? ['small'] : ['small', 'medium', 'large'];
+    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: clip('to water: ' + open.map(function (x) { return x.p.name; }).join(', '), 60), style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: some, text: 'All watered', style: 'title', tone: 'success' }, { type: 'text', sizes: some, text: next, style: 'caption', tone: 'muted' });
+    // Beside the rows there is no count: a tick on the widget would leave it out of date.
+    if (rows.length) {
+      blocks.push({ type: 'text', sizes: ['medium'], text: 'To water today', style: 'caption', tone: 'muted' }, { type: 'checklist', sizes: ['medium'], items: rows.slice(0, 3) });
+      if (rows.length > 3) blocks.push({ type: 'text', sizes: ['medium'], text: '+' + (rows.length - 3) + ' more in the app', style: 'caption', tone: 'muted' });
+      blocks.push({ type: 'text', sizes: ['large'], text: 'To water today', style: 'title' }, { type: 'checklist', sizes: ['large'], items: rows.slice(0, 6) });
+      if (rows.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
+    }
+    var room = rows.length ? Math.min(3, 6 - rows.length) : 5;
+    if (later.length && room > 0) {
+      if (rows.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted' });
+      blocks.push({ type: 'list', sizes: ['large'], items: later.slice(0, room).map(function (x) { return { label: clip(x.p.name, 30), icon: x.p.icon || '🪴', badge: 'in ' + days(x.d) }; }) });
+    }
+    return blocks;
+  }
+  function publishWidget(again) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var list = []; index.forEach(function (id) { var p = plant(id); if (p && /^[A-Za-z0-9._-]{1,30}$/.test(id)) list.push({ id: id, p: p }); });
+      var spec = { version: 1, accent: '#237A36', blocks: widgetBlocks(list, Date.now()) };
+      if (list.length) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var m = new Date(); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(list, m.getTime(), true) }); }
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      }
+      var json = JSON.stringify(spec); if (json === lastWidget && !again) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // A tick on the widget waters the plant at the time of the tap, if it was due then (a row ticked twice, or after the
+  // plant was watered here, changes nothing). Unticking takes back that day's watering, but never a plant's only one.
+  function widgetAction(ev) {
+    try {
+      var m = ev && ev.op === 'toggle' ? /^(.+):(\d{8})$/.exec(String(ev.actionId)) : null, id = m && index.indexOf(m[1]) >= 0 ? m[1] : null, p = id && plant(id);
+      if (!p) return;
+      var at = new Date(ev.at).getTime(); if (isNaN(at) || at > Date.now()) at = Date.now();
+      if (ev.value === false) {
+        var last = lastWater(p), before = raw(PLANT + id);
+        if (p.watered.length < 2 || dayKey(last) !== m[2] || last > at) { publishWidget(true); return; }
+        p.watered.pop(); write(PLANT + id, p); render(); toast(p.name + ' marked not watered', function () { restore(PLANT + id, before); render(); });
+      } else if (dueOn(p, at) <= 0) log(id, 'watered', 60, 'Watered ', at);
+      else publishWidget(true);
+    } catch (e) {}
+  }
+
+  // ---------- Watering reminders (Jones only, and only once switched on) ----------
+  // One notification per plant, for the moment it starts to show as needing water here (in the morning for one that
+  // comes due overnight). Each change and each opening of the page brings them in step: a watered, edited or removed
+  // plant loses its old reminder and gets its next one.
+  var REMIND = 'plants:remind', MAX_REMIND = 32;
+  var notify = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = false, remindSig = '';
+  function quiet() {}
+  function tell(name, arg) { try { return Promise.resolve(notify[name](arg)); } catch (e) { return Promise.reject(e); } }
+  function paintRemind() {
+    $('remindBtn').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindText').textContent = remindOn ? 'On. Jones notifies you on this device when a plant needs water, between 9:00 and 21:00.' : 'Off. Turn on to get a notification when a plant needs water.';
+  }
+  function syncReminders(again) {
+    if (!notify || !remindOn) return;
+    var now = Date.now(), want = [], byId = {};
+    index.forEach(function (id) {
+      var p = plant(id); if (!p || !lastWater(p)) return;
+      var at = new Date(lastWater(p) + p.every * DAY), h = at.getHours();
+      if (h < 9 || h >= 21) { if (h >= 21) at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0); }
+      if (at.getTime() - now < 5000 || at.getTime() - now > 360 * DAY) return; // already due: the page and the widget show it
+      want.push({ id: 'water-' + id + '-' + dayKey(at), title: clip('Water ' + p.name, 80), body: clip((p.every === 1 ? 'Every day' : 'Every ' + p.every + ' days') + (p.note ? ' · ' + p.note : ''), 200), at: at.getTime() });
+    });
+    want.sort(function (a, b) { return a.at - b.at; }); want = want.slice(0, MAX_REMIND); want.forEach(function (w) { byId[w.id] = w; });
+    var sig = want.map(function (w) { return w.id + w.at + w.title + w.body; }).join('|');
+    if (sig === remindSig && !again) return; remindSig = sig;
+    tell('list').then(function (have) { return Array.isArray(have) ? have : []; }, function () { return []; }).then(function (have) {
+      var same = {}, stops = [], ok = 0, bad = 0;
+      have.forEach(function (h) {
+        if (!h || typeof h.id !== 'string' || h.id.indexOf('water-') !== 0) return;
+        var w = byId[h.id], at = new Date(h.at).getTime();
+        if (w) { if (at === w.at && h.title === w.title && (h.body == null || h.body === w.body)) same[h.id] = 1; }
+        // Not wanted any more (watered, changed or removed): cancel what is still ahead; one already delivered is left alone.
+        else if (!(at <= Date.now())) stops.push(tell('cancel', h.id).then(quiet, quiet));
+      });
+      return Promise.all(stops).then(function () {
+        return Promise.all(want.map(function (w) {
+          if (same[w.id]) return 0;
+          return tell('schedule', { id: w.id, title: w.title, body: w.body, at: new Date(w.at).toISOString() }).then(function () { ok++; }, function () { bad++; });
+        }));
+      }).then(function () { if (bad && !ok && remindOn) toast('Reminders couldn’t be set. Check that notifications are allowed.'); });
+    }).then(quiet, quiet);
+  }
+  function allowed(p) { return p === true || p === 'granted' || !!(p && (p.granted === true || p.status === 'granted')); }
+  $('remindBtn').addEventListener('click', function () {
+    if (!notify) return;
+    if (remindOn) { remindOn = false; remindSig = ''; write(REMIND, false); tell('cancelAll').then(quiet, quiet); paintRemind(); render(); return; }
+    tell('permission').then(allowed, function () { return false; }).then(function (ok) {
+      if (!ok) { toast('Reminders stay off: notifications aren’t allowed for this page.'); return; }
+      remindOn = true; write(REMIND, true); paintRemind(); render();
+    });
+  });
+  if (notify) { remindOn = read(REMIND, false) === true; $('remind').hidden = false; paintRemind(); }
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  // Back on screen, perhaps on another day: bring the widget and the reminders up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { publishWidget(); syncReminders(); } });
   render();
 })();
 </script>

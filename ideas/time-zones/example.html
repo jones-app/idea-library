@@ -204,6 +204,7 @@
     });
     added = -1;
     pick();
+    publishWidget();
   }
   function summary(at, words) { return st.cities.map(function (c) { var L = local(c[1], at), b = words && BAND[band(L.h)]; return c[0] + ' ' + String(L.h).padStart(2, '0') + ':' + L.m + ' ' + L.wd + (b ? ' (' + b + ')' : ''); }); }
   function pick() {
@@ -279,6 +280,48 @@
     $('status').textContent = '';
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(copied, function () { if (fallback(text)) copied(); else $('status').textContent = text; });
   });
+  // Home Screen widget: the time in each saved city. A widget cannot run a clock, so the times are published to the
+  // nearest half hour (marked ~) with one timeline step every 30 minutes; the last step keeps only the hours each
+  // city is ahead of or behind home, which stays true until the page is opened again.
+  var widgetSent = '';
+  function widgetBlocks(at, timed) {
+    var off = function (c) { return Math.round(offset(c[1], at)); }, day = function (o) { return Math.floor((at.getTime() + o * 6e4) / 864e5); }, home = off(st.cities[0]);
+    var all = st.cities.map(function (c, i) {
+      var o = off(c), gap = o - home, a = Math.abs(gap), d = day(o) - day(home), L = local(c[1], at);
+      return { name: c[0].length > 16 ? c[0].slice(0, 15) + '…' : c[0], time: '~' + String(L.h).padStart(2, '0') + ':' + L.m, gap: i ? (gap < 0 ? '−' : gap ? '+' : '±') + Math.floor(a / 60) + 'h' + (a % 60 ? ' ' + a % 60 + 'm' : '') : 'home', sign: gap, day: d === 1 ? 'tomorrow' : d === -1 ? 'yesterday' : d ? L.wd : '' };
+    });
+    var lead = all[1] || all[0], rest = all.slice(2).concat(all.length > 1 ? [all[0]] : []), where = function (x) { return x.gap + (timed && x.day ? ' · ' + x.day : ''); };
+    var blocks = [{ type: 'text', text: lead.name + (timed || lead === all[0] ? (lead === all[0] ? ' · ' : ' ') + where(lead) : ''), style: 'caption', tone: 'muted' }];
+    if (timed) blocks.push({ type: 'text', text: lead.time, style: 'display' });
+    else if (lead === all[0]) blocks.push({ type: 'text', text: 'Open to see the time', style: 'caption' });
+    else blocks.push({ type: 'text', text: lead.gap, style: 'display' }, { type: 'text', text: (lead.sign > 0 ? 'ahead of ' : lead.sign < 0 ? 'behind ' : 'same time as ') + all[0].name, style: 'caption', sizes: ['small', 'large'] });
+    if (!timed) rest.pop(); // without times, home has nothing to say
+    if (rest.length) blocks.push(
+      { type: 'text', text: rest.slice(0, 2).map(function (x) { return x.name + ' ' + (timed ? x.time : x.gap); }).join(' · '), style: 'caption', sizes: ['medium'] },
+      { type: 'list', sizes: ['large'], items: rest.slice(0, 6).map(function (x) { return timed ? { label: x.name, detail: where(x), badge: x.time } : { label: x.name, badge: x.gap }; }) }
+    );
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#3B5BDB' };
+      if (!st.cities.length) spec.blocks = [{ type: 'text', text: 'No cities yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+      else {
+        var H = 18e5, mark = Math.round(Date.now() / H) * H, steps = [], room = 5900, size = function (o) { return new TextEncoder().encode(JSON.stringify(o)).length + 1; };
+        var step = function (n, timed) { return { at: new Date(mark + H / 2 + n * H).toISOString(), blocks: widgetBlocks(new Date(mark + (timed ? n + 1 : n + .5) * H), timed) }; };
+        spec.blocks = widgetBlocks(new Date(mark), true); room -= size(spec) + 40 + size(step(0, false));
+        // As many half hours as leave it well under the 8 KB a widget may weigh (23 at most), then the step without times.
+        for (var n = 0; n < 23; n++) { var s = step(n, true); room -= size(s); if (room < 0) break; steps.push(s); }
+        steps.push(step(steps.length, false)); spec.timeline = steps;
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // The times move on while the page is away: publish afresh when it comes back.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   render();
   $('grid').scrollLeft = Math.max(0, st.hour * 38 - 120);
 })();

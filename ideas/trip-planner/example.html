@@ -157,7 +157,7 @@
   var PACK = { Essentials: ['Passport', 'Phone charger', 'Travel adapter (EU)', 'Cards & some euros'], Clothes: ['Comfy walking shoes', 'Light jacket for evenings', 'Swimwear', 'Sunglasses & hat'], 'Just in case': ['Sunscreen', 'Plasters (hills!)', 'Reusable water bottle', 'Offline maps downloaded'] };
   var $ = function (id) { return document.getElementById(id); };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
-  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} if (k !== TAB) publishWidget(); }
   var ticks = read(TICKS, {}) || {};
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
   function day(i) { var d = read(DAY + i, null); return d && Array.isArray(d.items) ? d : PLAN[i]; }
@@ -249,8 +249,60 @@
     var at = TABS.indexOf((tabsEl.querySelector('[aria-selected="true"]') || {}).dataset.t), to = e.key === 'ArrowRight' ? (at + 1) % 3 : e.key === 'ArrowLeft' ? (at + 2) % 3 : e.key === 'Home' ? 0 : e.key === 'End' ? 2 : -1;
     if (to < 0) return; e.preventDefault(); tab(TABS[to], true); tabsEl.querySelectorAll('button')[to].focus();
   });
-  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('trip:') !== 0 || e.key === TAB) return; ticks = read(TICKS, {}) || {}; if (!document.activeElement.closest('form')) renderPlan(); renderPack(); });
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('trip:') !== 0 || e.key === TAB) return; ticks = read(TICKS, {}) || {}; if (!document.activeElement.closest('form')) renderPlan(); renderPack(); publishWidget(); });
   renderPlan(); renderBook(); var t = read(TAB, 'plan'); tab(TABS.indexOf(t) >= 0 ? t : 'plan');
+
+  // ---------- Home Screen widget (Jones) ----------
+  // Before the trip: the days to go (a live countdown for the last two) and how much is packed. During it: which
+  // day it is and what is still open on that day's plan. Afterwards: a quiet “Trip finished”. An entry for each
+  // coming midnight on which that changes keeps it right while the page is closed.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function widgetBlocks(t) {
+    var name = clip(document.querySelector('h1').textContent.trim(), 28), n = PLAN.length, k = 0, blocks;
+    if (t >= dateOf(n).getTime()) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'Trip finished', style: 'caption', tone: 'muted' }];
+    if (t < start.getTime()) {
+      while (k < 400 && dateOf(-k).getTime() > t) k++; // whole days to go, dropping at midnight
+      var total = 0, got = 0; Object.keys(PACK).forEach(function (g) { PACK[g].forEach(function (it) { total++; if (ticks['pack:' + it]) got++; }); });
+      var packed = got === total ? 'All packed' : got + ' of ' + total + ' packed', first = day(0), when = start.toLocaleDateString([], fmt);
+      if (k > 2) blocks = [{ type: 'text', text: String(k), style: 'display' }, { type: 'text', text: 'days to ' + name + ' · ' + when, style: 'caption', tone: 'muted' }];
+      else blocks = [{ type: 'timer', target: start.toISOString(), mode: 'countdown', size: 'lg', label: clip('until ' + name + ' · ' + when, 48) }];
+      blocks.push({ type: 'metrics', sizes: ['medium'], items: [{ label: 'Packed', value: String(got), suffix: '/' + total, tone: got === total ? 'success' : 'primary' }, { label: 'Trip', value: n + ' days' }] });
+      blocks.push({ type: 'progress', sizes: ['large'], value: got, max: total, style: 'bar', label: packed });
+      if (first.items.length) blocks.push({ type: 'text', sizes: ['large'], text: clip('Day 1 · ' + first.title, 60), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: first.items.slice(0, 3).map(function (it) { return it[0] ? { label: clip(it[1], 40), badge: it[0] } : { label: clip(it[1], 40) }; }) });
+      return blocks;
+    }
+    while (k < n - 1 && dateOf(k + 1).getTime() <= t) k++;
+    var d = day(k), open = d.items.filter(function (it) { return !ticks[k + ':' + it[1]]; }), head = 'Day ' + (k + 1) + ' of ' + n;
+    blocks = [{ type: 'text', sizes: ['small'], text: head, style: 'title' }, { type: 'text', sizes: ['small'], text: clip(d.title, 40), style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['medium', 'large'], text: clip(head + ' · ' + d.title, 60), style: 'title' }];
+    if (!open.length) blocks.push({ type: 'text', text: d.items.length ? 'All done for today' : 'Nothing planned today', style: 'body', tone: d.items.length ? 'success' : 'muted' });
+    else {
+      var row = function (it) { var r = { label: clip(it[1], 40) }; if (it[0]) r.badge = it[0]; return r; };
+      blocks.push({ type: 'text', sizes: ['small'], text: clip((open[0][0] ? open[0][0] + ' ' : '') + open[0][1], 60), style: 'body' });
+      blocks.push({ type: 'list', sizes: ['medium'], items: open.slice(0, 2).map(row) });
+      blocks.push({ type: 'list', sizes: ['large'], items: open.slice(0, 6).map(function (it) { var r = row(it); if (it[2]) r.detail = clip(it[2], 48); return r; }) });
+    }
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), spec = { version: 1, accent: '#006FAB', blocks: widgetBlocks(now), timeline: [] }, prev = JSON.stringify(spec.blocks);
+      // Midnights from tomorrow to the day after the trip: the count drops, the countdown takes over, a day begins, the trip ends.
+      for (var i = -400; i <= PLAN.length && spec.timeline.length < 24; i++) {
+        var at = dateOf(i).getTime(); if (at <= now) continue;
+        var b = widgetBlocks(at + 1), j = JSON.stringify(b); // as it stands just after that moment
+        if (j !== prev) spec.timeline.push({ at: new Date(at).toISOString(), blocks: b }); prev = j;
+      }
+      while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      if (!spec.timeline.length) delete spec.timeline;
+      var json = JSON.stringify(spec); if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date(now).toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  publishWidget();
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

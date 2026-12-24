@@ -281,6 +281,57 @@
     enterKey = null;
     $('table').hidden = !list.length; $('histEmpty').hidden = !!list.length; $('sampleNote').hidden = !hasSample();
     if (!$('fDate').value) $('fDate').value = iso(new Date()); if (last && !$('fOdo').value) $('fOdo').placeholder = Math.round(dist(last.odo)).toLocaleString();
+    publishWidget();
+  }
+  // Home Screen widget (Jones): the service that comes up next, the figures from the top of the page, and a shortcut
+  // to add a fill-up. The large size lists the other services too. Services are due by distance, so nothing counts
+  // down by itself; only "fuel this month" starts over when the month turns.
+  var widgetSent = '';
+  function widgetBlocks(when) {
+    var list = fills(), add = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'add-fill', label: 'Add fill-up', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!list.length) return [{ type: 'text', text: 'No fill-ups yet', style: 'title' }, { type: 'text', text: 'Open to add your first one', style: 'caption', tone: 'muted' }, add];
+    var us = units === 'us', du = us ? 'mi' : 'km', t = tanks(list), first = list[0], last = list[list.length - 1], svc = read(SVC, {}) || {};
+    var totKm = t.reduce(function (a, x) { return a + x.km; }, 0), totL = t.reduce(function (a, x) { return a + x.l; }, 0), span = last.odo - first.odo, ym = iso(when).slice(0, 7);
+    var spend = list.slice(1).reduce(function (a, f) { return a + f.cost; }, 0), month = list.filter(function (f) { return f.date.slice(0, 7) === ym; }).reduce(function (a, f) { return a + f.cost; }, 0);
+    var avg = { label: (us ? 'mpg' : 'L/100 km') + ' average', value: totKm ? eff(totKm, totL).toFixed(1) : '–' }, per = { label: us ? 'per 100 mi' : 'per 100 km', value: span ? money(spend / dist(span) * 100) : '–' }, mon = { label: 'fuel this month', value: money(month) };
+    // Compact distance for tight widget columns (e.g. 63,668 km -> 64k km) so metric numbers don't overflow.
+    var shortDist = function (km) {
+      var v = Math.round(dist(Math.abs(km)));
+      if (v >= 10000) return Math.round(v / 1000) + 'k ' + du;
+      if (v >= 1000) return (Math.round(v / 100) / 10).toString().replace(/\.0$/, '') + 'k ' + du;
+      return v.toLocaleString() + ' ' + du;
+    };
+    // The same states and distances as the service list (due soon from 90% of the interval, overdue past it), the one with the least distance left first.
+    var rows = SERVICES.map(function (s) {
+      var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], n = since == null ? '' : Math.round(dist(Math.abs(s[1] - since))).toLocaleString() + ' ' + du, sn = since == null ? '' : shortDist(s[1] - since);
+      return { name: s[0], left: since == null ? Infinity : s[1] - since, frac: frac, n: n, sn: sn, lead: s[0] + (frac >= 1 ? ' overdue by' : frac >= .9 ? ' due soon in' : ' in'), words: since == null ? 'Not logged' : frac >= 1 ? 'Overdue by ' + n : (frac >= .9 ? 'Due soon · in ' : 'in ') + n };
+    }).sort(function (x, y) { return x.left === y.left ? 0 : x.left < y.left ? -1 : 1; }), next = rows[0].n ? rows[0] : null, b;
+    if (!next) b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
+      { type: 'text', sizes: ['small'], text: 'No service logged', style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'text', sizes: ['medium', 'large'], text: 'No service logged', style: 'title' },
+      { type: 'text', sizes: ['large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
+    else {
+      // Overdue is said in words as well as in the danger tone.
+      var tone = next.frac >= 1 ? 'danger' : 'primary';
+      b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
+        { type: 'text', sizes: ['small'], text: next.lead + ' ' + next.sn, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted', align: 'bottom' },
+        { type: 'text', sizes: ['large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
+        { type: 'text', sizes: ['large'], text: next.n, style: 'display', tone: tone },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: next.lead, value: next.sn, tone: next.frac >= 1 ? 'danger' : 'accent' }, avg, mon] },
+        { type: 'list', sizes: ['large'], items: rows.slice(1).map(function (r) { return { label: r.name, detail: r.words }; }) }];
+    }
+    b.push({ type: 'metrics', sizes: ['large'], items: [avg, per, mon] }, add);
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), next = new Date(t.getFullYear(), t.getMonth() + 1, 1), spec = { version: 1, accent: '#0B7285', blocks: widgetBlocks(t) };
+      var later = widgetBlocks(next); if (JSON.stringify(later) !== JSON.stringify(spec.blocks)) spec.timeline = [{ at: next.toISOString(), blocks: later }];
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = t.toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
   // Deleting a fill-up acts at once; Undo puts the saved value back as it was.
   function remove(f, tr) {
@@ -327,6 +378,14 @@
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf('car:') === 0) { units = read(UNITS, units); $('units').value = units; render(); } });
   var rz = 0, lastW = 0; addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { var w = $('chart').clientWidth; if (w !== lastW) { lastW = w; drawChart(); } }, 120); });
   render(); lastW = $('chart').clientWidth;
+  // Back on screen, perhaps in a new month: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  // "Add fill-up" on the widget opens the page with the odometer field ready to type (the date is already today's).
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try { if (!ev || ev.op !== 'open' || ev.actionId !== 'add-fill') return; $('fOdo').focus(); $('fOdo').scrollIntoView({ block: 'center' }); } catch (e) {}
+    });
+  }
 })();
 </script>
 </body>

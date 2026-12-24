@@ -110,6 +110,11 @@
   label.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
   .field input, .field select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
   .err { font-size: 13px; color: var(--danger); }
+  /* Reminders (shown in Jones only): what they do at the left, the switch at the right. */
+  .remind { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+  .remind div { flex: 1; min-width: 0; }
+  .remind h2 { font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .remind p { margin-top: 4px; font-size: 13px; color: var(--muted); }
   /* Own select arrow: Chromium draws the native one against the border, ignoring padding-right. */
   .field select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
 
@@ -171,6 +176,7 @@
       <button class="btn primary wide full" type="submit">Add task</button>
     </form>
   </details>
+  <section class="card remind" id="remind" aria-labelledby="remindTitle" hidden><div><h2 id="remindTitle">Morning reminder</h2><p id="remindText"></p></div><button class="btn" type="button" id="remindBtn">Turn on</button></section>
 </main>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
@@ -279,14 +285,15 @@
     $('newRoomWrap').hidden = sel.value !== NEW;
     $('dropSamples').hidden = !hasSamples();
     if (focusKey) { var back = box.querySelector('[data-k="' + focusKey.replace(/"/g, '\\"') + '"]'); if (back) back.focus(); }
+    publishWidget(); syncReminders();
   }
   function hasSamples() { return index.some(function (id) { var r = room(id); return r && r.tasks.some(function (t) { return isSample(id, t); }); }); }
 
-  function markDone(id, tid) {
+  function markDone(id, tid, at) {
     var cur = room(id), x = cur && cur.tasks.find(function (y) { return y.id === tid; }); if (!x) return;
     var had = x.hasOwnProperty('prev'), was = { last: x.last, prev: x.prev };
-    x.prev = x.last; x.last = Date.now(); write(ROOM + id, cur);
-    if (navigator.vibrate) navigator.vibrate(20); render();
+    x.prev = x.last; x.last = at || Date.now(); write(ROOM + id, cur);
+    if (!at && navigator.vibrate) navigator.vibrate(20); render();
     toast('Done: ' + x.name, function () {
       var c = room(id), y = c && c.tasks.find(function (z) { return z.id === tid; }); if (!y) return;
       y.last = was.last; if (had) y.prev = was.prev; else delete y.prev; write(ROOM + id, c); render();
@@ -381,6 +388,125 @@
       openDlg($('ask')); $('askCancel').focus();
     });
   });
+
+  // ---------- Home Screen widget (Jones) ----------
+  // What is due today, to tick off; the count alone on the small size. Rows carry their day in the id. The next three
+  // midnights are sent along, so tasks that come due show up by themselves.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function dayKey(t) { var d = new Date(t); return String(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()); }
+  function dueOn(t, at) { return Math.round((t.last + t.every * DAY - at) / DAY); } // as dueIn, at another moment
+  function days(n) { return n + (n === 1 ? ' day' : ' days'); }
+  function allTasks() { var all = []; index.forEach(function (id) { var r = room(id); if (r) r.tasks.forEach(function (t) { all.push({ rid: id, room: r.name, t: t }); }); }); return all; }
+  function dueAt(all, at) { return all.map(function (x) { return { rid: x.rid, room: x.room, t: x.t, d: dueOn(x.t, at) }; }).sort(function (a, b) { return a.d - b.d; }); }
+  function widgetBlocks(all, at, fresh) {
+    if (!all.length) return [{ type: 'text', text: 'No tasks yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var k = dayKey(at), open = [], ticked = [], later = [], blocks = [];
+    dueAt(all, at).forEach(function (x) { if (x.d <= 0) open.push(x); else if (!fresh && dayKey(x.t.last) === k) ticked.push(x); else later.push(x); });
+    var rows = open.concat(ticked).filter(function (x) { return /^[A-Za-z0-9._-]{1,30}$/.test(x.t.id); }).map(function (x) {
+      var tail = ' · ' + clip(x.room, 14) + (x.d < 0 ? ' · overdue' : '');
+      return { id: x.t.id + ':' + k, label: clip(x.t.name, 48 - tail.length) + tail, checked: x.d > 0 };
+    });
+    var over = open.filter(function (x) { return x.d < 0; }).length, some = rows.length ? ['small'] : ['small', 'medium', 'large'];
+    if (open.length) blocks.push({ type: 'text', sizes: ['small'], text: String(open.length), style: 'display' }, { type: 'text', sizes: ['small'], text: (open.length === 1 ? 'task' : 'tasks') + ' due today' + (over ? ' · ' + over + ' overdue' : ''), style: 'caption', tone: 'muted' });
+    else blocks.push({ type: 'text', sizes: some, text: 'Nothing due today', style: 'title', tone: 'success' }, { type: 'text', sizes: some, text: later.length ? 'Next: ' + clip(later[0].t.name, 24) + ' in ' + days(later[0].d) : 'Enjoy it.', style: 'caption', tone: 'muted' });
+    // Beside the rows there is no count: a tick on the widget would leave it out of date.
+    if (rows.length) {
+      blocks.push({ type: 'text', sizes: ['medium'], text: 'Due today', style: 'caption', tone: 'muted' }, { type: 'checklist', sizes: ['medium'], items: rows.slice(0, 3) });
+      if (rows.length > 3) blocks.push({ type: 'text', sizes: ['medium'], text: '+' + (rows.length - 3) + ' more in the app', style: 'caption', tone: 'muted' });
+      blocks.push({ type: 'text', sizes: ['large'], text: 'Due today', style: 'title' }, { type: 'checklist', sizes: ['large'], items: rows.slice(0, 6) });
+      if (rows.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
+    }
+    var space = rows.length ? Math.min(3, 6 - rows.length) : 5;
+    if (later.length && space > 0) {
+      if (rows.length) blocks.push({ type: 'text', sizes: ['large'], text: 'Coming up', style: 'caption', tone: 'muted' });
+      blocks.push({ type: 'list', sizes: ['large'], items: later.slice(0, space).map(function (x) { return { label: clip(x.t.name, 40), detail: clip(x.room, 30), badge: 'in ' + days(x.d) }; }) });
+    }
+    return blocks;
+  }
+  function publishWidget(again) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var all = allTasks(), spec = { version: 1, accent: '#0B7285', blocks: widgetBlocks(all, Date.now()) };
+      if (all.length) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var m = new Date(); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(all, m.getTime(), true) }); }
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      }
+      var json = JSON.stringify(spec); if (json === lastWidget && !again) return; // the page redraws every minute; publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // A tick on the widget marks the task done at the time of the tap, if it was due then (a row ticked twice, or after
+  // the task was done here, changes nothing). Unticking steps that day's tick back, as a long press does here.
+  function widgetAction(ev) {
+    try {
+      var m = ev && ev.op === 'toggle' ? /^(.+):(\d{8})$/.exec(String(ev.actionId)) : null, hit = m && allTasks().filter(function (x) { return x.t.id === m[1]; })[0];
+      if (!hit) return;
+      var at = new Date(ev.at).getTime(), x = hit.t; if (isNaN(at) || at > Date.now()) at = Date.now();
+      if (ev.value === false) {
+        if (x.prev == null || dayKey(x.last) !== m[2] || x.last > at) { publishWidget(true); return; }
+        var cur = room(hit.rid), y = cur && cur.tasks.find(function (z) { return z.id === x.id; }); if (!y) return;
+        y.last = y.prev; delete y.prev; write(ROOM + hit.rid, cur); render();
+      } else if (dueOn(x, at) <= 0) markDone(hit.rid, x.id, at);
+      else publishWidget(true);
+    } catch (e) {}
+  }
+
+  // ---------- Morning reminder (Jones only, and only once switched on) ----------
+  // One notification at 9:00 on each of the next 14 days that has something due, as things stand now. Each change
+  // and each opening of the page brings them in step, so a day that is cleared loses its reminder.
+  var REMIND = 'cleaning:remind', REMIND_DAYS = 14;
+  var notify = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  var remindOn = false, remindSig = '';
+  function quiet() {}
+  function tell(name, arg) { try { return Promise.resolve(notify[name](arg)); } catch (e) { return Promise.reject(e); } }
+  function paintRemind() {
+    $('remindBtn').textContent = remindOn ? 'Turn off' : 'Turn on';
+    $('remindText').textContent = remindOn ? 'On. Jones sends one from this device at 9:00 on days when something is due.' : 'Off. Turn on for one notification at 9:00 on days when something is due.';
+  }
+  function syncReminders(again) {
+    if (!notify || !remindOn) return;
+    var all = allTasks(), now = new Date(), want = [], byId = {};
+    for (var i = 0; i < REMIND_DAYS; i++) {
+      var at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 9).getTime(); if (at - now.getTime() < 5000) continue;
+      var due = dueAt(all, at).filter(function (x) { return x.d <= 0; }), n = due.length; if (!n) continue;
+      var names = due.slice(0, 3).map(function (x) { return clip(x.t.name, 40) + ' (' + clip(x.room, 20) + ')'; }).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : '');
+      want.push(byId['clean-' + dayKey(at)] = { id: 'clean-' + dayKey(at), title: n === 1 ? '1 cleaning task due today' : n + ' cleaning tasks due today', body: names, at: at });
+    }
+    var sig = want.map(function (w) { return w.id + w.title + w.body; }).join('|');
+    if (sig === remindSig && !again) return; remindSig = sig;
+    tell('list').then(function (have) { return Array.isArray(have) ? have : []; }, function () { return []; }).then(function (have) {
+      var same = {}, stops = [], ok = 0, bad = 0;
+      have.forEach(function (h) {
+        if (!h || typeof h.id !== 'string' || h.id.indexOf('clean-') !== 0) return;
+        var w = byId[h.id], t = new Date(h.at).getTime();
+        if (w) { if (t === w.at && h.title === w.title && (h.body == null || h.body === w.body)) same[h.id] = 1; }
+        // Nothing due that day any more: cancel what is still ahead; one already delivered is left alone.
+        else if (!(t <= Date.now())) stops.push(tell('cancel', h.id).then(quiet, quiet));
+      });
+      return Promise.all(stops).then(function () {
+        return Promise.all(want.map(function (w) {
+          if (same[w.id]) return 0;
+          return tell('schedule', { id: w.id, title: w.title, body: w.body, at: new Date(w.at).toISOString() }).then(function () { ok++; }, function () { bad++; });
+        }));
+      }).then(function () { if (bad && !ok && remindOn) toast('Reminders couldn’t be set. Check that notifications are allowed.'); });
+    }).then(quiet, quiet);
+  }
+  function allowed(p) { return p === true || p === 'granted' || !!(p && (p.granted === true || p.status === 'granted')); }
+  $('remindBtn').addEventListener('click', function () {
+    if (!notify) return;
+    if (remindOn) { remindOn = false; remindSig = ''; write(REMIND, false); tell('cancelAll').then(quiet, quiet); paintRemind(); return; }
+    tell('permission').then(allowed, function () { return false; }).then(function (ok) {
+      if (!ok) { toast('Reminders stay off: notifications aren’t allowed for this page.'); return; }
+      remindOn = true; write(REMIND, true); paintRemind(); syncReminders(true);
+    });
+  });
+  if (notify) { remindOn = read(REMIND, false) === true; $('remind').hidden = false; paintRemind(); }
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  // Back on screen, perhaps on another day: bring the widget and the reminders up to date without waiting for the next minute.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { publishWidget(); syncReminders(); } });
 
   render(); setInterval(function () { if (!document.querySelector('.leaving')) render(); }, 60000);
 })();

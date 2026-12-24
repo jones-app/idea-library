@@ -244,11 +244,29 @@
   function shift(n) { var s = read(cur, null); if (!s) return; s.shift = (((s.shift || 0) + n) % 12 + 12) % 12; if (s.shift > 6) s.shift -= 12; write(cur, s); render(); }
   function label() { $('scrollLbl').textContent = scrollOn ? speed : 'Scroll'; }
   function limits() { $('slower').disabled = speed <= 8; $('faster').disabled = speed >= 120; }
-  function stopScroll() { scrollOn = false; cancelAnimationFrame(raf); clearTimeout(flashT); $('scroll').setAttribute('aria-pressed', 'false'); label(); }
+  // Keep the screen on while a song scrolls by itself. The lock ends whenever the page is hidden, so it is asked for
+  // again on return; without a wake lock nothing else changes.
+  var wake = null, wakeAsk = false;
+  function awake() { return scrollOn; }
+  function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    if (!awake() || document.hidden) { if (wake) { var old = wake; wake = null; try { Promise.resolve(old.release()).then(null, function () {}); } catch (e) {} } return; }
+    if (wake || wakeAsk) return;
+    wakeAsk = true;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (lock) {
+        wakeAsk = false;
+        if (wake || !awake() || document.hidden) { try { Promise.resolve(lock.release()).then(null, function () {}); } catch (e) {} return; }
+        wake = lock; if (lock.addEventListener) lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }, function () { wakeAsk = false; });
+    } catch (e) { wakeAsk = false; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+  function stopScroll() { scrollOn = false; cancelAnimationFrame(raf); clearTimeout(flashT); $('scroll').setAttribute('aria-pressed', 'false'); label(); keepAwake(); }
   function loop(t) { if (!scrollOn) return; if (lastT) { acc += speed * (t - lastT) / 1000; if (acc >= 1) { scrollBy(0, Math.floor(acc)); acc -= Math.floor(acc); } if (innerHeight + scrollY >= document.body.scrollHeight - 2) { stopScroll(); return; } } lastT = t; raf = requestAnimationFrame(loop); }
   // Changing the speed while stopped shows the new speed on the button for a moment.
   function setSpeed(v) { speed = v; write(SPEED, speed); limits(); clearTimeout(flashT); $('scrollLbl').textContent = speed; if (!scrollOn) flashT = setTimeout(label, 1200); }
-  $('scroll').addEventListener('click', function () { if (scrollOn) return stopScroll(); clearTimeout(flashT); scrollOn = true; lastT = 0; $('scroll').setAttribute('aria-pressed', 'true'); label(); raf = requestAnimationFrame(loop); });
+  $('scroll').addEventListener('click', function () { if (scrollOn) return stopScroll(); clearTimeout(flashT); scrollOn = true; lastT = 0; $('scroll').setAttribute('aria-pressed', 'true'); label(); raf = requestAnimationFrame(loop); keepAwake(); });
   $('slower').addEventListener('click', function () { setSpeed(Math.max(8, speed - 6)); });
   $('faster').addEventListener('click', function () { setSpeed(Math.min(120, speed + 6)); });
   $('up').addEventListener('click', function () { shift(1); }); $('down').addEventListener('click', function () { shift(-1); });

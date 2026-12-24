@@ -98,6 +98,7 @@
         <label class="field">Rounds<select id="rounds"><option>1</option><option>2</option><option>3</option></select></label>
       </div>
       <label class="switch">Spoken cues<input type="checkbox" role="switch" id="voice"></label>
+      <label class="switch" id="awakeRow">Keep screen on<input type="checkbox" role="switch" id="awake"></label>
       <label class="field">Exercises, one per line<textarea id="list" autocomplete="off" aria-describedby="listErr"></textarea></label>
       <p class="err" id="listErr" hidden>Add at least one exercise.</p>
     </div>
@@ -114,7 +115,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
   function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
-  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} publishWidget(); }
   var s = read(KEY, null);
   if (!s || !Array.isArray(s.list)) s = { work: 40, rest: 15, rounds: 1, voice: true, list: ['Squats', 'Push-ups', 'Lunges', 'Plank', 'Burpees'] };
   function mkey(d) { return MONTH + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
@@ -182,26 +183,77 @@
     if (sec !== lastSec && sec <= 3 && sec > 0 && pausedLeft == null) beep(660, .1); lastSec = sec;
   }
   function loop() { tick(); if (idx >= 0) raf = requestAnimationFrame(loop); }
+  // Screen stays on while a workout runs (not while it is paused), unless the switch is off. The lock is dropped
+  // whenever the page is hidden, so it is asked for again on return.
+  var wake = null;
+  function running() { return idx >= 0 && pausedLeft == null; }
+  function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    var on = running() && s.awake !== false;
+    if (!on) { if (wake) { var old = wake; wake = null; try { Promise.resolve(old.release()).then(null, function () {}); } catch (e) {} } return; }
+    if (wake || document.hidden) return;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (lock) {
+        if (wake || !running() || s.awake === false) { Promise.resolve(lock.release()).then(null, function () {}); return; }
+        wake = lock; lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }).then(null, function () {});
+    } catch (e) {}
+  }
+
+  // Home Screen widget (Jones): the routine, how long it takes, when it was last done, and a button that opens
+  // the page ready to start. The next three midnights are sent along, so "today" and the streak stay true.
+  var widgetSent = '';
+  function widgetBlocks(day) {
+    var months = {}, on = function (d) { var k = mkey(d), m = months[k] || (months[k] = read(k, {}) || {}); return !!m[d.getDate()]; };
+    var step = function (n) { return new Date(day.getFullYear(), day.getMonth(), day.getDate() - n, 12); };
+    var ago = -1, streak = 0, i;
+    for (i = 0; i < 400; i++) if (on(step(i))) { ago = i; break; }
+    for (i = 0; i < 400; i++) { if (on(step(i))) streak++; else if (i) break; }
+    var last = ago < 0 ? 'not yet' : ago === 0 ? 'today' : ago === 1 ? 'yesterday' : ago < 7 ? ago + ' days ago' : step(ago).toLocaleDateString([], { day: 'numeric', month: 'short' });
+    var n = s.list.length * s.rounds, secs = 5 + n * s.work + (n - 1) * s.rest, length = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+    var rows = s.list.slice(0, s.list.length > 6 ? 5 : 6).map(function (ex) { ex = String(ex); return { label: ex.length > 44 ? ex.slice(0, 43) + '…' : ex, badge: s.work + ' s' }; });
+    if (s.list.length > 6) rows.push({ label: (s.list.length - 5) + ' more', badge: s.work + ' s each' });
+    return [{ type: 'text', text: 'HIIT · ' + s.list.length + (s.list.length === 1 ? ' exercise' : ' exercises'), style: 'title' },
+      { type: 'text', text: length + ' · ' + (ago < 0 ? 'not done yet' : ago === 0 ? 'done today' : 'last done ' + last), style: 'caption', tone: 'muted', sizes: ['small'] },
+      { type: 'metrics', sizes: ['medium', 'large'], items: [{ label: 'Length', value: length, icon: 'clock' }, { label: s.rounds === 1 ? 'Round' : 'Rounds', value: String(s.rounds) }, { label: 'Last done', value: last.charAt(0).toUpperCase() + last.slice(1) }] },
+      { type: 'list', sizes: ['large'], items: rows },
+      { type: 'text', text: streak ? '🔥 ' + streak + '-day streak' : 'Finish a workout to start a streak.', style: 'caption', tone: 'muted', sizes: ['large'] },
+      { type: 'actions', items: [{ id: 'start-workout', label: 'Start workout', icon: 'play', op: 'open', style: 'primary' }] }];
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var today = new Date(), spec = { version: 1, accent: '#C2410C', blocks: widgetBlocks(today), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d) }); }
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+
   var ICON = { play: 'M8 5.5v13l10.5-6.5z', pause: 'M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z' };
   function setGo(label) {
     $('goLabel').textContent = label; $('goPath').setAttribute('d', label === 'Pause' ? ICON.pause : ICON.play);
     $('skip').disabled = $('stop').disabled = idx < 0;
   }
   function finish() {
-    cancelAnimationFrame(raf); idx = -1; setGo('Start'); say('Workout complete. Great job!'); beep(1046, .5);
+    cancelAnimationFrame(raf); idx = -1; keepAwake(); setGo('Start'); say('Workout complete. Great job!'); beep(1046, .5);
     $('stage').style.setProperty('--c', 'var(--done)'); $('phase').textContent = 'Done'; $('ex').textContent = 'Workout complete 💪'; $('count').textContent = '✓'; $('next').textContent = ''; $('bar').style.transform = 'scaleX(1)';
     var d = new Date(), k = mkey(d), m = read(k, {}); if (typeof m !== 'object' || Array.isArray(m)) m = {}; m[d.getDate()] = (m[d.getDate()] || 0) + 1; write(k, m); calendar();
   }
   $('go').addEventListener('click', function () {
-    if (idx < 0) { sfx(); build(); enter(0); setGo('Pause'); cancelAnimationFrame(raf); loop(); checkVoice(); return; }
+    if (idx < 0) { sfx(); build(); enter(0); setGo('Pause'); cancelAnimationFrame(raf); loop(); checkVoice(); keepAwake(); return; }
     if (pausedLeft == null) { pausedLeft = Math.max(0, endAt - Date.now()); setGo('Resume'); say('Paused'); }
     else { endAt = Date.now() + pausedLeft; pausedLeft = null; setGo('Pause'); }
+    keepAwake();
   });
-  $('skip').addEventListener('click', function () { if (idx >= 0) { enter(idx + 1); if (idx >= 0) setGo('Pause'); } });
-  $('stop').addEventListener('click', function () { cancelAnimationFrame(raf); idx = -1; setGo('Start'); $('phase').textContent = 'Ready'; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; $('count').textContent = s.work; $('next').textContent = 'Tap Start when you’re ready'; $('bar').style.transform = 'scaleX(0)'; $('stage').style.removeProperty('--c'); hush(); $('go').focus(); });
+  $('skip').addEventListener('click', function () { if (idx >= 0) { enter(idx + 1); if (idx >= 0) setGo('Pause'); keepAwake(); } });
+  // Back to the ready state: Stop does this, and so does "Start workout" on the widget when nothing is running.
+  function ready() { cancelAnimationFrame(raf); idx = -1; keepAwake(); setGo('Start'); $('phase').textContent = 'Ready'; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; $('count').textContent = s.work; $('next').textContent = 'Tap Start when you’re ready'; $('bar').style.transform = 'scaleX(0)'; $('stage').style.removeProperty('--c'); hush(); $('go').focus(); }
+  $('stop').addEventListener('click', ready);
   // The routine keeps time while the page is hidden (as it always has); only the voice stops, and the next cue
   // plays when the page is back.
-  document.addEventListener('visibilitychange', function () { if (document.hidden) hush(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hush(); else { keepAwake(); publishWidget(); } });
   function calendar() {
     var box = $('cal'); box.textContent = ''; ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { box.append(Object.assign(document.createElement('span'), { textContent: d })); });
     var today = new Date(); today.setHours(12); var start = new Date(today.getTime() - (27 + ((today.getDay() + 6) % 7) - 6) * 86400000);
@@ -214,15 +266,26 @@
     for (var t = new Date(today); ; t = new Date(t.getTime() - 86400000)) { var mm = read(mkey(t), {}); if (mm && mm[t.getDate()]) streak++; else if (t.toDateString() !== today.toDateString()) break; if (streak > 400) break; }
     $('streak').textContent = streak ? '🔥 ' + streak + '-day streak' : 'Finish a workout to start a streak.';
   }
-  function syncForm() { $('work').value = String(s.work); $('rest').value = String(s.rest); $('rounds').value = String(s.rounds); $('voice').checked = !!s.voice; $('list').value = s.list.join('\n'); $('count').textContent = s.work; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; }
+  function syncForm() { $('work').value = String(s.work); $('rest').value = String(s.rest); $('rounds').value = String(s.rounds); $('voice').checked = !!s.voice; $('awake').checked = s.awake !== false; $('list').value = s.list.join('\n'); $('count').textContent = s.work; $('ex').textContent = 'HIIT · ' + s.list.length + ' exercises'; }
   ['work', 'rest', 'rounds'].forEach(function (k) { $(k).addEventListener('change', function () { s[k] = Number(this.value); write(KEY, s); if (idx < 0) syncForm(); }); });
   $('voice').addEventListener('change', function () { s.voice = this.checked; write(KEY, s); if (!s.voice) hush(); });
+  $('awake').addEventListener('change', function () { s.awake = this.checked; write(KEY, s); keepAwake(); });
+  if (!('wakeLock' in navigator)) $('awakeRow').remove();
   $('list').addEventListener('change', function () {
     var l = this.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
     $('listErr').hidden = !!l.length; this.setAttribute('aria-invalid', l.length ? 'false' : 'true');
     if (l.length) { s.list = l.slice(0, 30); write(KEY, s); if (idx < 0) syncForm(); }
   });
   syncForm(); calendar();
+  // "Start workout" on the widget opens the page ready to go. The first beep and spoken cue need a tap in the page,
+  // so the Start button is brought into view and focused instead of starting a silent workout; a workout that is
+  // already running is left alone.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try { if (!ev || ev.op !== 'open' || ev.actionId !== 'start-workout' || idx >= 0) return; ready(); window.scrollTo(0, 0); } catch (e) {}
+    });
+  }
+  publishWidget();
 })();
 </script>
 </body>

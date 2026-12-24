@@ -332,6 +332,50 @@
       $('timerLabel').textContent = (run.kind === 'feed' ? 'Feeding · ' + (run.side === 'L' ? 'left' : 'right') + ' side · since ' : 'Sleeping since ') + hm(run.at);
       $('timerEdit').setAttribute('aria-label', $('timerLabel').textContent + '. Change the start'); clock();
     }
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): how long since the last feed, then the last sleep and nappy. Its buttons start a
+  // feed or sleep timer in the page, or log a nappy right on the Home Screen (the nappy time is live state there).
+  var widgetSent = '';
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), run = read(RUN, null), stamp = function (t) { return new Date(t).toISOString(); };
+      var recent = events(now).concat(events(now - 86400000).filter(function (e) { return now - e.at < 86400000; })).sort(function (a, b) { return b.at - a.at; });
+      var lastOf = function (kind) { return recent.find(function (e) { return e.kind === kind; }); };
+      var feed = lastOf('feed'), sleep = lastOf('sleep'), nappy = lastOf('nappy'), side = function (s) { return s === 'L' ? 'left' : 'right'; };
+      var feeding = !!run && run.kind === 'feed', sleeping = !!run && run.kind === 'sleep', blocks = [], facts = [];
+      var lead = feeding ? { type: 'timer', target: stamp(run.at), mode: 'countup', label: 'Feeding · ' + side(run.side) + ' side' }
+        : feed ? { type: 'timer', target: stamp(feed.at), mode: 'relative', label: 'Last feed · ' + side(feed.side) + ' side' } : null;
+      if (lead) blocks.push(Object.assign({ size: 'lg', sizes: ['large'] }, lead), Object.assign({ size: 'md', sizes: ['medium'] }, lead));
+      else blocks.push({ type: 'text', text: 'No feed logged yet', style: 'title', sizes: ['medium', 'large'] });
+      if (run) {
+        blocks.push({ type: 'timer', sizes: ['small'], target: stamp(run.at), mode: 'countup', size: 'sm', label: feeding ? 'Feeding · ' + side(run.side) : 'Sleeping' });
+        blocks.push({ type: 'actions', sizes: ['small'], layout: 'column', align: 'bottom', items: [{ id: 'stop-' + run.kind, label: 'Stop & save', op: 'open', style: 'primary' }] });
+      } else {
+        blocks.push({ type: 'text', sizes: ['small'], text: 'Quick log', style: 'caption', tone: 'muted' });
+        blocks.push({ type: 'actions', sizes: ['small'], layout: 'column', align: 'bottom', items: [
+          { id: 'start-feed-L', label: 'Feed left', op: 'open' },
+          { id: 'start-feed-R', label: 'Feed right', op: 'open' },
+          { id: 'start-sleep', label: 'Sleep', op: 'open' }] });
+      }
+      if (sleeping) facts.push({ label: 'Asleep since', value: hm(run.at) }); else if (sleep) facts.push({ label: 'Sleep · ' + fmtDur(sleep.dur || 0), value: hm(sleep.at) });
+      if (nappy) facts.push({ label: 'Nappy · ' + nappy.type, value: hm(nappy.at) });
+      if (facts.length) blocks.push({ type: 'metrics', sizes: ['medium'], items: facts });
+      blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: run ? [{ id: 'stop-' + run.kind, label: 'Stop & save', op: 'open', style: 'primary' }]
+        : [{ id: 'start-feed-L', label: 'Feed left', op: 'open' }, { id: 'start-feed-R', label: 'Feed right', op: 'open' }, { id: 'start-sleep', label: 'Sleep', op: 'open' }] });
+      if (sleeping) blocks.push({ type: 'timer', sizes: ['large'], target: stamp(run.at), mode: 'countup', size: 'sm', label: 'Sleeping' });
+      else if (sleep) blocks.push({ type: 'timer', sizes: ['large'], target: stamp(sleep.at), mode: 'relative', size: 'sm', label: 'Last sleep · ' + fmtDur(sleep.dur || 0) });
+      blocks.push({ type: 'timer', sizes: ['large'], stateKey: 'nappyAt', fallback: 'None yet', mode: 'relative', size: 'sm', label: 'Last nappy' },
+        { type: 'actions', sizes: ['large'], items: [['wet', 'Wet', '💧'], ['dirty', 'Dirty', '💩'], ['both', 'Both']].map(function (n) {
+          var a = { id: 'nappy-' + n[0], label: n[1], op: 'set', stateKey: 'nappyAt', value: '$now' }; if (n[2]) a.icon = n[2]; return a; }) });
+      var spec = { version: 1, accent: '#6741D9', state: { nappyAt: nappy ? stamp(nappy.at) : '' }, blocks: blocks };
+      // render() runs every minute; the widget is only sent again when something it shows has changed.
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = stamp(now);
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
 
   // Deleting one entry acts at once and offers Undo; the entry goes back where it was.
@@ -357,7 +401,8 @@
     });
   }
 
-  function stop() { var run = read(RUN, null); if (!run) return; var id = Date.now().toString(36); add({ id: id, kind: run.kind, side: run.side, at: run.at, dur: Date.now() - run.at }); remove(RUN); render(id); }
+  // Stops the running timer now, or at the time a button on the widget was tapped.
+  function stop(end) { var run = read(RUN, null); if (!run) return; var w = typeof end === 'number', id = w ? 'w' + end.toString(36) : Date.now().toString(36); add({ id: id, kind: run.kind, side: run.side, at: run.at, dur: (w ? end : Date.now()) - run.at }); remove(RUN); render(id); }
   document.querySelectorAll('.big [data-kind]').forEach(function (b) {
     b.addEventListener('click', function () {
       var run = read(RUN, null);
@@ -559,6 +604,30 @@
   setInterval(function () { if (!document.querySelector('.ev.leaving')) render(); }, 60000);
   // Keep a rolling window of days so the log stays inside Jones's key budget.
   try { var cutoff = dkey(Date.now() - KEEP * 86400000); for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(DAY) === 0 && !/:unreadable$/.test(k) && k < cutoff) localStorage.removeItem(k); } } catch (e) {}
+  // Taps on the widget, in the order they happened: a nappy is logged at the moment it was tapped; Feed and Sleep
+  // start the timer as the big buttons do; Stop & save ends the timer it was shown for.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev) return;
+        var id = String(ev.actionId), at = Date.parse(ev.at), run = read(RUN, null), m;
+        if (!isFinite(at) || at > Date.now()) at = Date.now();
+        if (ev.op === 'set' && (m = /^nappy-(wet|dirty|both)$/.exec(id))) {
+          var nid = 'w' + at.toString(36); widgetSent = '';
+          if (!events(at).some(function (e) { return e.id === nid; })) add({ id: nid, kind: 'nappy', type: m[1], at: at });
+          render(nid);
+        } else if (ev.op === 'open' && (m = /^start-(feed-L|feed-R|sleep)$/.exec(id))) {
+          var kind = m[1] === 'sleep' ? 'sleep' : 'feed', side = kind === 'feed' ? m[1].slice(-1) : undefined;
+          if (run && (run.at >= at || (run.kind === kind && (run.side || '') === (side || '')))) return;
+          if (run) stop(at);
+          write(RUN, { kind: kind, side: side, at: at }); render();
+        } else if (ev.op === 'open' && (m = /^stop-(feed|sleep)$/.exec(id))) {
+          if (run && run.kind === m[1] && run.at < at) stop(at);
+        }
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   render();
 })();
 </script>

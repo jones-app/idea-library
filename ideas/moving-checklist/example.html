@@ -202,12 +202,13 @@
   function defaults() { return { v: 1, phases: PHASES.map(function (p, pi) { return { name: p.name, w: p.w, t: p.t.map(function (t, i) { return ['t' + pi + ':' + i, t]; }) }; }), addr: ADDR.map(function (x, i) { return ['a' + i, x]; }) }; }
   function lists() { var v = read(LISTS, null); return v && Array.isArray(v.phases) && Array.isArray(v.addr) ? v : defaults(); }
   var L = lists();
-  function saveLists() { write(LISTS, L); }
+  function saveLists() { write(LISTS, L); publishWidget(); }
   function newId() { return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
   function header() {
     var n = daysLeft(); $('days').textContent = n > 0 ? n : n === 0 ? '🎉' : '✓'; $('daysL').textContent = n > 1 ? 'days to go' : n === 1 ? 'day to go' : n === 0 ? 'moving day!' : 'moved in';
     var ids = [], all = 0; L.phases.forEach(function (p) { p.t.forEach(function (t) { ids.push(t[0]); }); }); L.addr.forEach(function (t) { ids.push(t[0]); });
     all = ids.length; var got = ids.filter(function (id) { return ticks[id]; }).length; $('bar').style.transform = 'scaleX(' + (all ? Math.min(1, got / all) : 0) + ')'; $('doneL').textContent = got + ' of ' + all + ' done';
+    publishWidget();
   }
   function tickRow(id, text) { var l = document.createElement('label'); l.className = 'task'; var c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!ticks[id]; var s = document.createElement('span'); s.textContent = text; c.addEventListener('change', function () { if (c.checked) ticks[id] = 1; else delete ticks[id]; write(TICKS, ticks); header(); counts(); }); l.append(c, s); return l; }
   function counts() { secs.forEach(function (s) { s.el.textContent = s.list.length ? s.list.filter(function (t) { return ticks[t[0]]; }).length + '/' + s.list.length : ''; }); }
@@ -332,6 +333,69 @@
   document.querySelector('.tabs').addEventListener('keydown', function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, all = [].slice.call(this.children), b = all[all.indexOf(document.activeElement) + d]; if (d && b) { e.preventDefault(); go(b); b.focus(); } });
   if (!boxes().length && !Object.keys(ticks).length && !read(NOSEED, 0)) { [['Mugs, plates, teapot', 'Kitchen', true], ['Winter coats', 'Bedroom', false], ['Board games, fairy lights', 'Living room', false]].forEach(function (b, i) { write(BOX + 'seed' + i, { no: i + 1, what: b[0], room: b[1], fragile: b[2], at: 0 }); }); }
   addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('move:') !== 0 || e.key === TAB) return; ticks = read(TICKS, {}) || {}; if (!(editMode && document.activeElement && document.activeElement.tagName === 'INPUT')) L = lists(); fillRooms(); date = read(DATE, date) || date; $('moveDate').value = date; render(); renderBoxes(); });
+  // Home Screen widget (Jones): the days left and how much is done; the large size lists what is open now (the
+  // current phase first, then anything left from earlier ones) to tick off there, and shows no done-count beside those
+  // rows, because a tick made on the widget could not update it. The next three midnights are sent along, so the day
+  // count and the current phase move on while the page is closed. Each row carries the day it is shown on: a row
+  // from one of those later days is not one the widget can flip itself, so tapping it only ever ticks the task.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function leftOn(day) { return Math.ceil((new Date(date + 'T00:00') - day) / 864e5); } // as daysLeft(), on another day
+  function widgetBlocks(day) {
+    var n = leftOn(day), big = n > 0 ? String(n) : n === 0 ? '🎉' : '✓', word = n > 1 ? 'Days to go' : n === 1 ? 'Day to go' : n === 0 ? 'Moving day!' : 'Moved in';
+    var stamp = '.' + (day.getFullYear() * 10000 + (day.getMonth() + 1) * 100 + day.getDate()), all = L.addr.length, got = L.addr.filter(function (t) { return ticks[t[0]]; }).length;
+    var cur = L.phases.filter(function (p) { return p.w >= n / 7; }).pop() || L.phases[0], rows = [], next = null;
+    function open(p) { return p.t.filter(function (t) { return !ticks[t[0]]; }); }
+    L.phases.forEach(function (p) {
+      all += p.t.length; got += p.t.length - open(p).length;
+      if (!(p.w >= n / 7) && p !== cur) { if (!next && open(p).length) next = p; return; }
+      var r = open(p).filter(function (t) { return /^[A-Za-z0-9_:-]{1,30}$/.test(t[0]); }).map(function (t) { return { id: t[0] + stamp, label: clip(t[1], 48), checked: false }; });
+      rows = p === cur ? r.concat(rows) : rows.concat(r);
+    });
+    var b = [{ type: 'text', sizes: ['small'], text: big, style: 'display', tone: 'accent' }, { type: 'text', sizes: ['small'], text: word, style: 'caption', tone: 'muted' }];
+    if (!all) { b.push({ type: 'text', sizes: ['medium', 'large'], text: n > 0 ? n + ' ' + word.toLowerCase() : word, style: 'hero', tone: 'accent' }, { type: 'text', text: 'No tasks yet. Open to add some.', style: 'caption', tone: 'muted' }); return b; }
+    b.push({ type: 'metrics', sizes: ['medium'], items: [{ label: word, value: big, tone: 'accent' }, { label: 'Done', value: String(got), suffix: '/' + all }, { label: 'Open now', value: String(rows.length) }] },
+      { type: 'text', sizes: ['large'], text: n > 0 ? n + ' ' + word.toLowerCase() : word + ' ' + big, style: 'hero', tone: 'accent' },
+      { type: 'progress', sizes: rows.length ? ['small', 'medium'] : ['small', 'medium', 'large'], value: got, max: all, label: got + ' of ' + all + ' done' },
+      { type: 'text', sizes: ['medium'], text: rows.length ? clip('Next: ' + rows[0].label, 60) : 'All caught up for now', style: 'caption', tone: 'muted' });
+    if (rows.length) {
+      b.push({ type: 'text', sizes: ['large'], text: clip('Now: ' + cur.name, 48), style: 'caption', tone: 'muted' }, { type: 'checklist', sizes: ['large'], items: rows.slice(0, 5) });
+      if (rows.length > 5) b.push({ type: 'text', sizes: ['large'], text: 'More in the app', style: 'caption', tone: 'muted' });
+    } else {
+      b.push({ type: 'text', sizes: ['large'], text: 'All caught up for now', style: 'body', tone: 'success' });
+      if (next) b.push({ type: 'text', sizes: ['large'], text: clip('Coming up: ' + next.name, 48), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: open(next).slice(0, 4).map(function (t) { return { label: clip(t[1], 48) }; }) });
+    }
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var day = new Date(); day.setHours(0, 0, 0, 0);
+      var spec = { version: 1, accent: '#C2410C', blocks: widgetBlocks(day) };
+      if (leftOn(day) >= 0) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var d = new Date(day); d.setDate(d.getDate() + i); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d) }); }
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      }
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // publish only what changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // A tick made on the widget sets the task to what the widget shows; a tap that comes without a value ticks it.
+  // A task that was removed since is left alone, and the widget is sent again either way.
+  function widgetAction(ev) {
+    try {
+      var x = ev && ev.op === 'toggle' ? /^([^.]+)\.\d{8}$/.exec(String(ev.actionId)) : null, id = x && x[1]; if (!id) return;
+      widgetSent = '';
+      if (!L.phases.some(function (p) { return p.t.some(function (t) { return t[0] === id; }); })) { publishWidget(); return; }
+      if (ev.value === false) delete ticks[id]; else ticks[id] = 1;
+      write(TICKS, ticks); if (editMode) { header(); counts(); } else render();
+    } catch (e) {}
+  }
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   fillRooms(); render(); var t = read(TAB, 'tasks'); tab(['tasks', 'boxes', 'addr'].indexOf(t) >= 0 ? t : 'tasks');
 })();
 </script>

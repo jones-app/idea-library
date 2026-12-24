@@ -215,6 +215,7 @@
       sec.append(h, list, add); box.append(sec);
     });
     box.scrollLeft = left; $('end').hidden = !samples;
+    publishWidget();
   }
   function flash(id, cls) { var c = cardEl(id); if (c) c.classList.add(cls); }
   function locate(id) { for (var i = 0; i < board.columns.length; i++) { var k = board.columns[i].cards.indexOf(id); if (k >= 0) return [i, k]; } return null; }
@@ -335,6 +336,53 @@
   $('title').addEventListener('input', function () { board.title = this.value.slice(0, 40); write(BOARD, board); });
   $('title').addEventListener('change', function () { if (!this.value.trim()) { board.title = 'My board'; write(BOARD, board); this.value = board.title; } });
   $('title').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
+
+  // Home Screen widget (Jones): what is in progress. That is the column named like "Doing" or "In progress", or else
+  // the one before the last. The small size has its count and first card, the medium one the counts of the columns
+  // around it, the large one its cards. Due dates show as dates, so nothing in it goes out of date overnight.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function workCol() { var cs = board.columns; for (var i = 0; i < cs.length; i++) if (/doing|progress|\bnow\b|today|current|wip/i.test(cs[i].name)) return i; return cs.length > 2 ? cs.length - 2 : 0; }
+  function widgetBlocks() {
+    var cs = board.columns, di = workCol(), total = 0, rows = [], name = clip(String(board.title || '').trim() || 'My board', 40);
+    var counts = cs.map(function (col, ci) {
+      var n = 0;
+      col.cards.forEach(function (id) {
+        var c = card(id); if (!c) return; n++; if (ci !== di) return;
+        var row = { label: clip(c.title, 40) }; if (c.notes) row.detail = clip(c.notes.replace(/\s+/g, ' '), 40);
+        if (/^\d{4}-\d\d-\d\d$/.test(c.due || '')) row.badge = new Date(c.due + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }).slice(0, 18);
+        rows.push(row);
+      });
+      total += n; return n;
+    });
+    if (!total) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'No cards yet · open to add one', style: 'caption', tone: 'muted' }];
+    var cn = clip(cs[di].name, 24), from = Math.max(0, Math.min(di - 1, cs.length - 3)), none = 'Nothing in ' + cn;
+    var tiles = cs.slice(from, from + 3).map(function (col, i) { var m = { label: clip(col.name, 28), value: String(counts[from + i]) }; if (from + i === di) m.tone = 'accent'; return m; });
+    var b = [{ type: 'text', sizes: ['large'], text: name, style: 'title' }];
+    if (rows.length) b.push({ type: 'text', sizes: ['small'], text: cn, style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['small'], text: String(rows.length), style: 'display', tone: 'accent' }, { type: 'text', sizes: ['small'], text: rows[0].label, style: 'caption' });
+    else b.push({ type: 'text', sizes: ['small'], text: none, style: 'title' }, { type: 'text', sizes: ['small'], text: di > 0 && counts[di - 1] ? counts[di - 1] + ' waiting in ' + clip(cs[di - 1].name, 24) : 'Open to move a card here', style: 'caption', tone: 'muted' });
+    b.push({ type: 'metrics', sizes: ['medium', 'large'], items: tiles },
+      { type: 'text', sizes: ['medium'], text: rows.length ? cn + ': ' + rows[0].label + (rows.length > 1 ? ' +' + (rows.length - 1) + ' more' : '') : none, style: 'caption', tone: rows.length ? 'primary' : 'muted' },
+      { type: 'text', sizes: ['large'], text: rows.length ? cn : none, style: 'caption', tone: 'muted' });
+    if (rows.length) b.push({ type: 'list', sizes: ['large'], items: rows.slice(0, 5) });
+    if (rows.length > 5) b.push({ type: 'text', sizes: ['large'], text: '+' + (rows.length - 5) + ' more in the app', style: 'caption', tone: 'muted' });
+    b.push({ type: 'actions', sizes: ['large'], items: [{ id: 'add', label: 'Add card', icon: 'plus', op: 'open' }] });
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#3B5BDB', blocks: widgetBlocks() }, json = JSON.stringify(spec);
+      if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // "Add card" on the widget opens the page with the new-card sheet, set to the first column.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(function (ev) {
+    try { if (ev && ev.op === 'open' && ev.actionId === 'add' && !dlg.open && board.columns.length) edit(null, 0); } catch (e) {}
+  });
+  $('title').addEventListener('input', function () { publishWidget(); });
+  $('title').addEventListener('change', function () { publishWidget(); });
   render();
 })();
 </script>

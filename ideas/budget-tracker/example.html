@@ -416,6 +416,7 @@
     var over = cats.filter(function (c) { return limits[c.id] && by[c.id] > limits[c.id]; }).map(function (c) { return c.name; });
     var note = over.length ? 'Heads up: ' + over.join(', ') + ' ' + (over.length > 1 ? 'are' : 'is') + ' over budget this month.' : '';
     if ($('status').textContent !== note) $('status').textContent = note;
+    publishWidget();
   }
   function redraw() { render(); }
   function rowOf(id) { return Array.prototype.find.call($('tx').children, function (li) { return li.dataset.id === String(id); }); }
@@ -614,6 +615,65 @@
   });
 
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw); window.addEventListener('reliccolorschemechange', redraw); window.addEventListener('jonesapplookchange', redraw); window.addEventListener('resize', redraw);
+
+  // Home Screen widget (Jones): what is left of this month's budgets, how much of them is spent, and the biggest
+  // categories. It always shows the month it is now, whichever month the page is turned to, and it is built again
+  // after every render but sent only when something it shows has changed.
+  var widgetSent = '';
+  function cut(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function widgetBlocks(d) {
+    var list = month(d.getFullYear(), d.getMonth()), name = d.toLocaleDateString([], { month: 'long' }), cats = activeCats(), by = {}, spent = 0, budget = 0;
+    list.forEach(function (e) { by[e.cat] = (by[e.cat] || 0) + e.amt; spent += e.amt; });
+    cats.forEach(function (c) { budget += limits[c.id] > 0 ? +limits[c.id] : 0; });
+    var add = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'add-expense', label: 'Add expense', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!budget && !spent) return [{ type: 'text', text: 'No expenses in ' + name, style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }, add];
+    var left = budget - spent, over = left < 0, b;
+    if (!budget) {
+      b = [{ type: 'text', text: 'Spent in ' + name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+        { type: 'text', text: whole(spent), style: 'display', sizes: ['small', 'large'] },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: 'Spent in ' + name, value: whole(spent), tone: 'accent' }] }];
+    } else {
+      // Over budget is said in words as well as in the danger tone.
+      var lead = (over ? 'Over budget in ' : 'Left in ') + name, bar = { type: 'progress', value: Math.round(Math.min(spent, budget) * 100) / 100, max: budget, style: 'bar' };
+      b = [{ type: 'text', text: lead, style: 'caption', tone: over ? 'danger' : 'muted', sizes: ['small', 'large'] },
+        { type: 'text', text: whole(Math.abs(left)), style: 'display', tone: over ? 'danger' : 'primary', sizes: ['small', 'large'] },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: lead, value: whole(Math.abs(left)), tone: over ? 'danger' : 'accent' }, { label: 'Spent', value: whole(spent) }, { label: 'Budget', value: whole(budget) }] },
+        Object.assign({ sizes: ['medium'], align: 'bottom' }, bar),
+        Object.assign({ sizes: ['small'], align: 'bottom', label: whole(spent) + ' of ' + whole(budget) + ' spent' }, bar),
+        Object.assign({ sizes: ['large'], label: whole(spent) + ' of ' + whole(budget) + ' spent' }, bar)];
+    }
+    var top = Object.keys(by).filter(function (k) { return by[k] > 0; }).sort(function (x, y) { return by[y] - by[x]; }).slice(0, 4).map(function (k) {
+      var c = catOf(k), lim = c.removed ? 0 : limits[k] || 0, row = { label: cut(c.emoji + ' ' + c.name, 40), badge: cut(whole(by[k]) + (lim ? ' / ' + lim : ''), 24) };
+      if (lim && by[k] > lim) row.detail = 'Over budget';
+      return row;
+    });
+    if (top.length) b.push({ type: 'list', sizes: ['large'], items: top });
+    b.push(add);
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), spec = { version: 1, accent: '#087F5B', blocks: widgetBlocks(t), timeline: [] };
+      // A new month starts from nothing spent; the next two are told ahead, for a widget that is not opened for a while.
+      for (var i = 1; i <= 2; i++) { var d = new Date(t.getFullYear(), t.getMonth() + i, 1); spec.timeline.push({ at: d.toISOString(), blocks: widgetBlocks(d) }); }
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = t.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  // "Add expense" on the widget opens the page with the amount ready to type.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || ev.actionId !== 'add-expense') return;
+        var open = Object.keys(dismiss).filter(function (id) { return $(id).open; }), go = function () { try { $('amount').focus(); $('amount').scrollIntoView({ block: 'center' }); } catch (e) {} };
+        open.forEach(function (id) { dismiss[id](); });
+        if (open.length) setTimeout(go, 380); else go();
+      } catch (e) {}
+    });
+  }
   render();
 })();
 </script>

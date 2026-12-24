@@ -207,6 +207,7 @@
     if (goal.due) { var n = Math.ceil((new Date(goal.due + 'T00:00') - new Date(iso(new Date()) + 'T00:00')) / 864e5), a = Math.abs(n); $('left').textContent = n > 0 ? n + (n === 1 ? ' day to go' : ' days to go') : n === 0 ? 'Today’s the day!' : a + (a === 1 ? ' day past' : ' days past'); } else $('left').textContent = '';
     var next = null; ms.some(function (m) { return m.steps.some(function (s) { if (!s.ok) { next = s.t; return true; } }); }); $('nextUp').textContent = next ? 'Next: ' + next : all ? 'Every step done 🎉' : '';
     $('sample').hidden = !samples(ms).length;
+    publishWidget(ms);
     return pct;
   }
   function edit(m, fn) { var v = read(m.k, null); if (!v) return; fn(v); write(m.k, v); }
@@ -266,6 +267,60 @@
     gone.forEach(function (g) { drop(g[0]); }); render(); $('addMs').focus({ preventScroll: true });
     toast('Removed ' + gone.length + (gone.length === 1 ? ' sample milestone' : ' sample milestones'), function () { gone.forEach(function (g) { put(g[0], g[1]); }); render(); });
   });
+  // Home Screen widget (Jones): how far along the goal is and what comes next. The large size lists the open steps of
+  // the milestone being worked on, to tick off there; beside those rows it shows no percentage, because a tick made
+  // on the widget could not update it. Nothing in it depends on the day, so it stays right while the page is closed.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  // A step has no id of its own: its row is named by its milestone, its place there and a fingerprint of its text.
+  function mark(t) { var h = 0; t = String(t); for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function widgetBlocks(ms) {
+    var name = clip(String(goal.name || '').trim() || 'Goal roadmap', 40), all = 0, done = 0, cur = null, n = 0, later = [];
+    ms.forEach(function (m, i) {
+      var open = m.steps.filter(function (s) { return !s.ok; }).length; all += m.steps.length; done += m.steps.length - open;
+      if (open && !cur) { cur = m; n = i + 1; } else if (open) later.push({ label: clip(m.title, 40), icon: 'flag', badge: open + (open === 1 ? ' step' : ' steps') });
+    });
+    if (!all) return [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: ms.length ? 'Open to add the first steps' : 'Open to add a milestone', style: 'caption', tone: 'muted' }];
+    var pct = Math.round(done / all * 100), tiles = [{ label: 'Done', value: pct + '%', tone: 'accent' }, { label: 'Steps', value: String(done), suffix: '/' + all }];
+    if (/^\d{4}-\d\d-\d\d$/.test(goal.due || '')) tiles.push({ label: 'Target', value: new Date(goal.due + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) });
+    var b = [{ type: 'text', sizes: cur ? ['small'] : ['small', 'large'], text: pct + '%', style: 'display', tone: 'accent' }, { type: 'metrics', sizes: ['medium'], items: tiles }];
+    if (!cur) {
+      b.push({ type: 'progress', value: done, max: all, label: name }, { type: 'text', text: 'Every step done 🎉', style: 'caption', tone: 'muted' },
+        { type: 'list', sizes: ['large'], items: ms.filter(function (m) { return m.steps.length; }).slice(0, 5).map(function (m) { return { label: clip(m.title, 40), icon: 'check', badge: m.steps.length + '/' + m.steps.length }; }) });
+      return b;
+    }
+    var sfx = cur.k.slice(MS.length), tap = /^[A-Za-z0-9._-]{1,24}$/.test(sfx), rows = [];
+    cur.steps.forEach(function (s, j) { if (!s.ok) rows.push({ id: sfx + ':' + j + ':' + mark(s.t), label: clip(s.t, 48), checked: false }); });
+    b.push({ type: 'progress', sizes: ['small', 'medium'], value: done, max: all, label: name }, { type: 'text', sizes: ['small', 'medium'], text: clip('Next: ' + rows[0].label, 60), style: 'caption', tone: 'muted' },
+      { type: 'text', sizes: ['large'], text: name, style: 'title' }, { type: 'text', sizes: ['large'], text: clip('Milestone ' + n + ' · ' + cur.title, 60), style: 'caption', tone: 'muted' },
+      { type: tap ? 'checklist' : 'list', sizes: ['large'], items: rows.slice(0, 5) });
+    if (rows.length > 5) b.push({ type: 'text', sizes: ['large'], text: 'More steps in the app', style: 'caption', tone: 'muted' });
+    else if (later.length) b.push({ type: 'text', sizes: ['large'], text: 'Then', style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: later.slice(0, Math.min(2, 6 - rows.length)) });
+    return b;
+  }
+  function publishWidget(ms) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var spec = { version: 1, accent: '#1E7735', blocks: widgetBlocks(ms) }, json = JSON.stringify(spec);
+      if (json === widgetSent) return; // the header is drawn often; publish only what changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // A tick made on the widget sets that step to what the widget shows (ticking twice changes nothing). A step that
+  // moved within its milestone since is found by its text; one that was removed or reworded is left alone.
+  function widgetAction(ev) {
+    try {
+      var x = ev && ev.op === 'toggle' ? /^(.+):(\d+):([0-9a-z]+)$/.exec(String(ev.actionId)) : null; if (!x) return;
+      edit({ k: MS + x[1] }, function (v) {
+        if (!Array.isArray(v.steps)) return;
+        var s = v.steps[+x[2]]; if (!s || mark(s.t) !== x[3]) s = v.steps.filter(function (y) { return y && mark(y.t) === x[3]; })[0];
+        if (s) s.ok = ev.value !== false;
+      });
+      widgetSent = ''; render();
+    } catch (e) {}
+  }
+  // Ticks made on the widget while the page was closed come first, so the first drawing already has them.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
   addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('roadmap:') !== 0) return; var a = document.activeElement; if (a && (a.tagName === 'INPUT' && a.type !== 'checkbox' || a.tagName === 'TEXTAREA')) return; if (e.key === GOAL) { goal = read(GOAL, goal) || goal; $('name').value = goal.name; $('why').value = goal.why || ''; $('due').value = goal.due || ''; fit($('name')); fit($('why')); } render(); });
   render();
 })();

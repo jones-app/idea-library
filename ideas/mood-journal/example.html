@@ -148,7 +148,48 @@
     month = read(mkey(editing), {}); // re-read so another device's days this month are kept
     if (entry.mood == null && !entry.note && !entry.tags.length) delete month[dayNum]; else month[dayNum] = entry;
     $('saved').textContent = write(mkey(editing), month) ? 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Could not save on this device.';
-    renderYear(); insights();
+    renderYear(); insights(); publishWidget();
+  }
+
+  // Home Screen widget (Jones): today's mood, or the five faces to pick it right on the Home Screen, with the
+  // streak, the days logged this month and the last four weeks in the mood colours. The faces carry their day in
+  // their id, so a tap lands on the day it was made.
+  var HEX = ['#5C7CFA', '#74C0FC', '#A4ABB3', '#FFD43B', '#FF922B'], widgetSent = '';
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  // The widget on `day`. `known` is false for days after tomorrow, whose four weeks can't be known yet.
+  function widgetBlocks(day, known, months) {
+    var y = day.getFullYear(), mo = day.getMonth(), n = day.getDate(), cells = [], streak = 0, inMonth = 0, i, x;
+    var moodOn = function (d) { var k = mkey(d), m = months[k] || (months[k] = read(k, {})), e = m[d.getDate()]; return e && typeof e === 'object' && MOODS[e.mood] ? e.mood : null; };
+    var mood = moodOn(day), blocks;
+    for (i = 27; i >= 0; i--) { x = moodOn(new Date(y, mo, n - i)); cells.push(x == null ? 0 : { level: 4, color: HEX[x] }); }
+    var weeks = { type: 'grid', sizes: ['large'], columns: 7, label: 'Last 4 weeks', cells: cells };
+    if (mood == null) {
+      var moodCells = MOODS.map(function (m, j) { return { id: 'm' + j + ':' + ymd(day), icon: m[0], op: 'set', stateKey: 'mood', value: m[0] + ' ' + m[1] }; });
+      blocks = [{ type: 'text', text: 'How are you today?', stateKey: 'mood', style: 'title' },
+        { type: 'grid', sizes: ['small'], columns: 3, cells: moodCells },
+        { type: 'grid', sizes: ['medium', 'large'], columns: 5, cells: moodCells }];
+      if (known) blocks.push(weeks);
+      return blocks;
+    }
+    for (i = 0; i < 366 && moodOn(new Date(y, mo, n - i)) != null; i++) streak++;
+    for (i = 1; i <= n; i++) if (moodOn(new Date(y, mo, i)) != null) inMonth++;
+    var days = function (c) { return c + (c === 1 ? ' day' : ' days'); }, word = MOODS[mood][0] + ' ' + MOODS[mood][1];
+    return [{ type: 'text', sizes: ['small', 'large'], text: word, style: 'display' },
+      { type: 'text', sizes: ['small'], text: 'Today · ' + (streak > 1 ? streak + '-day streak' : days(inMonth) + ' this month'), style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['medium'], items: [{ label: 'Today', value: word, tone: 'accent' }, { label: 'Streak', value: days(streak), icon: 'flame' }, { label: 'This month', value: days(inMonth), icon: 'calendar' }] },
+      { type: 'metrics', sizes: ['large'], items: [{ label: 'Streak', value: days(streak), icon: 'flame' }, { label: 'This month', value: days(inMonth), icon: 'calendar' }] },
+      weeks];
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = new Date(), months = {}, spec = { version: 1, accent: '#4A56C4', state: { mood: '' }, blocks: widgetBlocks(now, true, months), timeline: [] };
+      // At each of the next three midnights a new day starts, not logged yet.
+      for (var i = 1; i <= 3; i++) { var at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); spec.timeline.push({ at: at.toISOString(), state: { mood: '' }, blocks: widgetBlocks(at, i === 1, months) }); }
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = now.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
   function renderEntry() {
     $('dayTitle').textContent = 'How was ' + editing.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) + (editing.getFullYear() !== today.getFullYear() ? ' ' + editing.getFullYear() : '') + '?';
@@ -267,7 +308,22 @@
   $('backToday').addEventListener('click', function () { year = today.getFullYear(); editDay(today); var m = $('moods'); (m.querySelector('[aria-pressed="true"]') || m.firstChild).focus(); });
   $('prevYear').addEventListener('click', function () { year--; renderYear(); });
   $('nextYear').addEventListener('click', function () { if (year < today.getFullYear()) { year++; renderYear(); } });
-  renderEntry(); renderYear(); insights();
+  // A face tapped on the widget sets the mood of the day it was shown for; tags and note stay as they are.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        var m = ev && ev.op === 'set' ? /^m([0-4]):(\d{4})-(\d\d)-(\d\d)$/.exec(String(ev.actionId)) : null; if (!m) return;
+        var i = +m[1], d = new Date(+m[2], m[3] - 1, +m[4]), n = d.getDate();
+        if (n !== +m[4] || d > new Date()) return;
+        widgetSent = '';
+        if (sameDay(d, editing)) { entry.mood = i; renderEntry(); saveToday(); return; }
+        var mon = read(mkey(d), {}), e = load(mon, n);
+        e.mood = i; mon[n] = e; write(mkey(d), mon); renderYear(); insights(); publishWidget();
+      } catch (e) {}
+    });
+  }
+  renderEntry(); renderYear(); insights(); publishWidget();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

@@ -189,7 +189,7 @@
     var streak = 0, d = new Date(); if (!days[d.toDateString()]) d = new Date(d.getTime() - 86400000);
     while (days[d.toDateString()]) { streak++; d = new Date(d.getTime() - 86400000); }
     $('streak').textContent = !notes.length ? 'The jar is empty. Drop in the first good thing.' : streak > 1 ? '🌱 ' + streak + ' days in a row' : 'One small note a day is plenty.';
-    $('shake').disabled = !notes.length;
+    $('shake').disabled = !notes.length; publishWidget();
   }
   function refresh() { $('note').hidden = true; settle(); stats(); }
 
@@ -307,8 +307,56 @@
     var undo = take(null); refresh(); closeModal(emptyDlg);
     toast('Jar emptied', undo);
   });
+  // ---------- Home Screen widget (Jones) ----------
+  // One note from the jar for each day, the same one all day; the larger sizes add how many are in the jar, the
+  // latest ones and a button that opens the page ready to write. The next three midnights carry the next days' notes.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trim() + '…' : s; }
+  function dayNo(d) { return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); }
+  function mix(n) { var h = Math.imul(n, 2654435761) >>> 0; return (h ^ (h >>> 15)) >>> 0; }
+  // The day's note comes from those saved before that day, so writing a new one doesn't swap it; two days in a row differ.
+  function pickFor(notes, d) {
+    var start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), pool = notes.filter(function (n) { return !(n.at >= start); });
+    if (!pool.length) pool = notes; var k = dayNo(d), i = mix(k) % pool.length;
+    if (pool.length > 1 && i === mix(k - 1) % pool.length) i = (i + 1) % pool.length;
+    return pool[i];
+  }
+  function widgetBlocks(notes, d) {
+    var add = { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'add', label: 'Add a moment', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!notes.length) return [{ type: 'text', text: 'Your jar is empty', style: 'title' }, { type: 'text', text: 'Open to add a good moment', style: 'caption', tone: 'muted' }, add];
+    var n = pickFor(notes, d), when = (isSample(n) ? 'Sample · ' : '') + new Date(n.at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }), inJar = plural(notes.length, 'good thing') + ' in the jar';
+    var blocks = [{ type: 'text', sizes: ['small'], text: clip(n.text, 60), style: 'body' }, { type: 'text', sizes: ['medium', 'large'], text: clip(n.text, 110), style: 'body' },
+      { type: 'text', sizes: ['small'], text: clip(when, 40), style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['medium'], text: clip(when + ' · ' + inJar, 70), style: 'caption', tone: 'muted' }, { type: 'text', sizes: ['large'], text: clip(when, 40), style: 'caption', tone: 'muted' }];
+    var late = notes.filter(function (x) { return x !== n; }).slice(-3).reverse();
+    if (late.length) blocks.push({ type: 'list', sizes: ['large'], items: late.map(function (x) { return { label: clip(x.text, 44), badge: new Date(x.at).toLocaleDateString([], { day: 'numeric', month: 'short' }).slice(0, 12) }; }) });
+    blocks.push({ type: 'text', sizes: ['large'], text: inJar, style: 'caption', tone: 'muted' }, add);
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var notes = all(), t = new Date(), spec = { version: 1, accent: '#C43E0B', blocks: widgetBlocks(notes, t) };
+      if (notes.length > 1) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(notes, m) }); }
+      }
+      var json = JSON.stringify(spec); if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // "Add a moment" on the widget opens the page with the writing field ready.
+  function widgetAction(ev) {
+    try {
+      if (!ev || ev.op !== 'open' || ev.actionId !== 'add') return;
+      var go = function () { $('text').focus(); if ($('form').scrollIntoView) $('form').scrollIntoView({ block: 'nearest' }); };
+      if (menuSheet.open) closeModal(menuSheet, go); else if (emptyDlg.open) closeModal(emptyDlg, go); else go();
+    } catch (e) {}
+  }
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   window.addEventListener('resize', resize);
   resize(); stats(); requestAnimationFrame(loop);
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
 })();
 </script>
 </body>

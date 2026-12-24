@@ -229,6 +229,7 @@
     var saved = ms.some(function (m) { return m.m === thisYm; }); $('snapMsg').textContent = saved ? 'Saved for ' + new Date().toLocaleDateString([], { month: 'long' }) + ' — saving again updates it.' : '';
     var hasSample = ms.some(function (m) { return m.s; }) || acc.a.some(function (x) { return isSampleRow('a', x); }) || acc.d.some(function (x) { return isSampleRow('d', x); });
     $('sampleNote').hidden = $('sampleBtn').hidden = !hasSample;
+    queueWidget();
   }
   function render(enterRow) { renderList('a', enterRow); renderList('d', enterRow); summary(); }
 
@@ -258,7 +259,45 @@
     toast('Removed sample data', function () { try { for (var k in keep) localStorage.setItem(k, keep[k]); } catch (e) {} acc = JSON.parse(was); write(ACCTS, acc); render(); });
   });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf('networth:') === 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { acc = read(ACCTS, acc) || acc; render(); } });
+
+  // Home Screen widget (Jones): net worth now, the change since the last saved month, and the trend line with the
+  // two totals. It is sent a moment after anything changes (typing a balance changes it with every key), and only
+  // when something it shows is different.
+  var widgetSent = '', widgetTimer = 0;
+  function widgetBlocks(d) {
+    var t = totals(), ms = months(), thisYm = ym(d), prev = ms.filter(function (m) { return m.m < thisYm; }).pop();
+    if (!acc.a.length && !acc.d.length && !ms.length) return [{ type: 'text', text: 'No accounts yet', style: 'title' }, { type: 'text', text: 'Open to add what you own and owe', style: 'caption', tone: 'muted' }];
+    var b = [{ type: 'text', text: 'Net worth', style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+      { type: 'text', text: money(t.n), style: 'display', sizes: ['small', 'large'] },
+      { type: 'metrics', sizes: ['medium'], items: [{ label: 'Net worth', value: money(t.n), tone: 'accent' }, { label: 'Assets', value: money(t.a) }, { label: 'Debts', value: money(t.d) }] }];
+    // Up or down is said by the arrow as well as by the tone, as on the page.
+    if (prev) { var diff = t.n - prev.n; b.push({ type: 'text', text: (diff >= 0 ? '▲ ' : '▼ ') + money(Math.abs(diff)) + ' since ' + monthName(prev.m, { month: 'long' }), style: 'caption', tone: diff >= 0 ? 'success' : 'danger' }); }
+    // The same line as the page's chart: saved months, then now, with zero as the floor.
+    var pts = ms.filter(function (m) { return m.m !== thisYm; }).concat([{ m: thisYm, n: t.n }]).slice(-24);
+    if (pts.length > 1) {
+      var vs = pts.map(function (p) { return p.n; }), mn = Math.min.apply(null, vs.concat([0])), mx = Math.max.apply(null, vs);
+      var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + Math.round(i / (pts.length - 1) * 232 + 4) + ' ' + Math.round(4 + (1 - (p.n - mn) / (mx - mn || 1)) * 64); }).join('');
+      b.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 240 72', size: 'lg', label: monthName(pts[0].m, { month: 'short', year: '2-digit' }) + ' to now', paths: [{ d: line, fill: 'none', stroke: 'accent', strokeWidth: 2.5 }] });
+    }
+    b.push({ type: 'metrics', sizes: ['large'], items: [{ label: 'Assets', value: money(t.a) }, { label: 'Debts', value: money(t.d) }] });
+    return b;
+  }
+  function publishWidget() {
+    clearTimeout(widgetTimer); widgetTimer = 0;
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), next = new Date(t.getFullYear(), t.getMonth() + 1, 1), spec = { version: 1, accent: '#0B7285', blocks: widgetBlocks(t) };
+      // When the month turns, the change is measured from this month's snapshot, if one was saved.
+      var later = widgetBlocks(next); if (JSON.stringify(later) !== JSON.stringify(spec.blocks)) spec.timeline = [{ at: next.toISOString(), blocks: later }];
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = t.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden || widgetTimer) publishWidget(); });
   render();
+  publishWidget();
 })();
 </script>
 </body>

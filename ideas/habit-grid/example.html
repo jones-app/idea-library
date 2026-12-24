@@ -7,6 +7,7 @@
 <meta name="jones:icon" content="✅">
 <meta name="jones:category" content="planning">
 <title>Habit Grid</title>
+<script type="application/jones-widget+json">{"version":1,"accent":"#1B7A37","blocks":[{"type":"text","text":"Habits","style":"title"},{"type":"text","text":"Open to tick off today","style":"caption","tone":"muted"}]}</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -264,6 +265,48 @@
       go.addEventListener('click', function () { $('name').focus(); });
       box.append(p, q, go); list.append(box);
     }
+    publishWidget();
+  }
+
+  // Home Screen widget (Jones): how many habits are done today, the top streak, the last four weeks, and today's
+  // habits to tick off. Rows carry their day in the id, so a tick made on the widget lands on the day it was made.
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function streakOn(days, t) { var n = 0; if (!days[key(t)]) t -= DAY; for (; days[key(t)]; t -= DAY) n++; return n; }
+  // The widget on the day at t (noon). Past tomorrow the streak and the heatmap can't be known yet, so they are left out.
+  function widgetBlocks(list, t, known) {
+    if (!list.length) return [{ type: 'text', text: 'No habits yet', style: 'title' }, { type: 'text', text: 'Open to add one', style: 'caption', tone: 'muted' }];
+    var k = key(t), done = 0, top = 0, cells = [], open = [], ticked = [];
+    list.forEach(function (h) { if (h.days[k]) { done++; ticked.push(h); } else open.push(h); top = Math.max(top, streakOn(h.days, t)); });
+    for (var i = 27; i >= 0; i--) { var dk = key(t - i * DAY), n = 0; list.forEach(function (h) { if (h.days[dk]) n++; }); cells.push(n ? Math.ceil(n / list.length * 4) : 0); }
+    var stats = [{ label: 'Done today', value: done + ' / ' + list.length, icon: 'check', tone: 'accent' }];
+    if (known) stats.push({ label: 'Top streak', value: top + (top === 1 ? ' day' : ' days'), icon: 'flame' });
+    var blocks = [
+      { type: 'text', sizes: ['small'], text: done + ' / ' + list.length, style: 'display' },
+      { type: 'metrics', sizes: ['medium'], items: stats },
+      { type: 'progress', sizes: ['small'], value: done, max: list.length, label: 'Habits done today' },
+      { type: 'progress', sizes: ['medium'], value: done, max: list.length },
+      { type: 'text', sizes: ['large'], text: 'Today’s habits', style: 'title' },
+      // The widget holds six rows: with more habits, the ones still open come first.
+      { type: 'checklist', sizes: ['large'], items: (list.length > 6 ? open.concat(ticked) : list).slice(0, 6).map(function (h) { return { id: h.id + ':' + k, label: clip(h.name, 48), checked: !!h.days[k] }; }) }
+    ];
+    if (list.length > 6) blocks.push({ type: 'text', sizes: ['large'], text: '+' + (list.length - 6) + ' more in the app', style: 'caption', tone: 'muted' });
+    if (known) blocks.push({ type: 'grid', sizes: ['large'], columns: 7, label: 'Last 4 weeks', cells: cells });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var list = [], noon = new Date(); noon.setHours(12, 0, 0, 0); var t = noon.getTime();
+      index.forEach(function (id) { var h = habit(id); if (h) list.push({ id: id, name: h.name, days: h.days }); });
+      var spec = { version: 1, accent: '#1B7A37', blocks: widgetBlocks(list, t, true), updatedAt: new Date().toISOString() };
+      // At each of the next three midnights the day starts over: nothing done yet, every row unticked.
+      if (list.length) {
+        spec.timeline = [];
+        for (var i = 1; i <= 3; i++) { var m = new Date(t + i * DAY); m.setHours(0, 0, 0, 0); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(list, t + i * DAY, i === 1) }); }
+        while (spec.timeline.length > 1 && encodeURI(JSON.stringify(spec)).replace(/%../g, 'x').length > 6000) spec.timeline.pop(); // the layout may be 8 KB at most
+      }
+      window.jones.widget.publish(spec);
+    } catch (e) {}
   }
   // Only the day that changed is repainted, so the year view stays where it was scrolled.
   function toggle(id, k) {
@@ -273,7 +316,7 @@
     var c = cards[id], on = !!h.days[k]; if (!c) { render(); return; }
     if (c.cells[k]) { setCell(c.cells[k], on); if (on) pop(c.cells[k]); }
     if (k === shownDay) { setToday(c, on); if (on) pop(c.btn); }
-    setStats(c, h);
+    setStats(c, h); publishWidget();
   }
 
   var toastTimer = 0;
@@ -347,8 +390,19 @@
     $('name').value = ''; $('addErr').hidden = true; render(id);
   });
   // A page left open overnight moves on to the new day when it is looked at again.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && key(new Date()) !== shownDay) render(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) return; if (key(new Date()) !== shownDay) render(); else publishWidget(); });
   render();
+  // Ticks made on the widget while the page was closed: each sets its habit's day to what the widget showed.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        var m = ev && ev.op === 'toggle' ? /^(.+):(\d{4}-\d\d-\d\d)$/.exec(String(ev.actionId)) : null, h = m && index.indexOf(m[1]) >= 0 ? habit(m[1]) : null;
+        if (!h) return;
+        if (ev.value === false) delete h.days[m[2]]; else h.days[m[2]] = 1;
+        write('habit:' + m[1], h); render();
+      } catch (e) {}
+    });
+  }
 })();
 </script>
 </body>

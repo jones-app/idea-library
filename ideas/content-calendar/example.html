@@ -260,7 +260,7 @@
       list.forEach(function (p) { var el = document.createElement('button'); el.type = 'button'; el.className = 'post' + (p.k === fresh ? ' enter' : ''); el.dataset.k = p.k; el.style.setProperty('--st', 'var(' + st(p.status)[2] + ')'); el.innerHTML = '<span class="txt"><b></b><small><span></span><span><i class="dot"></i></span></small></span>' + CHEVRON; el.querySelector('b').textContent = p.title; el.querySelector('small span').textContent = plat(p.plat)[1]; el.querySelector('small span:last-child').append(st(p.status)[1]); el.addEventListener('click', function () { open(p); }); sec.append(el); });
       if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = filter === 'all' ? 'Nothing planned' : 'Nothing for ' + plat(filter)[1].replace(/^\S+\s/, ''); sec.append(e); }
       wk.append(sec); }
-    fresh = null;
+    fresh = null; publishWidget(all);
     var n = samples(all).length; $('foot').hidden = !n; $('sampleNote').textContent = n === 1 ? 'One post is a sample to show how it works.' : n + ' posts are samples to show how it works.';
   }
 
@@ -372,7 +372,52 @@
   $('next').addEventListener('click', function () { start = addDays(start, 7); render(); swap(); });
   $('now').addEventListener('click', function () { start = monday(new Date()); render(); swap(); $('next').focus(); });
   addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PRE) === 0 && !sheet.open) render(); });
+  // Home Screen widget (Jones): the next post that is not live yet, this week's pipeline as on the page, and what
+  // comes after. "Add idea" opens a new post for today.
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function widgetBlocks(all, t) {
+    var add = { type: 'actions', sizes: ['large'], items: [{ id: 'add-idea', label: 'Add idea', icon: 'plus', op: 'open', style: 'primary' }] };
+    if (!all.length) { add.sizes = ['medium', 'large']; return [{ type: 'text', text: 'No posts planned', style: 'title' }, { type: 'text', text: 'Open to add an idea', style: 'caption', tone: 'muted' }, add]; }
+    var today = iso(t), from = iso(monday(t)), to = iso(addDays(monday(t), 6)), noon = new Date(today + 'T12:00');
+    function away(ds) { return Math.round((new Date(ds + 'T12:00') - noon) / 864e5); }
+    function on(ds, fmt) { return new Date(ds + 'T12:00').toLocaleDateString([], fmt); }
+    var due = all.filter(function (p) { return /^\d{4}-\d\d-\d\d$/.test(p.date) && p.date >= today && st(p.status)[0] !== 'live'; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.o || 0) - (b.o || 0); });
+    var p = due[0], n = p ? away(p.date) : 0, blocks = p ? [
+      { type: 'text', text: 'Next post · ' + (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? 'in ' + n + ' days' : on(p.date, { day: 'numeric', month: 'short' })), style: 'caption', tone: 'accent' },
+      { type: 'text', text: clip(p.title, 40), style: 'title' },
+      { type: 'text', sizes: ['small', 'large'], text: plat(p.plat)[1] + ' · ' + st(p.status)[1], style: 'caption', tone: 'muted' }
+    ] : [{ type: 'text', text: 'Nothing coming up', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: 'Open to plan the next post', style: 'caption', tone: 'muted' }];
+    blocks.push({ type: 'metrics', sizes: ['medium', 'large'], items: STATUS.slice(0, 3).map(function (s) { return { label: s[1], value: String(all.filter(function (x) { return x.date >= from && x.date <= to && x.status === s[0]; }).length) }; }) });
+    if (due.length > 1) blocks.push({ type: 'list', sizes: ['large'], items: due.slice(1, 5).map(function (x) {
+      var d = away(x.date), pl = plat(x.plat)[1], cut = pl.indexOf(' ');
+      return { label: clip(x.title, 44), icon: pl.slice(0, cut), detail: pl.slice(cut + 1) + ' · ' + st(x.status)[1], badge: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : on(x.date, d < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) };
+    }) });
+    blocks.push(add);
+    return blocks;
+  }
+  var widgetSent = '';
+  function publishWidget(all) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      // Each of the next three midnights moves "tomorrow" on a day, and on a Monday starts a new week's counts.
+      var t = new Date(), spec = { version: 1, accent: '#C2255C', blocks: widgetBlocks(all, t), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(all, m) }); }
+      while (spec.timeline.length > 1 && unescape(encodeURIComponent(JSON.stringify(spec))).length > 7000) spec.timeline.pop(); // the widget takes 8 KB
+      var json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = t.toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(posts()); });
   render();
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || ev.actionId !== 'add-idea' || sheet.open) return;
+        var now = new Date(); if (iso(start) !== iso(monday(now))) { start = monday(now); render(); }
+        open(null, iso(now));
+      } catch (e) {}
+    });
+  }
 })();
 </script>
 </body>

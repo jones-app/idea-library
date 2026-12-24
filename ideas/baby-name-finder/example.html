@@ -1,0 +1,1064 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Swipe through gender-neutral baby names, match with a partner, and rank a shortlist with notes.">
+<meta name="jones:icon" content="🐣">
+<meta name="jones:category" content="home">
+<title>Baby names</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f7f7; --surface: #ffffff; --fg: #1a2426; --muted: #586a6e; --border: #dbe5e6;
+    --accent: #0b7285; --on-accent: #ffffff; --danger: #c92a2a; --on-danger: #ffffff;
+    --super: #a85400; --on-super: #ffffff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(10, 30, 34, .45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0c1213; --surface: #151d1f; --fg: #e4eeef; --muted: #93a6a9; --border: #263335;
+      --accent: #66d9e8; --on-accent: #06282e; --danger: #ff8787; --on-danger: #3b0a0a;
+      --super: #ffc078; --on-super: #3a1f00;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+    :root:not([data-relic-color-scheme="light"]), :root:not([data-relic-color-scheme="light"]) ::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0c1213; --surface: #151d1f; --fg: #e4eeef; --muted: #93a6a9; --border: #263335;
+    --accent: #66d9e8; --on-accent: #06282e; --danger: #ff8787; --on-danger: #3b0a0a;
+    --super: #ffc078; --on-super: #3a1f00;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  :root[data-relic-color-scheme="dark"], :root[data-relic-color-scheme="dark"] ::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  main, .panel { display: flex; flex-direction: column; gap: 12px; }
+  main { max-width: 560px; margin: 0 auto; }
+  h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { flex: none; }
+  .panel.show { animation: fade var(--dur) var(--ease-out); }
+
+  .head { display: flex; align-items: center; gap: 8px; }
+  .head h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.wide { width: 100%; min-height: 48px; }
+  .btn.quiet { border: 0; background: none; color: var(--muted); }
+  .btn.small { font-size: 13px; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn.icon { width: 44px; padding: 0; }
+  .card .btn:not(.primary):not(.quiet), dialog .btn:not(.primary):not(.quiet):not(.fill) { background: var(--bg); }
+
+  /* Segmented control: one accent pill slides to the chosen segment */
+  .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+  .card .seg { background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-height: 38px; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: var(--fg); font: 400 16px/1.2 var(--font); cursor: pointer; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { color: var(--on-accent); font-weight: 600; }
+  .seg button:focus-visible { outline-offset: -2px; }
+  .seg small { font-size: 13px; font-variant-numeric: tabular-nums; }
+
+  /* Cards, labels, fields */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .label .aside { font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .label.out { margin: 4px 4px 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
+  .field input, .field select, .field textarea { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); }
+  .field textarea { height: 96px; padding: 10px 12px; line-height: 1.4; resize: none; }
+  .field select { -webkit-appearance: none; appearance: none; padding-right: 32px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 17px) 19px, calc(100% - 12px) 19px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .error { font-size: 13px; color: var(--danger); }
+  .foot { display: flex; justify-content: center; }
+
+  /* Surname and filters: a collapsible card */
+  .fold { padding: 0 16px; }
+  .fold summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; border-radius: 10px; }
+  .fold summary::-webkit-details-marker { display: none; }
+  .fold summary .label { flex: none; }
+  .fold summary .aside { flex: 1; min-width: 0; text-align: right; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fold summary svg { color: var(--muted); transition: transform var(--dur) var(--ease-out); }
+  .fold[open] summary svg { transform: rotate(90deg); }
+  .foldin { display: grid; gap: 12px; padding: 4px 0 16px; animation: fade var(--dur) var(--ease-out); }
+  .foldin .btn { justify-self: start; }
+
+  /* The deck: a status line, the card stack, three verdict buttons */
+  .deck { display: flex; flex-direction: column; gap: 8px; }
+  .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .status .btn { padding: 0 8px; }
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 296px; padding-bottom: 10px; }
+  .stage > * { grid-area: 1 / 1; }
+  .ncard { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: transform var(--dur) var(--ease-move); }
+  .ncard.top { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .ncard.top.rise { animation: rise var(--dur) var(--ease-out); }
+  .ncard.top.back-in { animation: row-in var(--dur) var(--ease-out); }
+  .ncard.drag { cursor: grabbing; box-shadow: var(--shadow); }
+  .ncard.back { transform: translateY(10px) scale(.95); pointer-events: none; }
+  .ncard.fly { pointer-events: none; opacity: 0; box-shadow: var(--shadow); transition: transform var(--dur-slow) var(--ease-in), opacity var(--dur-slow) var(--ease-in); }
+  .mono { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .mono b { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: 600 16px/1 var(--heading-font); letter-spacing: .04em; }
+  .nm { margin-top: 10px; font: 400 34px/1.15 var(--heading-font); overflow-wrap: anywhere; }
+  .nm b { font-weight: 700; }
+  .nm span { color: var(--muted); }
+  .mean { overflow-wrap: anywhere; }
+  .facts { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr); gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+  .facts dt { font-size: 13px; color: var(--muted); }
+  .facts dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .stamp { position: absolute; left: 50%; bottom: 92px; margin-left: -64px; width: 128px; display: grid; place-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; font: 600 16px/1 var(--font); opacity: 0; pointer-events: none; }
+  .stamp[data-v="l"] { background: var(--accent); color: var(--on-accent); }
+  .stamp[data-v="s"] { background: var(--super); color: var(--on-super); }
+  .stamp[data-v="p"] { background: var(--fg); color: var(--bg); }
+  .acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .acts .btn { min-height: 56px; padding: 0 6px; }
+  .acts .sup svg { color: var(--super); }
+  .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px 12px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  .empty small { font-size: 13px; color: var(--muted); }
+  .empty .btn { margin-top: 8px; }
+
+  /* Partner round */
+  .setup { display: grid; gap: 12px; }
+  .turn { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; }
+  .turn div { flex: 1; min-width: 0; }
+  .turn b { display: block; font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .turn small, .hand small { font-size: 13px; color: var(--muted); }
+  .hand { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px 16px; text-align: center; animation: step-in var(--dur) var(--ease-out); }
+  .hand .emo { font-size: 44px; line-height: 1.1; }
+  .hand b { font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .hand .btn.wide { margin-top: 12px; }
+  .reveal { display: grid; gap: 12px; animation: step-in var(--dur) var(--ease-out); }
+  .big { font: 700 40px/1.2 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .rows { list-style: none; }
+  .mrow { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 48px; padding: 6px 0; }
+  .mrow + .mrow { border-top: 1px solid var(--border); }
+  .mrow svg { justify-self: center; color: var(--accent); }
+  .mrow.star svg { color: var(--super); }
+  .mrow b, .srow b { display: block; font-weight: 400; overflow-wrap: anywhere; }
+  .mrow small, .srow small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* Shortlist */
+  .line { list-style: none; padding: 0 4px 0 0; }
+  .srow { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; min-height: 56px; background: var(--surface); }
+  .srow + .srow { border-top: 1px solid var(--border); }
+  .srow:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+  .srow:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+  .grip { display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: grab; touch-action: none; }
+  .rowbtn { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; gap: 8px; align-items: center; min-height: 56px; padding: 8px 8px 8px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out); }
+  .rowbtn:active { opacity: .6; }
+  .rowbtn > svg { color: var(--muted); }
+  .rank { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .srow b svg { display: inline-block; vertical-align: -2px; margin-left: 6px; color: var(--super); }
+  .srow .note { color: var(--fg); white-space: pre-wrap; }
+  .srow.shift { transition: transform var(--dur) var(--ease-move); }
+  .srow.drag { z-index: 2; border-radius: 10px; box-shadow: var(--shadow); border-top-color: transparent; }
+  .srow.drag + .srow { border-top-color: transparent; }
+  .srow.enter { animation: row-in var(--dur) var(--ease-out); }
+  .srow.leaving { animation: fade-out 150ms var(--ease-in) forwards; }
+  .addf { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+  .addf .error { grid-column: 1 / -1; }
+
+  /* Dialogs: centred in the visible part of the screen (the script follows visualViewport, so with the phone keyboard up
+     they sit centred above it and scroll inside). */
+  dialog { margin: auto; padding: 0; border: 0; background: var(--surface); color: var(--fg); border-radius: var(--radius); box-shadow: var(--shadow); }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask, dialog.edit { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); width: calc(100% - 32px); max-height: calc(var(--vv-h, 100dvh) - 32px); animation: pop var(--dur) var(--ease-out); }
+  dialog.ask.closing, dialog.edit.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .ask { max-width: 340px; overflow-y: auto; }
+  .ask .in { display: grid; gap: 8px; padding: 18px; }
+  .ask h2, .shead h2 { font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .ask .btns { margin-top: 10px; }
+  .edit { max-width: 440px; }
+  .edit[open], .sheet[open] { display: flex; flex-direction: column; }
+  .shead { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; border-bottom: 1px solid var(--border); }
+  .shead h2 { flex: 1; min-width: 0; }
+  .sbody { display: grid; gap: 12px; padding: 16px 18px; overflow-y: auto; }
+  .sfoot { display: flex; justify-content: space-between; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+  .moverow { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .moverow span { flex: 1; min-width: 0; }
+  /* The data menu is a sheet: up from the bottom on a phone, a centred panel on wider screens */
+  .sheet { width: 100%; max-width: 100%; max-height: calc(100dvh - 32px); margin: auto 0 0; border-radius: var(--radius) var(--radius) 0 0; animation: sheet-in var(--dur-slow) var(--ease-out); }
+  .sheet.closing { animation: sheet-out var(--dur) var(--ease-in) forwards; }
+  .sheet .sbody { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .sheet .sbody .btn { justify-content: flex-start; width: 100%; }
+  @media (min-width: 600px) {
+    .sheet { max-width: 560px; margin: auto; border-radius: var(--radius); animation-name: pop; }
+    .sheet.closing { animation-name: pop-out; }
+  }
+
+  /* Toast */
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 36px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); cursor: pointer; }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -2px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes rise { from { transform: translateY(10px) scale(.95); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+  @keyframes step-in { from { opacity: 0; transform: translateX(16px); } }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .srow.enter, .ncard.top.rise, .ncard.top.back-in, .hand, .reveal { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+    .seg::before, .srow.shift, .fold summary svg { transition: none; }
+    .ncard.fly { transition: opacity var(--dur) var(--ease-in); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <h1>Baby names</h1>
+    <button type="button" class="btn icon" id="menuBtn" aria-label="Data and settings" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></button>
+  </header>
+  <div class="seg" id="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-solo" data-tab="solo" aria-controls="pSolo">Swipe</button>
+    <button type="button" role="tab" id="tab-pair" data-tab="pair" aria-controls="pPair">Partner</button>
+    <button type="button" role="tab" id="tab-list" data-tab="list" aria-controls="pList">Shortlist <small id="tabN"></small></button>
+  </div>
+
+  <section class="panel" id="pSolo" role="tabpanel" aria-labelledby="tab-solo">
+    <details class="card fold" id="fold">
+      <summary><h2 class="label">Surname and filters</h2><span class="aside" id="foldInfo"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
+      <div class="foldin">
+        <label class="field">Surname<input id="surname" type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>
+        <div class="pair">
+          <label class="field">Origin<select id="fOrigin"></select></label>
+          <label class="field">Starts with<select id="fLetter"></select></label>
+        </div>
+        <div class="field" role="group" aria-labelledby="fLenL"><span id="fLenL">Length in syllables</span>
+          <div class="seg" id="fLen" style="--n: 4"><button type="button" data-v="">Any</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3+</button></div>
+        </div>
+        <button type="button" class="btn" id="fReset">Reset filters</button>
+      </div>
+    </details>
+    <div class="deck" id="soloDeck"></div>
+  </section>
+
+  <section class="panel" id="pPair" role="tabpanel" aria-labelledby="tab-pair" hidden>
+    <form class="card setup" id="pSetup" novalidate>
+      <h2 class="label">Partner round</h2>
+      <p>Two people swipe the same names on this phone, one after the other. Nobody sees the other’s choices until the reveal.</p>
+      <div class="pair">
+        <label class="field">Swipes first<input id="pA" type="text" maxlength="20" autocomplete="off" autocapitalize="words" placeholder="You"></label>
+        <label class="field">Swipes second<input id="pB" type="text" maxlength="20" autocomplete="off" autocapitalize="words" placeholder="Partner"></label>
+      </div>
+      <p class="hint" id="pInfo"></p>
+      <button type="submit" class="btn primary wide" id="pStart">Start round</button>
+    </form>
+    <div class="card turn" id="pTurn" hidden><div><b id="turnWho"></b><small id="turnSub"></small></div><button type="button" class="btn" id="turnBtn"></button></div>
+    <div class="deck" id="pairDeck" hidden></div>
+    <div class="card hand" id="pHand" hidden><span class="emo" id="handEmo" aria-hidden="true"></span><b id="handT"></b><small id="handS"></small><button type="button" class="btn primary wide" id="handGo"></button><button type="button" class="btn quiet small" id="handBack">Not finished? Keep swiping</button></div>
+    <div class="card reveal" id="pReveal" hidden>
+      <h2 class="label">Mutual matches</h2>
+      <div><div class="big" id="revN"></div><p class="hint" id="revS"></p></div>
+      <ul class="rows" id="revList"></ul>
+      <div class="btns"><button type="button" class="btn" id="revNew">New round</button><button type="button" class="btn primary" id="revAdd">Add to shortlist</button></div>
+    </div>
+    <div class="foot" id="pCancel" hidden><button type="button" class="btn quiet small" id="pCancelBtn">Cancel this round</button></div>
+  </section>
+
+  <section class="panel" id="pList" role="tabpanel" aria-labelledby="tab-list" hidden>
+    <h2 class="label out">Ranked shortlist<span class="aside" id="listInfo"></span></h2>
+    <ul class="card line" id="list"></ul>
+    <div class="empty" id="listEmpty" hidden><span>No names on the shortlist yet.</span><small>Swipe right on names you like, or add your own below.</small><button type="button" class="btn" id="toDeck">Start swiping</button></div>
+    <form class="card addf" id="addForm" novalidate>
+      <label class="field">Add your own name<input id="addIn" type="text" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-describedby="addErr"></label>
+      <button type="submit" class="btn primary">Add name</button>
+      <p class="error" id="addErr" hidden></p>
+    </form>
+    <div class="foot"><button type="button" class="btn" id="share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span id="shareT">Share shortlist</span></button></div>
+  </section>
+</main>
+
+<dialog class="ask" id="ask" aria-labelledby="askH"><div class="in"><h2 id="askH"></h2><p id="askP"></p><div class="btns" id="askB"></div></div></dialog>
+
+<dialog class="edit" id="edit" aria-labelledby="editH">
+  <div class="shead"><h2 id="editH"></h2><button type="button" class="btn quiet icon" id="editX" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sbody">
+    <p class="hint" id="eInfo"></p>
+    <label class="field" id="eNameF">Name<input id="eName" type="text" maxlength="40" autocomplete="off" autocapitalize="words"></label>
+    <label class="field">Note<textarea id="eNote" maxlength="400" placeholder="Why you like it, nicknames, who it is after"></textarea></label>
+    <div class="moverow"><span id="ePos"></span>
+      <button type="button" class="btn icon" id="eUp" aria-label="Move up"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <button type="button" class="btn icon" id="eDown" aria-label="Move down"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+    </div>
+  </div>
+  <div class="sfoot"><button type="button" class="btn danger" id="eDel">Remove</button><button type="button" class="btn primary" id="eDone">Done</button></div>
+</dialog>
+
+<dialog class="sheet" id="menu" aria-labelledby="menuH">
+  <div class="shead"><h2 id="menuH">Data</h2><button type="button" class="btn quiet icon" id="menuX" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sbody">
+    <p class="hint">Your swipes, shortlist, notes and partner round are saved on this device.</p>
+    <button type="button" class="btn" id="mExport">Export as a JSON file</button>
+    <button type="button" class="btn" id="mImport">Import a JSON file</button>
+    <button type="button" class="btn" id="mPassed">Show passed names again</button>
+    <button type="button" class="btn danger" id="mClear">Clear all data</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  // Name | origin | meaning | syllables | how to say it. Capitals mark the stressed syllable.
+  var DATA = `Addison|English|son of Adam|3|AD-ih-sun
+Adi|Hebrew|jewel|2|AH-dee
+Adrian|Latin|from Hadria|3|AY-dree-an
+Ainsley|English|lone meadow|2|AYNZ-lee
+Akira|Japanese|bright, clear|3|ah-KEE-rah
+Alex|Greek|defender of people|2|AL-eks
+Alexis|Greek|helper, defender|3|uh-LEK-sis
+Amal|Arabic|hope|2|ah-MAHL
+Amani|Swahili|peace|3|ah-MAH-nee
+An|Chinese|peace|1|AHN
+Angel|Greek|messenger|2|AYN-jel
+Ari|Hebrew|lion|2|AH-ree
+Ariel|Hebrew|lion of God|3|AIR-ee-el
+Aroha|Maori|love|3|AH-roh-hah
+Arya|Sanskrit|noble|2|AHR-yah
+Ash|English|ash tree|1|ASH
+Ashton|English|ash tree settlement|2|ASH-tun
+Aspen|English|aspen tree|2|AS-pen
+Aubrey|German|elf ruler|2|AW-bree
+Auden|English|old friend|2|AW-den
+August|Latin|venerable|2|AW-gust
+Avery|English|elf counsel|3|AY-vuh-ree
+Ayo|Yoruba|joy|2|AH-yoh
+Bailey|English|bailiff, steward|2|BAY-lee
+Baraka|Swahili|blessing|3|bah-RAH-kah
+Beck|Norse|stream|1|BEK
+Bellamy|French|fine friend|3|BEL-uh-mee
+Billie|English|resolute protector|2|BIL-ee
+Blaine|Scottish|yellow|1|BLAYN
+Blair|Scottish|plain, field|1|BLAIR
+Blake|English|dark, or fair|1|BLAYK
+Bo|Norse|to live, to dwell|1|BOH
+Bodhi|Sanskrit|awakening|2|BOH-dee
+Bowie|Scottish|fair-haired|2|BOH-ee
+Briar|English|thorny shrub|2|BRY-er
+Brooks|English|of the brook|1|BRUKS
+Bryn|Welsh|hill|1|BRIN
+Cameron|Scottish|crooked nose|3|KAM-er-un
+Camille|French|attendant at a ceremony|2|kuh-MEEL
+Campbell|Scottish|crooked mouth|2|KAM-bul
+Carey|Irish|dark one|2|KAIR-ee
+Carter|English|cart driver|2|KAR-ter
+Casey|Irish|vigilant, watchful|2|KAY-see
+Cassidy|Irish|curly-haired|3|KAS-ih-dee
+Cedar|English|cedar tree|2|SEE-der
+Charlie|German|free person|2|CHAR-lee
+Chris|Greek|bearer of Christ|1|KRIS
+Clarke|English|clerk, scholar|1|KLARK
+Cody|Irish|helpful|2|KOH-dee
+Cruz|Spanish|cross|1|KROOZ
+Dakota|Dakota|friend, ally|3|duh-KOH-tuh
+Dale|English|valley|1|DAYL
+Dallas|Scottish|meadow dwelling|2|DAL-us
+Dana|English|from Denmark|2|DAY-nuh
+Dani|Hebrew|God is my judge|2|DAN-ee
+Darcy|French|from Arcy|2|DAR-see
+Dayo|Yoruba|joy arrives|2|DAH-yoh
+Dominique|French|of the Lord|3|dom-ih-NEEK
+Drew|Greek|brave, strong|1|DROO
+Dylan|Welsh|son of the sea|2|DIL-an
+Echo|Greek|reflected sound|2|EK-oh
+Eden|Hebrew|delight|2|EE-den
+Ellery|English|cheerful|3|EL-uh-ree
+Elliot|Hebrew|the Lord is my God|3|EL-ee-ut
+Ellis|Welsh|kind, benevolent|2|EL-is
+Ellison|English|son of Ellis|3|EL-ih-sun
+Ember|English|glowing coal|2|EM-ber
+Emerson|English|son of Emery|3|EM-er-sun
+Emery|German|industrious ruler|3|EM-uh-ree
+Evan|Welsh|God is gracious|2|EV-an
+Farrell|Irish|person of valour|2|FAIR-ul
+Finley|Scottish|fair warrior|2|FIN-lee
+Flynn|Irish|ruddy, red-haired|1|FLIN
+Frankie|Latin|Frenchman, free one|2|FRANG-kee
+Freddie|English|peaceful ruler|2|FRED-ee
+Georgie|Greek|farmer|2|JOR-jee
+Glenn|Scottish|valley|1|GLEN
+Gray|English|grey-haired|1|GRAY
+Greer|Scottish|watchful|1|GREER
+Hadley|English|heather meadow|2|HAD-lee
+Harley|English|hare meadow|2|HAR-lee
+Harlow|English|army hill|2|HAR-loh
+Harper|English|harp player|2|HAR-per
+Haru|Japanese|spring|2|HAH-roo
+Haven|English|safe place|2|HAY-ven
+Hayden|English|hay valley|2|HAY-den
+Hikaru|Japanese|light, radiance|3|hee-KAH-roo
+Hilary|Latin|cheerful|3|HIL-uh-ree
+Hinata|Japanese|sunny place|3|hee-NAH-tah
+Hollis|English|by the holly trees|2|HOL-is
+Hunter|English|one who hunts|2|HUN-ter
+Ife|Yoruba|love|2|EE-feh
+Ihsan|Arabic|excellence, kindness|2|ih-SAHN
+Iman|Arabic|faith|2|ee-MAHN
+Imani|Swahili|faith|3|ee-MAH-nee
+Indigo|Greek|deep blue dye from India|3|IN-dih-goh
+Jamie|Hebrew|supplanter|2|JAY-mee
+Jazz|English|the music|1|JAZ
+Jesse|Hebrew|gift|2|JES-ee
+Jo|Hebrew|God will add|1|JOH
+Jordan|Hebrew|to flow down|2|JOR-dun
+Jude|Hebrew|praised|1|JOOD
+Jules|Latin|youthful|1|JOOLZ
+Jun|Japanese|pure|1|JOON
+Juniper|Latin|juniper tree|3|JOO-nih-per
+Justice|English|fairness|2|JUS-tis
+Kai|Hawaiian|sea|1|KYE
+Kalani|Hawaiian|the heavens|3|kah-LAH-nee
+Kaoru|Japanese|fragrance|3|KAH-oh-roo
+Keahi|Hawaiian|the fire|3|keh-AH-hee
+Keanu|Hawaiian|the cool breeze|3|kee-AH-noo
+Kelly|Irish|warrior, or bright-headed|2|KEL-ee
+Kendall|English|valley of the River Kent|2|KEN-dul
+Kennedy|Irish|helmeted head|3|KEN-uh-dee
+Kerry|Irish|Ciar’s people|2|KAIR-ee
+Kiran|Sanskrit|ray of light|2|KEER-un
+Kirby|English|church settlement|2|KUR-bee
+Kit|English|bearer of Christ|1|KIT
+Koa|Hawaiian|brave; the koa tree|2|KOH-ah
+Kyle|Scottish|narrow strait|1|KYLE
+Lake|English|lake|1|LAYK
+Landry|French|ruler of the land|2|LAN-dree
+Lane|English|narrow path|1|LAYN
+Lark|English|songbird|1|LARK
+Laurie|Latin|laurel|2|LOR-ee
+Lee|English|meadow, clearing|1|LEE
+Leighton|English|leek garden|2|LAY-tun
+Lennon|Irish|sweetheart|2|LEN-un
+Lennox|Scottish|elm grove|2|LEN-uks
+Leslie|Scottish|holly garden|2|LEZ-lee
+Linden|English|linden tree|2|LIN-den
+Lior|Hebrew|my light|2|lee-OR
+Logan|Scottish|little hollow|2|LOH-gun
+Lou|French|famous warrior|1|LOO
+Lowen|Cornish|joyful|2|LOH-en
+Lumi|Finnish|snow|2|LOO-mee
+Lux|Latin|light|1|LUKS
+Lynn|Welsh|lake|1|LIN
+Lyric|Greek|of the lyre|2|LEER-ik
+Mackenzie|Scottish|child of Kenneth|3|muh-KEN-zee
+Madison|English|son of Maud|3|MAD-ih-sun
+Makana|Hawaiian|gift|3|mah-KAH-nah
+Makoto|Japanese|sincerity|3|mah-KOH-toh
+Marin|Latin|of the sea|2|MAIR-in
+Marley|English|pleasant meadow|2|MAR-lee
+Marlowe|English|drained lake|2|MAR-loh
+Mason|English|stoneworker|2|MAY-sun
+Meredith|Welsh|great lord|3|MAIR-uh-dith
+Merritt|English|boundary gate|2|MAIR-it
+Micah|Hebrew|who is like God?|2|MY-kuh
+Ming|Chinese|bright|1|MING
+Misha|Russian|who is like God?|2|MEE-shuh
+Monroe|Scottish|mouth of the River Roe|2|mun-ROH
+Morgan|Welsh|born of the sea|2|MOR-gun
+Murphy|Irish|sea warrior|2|MUR-fee
+Nalu|Hawaiian|wave|2|NAH-loo
+Nao|Japanese|honest|2|NAH-oh
+Nico|Greek|victory of the people|2|NEE-koh
+Nikita|Russian|victor|3|nih-KEE-tuh
+Noel|French|Christmas|2|NOH-el
+Noor|Arabic|light|1|NOOR
+Nova|Latin|new|2|NOH-vuh
+Nuru|Swahili|light|2|NOO-roo
+Oakley|English|oak meadow|2|OHK-lee
+Ocean|Greek|the great sea|2|OH-shun
+Ollie|Latin|olive tree|2|OL-ee
+Onyx|Greek|claw; a black gemstone|2|ON-iks
+Page|English|young attendant|1|PAYJ
+Palmer|English|pilgrim|2|PAH-mer
+Parker|English|park keeper|2|PAR-ker
+Paz|Spanish|peace|1|PAHS
+Perry|English|pear tree|2|PAIR-ee
+Peyton|English|Paega’s farmstead|2|PAY-tun
+Phoenix|Greek|deep red; the firebird|2|FEE-niks
+Piper|English|pipe player|2|PY-per
+Presley|English|priest’s meadow|2|PREZ-lee
+Quincy|French|estate of the fifth son|2|KWIN-see
+Quinn|Irish|wise, counsel|1|KWIN
+Rain|English|rain|1|RAYN
+Raven|English|raven, a dark bird|2|RAY-ven
+Reagan|Irish|little king|2|RAY-gun
+Reed|English|red-haired|1|REED
+Reese|Welsh|ardour, enthusiasm|1|REES
+Remy|French|oarsman|2|REM-ee
+Ren|Japanese|lotus|1|REN
+Riley|English|rye meadow|2|RY-lee
+Rio|Spanish|river|2|REE-oh
+River|English|flowing water|2|RIV-er
+Robin|English|bright fame|2|ROB-in
+Rory|Irish|red king|2|ROR-ee
+Roshan|Persian|bright, shining|2|ROH-shun
+Rowan|Gaelic|little red one|2|ROH-an
+Royal|English|kingly|2|ROY-ul
+Ryan|Irish|little king|2|RY-an
+Sage|Latin|wise|1|SAYJ
+Sam|Hebrew|God has heard|1|SAM
+Sasha|Russian|defender of people|2|SAH-shuh
+Sawyer|English|woodcutter|2|SOY-er
+Scout|English|one who listens|1|SKOWT
+Shai|Hebrew|gift|1|SHY
+Shannon|Irish|old river|2|SHAN-un
+Shay|Irish|hawk-like, noble|1|SHAY
+Shiloh|Hebrew|tranquil|2|SHY-loh
+Sidney|English|wide meadow|2|SID-nee
+Sky|Norse|cloud, sky|1|SKYE
+Skyler|Dutch|scholar|2|SKY-ler
+Sloane|Irish|raider|1|SLOHN
+Sol|Spanish|sun|1|SOHL
+Sora|Japanese|sky|2|SOH-rah
+Spencer|English|steward|2|SPEN-ser
+Sterling|English|little star|2|STUR-ling
+Stevie|Greek|crown, garland|2|STEE-vee
+Storm|English|tempest|1|STORM
+Sunny|English|bright, cheerful|2|SUN-ee
+Sutton|English|southern settlement|2|SUT-un
+Tal|Hebrew|dew|1|TAHL
+Tanner|English|leather worker|2|TAN-er
+Tate|English|cheerful|1|TAYT
+Tatum|English|Tata’s homestead|2|TAY-tum
+Taylor|English|tailor|2|TAY-ler
+Teagan|Irish|little poet|2|TEE-gun
+Teddy|Greek|gift of God|2|TED-ee
+Terry|English|ruler of the people|2|TAIR-ee
+Toby|Hebrew|God is good|2|TOH-bee
+True|English|genuine, faithful|1|TROO
+Tsubasa|Japanese|wing|3|tsoo-BAH-sah
+Tyler|English|tile maker|2|TY-ler
+Val|Latin|strong, healthy|1|VAL
+Vesper|Latin|evening star|2|VES-per
+Vivian|Latin|lively|3|VIV-ee-an
+West|English|from the west|1|WEST
+Whitney|English|white island|2|WIT-nee
+Wilder|English|untamed|2|WYLE-der
+Winter|English|the cold season|2|WIN-ter
+Wren|English|small songbird|1|REN
+Wynn|Welsh|fair, blessed|1|WIN
+Yuki|Japanese|snow, or happiness|2|YOO-kee
+Zephyr|Greek|west wind|2|ZEF-er`;
+  var NAMES = DATA.split('\n').map(function (l) { var p = l.split('|'); return { name: p[0], origin: p[1], meaning: p[2], syl: +p[3], say: p[4] }; });
+  var BY = {}, LOW = {};
+  NAMES.forEach(function (n) { BY[n.name] = n; LOW[n.name.toLowerCase()] = n; });
+  function uniq(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }).sort(); }
+  var ORIGINS = uniq(NAMES.map(function (n) { return n.origin; })), LETTERS = uniq(NAMES.map(function (n) { return n.name[0]; }));
+
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, props) { return Object.assign(document.createElement(tag), props || {}); }
+  function icon(d, size, fill) { return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="' + (fill ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/><\/svg>'; }
+  var STAR = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z', HEART = 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z';
+  var I = { x: icon('M6 6l12 12M18 6L6 18'), star: icon(STAR, 20, true), heart: icon(HEART, 20, true), undo: icon('M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2', 18), chev: icon('M9 6l6 6-6 6', 16), grip: icon('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', 20), starS: icon(STAR, 14, true) };
+  var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Saved data: four keys, so a change to the shortlist on one device and a swipe on another can both survive a sync.
+  var KS = 'names:settings', KW = 'names:swipes', KL = 'names:shortlist', KR = 'names:round';
+  function read(k) { var raw = null; try { raw = localStorage.getItem(k); return raw == null ? null : JSON.parse(raw); } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e2) {} return null; } }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function remove(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function str(v, max) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : ''; }
+  var idN = 0;
+  function newId() { return 'c' + Date.now().toString(36) + (idN++).toString(36); }
+  function cleanSettings(v) {
+    v = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    var f = v.filters && typeof v.filters === 'object' ? v.filters : {}, p = Array.isArray(v.people) ? v.people : [];
+    return { v: 1, surname: typeof v.surname === 'string' ? str(v.surname, 40) : 'Miller',
+      filters: { origin: ORIGINS.indexOf(f.origin) >= 0 ? f.origin : '', letter: LETTERS.indexOf(f.letter) >= 0 ? f.letter : '', len: /^[123]$/.test(f.len) ? f.len : '' },
+      tab: ['solo', 'pair', 'list'].indexOf(v.tab) >= 0 ? v.tab : 'solo', seed: isFinite(v.seed) && v.seed != null ? +v.seed : Math.floor(Math.random() * 1e9), open: !!v.open, people: [str(p[0], 20), str(p[1], 20)] };
+  }
+  function cleanSwipes(v) { var seen = {}; return (Array.isArray(v) ? v : []).filter(function (x) { return Array.isArray(x) && BY[x[0]] && /^[lsp]$/.test(x[1]) && !seen[x[0]] && (seen[x[0]] = 1); }).map(function (x) { return [x[0], x[1], x[2] ? 1 : 0]; }); }
+  function cleanList(v) {
+    var seen = {}, out = [];
+    (Array.isArray(v) ? v : []).forEach(function (x) {
+      if (typeof x === 'string') x = { name: x };
+      if (!x || typeof x !== 'object') return;
+      var name = str(x.name, 40), b = LOW[name.toLowerCase()]; if (!name || seen[name.toLowerCase()]) return; seen[name.toLowerCase()] = 1;
+      var note = typeof x.note === 'string' ? x.note : typeof x.description === 'string' ? x.description : '';
+      out.push({ id: b ? b.name : typeof x.id === 'string' && /^c[a-z0-9]{1,20}$/.test(x.id) ? x.id : newId(), name: b ? b.name : name, note: note.slice(0, 400), star: !!x.star });
+    });
+    return out;
+  }
+  function cleanRound(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.deck)) return null;
+    var deck = r.deck.filter(function (n, i) { return BY[n] && r.deck.indexOf(n) === i; }); if (!deck.length) return null;
+    var inDeck = function (x) { return deck.indexOf(x[0]) >= 0; }, p = Array.isArray(r.people) ? r.people : [];
+    return { deck: deck, a: cleanSwipes(r.a).filter(inDeck), b: cleanSwipes(r.b).filter(inDeck), stage: /^(a|hand|b|ready|reveal)$/.test(r.stage) ? r.stage : 'a', people: [str(p[0], 20) || 'You', str(p[1], 20) || 'Partner'] };
+  }
+  var hadSettings = read(KS);
+  var S = cleanSettings(hadSettings), swipes = cleanSwipes(read(KW)), list = cleanList(read(KL)), round = cleanRound(read(KR));
+  if (!hadSettings) write(KS, S); // keeps the deck's shuffle the same from the first visit on
+  function save() { write(KS, S); write(KW, swipes); write(KL, list); if (round) write(KR, round); else remove(KR); }
+
+  // The deck is the whole list in one saved shuffle, so it does not start at A every time.
+  function shuffled(arr, seed) {
+    var a = arr.slice(), s = seed >>> 0;
+    function rnd() { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+  var order = shuffled(NAMES, S.seed);
+  function matching() { var f = S.filters; return order.filter(function (n) { return (!f.origin || n.origin === f.origin) && (!f.letter || n.name[0] === f.letter) && (!f.len || (f.len === '3' ? n.syl >= 3 : n.syl === +f.len)); }); }
+  function verdicts(a) { var m = {}; a.forEach(function (x) { m[x[0]] = x[1]; }); return m; }
+  function soloLeft() { var m = verdicts(swipes); return matching().filter(function (n) { return !m[n.name]; }); }
+  function full(name) { return S.surname ? name + ' ' + S.surname : name; }
+  function initials(name) { return (name.charAt(0) + S.surname.charAt(0)).toUpperCase(); }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  function onList(name) { return list.findIndex(function (e) { return e.name.toLowerCase() === name.toLowerCase(); }); }
+
+  // Toast: one at a time, with an optional Undo.
+  var toastTimer = 0;
+  function dropToast() { var t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return; t.classList.add('closing'); var fin = function () { t.remove(); }; t.addEventListener('animationend', fin); setTimeout(fin, 300); }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', { className: 'toast' }); t.append(el('span', { textContent: text }));
+    if (undo) { var b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', function () { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  // Dialogs: centred in the visible viewport (above the keyboard on a phone), animated out before they close.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px'); st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement; if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+  var openers = {};
+  function openDlg(d) { if (d.open) return; openers[d.id] = document.activeElement; d.classList.remove('closing'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); fitViewport(); }
+  function closeDlg(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    var done = false, fin = function () { if (done) return; done = true; d.classList.remove('closing'); d.close(); fitViewport(); var o = openers[d.id]; if (then) then(); else if (o && o.isConnected) o.focus(); };
+    d.classList.add('closing'); d.addEventListener('animationend', function end(ev) { if (ev.target === d) { d.removeEventListener('animationend', end); fin(); } }); setTimeout(fin, 340);
+  }
+  ['ask', 'edit', 'menu'].forEach(function (id) {
+    var d = $(id);
+    d.addEventListener('cancel', function (ev) { ev.preventDefault(); closeDlg(d); });
+    d.addEventListener('click', function (ev) { if (ev.target !== d) return; var r = d.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) closeDlg(d); });
+  });
+  // A question asked in the page. Cancel comes first and has the focus.
+  function ask(title, text, buttons) {
+    $('askH').textContent = title; $('askP').textContent = text; var box = $('askB'); box.textContent = '';
+    var cancel = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' }); cancel.onclick = function () { closeDlg($('ask')); }; box.append(cancel);
+    buttons.forEach(function (b) { var x = el('button', { type: 'button', className: 'btn ' + b.cls, textContent: b.label }); x.onclick = function () { closeDlg($('ask'), b.fn); }; box.append(x); });
+    openDlg($('ask')); cancel.focus();
+  }
+
+  // One swipeable deck. o.left() gives the names still to swipe; o.swipe(name, verdict) and o.undo() change the data.
+  function Deck(root, o) {
+    var count = el('span'), undo = el('button', { type: 'button', className: 'btn quiet small', innerHTML: I.undo + 'Undo' });
+    var status = el('div', { className: 'status' }), stage = el('div', { className: 'stage' }), acts = el('div', { className: 'acts' });
+    var WORD = { p: 'Pass', s: 'Super-like', l: 'Like' }, btn = {}, top = null, cur = null;
+    stage.setAttribute('role', 'group'); stage.setAttribute('aria-label', 'Name cards');
+    status.append(count, undo); root.append(status, stage, acts);
+    [['p', I.x, ''], ['s', I.star, ' sup'], ['l', I.heart, ' primary']].forEach(function (a) {
+      var b = el('button', { type: 'button', className: 'btn' + a[2], innerHTML: a[1] }); b.append(el('span', { textContent: WORD[a[0]] }));
+      b.onclick = function () { go(a[0]); }; btn[a[0]] = b; acts.append(b);
+    });
+    undo.onclick = function () { o.undo(); };
+
+    function card(n, back) {
+      var c = el('article', { className: 'ncard ' + (back ? 'back' : 'top') }); if (back) c.setAttribute('aria-hidden', 'true');
+      var mono = el('div', { className: 'mono' }); mono.append(el('b', { textContent: initials(n.name) }), el('span', { textContent: 'Initials' }));
+      var nm = el('h2', { className: 'nm' }); nm.append(el('b', { textContent: n.name }), ' ', el('span', { textContent: S.surname }));
+      var facts = el('dl', { className: 'facts' });
+      [['Say it', n.say], ['Syllables', n.syl], ['Origin', n.origin]].forEach(function (f) { var d = el('div'); d.append(el('dt', { textContent: f[0] }), el('dd', { textContent: f[1] })); facts.append(d); });
+      c.append(mono, nm, el('p', { className: 'mean', textContent: '“' + cap(n.meaning) + '”' }), facts, el('span', { className: 'stamp' }));
+      return c;
+    }
+    function verdict(dx, dy) { return dy < -80 && -dy > Math.abs(dx) ? 's' : dx > 80 ? 'l' : dx < -80 ? 'p' : ''; }
+    function stamp(c, dx, dy) {
+      var s = c.lastElementChild, v = -dy > Math.abs(dx) ? 's' : dx > 0 ? 'l' : 'p', far = v === 's' ? -dy : Math.abs(dx);
+      s.dataset.v = v; s.textContent = WORD[v]; s.style.opacity = Math.max(0, Math.min(1, far / 80));
+    }
+    // The card follows the finger and turns with it; a few pixels of movement tell a drag from a tap.
+    function grab(c) {
+      var st = null;
+      c.addEventListener('pointerdown', function (e) { if (e.button) return; st = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: false }; });
+      c.addEventListener('pointermove', function (e) {
+        if (!st || e.pointerId !== st.id) return;
+        var dx = e.clientX - st.x, dy = e.clientY - st.y;
+        if (!st.drag) { if (Math.abs(dx) + Math.abs(dy) < 6) return; st.drag = true; try { c.setPointerCapture(e.pointerId); } catch (err) {} c.style.animation = 'none'; c.style.transition = 'none'; c.classList.add('drag'); }
+        c.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + dx / 18 + 'deg)'; stamp(c, dx, dy);
+      });
+      function end(e) {
+        if (!st || e.pointerId !== st.id) return;
+        var s = st, dx = e.clientX - s.x, dy = e.clientY - s.y; st = null; if (!s.drag) return;
+        c.classList.remove('drag');
+        var v = e.type === 'pointerup' ? verdict(dx, dy) : '';
+        if (v && c === top) go(v, dx, dy); else { c.style.transition = ''; c.style.transform = ''; stamp(c, 0, 0); }
+      }
+      c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    }
+    // The card flies off the way it was sent while the next one rises into its place.
+    function go(v, dx, dy) {
+      if (!cur || !top) return;
+      var c = top, n = cur, w = stage.clientWidth; top = null;
+      var s = c.lastElementChild; s.dataset.v = v; s.textContent = WORD[v]; s.style.opacity = 1;
+      c.style.animation = 'none'; c.style.transition = ''; void c.offsetWidth; c.classList.add('fly');
+      if (!reduced) c.style.transform = v === 's' ? 'translate(' + (dx || 0) + 'px,' + -(stage.clientHeight + 240) + 'px)' : 'translate(' + (v === 'l' ? 1 : -1) * (w + 160) + 'px,' + (dy || 0) + 'px) rotate(' + (v === 'l' ? 20 : -20) + 'deg)';
+      setTimeout(function () { c.remove(); }, 320);
+      if (navigator.vibrate && v === 's') navigator.vibrate(10);
+      o.swipe(n, v);
+    }
+    function render(how) {
+      var left = o.left(), ghost;
+      Array.from(stage.children).forEach(function (c) { if (!c.classList.contains('fly')) c.remove(); });
+      ghost = stage.firstElementChild; cur = left[0] || null; top = null;
+      count.textContent = o.count(left.length); undo.disabled = !o.canUndo();
+      ['p', 's', 'l'].forEach(function (k) { btn[k].disabled = !cur; btn[k].setAttribute('aria-label', cur ? WORD[k] + ': ' + full(cur.name) : WORD[k]); });
+      if (!cur) { stage.insertBefore(o.empty(), ghost); return; }
+      if (left[1]) stage.insertBefore(card(left[1], true), ghost);
+      top = card(cur); if (how) top.classList.add(how); grab(top); stage.insertBefore(top, ghost);
+    }
+    return { render: render, go: go };
+  }
+
+  var solo = Deck($('soloDeck'), {
+    left: soloLeft,
+    count: function (n) { var m = matching().length; return n + ' of ' + plural(m, 'name') + ' left'; },
+    canUndo: function () { return swipes.length > 0; },
+    swipe: function (n, v) {
+      var added = 0;
+      if (v !== 'p') { var i = onList(n.name); if (i < 0) { addEntry({ id: n.name, name: n.name, note: '', star: v === 's' }); added = 1; } else if (v === 's') list[i].star = true; }
+      swipes.push([n.name, v, added]); save(); render('rise');
+    },
+    undo: function () {
+      var last = swipes.pop(); if (!last) return;
+      if (last[2]) { var i = list.findIndex(function (e) { return e.id === last[0]; }); if (i >= 0) list.splice(i, 1); }
+      save(); render('back-in');
+    },
+    empty: function () {
+      var m = matching(), v = verdicts(swipes), passed = m.filter(function (n) { return v[n.name] === 'p'; }).length, box = el('div', { className: 'empty' }), b = el('button', { type: 'button', className: 'btn' });
+      if (!m.length) { box.append(el('span', { textContent: 'No names match these filters.' }), el('small', { textContent: 'Loosen a filter to bring names back.' })); b.textContent = 'Reset filters'; b.onclick = resetFilters; }
+      else if (passed) { box.append(el('span', { textContent: 'You have been through all ' + plural(m.length, 'name') + ' here.' }), el('small', { textContent: 'Change the filters, or look again at the ' + passed + ' you passed.' })); b.textContent = 'Show passed names again'; b.onclick = unpass; }
+      else { box.append(el('span', { textContent: 'You liked every name here.' }), el('small', { textContent: 'Change the filters for more, or rank the ones you kept.' })); b.textContent = 'Open shortlist'; b.onclick = function () { setTab('list'); }; }
+      box.append(b); return box;
+    }
+  });
+  // A super-liked name goes above the plain likes; a liked one joins the end.
+  function addEntry(e) { var at = list.length; if (e.star) { at = 0; while (at < list.length && list[at].star) at++; } list.splice(at, 0, e); newRow = e.id; }
+  function unpass() { var n = swipes.length; swipes = swipes.filter(function (x) { return x[1] !== 'p'; }); n -= swipes.length; save(); render(); toast(n ? plural(n, 'passed name') + ' back in the deck' : 'No passed names to bring back'); }
+  function resetFilters() { S.filters = { origin: '', letter: '', len: '' }; save(); render(); }
+
+  // Partner round: A swipes, hands over, B swipes the same names, then both look at the matches.
+  function who() { return round && (round.stage === 'a' || round.stage === 'hand') ? 'a' : 'b'; }
+  function pairNames() { return who() === 'a' ? round.deck : round.a.map(function (x) { return x[0]; }); }
+  function pairLeft() { if (!round) return []; var m = verdicts(round[who()]); return pairNames().filter(function (n) { return !m[n]; }).map(function (n) { return BY[n]; }); }
+  var pair = Deck($('pairDeck'), {
+    left: pairLeft,
+    count: function (n) { return n + ' of ' + pairNames().length + ' left'; },
+    canUndo: function () { return !!round && round[who()].length > 0; },
+    swipe: function (n, v) { var w = who(); round[w].push([n.name, v, 0]); if (!pairLeft().length) round.stage = w === 'a' ? 'hand' : 'ready'; save(); render('rise'); },
+    undo: function () { round[who()].pop(); save(); render('back-in'); },
+    empty: function () { var box = el('div', { className: 'empty' }); box.append(el('span', { textContent: 'That was the last name.' }), el('small', { textContent: 'Undo changes the last swipe.' })); return box; }
+  });
+  function mutual() {
+    var b = verdicts(round.b);
+    return round.a.filter(function (x) { return x[1] !== 'p' && b[x[0]] && b[x[0]] !== 'p'; }).map(function (x) { return { n: BY[x[0]], a: x[1] === 's', b: b[x[0]] === 's' }; })
+      .sort(function (p, q) { return (q.a + q.b) - (p.a + p.b); });
+  }
+  function renderPair() {
+    var st = round ? round.stage : 'setup', turn = st === 'a' || st === 'b', hand = st === 'hand' || st === 'ready';
+    $('pSetup').hidden = st !== 'setup'; $('pTurn').hidden = $('pairDeck').hidden = !turn; $('pHand').hidden = !hand; $('pReveal').hidden = st !== 'reveal'; $('pCancel').hidden = !turn && !hand;
+    if (st === 'setup') {
+      var m = matching().length;
+      ['pA', 'pB'].forEach(function (id, i) { if (document.activeElement !== $(id)) $(id).value = S.people[i]; });
+      $('pInfo').textContent = m ? 'This round has the ' + plural(m, 'name') + ' that match' + (m === 1 ? 'es' : '') + ' your filters on the Swipe tab. Either of you can stop early.' : 'No names match your filters. Change them on the Swipe tab first.';
+      $('pStart').disabled = !m; return;
+    }
+    var A = round.people[0], B = round.people[1];
+    if (turn) {
+      $('turnWho').textContent = 'Now swiping: ' + (st === 'a' ? A : B);
+      $('turnSub').textContent = 'Turn ' + (st === 'a' ? 1 : 2) + ' of 2 · swipes stay hidden';
+      $('turnBtn').textContent = st === 'a' ? 'Hand over' : 'Reveal'; $('turnBtn').disabled = !round[st].length;
+      $('turnBtn').setAttribute('aria-label', st === 'a' ? 'Stop here and hand over to ' + B : 'Stop here and reveal the matches');
+      pair.render(pairHow); pairHow = '';
+    } else if (st === 'hand') {
+      $('handEmo').textContent = '🤝'; $('handT').textContent = 'Pass the phone to ' + B;
+      $('handS').textContent = A + ' swiped ' + plural(round.a.length, 'name') + '. Those choices stay hidden until the reveal.';
+      $('handGo').textContent = 'Start as ' + B;
+    } else if (st === 'ready') {
+      $('handEmo').textContent = '🎉'; $('handT').textContent = 'Both done';
+      $('handS').textContent = B + ' swiped ' + round.b.length + ' of the ' + plural(round.a.length, 'name') + ' ' + A + ' saw. Look at the matches together.';
+      $('handGo').textContent = 'Reveal matches';
+    } else {
+      var ms = mutual(), ul = $('revList'); ul.textContent = '';
+      $('revN').textContent = ms.length;
+      $('revS').textContent = (ms.length === 1 ? 'name you both liked' : 'names you both liked') + ', out of ' + round.b.length + ' you both saw.' + (ms.length ? '' : ' Try another round with different filters.');
+      ms.forEach(function (x) {
+        var star = x.a || x.b, li = el('li', { className: 'mrow' + (star ? ' star' : ''), innerHTML: star ? I.star : I.heart }), d = el('div');
+        d.append(el('b', { textContent: full(x.n.name) }), el('small', { textContent: (x.a && x.b ? 'Super-liked by both' : x.a ? 'Super-liked by ' + A : x.b ? 'Super-liked by ' + B : 'Liked by both') + ' · ' + x.n.origin + ' · ' + x.n.meaning }));
+        li.append(d); ul.append(li);
+      });
+      ul.hidden = !ms.length;
+      var missing = ms.filter(function (x) { return onList(x.n.name) < 0; }).length;
+      $('revAdd').hidden = !ms.length; $('revAdd').disabled = !missing; $('revAdd').textContent = missing ? 'Add to shortlist' : 'On your shortlist';
+    }
+  }
+  var pairHow = '';
+  $('pSetup').onsubmit = function (ev) {
+    ev.preventDefault(); var deck = matching().map(function (n) { return n.name; }); if (!deck.length) return;
+    round = { deck: shuffled(deck, Date.now()), a: [], b: [], stage: 'a', people: [S.people[0] || 'You', S.people[1] || 'Partner'] }; save(); render(); $('turnBtn').focus();
+  };
+  ['pA', 'pB'].forEach(function (id, i) { $(id).addEventListener('input', function () { S.people[i] = str($(id).value, 20); save(); }); });
+  $('turnBtn').onclick = function () { round.stage = round.stage === 'a' ? 'hand' : 'ready'; save(); render(); $('handGo').focus(); };
+  $('handGo').onclick = function () { round.stage = round.stage === 'hand' ? 'b' : 'reveal'; save(); render(); };
+  $('handBack').onclick = function () { round.stage = round.stage === 'hand' ? 'a' : 'b'; save(); render(); };
+  $('pCancelBtn').onclick = function () { var was = round; round = null; save(); render(); toast('Round cancelled', function () { round = was; save(); render(); }); };
+  $('revNew').onclick = function () { round = null; save(); render(); $('pStart').focus(); };
+  $('revAdd').onclick = function () {
+    var n = 0; mutual().forEach(function (x) { if (onList(x.n.name) < 0) { addEntry({ id: x.n.name, name: x.n.name, note: '', star: x.a || x.b }); n++; } });
+    newRow = ''; save(); render(); toast(plural(n, 'match', 'matches') + ' added to the shortlist');
+  };
+
+  // Shortlist: ranked rows. The grip drags a row (or moves it with the arrow keys); tapping a row opens it.
+  var newRow = '';
+  function metaOf(e) { var n = BY[e.id]; return initials(e.name).split('').join('.') + '. · ' + (n ? n.origin + ' · ' + n.meaning : 'your own name'); }
+  function renderList() {
+    var ul = $('list'); ul.textContent = '';
+    list.forEach(function (e, i) {
+      var li = el('li', { className: 'srow' + (e.id === newRow ? ' enter' : '') }); li.dataset.id = e.id;
+      var grip = el('button', { type: 'button', className: 'grip', innerHTML: I.grip }); grip.setAttribute('aria-label', 'Reorder ' + e.name + ', position ' + (i + 1) + ' of ' + list.length + '. Drag, or use the up and down arrow keys');
+      var open = el('button', { type: 'button', className: 'rowbtn' }); open.setAttribute('aria-haspopup', 'dialog');
+      var text = el('span'), title = el('b', { textContent: full(e.name) }); if (e.star) title.insertAdjacentHTML('beforeend', I.starS);
+      text.append(title, el('small', { textContent: metaOf(e) })); if (e.note) text.append(el('small', { className: 'note', textContent: e.note }));
+      open.append(el('span', { className: 'rank', textContent: i + 1 }), text); open.insertAdjacentHTML('beforeend', I.chev);
+      open.setAttribute('aria-label', (i + 1) + '. ' + full(e.name) + (e.star ? ', super-liked' : '') + '. ' + (e.note ? 'Note: ' + e.note + '. ' : '') + 'Edit');
+      open.onclick = function () { openEdit(e.id); };
+      grip.addEventListener('pointerdown', function (ev) { dragRow(ev, grip, li, i); });
+      grip.addEventListener('keydown', function (ev) { var d = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0; if (!d) return; ev.preventDefault(); if (move(i, i + d)) ul.children[i + d].firstElementChild.focus(); });
+      li.append(grip, open); ul.append(li);
+    });
+    newRow = '';
+    ul.hidden = !list.length; $('listEmpty').hidden = !!list.length; $('share').disabled = !list.length;
+    $('listInfo').textContent = list.length ? plural(list.length, 'name') : '';
+    $('tabN').textContent = list.length || '';
+  }
+  function move(from, to) { if (to < 0 || to >= list.length || to === from) return false; list.splice(to, 0, list.splice(from, 1)[0]); save(); renderList(); return true; }
+  function dragRow(ev, grip, li, i) {
+    if (ev.button) return; ev.preventDefault();
+    var ul = $('list'), rows = Array.from(ul.children), rects = rows.map(function (r) { return r.getBoundingClientRect(); }), y0 = ev.clientY, h = rects[i].height, to = i;
+    var min = rects[0].top - rects[i].top, max = rects[rects.length - 1].bottom - rects[i].bottom;
+    try { grip.setPointerCapture(ev.pointerId); } catch (err) {}
+    li.classList.add('drag'); rows.forEach(function (r) { if (r !== li) r.classList.add('shift'); });
+    function onMove(e) {
+      if (e.pointerId !== ev.pointerId) return;
+      var dy = Math.max(min, Math.min(max, e.clientY - y0)), c = rects[i].top + h / 2 + dy; to = i;
+      li.style.transform = 'translateY(' + dy + 'px)';
+      rows.forEach(function (r, j) {
+        if (j === i) return; var cj = rects[j].top + rects[j].height / 2, s = 0;
+        if (j > i && c > cj) { s = -h; to++; } else if (j < i && c < cj) { s = h; to--; }
+        r.style.transform = s ? 'translateY(' + s + 'px)' : '';
+      });
+    }
+    function onEnd(e) {
+      if (e.pointerId !== ev.pointerId) return;
+      grip.removeEventListener('pointermove', onMove); grip.removeEventListener('pointerup', onEnd); grip.removeEventListener('pointercancel', onEnd);
+      if (e.type !== 'pointerup' || !move(i, to)) renderList();
+    }
+    grip.addEventListener('pointermove', onMove); grip.addEventListener('pointerup', onEnd); grip.addEventListener('pointercancel', onEnd);
+  }
+  $('addForm').onsubmit = function (ev) {
+    ev.preventDefault(); var name = str($('addIn').value, 40), err = $('addErr');
+    if (!name) { err.textContent = 'Type a name to add.'; err.hidden = false; $('addIn').focus(); return; }
+    if (onList(name) >= 0) { err.textContent = '“' + list[onList(name)].name + '” is already on the shortlist.'; err.hidden = false; $('addIn').focus(); return; }
+    var b = LOW[name.toLowerCase()]; addEntry({ id: b ? b.name : newId(), name: b ? b.name : name, note: '', star: false });
+    $('addIn').value = ''; err.hidden = true; save(); render();
+  };
+  $('addIn').oninput = function () { $('addErr').hidden = true; };
+  $('toDeck').onclick = function () { setTab('solo'); };
+
+  // One name, opened from its row. It saves as you type, so the sheet ends with Done.
+  var editing = '';
+  function editIndex() { return list.findIndex(function (e) { return e.id === editing; }); }
+  function fillEdit() {
+    var i = editIndex(), e = list[i]; if (!e) return; var n = BY[e.id];
+    $('editH').textContent = full(e.name);
+    $('eInfo').textContent = n ? n.origin + ' · ' + plural(n.syl, 'syllable') + ' · say ' + n.say + ' · “' + n.meaning + '”' : 'Your own name. Initials ' + initials(e.name).split('').join('.') + '.';
+    $('eNameF').hidden = !!n; $('ePos').textContent = 'Position ' + (i + 1) + ' of ' + list.length;
+    $('eUp').disabled = i === 0; $('eDown').disabled = i === list.length - 1;
+  }
+  function openEdit(id) { editing = id; var e = list[editIndex()]; if (!e) return; $('eName').value = e.name; $('eNote').value = e.note; fillEdit(); openDlg($('edit')); $('eDone').focus(); }
+  function closeEdit() { var id = editing; closeDlg($('edit'), function () { var li = $('list').querySelector('[data-id="' + id + '"]'); if (li) li.lastElementChild.focus(); }); }
+  $('eNote').oninput = function () { var e = list[editIndex()]; if (!e) return; e.note = $('eNote').value.slice(0, 400); save(); renderList(); };
+  $('eName').oninput = function () { var e = list[editIndex()], v = str($('eName').value, 40); if (!e || !v || (onList(v) >= 0 && onList(v) !== editIndex())) return; e.name = v; save(); renderList(); fillEdit(); };
+  $('eUp').onclick = function () { var i = editIndex(); if (move(i, i - 1)) fillEdit(); if ($('eUp').disabled) $('eDown').focus(); };
+  $('eDown').onclick = function () { var i = editIndex(); if (move(i, i + 1)) fillEdit(); if ($('eDown').disabled) $('eUp').focus(); };
+  $('eDone').onclick = $('editX').onclick = closeEdit;
+  $('eDel').onclick = function () {
+    var i = editIndex(), gone = list[i]; if (!gone) return;
+    closeDlg($('edit'), function () { $('tab-list').focus(); });
+    var li = $('list').querySelector('[data-id="' + gone.id + '"]'), done = false;
+    var fin = function () { if (done) return; done = true; var at = list.indexOf(gone); if (at >= 0) list.splice(at, 1); save(); render(); };
+    if (li && !reduced) { li.classList.add('leaving'); setTimeout(fin, 160); } else fin();
+    toast('Removed ' + gone.name, function () { fin(); if (onList(gone.name) < 0) { list.splice(Math.min(i, list.length), 0, gone); newRow = gone.id; save(); render(); } });
+  };
+
+  // Share as text; copy when sharing is missing or refused.
+  function shareText() {
+    return 'Baby name shortlist\n\n' + list.map(function (e, i) {
+      var n = BY[e.id];
+      return (i + 1) + '. ' + full(e.name) + (e.star ? ' ★' : '') + (n ? ' (' + n.origin + ', “' + n.meaning + '”)' : '') + (e.note ? '\n   ' + e.note.replace(/\n/g, '\n   ') : '');
+    }).join('\n');
+  }
+  function copy(text) {
+    var ok = function () { $('shareT').textContent = 'Copied'; setTimeout(function () { $('shareT').textContent = 'Share shortlist'; }, 1600); };
+    var old = function () { var t = el('textarea', { value: text }); t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(t); t.select(); var done = false; try { done = document.execCommand('copy'); } catch (e) {} t.remove(); if (done) ok(); else toast('Copying is blocked here'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
+  }
+  $('share').onclick = function () {
+    var text = shareText();
+    if (navigator.share) navigator.share({ title: 'Baby name shortlist', text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(text); }); else copy(text);
+  };
+
+  // Export and import. The shortlist is written as a schema.org ItemList, with the swipes and the round beside it.
+  function snapshot() {
+    return { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Baby name shortlist', app: 'baby-name-finder', version: 1, exported: new Date().toISOString(),
+      surname: S.surname, filters: S.filters, people: S.people,
+      itemListElement: list.map(function (e, i) { return { '@type': 'ListItem', position: i + 1, name: e.name, description: e.note, id: e.id, star: e.star }; }),
+      swipes: swipes, round: round };
+  }
+  function parse(d) {
+    if (Array.isArray(d)) d = { itemListElement: d };
+    if (!d || typeof d !== 'object' || !(Array.isArray(d.itemListElement) || Array.isArray(d.shortlist) || Array.isArray(d.swipes))) return null;
+    var items = (d.itemListElement || d.shortlist || []).slice().sort(function (a, b) { return ((a && a.position) || 0) - ((b && b.position) || 0); });
+    return { settings: cleanSettings(Object.assign({}, S, { surname: typeof d.surname === 'string' ? d.surname : S.surname, filters: d.filters || S.filters, people: d.people || S.people })), list: cleanList(items), swipes: cleanSwipes(d.swipes), round: cleanRound(d.round) };
+  }
+  function state() { return JSON.parse(JSON.stringify({ S: S, swipes: swipes, list: list, round: round })); }
+  function restore(s) { S = s.S; swipes = s.swipes; list = s.list; round = s.round; order = shuffled(NAMES, S.seed); save(); render(); }
+  function apply(d, replace) {
+    var was = state(), added = 0;
+    if (replace) { S = Object.assign(d.settings, { tab: S.tab, seed: S.seed, open: S.open }); swipes = d.swipes; list = d.list; round = d.round; added = list.length; }
+    else {
+      d.list.forEach(function (e) { if (onList(e.name) < 0) { if (list.some(function (x) { return x.id === e.id; })) e.id = newId(); list.push(e); added++; } });
+      var have = verdicts(swipes); d.swipes.forEach(function (x) { if (!have[x[0]]) swipes.push([x[0], x[1], 0]); });
+      if (!round) round = d.round;
+    }
+    save(); render(); toast(replace ? 'Replaced with ' + plural(added, 'imported name') : 'Merged in ' + plural(added, 'new name'), function () { restore(was); });
+  }
+  $('menuBtn').onclick = function () { $('mPassed').disabled = !swipes.some(function (x) { return x[1] === 'p'; }); openDlg($('menu')); };
+  $('menuX').onclick = function () { closeDlg($('menu')); };
+  $('mExport').onclick = function () {
+    var a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(snapshot(), null, 2)], { type: 'application/json' })), download: 'baby-names.json' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    closeDlg($('menu')); toast('Exported ' + plural(list.length, 'shortlisted name') + ' and ' + plural(swipes.length, 'swipe'));
+  };
+  $('mImport').onclick = function () { $('file').value = ''; $('file').click(); };
+  $('file').onchange = function () {
+    var f = $('file').files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      var d = null; try { d = parse(JSON.parse(r.result)); } catch (e) {}
+      closeDlg($('menu'), function () {
+        if (!d) return toast('That file is not a baby name export');
+        var fresh = d.list.filter(function (e) { return onList(e.name) < 0; }).length;
+        ask('Import this file?', 'It holds ' + plural(d.list.length, 'shortlisted name') + ' (' + fresh + ' new here) and ' + plural(d.swipes.length, 'swipe') + (d.round ? ', and a partner round' : '') + '. Merge adds what is new; Replace swaps your ' + plural(list.length, 'name') + ' and ' + plural(swipes.length, 'swipe') + ' for the file.',
+          [{ label: 'Merge', cls: '', fn: function () { apply(d, false); } }, { label: 'Replace', cls: 'primary', fn: function () { apply(d, true); } }]);
+      });
+    };
+    r.onerror = function () { toast('That file could not be read'); };
+    r.readAsText(f);
+  };
+  $('mPassed').onclick = function () { closeDlg($('menu')); unpass(); };
+  $('mClear').onclick = function () {
+    closeDlg($('menu'), function () {
+      ask('Clear all data?', 'This removes ' + plural(list.length, 'shortlisted name') + ' with their notes, ' + plural(swipes.length, 'swipe') + (round ? ', the partner round' : '') + ', your surname and filters.',
+        [{ label: 'Clear all', cls: 'danger fill', fn: function () {
+          var was = state(); S = cleanSettings({ seed: S.seed, tab: S.tab }); swipes = []; list = []; round = null; save(); render(); $('menuBtn').focus();
+          toast('All data cleared', function () { restore(was); });
+        } }]);
+    });
+  };
+
+  // Surname, filters, tabs
+  function renderFold() {
+    var f = S.filters, n = (f.origin ? 1 : 0) + (f.letter ? 1 : 0) + (f.len ? 1 : 0);
+    $('foldInfo').textContent = (S.surname ? S.surname + ' · ' : '') + (n ? plural(n, 'filter') : 'all names');
+    if (document.activeElement !== $('surname')) $('surname').value = S.surname;
+    $('fOrigin').value = f.origin; $('fLetter').value = f.letter; $('fReset').disabled = !n;
+    Array.from($('fLen').children).forEach(function (b, i) { var on = b.dataset.v === f.len; b.setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) $('fLen').style.setProperty('--i', i); });
+  }
+  function options(sel, all, values, label) {
+    sel.append(el('option', { value: '', textContent: all }));
+    values.forEach(function (v) { sel.append(el('option', { value: v, textContent: v + ' (' + NAMES.filter(function (n) { return n[label] === v || n.name[0] === v; }).length + ')' })); });
+  }
+  options($('fOrigin'), 'Any origin', ORIGINS, 'origin'); options($('fLetter'), 'Any letter', LETTERS, 'letter');
+  $('fOrigin').onchange = function () { S.filters.origin = $('fOrigin').value; save(); render(); };
+  $('fLetter').onchange = function () { S.filters.letter = $('fLetter').value; save(); render(); };
+  Array.from($('fLen').children).forEach(function (b) { b.onclick = function () { S.filters.len = b.dataset.v; save(); render(); }; });
+  $('fReset').onclick = resetFilters;
+  $('surname').oninput = function () { S.surname = str($('surname').value, 40); save(); render(); };
+  $('fold').open = S.open;
+  $('fold').addEventListener('toggle', function () { if (S.open !== $('fold').open) { S.open = $('fold').open; save(); } });
+
+  var TABS = ['solo', 'pair', 'list'], PANELS = { solo: 'pSolo', pair: 'pPair', list: 'pList' };
+  function renderTabs() {
+    $('tabs').style.setProperty('--i', TABS.indexOf(S.tab));
+    TABS.forEach(function (t) { var on = t === S.tab; $('tab-' + t).setAttribute('aria-selected', on ? 'true' : 'false'); $('tab-' + t).tabIndex = on ? 0 : -1; $(PANELS[t]).hidden = !on; });
+  }
+  function setTab(t) { if (t === S.tab) return; S.tab = t; save(); render(); var p = $(PANELS[t]); p.classList.remove('show'); void p.offsetWidth; p.classList.add('show'); }
+  TABS.forEach(function (t) { $('tab-' + t).onclick = function () { setTab(t); }; });
+  $('tabs').addEventListener('keydown', function (ev) {
+    var d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+    ev.preventDefault(); ev.stopPropagation(); var t = TABS[(TABS.indexOf(S.tab) + d + 3) % 3]; setTab(t); $('tab-' + t).focus();
+  });
+  // Arrow keys swipe the deck on screen: right likes, left passes, up super-likes.
+  document.addEventListener('keydown', function (ev) {
+    var v = { ArrowRight: 'l', ArrowLeft: 'p', ArrowUp: 's' }[ev.key], t = ev.target;
+    if (!v || ev.metaKey || ev.ctrlKey || ev.altKey || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || (t.closest && t.closest('.fold, .line'))) return;
+    var deck = S.tab === 'solo' ? solo : S.tab === 'pair' && round && (round.stage === 'a' || round.stage === 'b') ? pair : null; if (!deck) return;
+    ev.preventDefault(); deck.go(v);
+  });
+
+  function render(how) {
+    renderTabs(); renderFold();
+    if (S.tab === 'pair') { pairHow = how || ''; solo.render(); } else solo.render(how);
+    renderPair(); renderList();
+    if ($('edit').open) fillEdit();
+  }
+  render();
+})();
+</script>
+</body>
+</html>

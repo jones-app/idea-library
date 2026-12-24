@@ -234,6 +234,7 @@
     var set = {}; allDays().forEach(function (d) { set[d] = 1; }); var n = 0, d = new Date(today); if (!set[iso(d)]) d.setDate(d.getDate() - 1);
     while (set[iso(d)]) { n++; d.setDate(d.getDate() - 1); }
     $('streak').textContent = n ? n + '-day streak 🌿' : allDays().length + ' written';
+    widgetSoon();
   }
   function dateText(d) { return new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
   function isSample(e) { return !!e && e.at === 0; }
@@ -392,7 +393,66 @@
   function copyFallback(t) { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(ta); ta.select(); try { if (document.execCommand('copy')) copied(); } catch (e) {} ta.remove(); }
   $('share').addEventListener('click', function () { var t = entry.lines.filter(Boolean).join('\n'); if (!t) return; if (navigator.share) navigator.share({ text: t }).catch(function () {}); else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(copied, function () { copyFallback(t); }); else copyFallback(t); });
   addEventListener('storage', function (e) { if (!e.key || !DAY_KEY.test(e.key)) return; if (e.key === PREFIX + day && document.activeElement.tagName !== 'INPUT') loadToday(); if (!editing) archive(); streak(); });
+  // ---------- Home Screen widget (Jones) ----------
+  // Today's haiku once it is written; until then a gentle nudge with the day's prompt and a button that opens the page
+  // ready to write. The streak sits underneath, and the large size adds the last poem. The next three midnights each
+  // start a new, unwritten day.
+  var lastWidget = '', widgetT = 0;
+  function clip(s, n) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trim() + '…' : s; }
+  function linesOf(e) { return e && Array.isArray(e.lines) ? e.lines.map(function (l) { return typeof l === 'string' ? l.replace(/\s+/g, ' ').trim() : ''; }).filter(Boolean) : []; }
+  function widgetBlocks(d, days) {
+    var key = iso(d), set = {}, n = 0, c = new Date(d), cap = function (text, sizes) { var b = { type: 'text', text: clip(text, 80), style: 'caption', tone: 'muted' }; if (sizes) b.sizes = sizes; return b; };
+    days.forEach(function (x) { set[x] = 1; });
+    // The same streak the page shows: it still counts on a day that is not written yet.
+    if (!set[iso(c)]) c.setDate(c.getDate() - 1);
+    while (set[iso(c)]) { n++; c.setDate(c.getDate() - 1); }
+    var tally = n ? n + '-day streak 🌿' : days.length ? days.length + ' written' : '', e = set[key] ? read(PREFIX + key, null) : null, mine = linesOf(e), blocks;
+    if (mine.length) {
+      var roomy = mine.every(function (l) { return l.length <= 32; });
+      blocks = [{ type: 'text', sizes: ['small'], text: clip(mine.join(' / '), 72), style: 'body' }, { type: 'text', sizes: ['medium'], text: clip(mine.join(' / '), 80), style: 'body' }];
+      mine.forEach(function (l) { blocks.push({ type: 'text', sizes: ['large'], text: clip(l, 80), style: roomy ? 'title' : 'body' }); });
+      if (e.prompt) blocks.push(cap('Today: ' + e.prompt, ['large']));
+      blocks.push(cap(tally));
+      return blocks;
+    }
+    // The page's own prompt for today; for the days ahead, the one it will show for most of that day.
+    var prompt = 'Today: ' + PROMPTS[(key === day ? dayNum : Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12)) / 864e5)) % PROMPTS.length];
+    blocks = [{ type: 'text', text: 'Today’s haiku is waiting', style: 'title' }, cap(prompt, ['small', 'large']), cap(tally ? tally + ' · ' + prompt : prompt, ['medium'])];
+    if (tally) blocks.push(cap(tally, ['small']));
+    blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'write', label: 'Write today’s haiku', icon: 'plus', op: 'open', style: 'primary' }] });
+    var prev = days.filter(function (x) { return x < key; })[0], old = prev ? read(PREFIX + prev, null) : null, was = linesOf(old);
+    if (was.length) {
+      blocks.push(cap((isSample(old) ? 'Sample haiku · ' : 'Last haiku · ') + new Date(prev + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }), ['large']));
+      was.forEach(function (l) { blocks.push({ type: 'text', sizes: ['large'], text: clip(l, 80), style: 'body' }); });
+    }
+    blocks.push(cap(tally || 'Three lines: 5 · 7 · 5', ['large']));
+    return blocks;
+  }
+  function publishWidget() {
+    clearTimeout(widgetT);
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), days = allDays(), spec = { version: 1, accent: '#B0413E', blocks: widgetBlocks(t, days), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(m, days) }); }
+      var json = JSON.stringify(spec); if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // Typing saves on every key; the widget follows once the typing pauses, or at once when the page is put away.
+  function widgetSoon() { clearTimeout(widgetT); widgetT = setTimeout(publishWidget, 600); }
+  // "Write today's haiku" on the widget opens the page with the first empty line ready.
+  function widgetAction(ev) {
+    try {
+      if (!ev || ev.op !== 'open' || ev.actionId !== 'write') return;
+      var go = function () { var i = [0, 1, 2].filter(function (k) { return !$('l' + k).value.trim(); })[0]; if (i == null) return; $('l' + i).focus(); if ($('l' + i).scrollIntoView) $('l' + i).scrollIntoView({ block: 'center' }); };
+      var open = document.querySelector('dialog[open]'); if (open) closeDlg(open, go); else go();
+    } catch (e) {}
+  }
+  // Put away, or back on screen (perhaps on another day): bring the widget up to date.
+  document.addEventListener('visibilitychange', publishWidget);
   loadToday(); archive(); streak();
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
+  publishWidget();
 })();
 </script>
 </body>
