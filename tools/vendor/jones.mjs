@@ -142,7 +142,7 @@ A bottom tab bar goes wrong at its edges, so build it like this, with the bar's 
 
 - Keep the max() fallback: the inset is 0 on phones with a home button, in browsers, and in older Android WebViews.
 - The last item on every screen scrolls fully clear of the bar. Toasts, Undo, and floating buttons sit above it (bottom: calc(var(--tabbar) + 12px)); dialogs, sheets, and their backdrops cover it.
-- Give each tab an icon and a one-word label that fits at 320px, and keep the same tabs in the same order on every screen. Show the selected one by more than color, such as a tinted pill behind its icon or a 3px accent line at the bar's top edge above it.
+- Give each tab an icon and a one-word label that fits at 320px, and keep the same tabs in the same order on every screen. Show the selected one by more than color, such as a tinted pill behind its icon or a 3px accent line at the bar's top edge above it. Draw the line as one element that slides to the new tab (transform, about 200ms), not one per tab, and let it jump under reduced motion.
 - If the on-screen keyboard pushes the bar up over the form, hide the bar while a text field has focus.
 
 For every pattern:

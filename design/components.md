@@ -69,7 +69,8 @@ Which pattern to use is in [README.md](README.md#navigation).
   `--muted`.
 - **Variants:** the selected tab is also marked by a tinted **pill** behind its
   icon, or by a 3px `--accent` **line** at the bar's top edge, 40px wide and
-  centred above it. Either is fine; a page uses one.
+  centred above it. The line is one element that slides to the new tab in
+  `--dur` with `--ease-move`, and jumps under reduced motion. Either is fine; a page uses one.
 - **Clear of the edges:** the background runs to the bottom of the screen and
   the tabs stay above the home indicator, with
   `padding-bottom: max(8px, env(safe-area-inset-bottom))` and
