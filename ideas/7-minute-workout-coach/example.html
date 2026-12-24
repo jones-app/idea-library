@@ -637,7 +637,8 @@
         var ctx = new AC(), out = ctx.createGain(), lim = ctx.createDynamicsCompressor(), hold = ctx.createOscillator(), mute = ctx.createGain();
         out.gain.value = .5; lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .25;
         out.connect(lim); lim.connect(ctx.destination);
-        mute.gain.value = 0; hold.connect(mute); mute.connect(ctx.destination); hold.start(); // keeps the output open between beeps
+        // A non-zero sub-audible tone (-94 dBFS at 20 Hz) keeps CoreAudio from idling between speech/beeps.
+        hold.frequency.value = 20; mute.gain.value = .00002; hold.connect(mute); mute.connect(ctx.destination); hold.start();
         au = { ctx: ctx, out: out };
       } catch (e) { return null; }
     }
@@ -657,8 +658,9 @@
     try {
       var c = au.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .02 + (delay || 0);
       o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol || .5, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len);
-      o.connect(g); g.connect(au.out); o.start(t); o.stop(t + len + .03);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol || .5, t + .008);
+      g.gain.exponentialRampToValueAtTime(.0001, t + len); g.gain.linearRampToValueAtTime(0, t + len + .012);
+      o.connect(g); g.connect(au.out); o.start(t); o.stop(t + len + .02);
     } catch (e) {}
   }
   var tone = {
@@ -667,15 +669,33 @@
     rest: function () { beep(660, .16); beep(440, .34, .14); },
     done: function () { beep(660, .16); beep(880, .16, .16); beep(1320, .5, .32); }
   };
-  var voiceChecked = false, sayTimer = 0;
+  var voiceChecked = false, sayTimer = 0, lastUtter = null, pickedVoice = null;
+  function pickVoice() {
+    try {
+      var vs = window.speechSynthesis.getVoices() || [];
+      var en = vs.filter(function (v) { return /^en(-|_|$)/i.test(v.lang); });
+      pickedVoice = en.find(function (v) { return /google us english|enhanced|premium|siri|natural/i.test(v.name); })
+        || en.find(function (v) { return v.default; }) || en[0] || null;
+    } catch (e) {}
+  }
+  if ('speechSynthesis' in window) { pickVoice(); try { window.speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {} }
   function say(text) {
     if (!set.voice || !('speechSynthesis' in window)) return;
     audio(true);
     try {
       var ss = window.speechSynthesis;
+      if (!pickedVoice) pickVoice();
       clearTimeout(sayTimer);
       var speak = function () {
-        try { var u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.lang = 'en-US'; ss.speak(u); } catch (e) {}
+        try {
+          var u = new SpeechSynthesisUtterance(text);
+          u.rate = 1;
+          if (pickedVoice) { u.voice = pickedVoice; u.lang = pickedVoice.lang; }
+          else u.lang = 'en-US';
+          u.onend = u.onerror = function () { if (lastUtter === u) lastUtter = null; };
+          lastUtter = u;
+          ss.speak(u);
+        } catch (e) {}
       };
       if (ss.speaking || ss.pending) { ss.cancel(); sayTimer = setTimeout(speak, 50); }
       else speak();
