@@ -5,7 +5,8 @@ looks and how it behaves. Sizes, colours and names refer to the tokens in
 [README.md](README.md). Write the CSS in the page; don't copy a shared file.
 
 Contents: [Page header](#page-header) · [Card](#card) ·
-[Section label](#section-label) · [Buttons](#buttons) · [Fields](#fields) ·
+[Section label](#section-label) · [Tab bar](#tab-bar) ·
+[Back button](#back-button) · [Buttons](#buttons) · [Fields](#fields) ·
 [Select](#select) · [Checkbox and switch](#checkbox-and-switch) ·
 [Segmented control](#segmented-control) · [Chips](#chips) ·
 [Stepper](#stepper) · [List row](#list-row) · [Stat tile](#stat-tile) ·
@@ -50,6 +51,39 @@ Contents: [Page header](#page-header) · [Card](#card) ·
   normal case.
 - **Not:** a second style of heading on the same page. Titles of things
   (a recipe, a plant) are 18px, 600, in `--fg`.
+
+### Tab bar
+
+- **Use:** three to five separate areas people keep switching between (Today /
+  History / Settings). One screen needs no navigation, and two to four views of
+  the same thing are a [segmented control](#segmented-control). More than five
+  areas are a home screen that lists them.
+- **Looks:** full width at the bottom edge, `--surface` with a 1px `--border`
+  on top and no shadow. Equal tabs, each a 20px SVG icon over a one-word 12px
+  label, at least 48px tall. The selected one is `--accent` text with a tinted
+  pill behind its icon; the others are `--muted`.
+- **Clear of the edges:** the background runs to the bottom of the screen and
+  the tabs stay above the home indicator, with
+  `padding-bottom: max(8px, env(safe-area-inset-bottom))` and
+  `viewport-fit=cover` in the viewport meta. The page's bottom padding is the
+  bar's height plus 16px, and toasts sit 12px above the bar. Dialogs and
+  sheets cover it.
+- **Behaves:** `<nav aria-label>` with buttons and `aria-current="page"`. The
+  view cross-fades. The selection is saved, each tab keeps its scroll
+  position, and tapping the current tab scrolls to its top. If the keyboard
+  pushes the bar up, it hides while a field has focus.
+- **Not:** Add or another action as a tab; a second row of top-level tabs at
+  the top; a bar on an expressive or full-screen page.
+
+### Back button
+
+- **Use:** the top left of every detail screen opened from a list.
+- **Looks:** a quiet 44px button, a chevron and the name of the screen it
+  returns to ("‹ Recipes"), above that screen's title.
+- **Behaves:** returns to the same place in the list. The page never relies on
+  browser history: Jones shows no browser controls, and the system back
+  button or edge swipe can leave the page altogether.
+- **Not:** a bare arrow, which reads like the one Jones shows above the page.
 
 ## Actions
 

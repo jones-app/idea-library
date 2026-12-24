@@ -94,9 +94,9 @@ Use responsive layouts, readable text, labeled controls, keyboard focus, comfort
 
 Use one accent color, for the main action and the selected state; keep green, amber and red for status. Give controls that share a row the same height (44px, 48px for the one main button), and keep to a few corner radii: about 10px for controls, 16px for cards and sheets, fully round for chips.
 
-It should feel like an app, not a web page that zooms. Set touch-action: manipulation on the page so a quick double tap on a button does not zoom in. Give every input, select, and textarea a font size of at least 16px, since a phone zooms into smaller text fields when they are focused and does not zoom back out. Keep the viewport meta at width=device-width, initial-scale=1. Leave pinch zoom on for pages people read or fill in, so people who need to zoom still can. Turning it off (user-scalable=no, maximum-scale=1) suits a full-screen game, canvas or drawing surface where a stray pinch would zoom the whole app; touch-action: none on the area people touch is often enough on its own.
+It should feel like an app, not a web page that zooms. Set touch-action: manipulation on the page so a quick double tap on a button does not zoom in. Give every input, select, and textarea a font size of at least 16px, since a phone zooms into smaller text fields when they are focused and does not zoom back out. Set the viewport meta to width=device-width, initial-scale=1, viewport-fit=cover; without viewport-fit=cover, iOS can report every safe-area inset as 0. Leave pinch zoom on for pages people read or fill in, so people who need to zoom still can. Turning it off (user-scalable=no, maximum-scale=1) suits a full-screen game, canvas or drawing surface where a stray pinch would zoom the whole app; touch-action: none on the area people touch is often enough on its own.
 
-Handle touch the way phone apps do. Use pointer events so touch, mouse, and pen share one code path, and set touch-action: none (or pan-y for sideways swipes) on areas people drag, draw, or swipe in, so the page does not scroll or zoom under the gesture. Where content can be moved or scaled, such as canvases, maps, diagrams, boards, and 3D views, support one-finger drag plus two-finger pinch to zoom and two-finger drag to pan, with wheel and buttons doing the same on a computer. Meet the common expectations: swipe between cards or pages, drag a sheet down or tap its backdrop to close it, and long-press only for extras that also have a visible button. Tell a tap from a drag by a few pixels of movement, and make draggable things grabbable over their whole visible area. Keep fixed headers and bottom bars clear of the notch and home indicator with env(safe-area-inset-*). On full-screen games and drawing surfaces, stop pull-to-refresh and edge bounce with overscroll-behavior: none, and stop long presses from selecting text or opening the callout with user-select: none and -webkit-touch-callout: none.
+Handle touch the way phone apps do. Use pointer events so touch, mouse, and pen share one code path, and set touch-action: none (or pan-y for sideways swipes) on areas people drag, draw, or swipe in, so the page does not scroll or zoom under the gesture. Where content can be moved or scaled, such as canvases, maps, diagrams, boards, and 3D views, support one-finger drag plus two-finger pinch to zoom and two-finger drag to pan, with wheel and buttons doing the same on a computer. Meet the common expectations: swipe between cards or pages, drag a sheet down or tap its backdrop to close it, and long-press only for extras that also have a visible button. Tell a tap from a drag by a few pixels of movement, and make draggable things grabbable over their whole visible area. Keep fixed headers, bottom bars, floating buttons and toasts clear of the notch and home indicator with env(safe-area-inset-*). On full-screen games and drawing surfaces, stop pull-to-refresh and edge bounce with overscroll-behavior: none, and stop long presses from selecting text or opening the callout with user-select: none and -webkit-touch-callout: none.
 
 Games and simulations need a visible pause (also pause while the page is hidden) and a way to restart or reset to the starting state. In games with levels or waves, make later ones clearly harder (tougher, faster, or more varied opponents, or rising costs) so they take a plan rather than repeating whatever won the first.
 
@@ -120,6 +120,42 @@ These details go wrong often; check each one at 390px wide in both themes:
 
 Animate changes of state so they feel native rather than abrupt. Dialogs and popovers fade and scale in; bottom sheets slide up over a dimming backdrop; both animate out before they are removed or hidden instead of vanishing. Steps and screens can slide or cross-fade between each other, and items added to or removed from a list can grow or shrink into place. Keep these short: about 120ms for feedback on a control, 200ms for things that appear or disappear, 280ms for sheets. Ease out on entry; leave a little faster, easing in. Animate only transform and opacity, and under reduced motion replace movement with a brief fade. An element rebuilt with innerHTML starts in its new state and never animates, so change the attribute or variable on the existing element instead.
 
+## Navigation
+
+Use the least navigation the artifact needs, and one main pattern per artifact:
+
+- One screen: no navigation. Most artifacts are this; scrolling beats tabs that each hold very little.
+- Two to four views of the same thing (Week / Month, Plan / Shopping list): a segmented control at the top, under the title.
+- Three to five separate areas people keep switching between (Today / History / Settings): a bottom tab bar.
+- More areas than that: a home screen that lists them, not a longer bar, a sideways-scrolling bar, or a hamburger menu.
+- A record opened from a list: a detail screen with a back button at the top left.
+- A short task such as adding or editing: a sheet or dialog over the current screen, not a tab.
+
+Don't stack a bottom tab bar on top-level tabs at the top. Actions are not tabs: put Add in the header or in a button above the bar. Full-screen games, canvases, and one-off pieces such as cards have no tab bar.
+
+A bottom tab bar goes wrong at its edges, so build it like this, with the bar's own background running to the bottom of the screen and its buttons above the home indicator:
+
+    :root { --tabbar: calc(57px + max(8px, env(safe-area-inset-bottom))); }
+    body { padding-bottom: calc(var(--tabbar) + 16px); }
+    .tabbar { position: fixed; inset: auto 0 0; z-index: 10; box-sizing: border-box; height: var(--tabbar); display: flex; justify-content: center;
+      padding: 4px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      background: var(--surface); border-top: 1px solid var(--border); }
+    .tabbar button { flex: 1 1 0; min-width: 0; max-width: 140px; min-height: 48px; padding: 0 2px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; border: 0; background: none; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 600; }
+    .tabbar button[aria-current="page"] { color: var(--accent); }
+
+- Keep the max() fallback: the inset is 0 on phones with a home button, in browsers, and in older Android WebViews.
+- The last item on every screen scrolls fully clear of the bar. Toasts, Undo, and floating buttons sit above it (bottom: calc(var(--tabbar) + 12px)); dialogs, sheets, and their backdrops cover it.
+- Give each tab an icon and a one-word label that fits at 320px, and keep the same tabs in the same order on every screen. Show the selected one by more than color, such as a filled icon or a tinted pill behind it.
+- If the on-screen keyboard pushes the bar up over the form, hide the bar while a text field has focus.
+
+For every pattern:
+
+- Mark the bar up as <nav aria-label="…"> with buttons, and set aria-current="page" on the selected one. A segmented control that swaps panels is a role="tablist" with aria-selected and arrow keys. Hide inactive screens with the hidden attribute so they can't be focused.
+- Save the current tab in localStorage and reopen on it, falling back to the first tab if the saved one no longer exists. Keep each tab's scroll position when people switch away and back; tapping the current tab scrolls to its top.
+- Don't rely on the browser's back button or history: Jones shows no browser controls, and the system back button or edge swipe can leave the artifact altogether. Every detail screen has its own visible back button, which returns to the same place in the list. Name where it goes ("‹ Recipes"), since Jones has a back arrow of its own above the page. Save drafts as they change, and keep sideways swipes away from the left and right screen edges.
+- Start each screen with its title in the same place and style. A header that stays while scrolling is opaque and pads its top with env(safe-area-inset-top).
+
 ## Printing
 
 When paper is part of the artifact (cards, menus, invoices, CVs, worksheets, books), give it a visible Print button that calls window.print() directly from the tap. Jones has no browser menu to print from, and on phones the print sheet is also where a PDF is saved. Hide the button when window.print is missing. Write print styles for paper, not the phone screen:
@@ -141,7 +177,7 @@ Keep the context running while the page is visible, even between sounds or aroun
 
 ## Verification
 
-Check offline loading, narrow-screen interaction, both themes and theme changes, and reopening after saved edits. For printing, check the print preview or a printed PDF in both orientations, starting from both light and dark mode, with long titles and a full set of content. For sound, listen on a phone speaker for clicks as sounds start and end, when they overlap, and a second after the last one. For export and import, round-trip a full data set and import a file from another tool in the same standard format. For modifications, also check an existing-state fixture and a fresh install; verify malformed data is not destroyed. If sharing is relevant, check independent-key edits and same-key conflict expectations. Distinguish browser checks from actual Jones/device sync checks and report any checks you could not run.
+Check offline loading, narrow-screen interaction, that the last item on each screen clears any bottom bar, both themes and theme changes, and reopening after saved edits. For printing, check the print preview or a printed PDF in both orientations, starting from both light and dark mode, with long titles and a full set of content. For sound, listen on a phone speaker for clicks as sounds start and end, when they overlap, and a second after the last one. For export and import, round-trip a full data set and import a file from another tool in the same standard format. For modifications, also check an existing-state fixture and a fresh install; verify malformed data is not destroyed. If sharing is relevant, check independent-key edits and same-key conflict expectations. Distinguish browser checks from actual Jones/device sync checks and report any checks you could not run.
 
 
 ## Home Screen widget (optional)

@@ -67,7 +67,9 @@ Each one is small; do them all, then check again.
    theme, design the other one to match it. Don't simply invert it.
 8. **Phone.** No sideways scrolling at 390px. Tap targets about 44px.
    Inputs at 16px or more. `touch-action: manipulation` on the page and
-   `none` on areas people drag. Safe-area insets on fixed bars. A
+   `none` on areas people drag. `viewport-fit=cover` in the viewport meta and
+   safe-area insets on fixed bars, with the last content clear of a bottom bar
+   (see Navigation in the jones-artifacts skill). A
    `prefers-reduced-motion` path for animation.
 9. **Valid HTML.** Fix what the checker reports, such as block elements inside
    `<button>` or `<label>`, one control per `<label>`, and `aria-label` only
