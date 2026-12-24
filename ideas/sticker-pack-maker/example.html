@@ -450,11 +450,18 @@
   // They sit in a hidden box in the page, because WebKit draws emoji as a missing-glyph box on a canvas that is not in the document.
   const pool = {}, attic = document.createElement('div'); attic.hidden = true; document.body.append(attic);
   const scratch = (key, size) => { let c = pool[key + size]; if (!c) { c = pool[key + size] = mk(size); c.setAttribute('aria-hidden', 'true'); attic.append(c); } c.width = size; return c; };
+  function safeFrame(o) {
+    const bw = o.border === 'none' ? 0 : o.bw;
+    const pad = bw + (o.shadow ? 16 : 3) + (o.border === 'jagged' ? 6 : 0) + 2;
+    return { bw, pad, safe: Math.max(.2, (S - 2 * pad) / S) };
+  }
   function compose(d, o, size, fast, forPack) {
-    const k = size / S, bw = o.border === 'none' ? 0 : o.bw, pad = bw + (o.shadow ? 14 : 3) + (o.border === 'jagged' ? 5 : 0) + 2;
+    const k = size / S, { bw, pad, safe } = safeFrame(o);
     const L = scratch('l', size), g = L.getContext('2d');
     if (d.bbox) { const b = d.bbox, sc = Math.min((S - 2 * pad) / b.w, (S - 2 * pad) / b.h); g.imageSmoothingQuality = 'high'; g.drawImage(d.cut, b.x, b.y, b.w, b.h, (S - b.w * sc) / 2 * k, (S - b.h * sc) / 2 * k, b.w * sc * k, b.h * sc * k); }
+    g.save(); g.translate(pad * k, pad * k); g.scale(safe, safe);
     d.items.forEach(it => drawItem(g, it, k));
+    g.restore();
     const R = scratch('r', size), r = R.getContext('2d');
     if (bw) {
       const w = bw * k;
@@ -510,9 +517,9 @@
       if (lasso && lasso.length > 1) { ctx.beginPath(); lasso.forEach(p => ctx.lineTo(view.x + p.x * view.s, view.y + p.y * view.s)); line([6, 6]); }
       if (cursor) { ctx.beginPath(); ctx.arc(cursor.x, cursor.y, set.brush / 2, 0, 7); line([]); }
     } else if (comp) {
-      const b = stickerBox(), q = b.side / S; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(comp, b.ox, b.oy, b.side, b.side);
+      const b = stickerBox(), q = b.side / S, sf = safeFrame(set); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(comp, b.ox, b.oy, b.side, b.side);
       const it = tab === 'deco' && sel != null && doc.items[sel];
-      if (it) { const e = ext(it); ctx.save(); ctx.translate(b.ox + it.x * b.side, b.oy + it.y * b.side); ctx.rotate(it.r || 0); ctx.beginPath(); ctx.rect(-e.w * q / 2 - 4, (e.oy - e.h / 2) * q - 4, e.w * q + 8, e.h * q + 8); line([5, 5]); ctx.restore(); }
+      if (it) { const e = ext(it), qs = q * sf.safe; ctx.save(); ctx.translate(b.ox + (sf.pad + it.x * S * sf.safe) * q, b.oy + (sf.pad + it.y * S * sf.safe) * q); ctx.rotate(it.r || 0); ctx.beginPath(); ctx.rect(-e.w * qs / 2 - 4, (e.oy - e.h / 2) * qs - 4, e.w * qs + 8, e.h * qs + 8); line([5, 5]); ctx.restore(); }
     }
   }
 
@@ -520,7 +527,7 @@
   const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const toImg = p => ({ x: (p.x - view.x) / view.s, y: (p.y - view.y) / view.s });
   function hit(p) {
-    const b = stickerBox(), q = S / b.side, min = 22 * q, x = (p.x - b.ox) * q, y = (p.y - b.oy) * q;
+    const b = stickerBox(), sf = safeFrame(set), q = S / b.side, min = 22 * q / sf.safe, x = ((p.x - b.ox) * q - sf.pad) / sf.safe, y = ((p.y - b.oy) * q - sf.pad) / sf.safe;
     for (let i = doc.items.length - 1; i >= 0; i--) { const it = doc.items[i], e = ext(it), dx = x - it.x * S, dy = y - it.y * S, r = -(it.r || 0), lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r); if (Math.abs(lx) <= Math.max(e.w / 2, min) && Math.abs(ly - e.oy) <= Math.max(e.h / 2, min)) return i; }
     return null;
   }
@@ -540,7 +547,7 @@
     if (g.k === 'lasso') { const q = toImg(p), l = lasso[lasso.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) * view.s > 2) { lasso.push(q); draw(); } }
     else if (g.k === 'brush') { const q = toImg(p); stroke(g.last, q); g.last = q; cursor = p; draw(); }
     else if (g.k === 'shape') { if (!g.moved) { if (Math.hypot(p.x - g.o.x, p.y - g.o.y) < 4) return; push(); g.moved = true; } doc.shape.x = g.x + (p.x - g.o.x) / view.s; doc.shape.y = g.y + (p.y - g.o.y) / view.s; applyShape(doc); draw(); }
-    else if (g.k === 'item') { if (!g.moved) { if (Math.hypot(p.x - g.o.x, p.y - g.o.y) < 4) return; push(); g.moved = true; } const b = stickerBox(), it = doc.items[sel]; it.x = clamp(g.x + (p.x - g.o.x) / b.side, -.1, 1.1); it.y = clamp(g.y + (p.y - g.o.y) / b.side, -.1, 1.1); render(true); }
+    else if (g.k === 'item') { if (!g.moved) { if (Math.hypot(p.x - g.o.x, p.y - g.o.y) < 4) return; push(); g.moved = true; } const b = stickerBox(), d = b.side * safeFrame(set).safe, it = doc.items[sel]; it.x = clamp(g.x + (p.x - g.o.x) / d, .05, .95); it.y = clamp(g.y + (p.y - g.o.y) / d, .05, .95); render(true); }
   }
   function endOne() {
     if (!g) return;

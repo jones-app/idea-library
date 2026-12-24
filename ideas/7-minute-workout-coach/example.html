@@ -667,12 +667,24 @@
     rest: function () { beep(660, .16); beep(440, .34, .14); },
     done: function () { beep(660, .16); beep(880, .16, .16); beep(1320, .5, .32); }
   };
-  var voiceChecked = false;
+  var voiceChecked = false, sayTimer = 0;
   function say(text) {
     if (!set.voice || !('speechSynthesis' in window)) return;
-    try { var ss = window.speechSynthesis; ss.cancel(); var u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.lang = 'en-US'; ss.speak(u); } catch (e) {}
+    audio(true);
+    try {
+      var ss = window.speechSynthesis;
+      clearTimeout(sayTimer);
+      var speak = function () {
+        try { var u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.lang = 'en-US'; ss.speak(u); } catch (e) {}
+      };
+      if (ss.speaking || ss.pending) { ss.cancel(); sayTimer = setTimeout(speak, 50); }
+      else speak();
+    } catch (e) {}
   }
-  function hush() { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  function hush() {
+    clearTimeout(sayTimer);
+    try { var ss = window.speechSynthesis; if (ss && (ss.speaking || ss.pending)) ss.cancel(); } catch (e) {}
+  }
   function checkVoice() {
     if (voiceChecked || !set.voice) return; voiceChecked = true;
     var none = 'No voice on this device, so only beeps play.';

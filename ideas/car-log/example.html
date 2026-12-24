@@ -294,18 +294,31 @@
     var totKm = t.reduce(function (a, x) { return a + x.km; }, 0), totL = t.reduce(function (a, x) { return a + x.l; }, 0), span = last.odo - first.odo, ym = iso(when).slice(0, 7);
     var spend = list.slice(1).reduce(function (a, f) { return a + f.cost; }, 0), month = list.filter(function (f) { return f.date.slice(0, 7) === ym; }).reduce(function (a, f) { return a + f.cost; }, 0);
     var avg = { label: (us ? 'mpg' : 'L/100 km') + ' average', value: totKm ? eff(totKm, totL).toFixed(1) : '–' }, per = { label: us ? 'per 100 mi' : 'per 100 km', value: span ? money(spend / dist(span) * 100) : '–' }, mon = { label: 'fuel this month', value: money(month) };
+    // Compact distance for tight widget columns (e.g. 63,668 km -> 64k km) so metric numbers don't overflow.
+    var shortDist = function (km) {
+      var v = Math.round(dist(Math.abs(km)));
+      if (v >= 10000) return Math.round(v / 1000) + 'k ' + du;
+      if (v >= 1000) return (Math.round(v / 100) / 10).toString().replace(/\.0$/, '') + 'k ' + du;
+      return v.toLocaleString() + ' ' + du;
+    };
     // The same states and distances as the service list (due soon from 90% of the interval, overdue past it), the one with the least distance left first.
     var rows = SERVICES.map(function (s) {
-      var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], n = since == null ? '' : Math.round(dist(Math.abs(s[1] - since))).toLocaleString() + ' ' + du;
-      return { name: s[0], left: since == null ? Infinity : s[1] - since, frac: frac, n: n, lead: s[0] + (frac >= 1 ? ' overdue by' : frac >= .9 ? ' due soon in' : ' in'), words: since == null ? 'Not logged' : frac >= 1 ? 'Overdue by ' + n : (frac >= .9 ? 'Due soon · in ' : 'in ') + n };
+      var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], n = since == null ? '' : Math.round(dist(Math.abs(s[1] - since))).toLocaleString() + ' ' + du, sn = since == null ? '' : shortDist(s[1] - since);
+      return { name: s[0], left: since == null ? Infinity : s[1] - since, frac: frac, n: n, sn: sn, lead: s[0] + (frac >= 1 ? ' overdue by' : frac >= .9 ? ' due soon in' : ' in'), words: since == null ? 'Not logged' : frac >= 1 ? 'Overdue by ' + n : (frac >= .9 ? 'Due soon · in ' : 'in ') + n };
     }).sort(function (x, y) { return x.left === y.left ? 0 : x.left < y.left ? -1 : 1; }), next = rows[0].n ? rows[0] : null, b;
-    if (!next) b = [{ type: 'text', text: 'No service logged', style: 'title' }, { type: 'text', sizes: ['small', 'large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' }, { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
+    if (!next) b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
+      { type: 'text', sizes: ['small'], text: 'No service logged', style: 'caption', tone: 'muted', align: 'bottom' },
+      { type: 'text', sizes: ['medium', 'large'], text: 'No service logged', style: 'title' },
+      { type: 'text', sizes: ['large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' },
+      { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
     else {
       // Overdue is said in words as well as in the danger tone.
       var tone = next.frac >= 1 ? 'danger' : 'primary';
-      b = [{ type: 'text', sizes: ['small', 'large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
-        { type: 'text', sizes: ['small', 'large'], text: next.n, style: 'display', tone: tone },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: next.lead, value: next.n, tone: next.frac >= 1 ? 'danger' : 'accent' }, avg, mon] },
+      b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
+        { type: 'text', sizes: ['small'], text: next.lead + ' ' + next.sn, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted', align: 'bottom' },
+        { type: 'text', sizes: ['large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
+        { type: 'text', sizes: ['large'], text: next.n, style: 'display', tone: tone },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: next.lead, value: next.sn, tone: next.frac >= 1 ? 'danger' : 'accent' }, avg, mon] },
         { type: 'list', sizes: ['large'], items: rows.slice(1).map(function (r) { return { label: r.name, detail: r.words }; }) }];
     }
     b.push({ type: 'metrics', sizes: ['large'], items: [avg, per, mon] }, add);
