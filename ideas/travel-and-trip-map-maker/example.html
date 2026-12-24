@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mark countries visited, lived in or wished for, pin trip stops into routes, and share a map snapshot.">
+<meta name="jones:icon" content="🗺️">
+<meta name="jones:category" content="planning">
+<title>Travel Map</title>
+<script type="application/jones-widget+json">
+{"version":1,"accent":"#96461F","blocks":[
+{"type":"text","text":"6","style":"display","tone":"accent","sizes":["small"]},
+{"type":"text","text":"visited · 3% of 205 countries","style":"caption","tone":"muted","sizes":["small"]},
+{"type":"metrics","items":[{"label":"Visited","value":"6","suffix":"/205","tone":"accent"},{"label":"World","value":"3%"},{"label":"Continents","value":"3","suffix":"/7"}],"sizes":["medium","large"]},
+{"type":"text","text":"Next on the wishlist: 🇯🇵 Japan","style":"body","sizes":["medium"]},
+{"type":"metrics","items":[{"label":"Europe","value":"4","suffix":"/45"},{"label":"Asia","value":"1","suffix":"/51"},{"label":"Africa","value":"1","suffix":"/55"}],"sizes":["large"]},
+{"type":"metrics","items":[{"label":"N. America","value":"0","suffix":"/25"},{"label":"S. America","value":"0","suffix":"/13"},{"label":"Oceania","value":"0","suffix":"/15"}],"sizes":["large"]},
+{"type":"list","items":[{"label":"Japan","icon":"🇯🇵","detail":"Asia","badge":"Next"},{"label":"New Zealand","icon":"🇳🇿","detail":"Oceania","badge":"2"},{"label":"Peru","icon":"🇵🇪","detail":"South America","badge":"3"}],"sizes":["large"]}
+]}
+</script>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f1e6; --surface: #fffdf8; --fg: #2b2117; --muted: #6a5b49; --border: #e2d7c2; --accent: #96461f; --on-accent: #ffffff; --danger: #b3261e; --on-danger: #ffffff; --shadow: 0 6px 24px rgba(60, 40, 15, .2);
+    /* The atlas: paper, sea, land and ink, and the three ways a country can be marked. */
+    --paper: #f3e9d2; --sea: #dfe0cb; --land: #f8f0da; --ink: #6b5237; --grat: rgba(107, 82, 55, .16); --wash: rgba(107, 82, 55, .09); --visited: #c4673c; --lived: #2c6e73; --wish: #b07f12; --on-trip: #ffffff;
+    --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font); }
+  :root, ::backdrop { --scrim: rgba(40, 28, 12, .45); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #14110c; --surface: #1f1a13; --fg: #efe6d6; --muted: #a99b85; --border: #3a3125; --accent: #e39c6f; --on-accent: #1d120a; --danger: #ff8a80; --on-danger: #1d0b08; --shadow: 0 6px 24px rgba(0, 0, 0, .55);
+      --paper: #1b1610; --sea: #141b1d; --land: #382e21; --ink: #b09a76; --grat: rgba(176, 154, 118, .14); --wash: rgba(176, 154, 118, .08); --visited: #d27f52; --lived: #4a9da0; --wish: #dcae48; }
+    :root:not([data-relic-color-scheme="light"]), :root:not([data-relic-color-scheme="light"])::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #14110c; --surface: #1f1a13; --fg: #efe6d6; --muted: #a99b85; --border: #3a3125; --accent: #e39c6f; --on-accent: #1d120a; --danger: #ff8a80; --on-danger: #1d0b08; --shadow: 0 6px 24px rgba(0, 0, 0, .55);
+    --paper: #1b1610; --sea: #141b1d; --land: #382e21; --ink: #b09a76; --grat: rgba(176, 154, 118, .14); --wash: rgba(176, 154, 118, .08); --visited: #d27f52; --lived: #4a9da0; --wish: #dcae48; }
+  :root[data-relic-color-scheme="dark"], :root[data-relic-color-scheme="dark"]::backdrop { --scrim: rgba(0, 0, 0, .6); }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --danger: var(--j-oxide);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font); }
+  h1, h2, h3, p, ul, ol { margin: 0; padding: 0; } ul, ol { list-style: none; }
+  button, input, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main { max-width: 560px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(88px, calc(72px + env(safe-area-inset-bottom))) max(12px, env(safe-area-inset-left)); display: grid; gap: 12px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  h2.lbl, .lbl { font: 600 12px/1.3 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .stack { display: grid; gap: 12px; } .stack > * { min-width: 0; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.danger { color: var(--danger); } .btn.confirm { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+  .btn.icon { width: 44px; padding: 0; background: var(--surface); }
+  .btn:active, .quiet:active, .zoom button:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn svg, .quiet svg, .zoom svg, .crow svg, .menu svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:disabled { opacity: .35; cursor: default; }
+
+  /* Stats */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { display: grid; gap: 2px; align-content: start; } .tile span, .tile small { color: var(--muted); font-size: 13px; }
+  .tile b { font: 700 30px/1.15 var(--heading-font); font-variant-numeric: tabular-nums; } .tile:first-child b { color: var(--accent); }
+  .conts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .conts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; font-size: 13px; } .conts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); transition: transform var(--dur-slow) var(--ease-move); }
+  .note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: var(--radius); font-size: 13px; color: var(--muted); }
+  .note span { flex: 1 1 180px; min-width: 0; }
+
+  /* Map */
+  .mapcard { padding: 12px; display: grid; gap: 12px; } .mapcard > * { min-width: 0; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: -2px -2px -6px; scrollbar-width: thin; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--surface); }
+  .mapwrap { position: relative; aspect-ratio: 3 / 2; max-height: 62vh; width: 100%; border-radius: 10px; overflow: hidden; background: var(--paper); border: 1px solid var(--border); }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; outline-offset: -3px; }
+  #map.placing { cursor: crosshair; }
+  .zoom { position: absolute; right: 8px; bottom: 8px; display: grid; gap: 6px; }
+  .zoom button { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); transition: transform var(--dur-fast) var(--ease-out); }
+  .hint { position: absolute; left: 8px; right: 64px; top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); animation: toast-in var(--dur) var(--ease-out); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sw { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--ink); }
+  .sw.visited { background: var(--visited); } .sw.lived { background: var(--lived); }
+  .sw.wishlist { background: repeating-linear-gradient(135deg, var(--wish) 0 2px, var(--land) 2px 5px); }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+
+  /* Tabs: one track, the accent pill slides to the selected tab. */
+  .tabs { --i: 0; --n: 3; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+  .tabs::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .tabs button { position: relative; min-width: 0; min-height: 38px; padding: 0 4px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px/1.2 var(--font); transition: color var(--dur-fast) var(--ease-out); }
+  .tabs button[aria-selected="true"], .tabs button[aria-pressed="true"] { color: var(--on-accent); }
+  .panel-in { animation: fade var(--dur) var(--ease-out); }
+
+  /* Fields */
+  .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .field input, .field select, .field textarea { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; }
+  .field textarea { height: auto; min-height: 84px; padding: 10px 12px; resize: vertical; line-height: 1.4; }
+  .field select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 12px center; background-size: 5px 5px; background-repeat: no-repeat; }
+  .err { color: var(--danger); font-size: 13px; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
+  input[type="date"] { -webkit-appearance: none; appearance: none; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+  input::-webkit-date-and-time-value { text-align: left; margin: 0; } input::-webkit-datetime-edit { min-width: 0; overflow: hidden; }
+
+  /* Lists */
+  .list { margin: 0 -6px; } .list.scroll { max-height: 336px; overflow-y: auto; overscroll-behavior: contain; }
+  .list li { display: flex; align-items: center; border-top: 1px solid var(--border); } .list li:first-child, .list li.first { border-top: 0; }
+  .crow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px; border: 0; border-radius: 10px; background: none; text-align: left; transition: opacity var(--dur-fast) var(--ease-out); }
+  .crow:active { opacity: .6; } .crow:focus-visible { outline-offset: -2px; }
+  .crow .em { flex: none; width: 28px; text-align: center; font-size: 20px; line-height: 1; }
+  .crow .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; } .crow .nm small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 13px; }
+  .crow .st { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .crow svg { color: var(--muted); }
+  .num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--border); color: var(--fg); font: 700 13px/1 var(--font); font-variant-numeric: tabular-nums; }
+  .num.trip { color: var(--on-trip); }
+  .tag { flex: none; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .tag.next { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .trip-head { display: flex; align-items: center; gap: 10px; min-height: 44px; } .trip-head .dot { width: 14px; height: 14px; }
+  .trip-head div { flex: 1; min-width: 0; } h3 { font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .trip .list { margin-top: 4px; } .trip .btn { width: 100%; margin-top: 8px; }
+  .empty { text-align: center; padding: 20px 14px; border: 1px dashed var(--border); border-radius: var(--radius); display: grid; gap: 4px; justify-items: center; }
+  .empty .btn { margin-top: 10px; }
+
+  /* Dialogs sit in the middle of the visible screen, sheets at its bottom edge: the script sets these from
+     visualViewport while one is open, so both stay clear of the on-screen keyboard. */
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); max-width: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  .dlg { top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); margin: auto; width: min(340px, calc(100vw - 32px)); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; padding: 18px; border-radius: var(--radius); animation: pop var(--dur) var(--ease-out); }
+  .dlg.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  .dlg h2 { font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .dlg p { margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+  .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .sheet { top: auto; bottom: var(--vv-bottom, 0px); margin: 0 auto; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 32px); border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: up var(--dur-slow) var(--ease-out); }
+  .sheet[open], .sheet[open] > form { display: flex; flex-direction: column; min-height: 0; }
+  .sheet.closing { animation: down var(--dur) var(--ease-in) forwards; }
+  .sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 8px 6px 16px; position: relative; touch-action: none; }
+  .sheet-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--border); }
+  .sheet-head h2 { flex: 1; min-width: 0; font: 600 18px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+  .sheet-body { display: grid; gap: 12px; padding: 6px 16px 16px; overflow-y: auto; } .sheet-body > * { min-width: 0; }
+  .sheet-foot { flex: none; display: flex; gap: 8px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  .sheet-foot .primary { margin-left: auto; }
+  .sheet-body.last { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  @media (min-width: 600px) { .sheet { top: var(--vv-top, 0px); margin: auto; border-radius: var(--radius); animation-name: pop; } .sheet.closing { animation-name: pop-out; animation-duration: 150ms; } .sheet-head::before { display: none; } }
+  .opts { display: grid; gap: 8px; }
+  .opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600; text-align: left; transition: opacity var(--dur-fast) var(--ease-out); }
+  .opt:active { opacity: .6; } .opt .sw { width: 18px; height: 18px; } .opt span { flex: 1; min-width: 0; } .opt small { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .opt:disabled { opacity: .5; cursor: default; }
+  .pick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pick .chip { padding: 0 12px; } .swatch { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; }
+  .swatch i { width: 30px; height: 30px; border-radius: 50%; } .swatch[aria-pressed="true"] i { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--fg); }
+  .menu { display: grid; } .menu button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; font-weight: 600; transition: opacity var(--dur-fast) var(--ease-out); }
+  .menu button:first-child { border-top: 0; } .menu button:active { opacity: .6; } .menu .danger { color: var(--danger); } .menu span { flex: 1; min-width: 0; } .menu small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  #snapImg { display: block; width: 100%; max-height: 42vh; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); }
+
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -12px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes up { from { transform: translateY(100%); } }
+  @keyframes down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog, .toast, .hint { animation-name: fade !important; }
+    dialog.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active, .quiet:active, .zoom button:active { transform: none; }
+    .tabs::before, .bar i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🗺️ Travel map</h1><button type="button" class="btn icon" id="menuBtn" aria-label="Data and export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.5"/></svg></button></header>
+
+  <section class="card tiles" aria-label="Travel stats">
+    <div class="tile"><span>Visited</span><b id="sN">0</b><small id="sOf"></small></div>
+    <div class="tile"><span>Of the world</span><b id="sPct">0%</b><small id="sLived"></small></div>
+    <div class="tile"><span>Continents</span><b id="sCont">0</b><small>of 7</small></div>
+  </section>
+
+  <section class="card mapcard" aria-label="Map">
+    <div class="chips" id="filter" role="group" aria-label="Trips shown on the map"></div>
+    <div class="mapwrap" id="wrap">
+      <canvas id="map" tabindex="0" role="application" aria-label="World map. Drag to move, pinch or scroll to zoom, tap a country to mark it. The Countries list below does the same without the map."></canvas>
+      <p class="hint" id="hint" role="status" hidden></p>
+      <div class="zoom">
+        <button type="button" id="zIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="zOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="zFit" aria-label="Show the whole world"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="row">
+      <button type="button" class="btn primary" id="addPin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10a6 6 0 0112 0c0 4.4-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg><span>Add pin</span></button>
+      <button type="button" class="btn" id="snapBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></svg>Share snapshot</button>
+    </div>
+  </section>
+
+  <div class="note" id="sample" hidden><span id="sampleTxt"></span><button type="button" class="btn" id="sampleBtn">Remove sample data</button></div>
+
+  <div class="tabs" id="tabs" role="tablist" aria-label="Lists"><button type="button" role="tab" id="tab-countries" aria-controls="countries" data-t="countries">Countries</button><button type="button" role="tab" id="tab-trips" aria-controls="trips" data-t="trips">Trips</button><button type="button" role="tab" id="tab-wish" aria-controls="wish" data-t="wish">Wishlist</button></div>
+
+  <section class="stack" id="countries" role="tabpanel" aria-labelledby="tab-countries">
+    <div class="card stack"><h2 class="lbl">By continent</h2><ul class="conts" id="conts"></ul><p class="muted" id="setNote"></p></div>
+    <div class="card stack">
+      <label class="field">Find a country<input type="search" id="q" autocomplete="off" enterkeyhint="search" placeholder="Name or code, such as Peru or PE"></label>
+      <ul class="list scroll" id="cList"></ul>
+      <p class="muted" id="cNone" hidden></p>
+    </div>
+  </section>
+  <section class="stack" id="trips" role="tabpanel" aria-labelledby="tab-trips" hidden><div class="stack" id="tripList"></div><button type="button" class="btn" id="newTrip">New trip</button></section>
+  <section class="stack" id="wish" role="tabpanel" aria-labelledby="tab-wish" hidden></section>
+</main>
+
+<dialog class="sheet" id="cSheet" aria-labelledby="cT">
+  <div class="sheet-head"><h2 id="cT"></h2><button type="button" class="quiet" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body last"><p class="muted" id="cSub"></p><div class="opts" id="cOpts"></div></div>
+</dialog>
+
+<dialog class="sheet" id="pSheet" aria-labelledby="pT"><form id="pForm" novalidate>
+  <div class="sheet-head"><h2 id="pT">New pin</h2><button type="button" class="quiet" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body">
+    <label class="field">Name<input id="pName" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="pErr"></label>
+    <p class="err" id="pErr" role="alert" hidden>Give the pin a name, such as the city or the place.</p>
+    <div class="stack"><span class="lbl" id="pIconL">Icon</span><div class="pick" id="pIcons" role="group" aria-labelledby="pIconL"></div></div>
+    <div class="two"><label class="field">Date<input type="date" id="pDate"></label><label class="field">Trip<select id="pTrip"></select></label></div>
+    <label class="field">Trip notes<textarea id="pNotes" maxlength="500" rows="3"></textarea></label>
+    <p class="muted" id="pWhere"></p>
+  </div>
+  <div class="sheet-foot"><button type="button" class="btn danger" id="pDel">Delete</button><button type="submit" class="btn primary">Save pin</button></div>
+</form></dialog>
+
+<dialog class="sheet" id="tSheet" aria-labelledby="tT"><form id="tForm" novalidate>
+  <div class="sheet-head"><h2 id="tT">New trip</h2><button type="button" class="quiet" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body">
+    <label class="field">Trip name<input id="tName" maxlength="40" autocomplete="off" enterkeyhint="done" aria-describedby="tErr"></label>
+    <p class="err" id="tErr" role="alert" hidden>Give the trip a name.</p>
+    <div class="stack"><span class="lbl" id="tColL">Route colour</span><div class="pick" id="tCols" role="group" aria-labelledby="tColL"></div></div>
+  </div>
+  <div class="sheet-foot"><button type="button" class="btn danger" id="tDel">Delete trip</button><button type="submit" class="btn primary">Save trip</button></div>
+</form></dialog>
+
+<dialog class="sheet" id="sSheet" aria-labelledby="sT">
+  <div class="sheet-head"><h2 id="sT">Share snapshot</h2><button type="button" class="quiet" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body">
+    <label class="field">Title<input id="sTitle" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
+    <div class="tabs" id="sMode" role="group" aria-label="Area in the picture" style="--n: 2"><button type="button" data-m="world">Whole world</button><button type="button" data-m="view">Current view</button></div>
+    <div id="snapBox"></div>
+  </div>
+  <div class="sheet-foot"><button type="button" class="btn" id="sSave">Download</button><button type="button" class="btn primary" id="sShare">Share image</button></div>
+</dialog>
+
+<dialog class="sheet" id="mSheet" aria-labelledby="mT">
+  <div class="sheet-head"><h2 id="mT">Data</h2><button type="button" class="quiet" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sheet-body last"><div class="menu">
+    <button type="button" id="mExport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></svg><span>Export data<small>Countries, pins and trips as a JSON file</small></span></button>
+    <button type="button" id="mImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 14v5h14v-5"/></svg><span>Import data<small>Merge or replace from a JSON file</small></span></button>
+    <button type="button" id="mSample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg><span>Remove sample data</span></button>
+    <button type="button" class="danger" id="mClear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg><span>Clear all data</span></button>
+  </div><input type="file" id="file" accept=".json,application/json" hidden aria-label="Travel map file to import"></div>
+</dialog>
+
+<dialog class="dlg" id="ask" aria-labelledby="askT" aria-describedby="askP"><h2 id="askT"></h2><p id="askP"></p><div class="acts" id="askB"></div></dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  // Country outlines: Natural Earth 1:50m (public domain), simplified. Borders are stored once as arcs on a
+  // 1/20-degree grid (start point, then one character per step) and each country lists the arcs of its rings.
+  var MAP_META="AF2Afghanistan;AL3Albania;DZ0Algeria;AD3Andorra;AO0Angola;AQ1Antarctica;AG4Antigua and Barbuda;AR6Argentina;AM2Armenia;AU5Australia;AT3Austria;AZ2Azerbaijan;BS4Bahamas;BH2Bahrain;BD2Bangladesh;BB4Barbados;BY3Belarus;BE3Belgium;BZ4Belize;BJ0Benin;BT2Bhutan;BO6Bolivia;BA3Bosnia and Herzegovina;BW0Botswana;BR6Brazil;BN2Brunei;BG3Bulgaria;BF0Burkina Faso;BI0Burundi;CV0Cabo Verde;KH2Cambodia;CM0Cameroon;CA4Canada;CF0Central African Republic;TD0Chad;CL6Chile;CN2China;CO6Colombia;KM0Comoros;CG0Congo;CR4Costa Rica;CI0Côte d'Ivoire;HR3Croatia;CU4Cuba;CY2Cyprus;CZ3Czechia;DK3Denmark;DJ0Djibouti;DM4Dominica;DO4Dominican Republic;CD0DR Congo;EC6Ecuador;EG0Egypt;SV4El Salvador;GQ0Equatorial Guinea;ER0Eritrea;EE3Estonia;SZ0Eswatini;ET0Ethiopia;FK6Falkland Islands;FJ5Fiji;FI3Finland;FR3France;GA0Gabon;GM0Gambia;GE2Georgia;DE3Germany;GH0Ghana;GR3Greece;GL4Greenland;GD4Grenada;GT4Guatemala;GN0Guinea;GW0Guinea-Bissau;GY6Guyana;HT4Haiti;HN4Honduras;HK2Hong Kong;HU3Hungary;IS3Iceland;IN2India;ID2Indonesia;IR2Iran;IQ2Iraq;IE3Ireland;IL2Israel;IT3Italy;JM4Jamaica;JP2Japan;JO2Jordan;KZ2Kazakhstan;KE0Kenya;KI5Kiribati;XK3Kosovo;KW2Kuwait;KG2Kyrgyzstan;LA2Laos;LV3Latvia;LB2Lebanon;LS0Lesotho;LR0Liberia;LY0Libya;LI3Liechtenstein;LT3Lithuania;LU3Luxembourg;MO2Macao;MG0Madagascar;MW0Malawi;MY2Malaysia;MV2Maldives;ML0Mali;MT3Malta;MH5Marshall Islands;MR0Mauritania;MU0Mauritius;MX4Mexico;FM5Micronesia;MD3Moldova;MC3Monaco;MN2Mongolia;ME3Montenegro;MA0Morocco;MZ0Mozambique;MM2Myanmar;NA0Namibia;NR5Nauru;NP2Nepal;NL3Netherlands;NC5New Caledonia;NZ5New Zealand;NI4Nicaragua;NE0Niger;NG0Nigeria;KP2North Korea;MK3North Macedonia;NO3Norway;OM2Oman;PK2Pakistan;PW5Palau;PS2Palestine;PA4Panama;PG5Papua New Guinea;PY6Paraguay;PE6Peru;PH2Philippines;PL3Poland;PT3Portugal;PR4Puerto Rico;QA2Qatar;RO3Romania;RU3Russia;RW0Rwanda;KN4Saint Kitts and Nevis;LC4Saint Lucia;VC4Saint Vincent and the Grenadines;WS5Samoa;SM3San Marino;ST0São Tomé and Príncipe;SA2Saudi Arabia;SN0Senegal;RS3Serbia;SC0Seychelles;SL0Sierra Leone;SG2Singapore;SK3Slovakia;SI3Slovenia;SB5Solomon Islands;SO0Somalia;ZA0South Africa;KR2South Korea;SS0South Sudan;ES3Spain;LK2Sri Lanka;SD0Sudan;SR6Suriname;SE3Sweden;CH3Switzerland;SY2Syria;TW2Taiwan;TJ2Tajikistan;TZ0Tanzania;TH2Thailand;TL2Timor-Leste;TG0Togo;TO5Tonga;TT4Trinidad and Tobago;TN0Tunisia;TR2Turkey;TM2Turkmenistan;TV5Tuvalu;UG0Uganda;UA3Ukraine;AE2United Arab Emirates;GB3United Kingdom;US4United States;UY6Uruguay;UZ2Uzbekistan;VU5Vanuatu;VA3Vatican City;VE6Venezuela;VN2Vietnam;EH0Western Sahara;YE2Yemen;ZM0Zambia;ZW0Zimbabwe",
+    MAP_RINGS='!#!%!(!*!,!."!0!2!4!6!7"!:!=!?!A!C!E!G!H"!K!M"!O!Q!R!U !W!X!["!]!_ !a !c !e"!g"!j!k!n!p!r!t !v!w !y"!|!~###%#("#) #+ #- #/ #1 #3 #5 #7 #9 #; #> #@ #B #D #F #H #J #L"#O#Q#S#U#W#Y#[#^#`"#b#!#d#f#g #j#&#l"#m #o #q #s #u #w #y #{ #} $!"$$"$($*$+ $- $/"$1"$4$6$8$:$="$?$A$C$E$F$I"$K$L$O"$Q$S$U$W$X"$[$^"$`$b$d!o$f"$h$j$k$n$p"$r$t$v"$x$z$|$~%!%%!s%($a%*%, %- %/ %1 %3 %5 %7 %9 %; %> %@"%C%D %G%H"%K%M%O%Q%S%T"%W%Y%[%^%`$R"%b%d%f"%g %i %k %m %o"%r%s%v%x"%z%|%~&#&%&(&)"&,&-&0&1 &3 &5 &8&9 &; &> &@ &B &D &F &H &J &L &N &P &R &T &V &X &Z &] &_ &a &c &e &g &i &k &m &o &q &s &u &w &y &{ &} (! ($ (& () (+ (- (/ (1 (3 (5 (7 (9 (; (> (@ (B (D (F (H (J (L (N (P (R (T (V (X (Z (] (_ (a (c (e (g (i (k (m (o (q (s (u (w (y ({ (} )! )$ )& )) )+ )- )/")2)4)6%})8):")=)7%{)?)A)C")E$e!m)F !u)H )J )L )N )P )R )T )V )X )Z )] )_ )a )c )e )g )i )k )m )o )q )s )u")x)z){)~$]*#*%*(*)*,!&*.*0*2*4*6*8*:*;*>*@*B*D *F *H *J *L"*O%+*Q*S*T*W*X"*Z *]"*`&!)5*b!Z*c"*f*g*j*k"*n%Z*p*q*t*v"*x*z*|$m*} +#+$$i +& +) ++ +- +/ +1"+3 +5 +7 +9"+;+>"+A#R+C+E"+G+H +J +L +N +P +R"+U+W+Y+Z"+]"+`+a"+d!T+e!V*a)3+h+j+l%c+n"+p+q*R +s +u +w +y +{ +}",#,%,&,*,,,-",0,1,4",6,7&& ,9",=,>+X,A ,B",E,F,I ,J ,L",N,P",S,U,@+V,W,Y,[",] ,_",a,c,e ,g ,i ,k ,m",p,r,t,u",x,z,{,~-!-%!L-(-)$D-,-. -0-1$} -3 -5 -7 -9 -; ->"*_-@,5&$"-C-D"-G-H-K#c!}"-M---O$@-Q-R+F-T-W+B#P -X -[-]"-`-a-c-e*o%X"-h-i!5-l%L -m -o -q -s -u -w -y -{ -} .! .$ .& .) .+ .- ./ .1".3 .5 .7 .9 .; .> .@ .B .D .F .H .J .L .N".P".S$N.T.W,3.X".[.].`.b.d*u.f".h._.i".l.m.p$y"+_.q .s".v.w,/.V.y"*?.{".~/#/%*y/(#V/*"/+"/.//*&/2*!$Z)}/3$&/5 /7 /9 /;"/?/@ /B /E/F /H /J /L /N /P /R /U/V/Y/Z /] /_ /a /c /e /g /i /k /m /o /q /s /u /w /y /{ /} 0! 0$ 0& 0) 0+ 0- 0/ 01 03 05 07 09 0; 0> 0@ 0B 0D 0F 0H 0J 0L 0N 0P 0R 0T 0V 0X 0Z 0] 0_ 0a 0c 0e 0g 0i 0k 0m 0o 0q 0s 0u 0x0y 0{ 0} 1! 1$ 1& 1) 1+ 1- 1/ 11 13 15 17"1:!+1=1>1A1C#k#$#a1D 1F"1I1@1J1M1O1Q1S"1U1V"1Y1[1]1`1a,+1c1e1h"1j#Z1l1m,y 1o 1q"1s"1u 1w 1y 1{ 1} 2! 2$ 2& 2) 2+ 2- 2/ 21 23 25"281P2:2;1_2>1Z"2A2C2D2G*12I"2K2M,Z2O2P2S"2T"2W2Y!12["2^1L2_ 2a"2d2H*/2f 2h"2j%w2l2m)y"2p2q,D2t$9"2v1g2w"2z"2|.e*s2}"3#3$,$3()B3*!;"3,#_"3.3/2o$732"-N-+$B"33"35 37"3:3=3?"/>3@%B%F3B 3E3F 3H 3J 3L 3N"3P"3S3U!@3W%]*m.c"3X"3Z"3^3_3b!B3T"3c"3f3g$J.R3i 3k 3m 3o 3q 3s 3u"3w"3z3|"3}"4#*5"4%2Z!/4&+!$g"!F4)4+"4.403>424346,O48"4:4;$)/4)|2n 4> 4@ 4B 4D 4F 4H"4K$u4M4N!P"4P"/1*$"$>4R-P $H4T"4V 4X 4Z"4] 4_ 4a 4c 4e 4g"4i*i4k.u"4n$T%_3V!>3))@")>%y4o$V4m"4r4s*94v4w"4z%N-k!32X"4|4}5#,q 5$ 5& 5) 5+ 5- 5/ 51 53 55 57 59 5; 5> 5@ 5B 5D"5G5I5K5L 5O5P 5R"5T/-5V1;!)*+"5X"2?1^ 1d,)5Z"*V5]*e5_ 5a"/D5c 5e 5g 5i 5k 5m 5o 5q 5s 5u 5w 5y 5{ 5} 6! 6$ 6&"%&!q$c"%)$_)D6)+o*P"6+ 6- 6/ 61 63 65 67 69 6; 6> 6@ 6B 6D 6F 6H 6J 6L 6N 6P 6R 6T 6V 6X 6Z 6] 6_ 6a 6c 6e 6g"6j6l+D-V6m-Z6o6r31$5"6t6u 6w 6y 6{ 6}"7!"7%7&"7*7+%R7./!703{"4u*74!*32F71#e-J7376$;2s,H77,s5!797;7> 7@7B7D 7F 7H 7J 7M7N 7P 7R 7T3-6q7V7X 7Z 7] 7_ 7a 7c 7e 7g 7i 7k 7m 7o 7q 7s 7u 7w 7y 7{ 7} 8! 8$ 8& 8) 8+ 8- 8/ 81 83 85 87 89 8; 8> 8@ 8B 8D 8F 8H 8J 8L 8N 8P 8R 8T 8V 8X 8Z 8] 8_ 8a 8c 8e 8g 8i"8l8n%e+k"8o"8q"8s"8u 8w"8y"8{"8~9!291N2]9$7$9&9*5H 9+"3R.a.g9--B9/3]"%P4y2V4$$o*{/$7-"91"2{93.Z 95"97"9:/)#T+@6k"*w9;1k#X/&"9> 9@ 9B 9D 9F 9H 9J 9L 9N 9P 9R 9T 9V 9X"2N,X,V+T9Z9]"9`47,Q459a4L$s 2y"4q9c 9e 9g 9i 9k"9n+g)19o,R2L"-&!J-$9q6s9s 9u 9w 9y 9{ 9} :! :$ :& :) :+":-"9p)9);3&,!:/,;,T"-/${.o:1"4{,o:3 :5 :7"#N3+#]1i,w-L"::1R271X2u:;":>":A2e*-!$":C+m%a8m:E2R:F413; :H :J :L"2k%u:N3D:P49 :R"/T:T :V/X"$P:X-_%V":Z":]"3!!9:_ :a"-F!{#i1B1H:9:c :e-g%J":h!-19:i2B":k":D8k+i9m2J":m7L:o7)3y7/.}996i$375":q5J9):s5N":u 1T:w :y :{ :} ;! ;$ ;& ;) ;+ ;- ;/ ;1 ;3"&7;53e;7&/ ;9;;;>&+ ;@ ;B ;D ;F ;H ;J ;L ;N ;P ;R ;T ;V ;X ;Z ;] ;_ ;a ;c ;e ;g ;i ;k ;m ;o ;q ;s ;u ;w ;y ;{ ;} =! =$ =& =) =+ =- =/ =1 =3 =5 =7 =9 =; => =@ =B"=D!i%$"2c:@!!:g2@ 2g"=F =H =J =L =N =P =R =T =V =X =Z"=]".k$w*N=_ =a =c"=e%q2i)w =g"!D3a=i4*"=k8}5F =m"=p4J!N+c:B394/"9_$q=o4-"5U**/0',
+    MAP_ARCS='[(.hLOKQNOMQJQ ]_.fLNKQCTRNKPGULUKRFWNQMHTBKQRLONJNKSIZRVPRNRLPKROTQUOSIL@YOQMM ]W.kMNYNTR YS0EsZgO]SWN`QhKSOPNSCROZJRP]RWONNYMTOWRTPVTZKPGTLSKYOXMRPHFROSPWSXQYORKNM_DPOQLNJMNRPXJTQ[KcO_PWR[N Y[/+PWORRTPVNUMTTULQNUQZYTJXQSWbPacSSSRY>g Zk.dIPJNMWHQKSKbGX@TQTOVJULQNSKKIQLMOR PM-ULRPNOQJ[RSQU PW-dPJLNMM P`-xLOMKPLSJ PL.3VQROSQOMXOTJTPSOOL PL.3NJJNMMTQOLSKQGTJLP N-0=H,CGLGJMLEQLVNSNVNTMTHNESFNNYJQO N`1kHAALKRNOMHPKFCRKXMROQMNGTHO4NHJHUN Lz2hrJs5p?o@p? Jy1LzlylzlQWZVTUZSUUaURRRYNVTTTQcN J)0yyiyi J)0rQX KR/5RTXUPTSTPSTbPVV[YXMSQV8PIRNV@UQZVTPSJRKUDVLWLUFSGRQTNSGPJUMR>_Pg KR/5WQVO]I_LYQXKeJmOXM]QWOeQ]VaMZLSSXSWPPN`V`O LA-TQTVP LF-VQOMPPR Q5:x7;OJPKQ3Q2yQPMSIPBSLOF N[:pVO]R]LYS[X~Q~QWWVSkR]TXPWRzJ N[:pRFP@TNSM]&XISLYKUMUGR@NKNLMIJ>RNRQPSWKRJF:QKJJMG[OVN QA9IOTIPJTFPLTOOQMSMQHOMIESBQJOLRCPO8QPORKBSMROSPWNUQWHRJPFTIQE@OKNJPHLL.Q.P Ne8=WPQFPOYKUO Ne8=PORKMJ Nv8%LMITPSNSMU !!Jh}S}R|S}R}S}R}S}R|S}R}SNJ$O%O$N$OgH+P+O$J$K$JyTySzTySyTsRtQsRzK{JzKF?1M1MvOvPuOvPvO7L7KkLkL(L(K(L(KvG-O,OJ?tQtQtUtVtUqJIJoUnUPB)M)MmLoTnTFGwMvMpVJMpJqQpPlHtRuStR}P~Q}P}PoNoMuRtR^EhUEdjOjO[EeX:_rRqRrRuOuNnR_VkOkO*JXJ9Q1@yQyP(N(NME`W|Q|QvWwQvQwQ|EY]lQlPvXvWdOSGcTOHs]yPMY{M|N{M{MiLbB?6>5mPYLHK`6@QRHZN]XQEaP[DaPa?`S~:uItI]YHN>VA[VV9P$bXWFXZUkNHYIMKW>MRZ:IQ]>PO[CSNabQEUWVgTULePAVvnHVdTHY_PXY=YaOTV8UqRE]mZ>V:Nj];XbRAUgPMV7PO[@LCW_T;TeT.W.W-W.W-Q-Q-Q-QoaoToT)[.O.P.O.O|W{WIW8R7Q-I-IU^mZmZaLzSyRJ[1R1RsRrRla~O~OtVuWtVrSrR*U*TkY~P}O#XlcyRwHwGtNuMtN~Q~PL[oQ|G|F|GqTwIyNxNyNzOzPzO$O%N$OCG-Q,Q&JRK|=tJuItJqMrMqMzOyOzOc;vQhH/PLHcJoQNJhRtI[D5JpT^Er`eOPCvNN_tPsQtP[ZkJjJyMxLyMbS_LlWkVmCaWlOlOtYdJY`sP_El]fIa[uS{JzK{JR9bMaRIYbQa^kRjQhYl5nJmJuLtLTJwabBBM|TMBsKsKsSt[QV@PQ^pLr[{R{R|R{R{RZ`JbBSU[?Q>YzU5m4mbThAoHoHz-jQiQ}Ak@}K|KjGxNxNwNxNwRvRwQvRqK[IkOtVtWtVtViIWI~Kl[kZ/ZRVmMlMzSpM;YrLrLrLcSgJt`oRhAtOsOcYgJjWbOvUuVvUgOcVE`zLhayQxQXZ{Q]Gr`}V}VjbjaME_N`W|S|SlZlYWLLi-NnXKW8R8RCMkZ9V8VFG^i(N=c2Sx[JhyeIWnNs_8P8P(W=JW[)]]Y(Y|RMdrYqX9U9UuPtOyXxXGWxTyTxTxTyTxT !!JhQQ ;KGFutRd>a,R,QRKlQkP3QcJ3LCV@PMW4KhHbURKkRGKiPiP]UQL5LrL$JI@uIXY A{IRsSQl&U%U&U1Q2P1QeDhRyDk3iOhNiThSa[5V 55G}aW[J`R@WnNH]%N&M%N|LYUjK[T >>36NRPOSPSRQR ?)?6SMOJUMPKTMQLSOPLVI ?)?6R[OTNQN]T]OSUYaWYXQTMUPUTVTTYSRXOUDbNXDX/Y7TBPGNRZVSNRSRPYNROWQVTUNVFUDR7JRPPQKTQUTZPYRTZTQTTRWPRNMPZOTURYOSJSOPNKMPHTOSaUFVIXPbJWQXFPIVJRDbSY`]eTSUQUNTKTVQTSEYBXKVLWO^OTJSLONLQUJRYQUTFVMZMUTPT]IR[S]^PR =)=)UUJg?XKXTXOROVUaMWWZQRKUOPNRKaG[M`MUSZQXSROUMQM]RSOSOROYTWUSOTUXRXSSOWSRUROZRZMSLZOYNSTVQ]KVPSKSNXSVOURTQWSWSYSSOUHUQXNWNRRXNUSTLZSSPaTYOSMQPSRUOTRZWSRSNSTVPTSUOTQW^RRSOUAQQTZSVVNVLSQVSSLUU[LURXHWNYUXPSLTQWHUOWKQNWTUPWX__NTSR^OVZXQRzRpWQR >*;zML=QORJbKEINBQHKNWJSOULTNV ?s=cPYO]IYKRLYHOKVNOGQ;MHRQNWKSMQLSMUMTKUNOMKKIO@ICHENFMNMEJIEHJ ?5>ecAc;URPM_JVK[NUNWNTMPNSHLDLNKSNQ ;hCdQ~ ;hCdYZOOORPUXRTV`[g[[S]RLUGQFTDN;OHR =`D1aRNRJQJSOPUN U`-sVYNUTXPQWTXPZX V!-oMRRREQAS VB.DOKUQLMTNMPOQEIWQRLGKPOUMMNJOTPMN V9.DYQ Uz.3WPSUSPUSXPPTVTSX lo9`OXTSTVUbPWU^USVNVPUV_ZP]U]QXW[TQQTV^O^TVTRPWSTWUWRTTVQXXcYTTTUNPPT[[TYSST_SUSPUTPLROSPTUWUQNSQSUScWXXUXSW[WUUYVVQVVVPXR`PU[gQYQULZO^M_QXO]NXLVOYLVPQQRJTKZPTNSQXMRTRKVOUP[ORQTNQJ_LfQ`HU7SJSGVFZDSTTSPRUOSLKOQORNLMQMOTNPNMQOTLSLNUQULMMGVVRFVKVLSKPAJLQLOLPOTNPHLJPLNEDPMSIOKMLEGSQTOSSQMOPKUISKPULSJQLIEMWM`ASSJYQSKQHTKWLOITOOJONQUJYMZAYF^RXNNNSJKMPSOUSRQLDKKMIOPKPMITQQMEJHQHLFRGKFMJSDQ8S?XBU4R9^GSI^JWNQNSNOLQDSONDQ=SFQMTMVMSJRB[KRLR:OGMHJLNNRNOQBUTTQTOUJOFSLQCE9NGQEOKMKOKIHOB@9SRRNVZTRSOQNLLMIROVVQWRQSNTWSSSOQHF@LFSEVHRGOLWBSPRRPWRSQUVNWFaK]H`IZQVRbJ]OXL[RcM]LXK[A[IQPOOOGUIXLUJRQUYY_RHVRRMIITOPMTQSUUNVTZQJOQNUPRLQPPQOTOMRLSQTNQOWURQQNNQPNTORPWSRONPPLSOWORLRRPVSORQSTSOSIPOTQRTTNTTVMQNSP]Wa_N_SOSROMROWMSPZTTVRKUSUUQKUQLMSOOQMNRMVMTHWOSNONQMTPSMUPQMTQSSQMUQPNUQSNRTSSZPTRUOTSSNUPPPQINNHPLNTOUSSOSQXWTOSQVWXSXR[UXPWUTQ`JPRRSMTQRVPRRSUTRSNONUMSQRUSSUQRSIZRUNVNOJTQ_PUG^RTa[STWTSQQTSRUQ`XUVXUaUVZbXZPXLSIVJUERHUFNESKNJUFPKUNSQQMMOQNTJSRU:UPSMTRPSTTTWQ[TSUR m8A)VP[V[TYPTRQOTPWPTRTNVQSPVRSSRkPROMQOMWOYS[MRNMSQRPLOQTORNLRTOVORNOSTLWNQNOGRPNVPPPJQJJLIPKVVRNNMORQMGEOIRJXT j$9TYPVNWVOTPQOSJVHJNISQTU kX?zXQTSORJQPTNRLOPRIQMNSN`NVQQT kF:)SRRORRNVRSTRPSFOSPQKUNRS o$=fOQQMRJUMQOOOSPSWL` i~9ZTSFQQOTPPNTNTX mu@pWVPSRRMSMJNPUORQ l~@wOMRMSOSRRWMT l!:bNTMQTLWPSSMR f1=lPRMKQLV[ nY=7SRRTPSMLQOSR m|@{STPROPMQOPXO mR;(RTPSMLUQ jN9ROLSORUPT o.>,OVQKSR mhA_PSNQPPUNRS kD9TPRPPWIPUNU N-,LSRPU O),2PULPOVDVUUPUTRPTMPOOMQKPQSGQDUMOIPOUNRQPLNMOLS Oj,5POJOMRKQLOBNOQPVOQOTDQLN On,BKISM OX,YXNQITPSOPPLPUOURVQQNSN O&,acSXM]PWPUQROSP NA,Y]RVM[QYOQTVVlU N/,UVRRRVSUNST N.,QRU VB.DfEVNVPWWMTUVLRPS^ZVP VA-cLVZXOUOQKOLQNPPOIOKT Vl-dNVJTLVGONMIKMQOO Vl-d[[UWUVXUYSTUHQJSM^QVMWPRONNWQY Uz.3RR U{.4XYXV^S 9f1RQVKTOMOQMNSQRRRPPOSNQKRQUSUY 9h1[OSRRSORRRWOSNQOKNNWORR :j2>OUFQQOUOVRUNQS 9p19NNTOQILKHPYQ[XQUOSOX 9V1(]QRR@ULMUSTPRNSR 9|1B[XQ[NNSQRKMMLNMQSORR :E1wONLORONIV[UTQS :R2)OQRPXKPNSPQUNUMT :;1]QRMQSOKHRQX[ :j2#WSPROPLPQPSQ W919QSNNQKTQQX aW2-PCNLOBKQQUMUQVNROPPNOQQTPPNFSLSM]ORNTPTGURQOIM0QENPDNLPQPUMQNOMKOQRTOQNPONMOPRSTKVPUYXVRUVNRJQNWNQNVTTTQYUQWNXUUPUVROTUe aR2FOGTNUUSPOC aR2FLJPFMFROPRKEKVLRKGPGPUKPXUQSNSSTOQQTTYJ[MPROSNLTPOQMSNOROYLVPFQYNUMOOK a32+KRUKMGTRUWPY a:2*ORRISUPT >k4+OQPMRQTTPR Q9+VQOSPWRXLoPmTTTYRQRTOTRUPYRTSXMVVbOUTUSSOOLUKXM_Q Q7+#XcRXPSHTMUZVOXRU Qw*^NWXSMSJROSKSPRL[USQSLQPNITMQOUHROPCQ R:*SLRKWFPHU S(+JNMPHKLTMaS]LQPLNQNLOHQSLHNJKSNJNULMLSLDKKQHTNOQNLPKRLNLRNO MB+fLQOOTKKNKQNNMROOOSNPNSNP MD+sSNTPQNNPROLN M>+~SONNQOVLSR LW+_RUTTSRVOTVXRSUVPUSQWYQVMRXZSUUWP LW+_bK Ly+XKUKONRON 7F2vMQK[ORNOORQT 7F2vPSUQRSN_RSOUQ_LXNRMVQS 743&OxXQ L54VOWPW^YR_UWR{OQRYUWMS LT4DOUKWFPNTNRPTOQOS Lm4HACHURW LZ5YRJPKSGOJR8WPSMQNUMQNUOSLPNROTPRNNGMKSK LZ5Y:T `i0yNSSVWTUPURRS[PVNYT]PTPURXPRPPMSMONLQNORM aE0pQNIMLTKOJPQNJPGVF^PT ;T9KdqPULUQ^OUVZNSQTJYQTUWLYU[XUMTRTMSLXMSTW ?*;OWNKLXDSPPNPQVEROOOLENQILOFTMQMMR/OPBJIXQPGMISMOMEKCRKIDNLMPNKRJMLRHOOMGLOLOQQOMISLNGTJQKONNSIQESFXKTKWJQLVKTNQOOBP >*;zX8QGYGTIuJdQd[RX ;V:uUZUSPSUb[[LVTVPSNRRUPSVVPRQUSRVXQWWdQWWSYO P,-USOOJTPSMTOUROLVQ Ox-NTQ_X Ox-NPP P7-%NPMMDPMRNPNRJPLNOSLQLUJMNQPZXVUYb^TRRTXWPR P;-ASPTRROLKWPRPGKVFJR RS;yKMQM;LJGRGIPPLPNGMFJMEC=QN PL=RZXXaQVNWRXfRSNUPULYLWCTNXQ[WWRTSYR`OTOW@[NZJTFSO_IZGUOZOWKUQ Q[:{JQJVMPJTIWKIOP#WQwQv=RQnQn >Q5qSSQULUOTKRLUEUKPLTPXOROQIJMRHPMMIQMNQRTVZYQYU]PT_SPVFUOXOROSMQLUJTJYOQRNMNJUKRFH ?L6WJRLOMRLUHSPTKOPSORQTMQOSHMGHQINOOJRKSJQLTOTLMKRNNOKPSMRJNNER ?s6OOOMQONITJRMOMVVUPTPRGO @S6,OREbKaLVJQONNSLOIVHL @S6,SLSQVUSZRXXhQRSRTVVRVTRVQVIWH_MRNUMROWKXQVMUOTLQIUXQSSVPgDRSPRU]QSWVYNWSYMJdUNVEUPWJSQTSQOSQOORNPOTOQOUMRPSRTOSSTOTSPPRPVSXRUTYSQRTQYVUQSXTMSPYWORTPSWOUOQSSROTORUOROTO_VLTIROTROVQRVM[OROZR`XVQSPYTgO[Re]WVURZ[YYXSSUXRVT^PZSTSTWYoRWOZRUKfMWIZNQRRPSG_FWNVOQQTOUPQQNJcK[IXOQPMNNPTORSSOVMUPVRPRRPZRRRPO^TjKmR[JWNVOYR_OVMUIbIXNXOVR[CWKWRUOT?QNPQMPRORRUCSPPVPNOKSGRQTSRITIUOUGQ?ZKV@]SQPSLVQOMPOUNQOORTWSNUORRSQVNRSTPWT[OXR]M[HVG[KZL_Eb9cQLTQUPZKSNQLTQRMVMQLSQRMGSQONPONQUTSOSPWPONZHWL[RVMWK`C^ ?5>eRRXRSNVPb`RWUPUMZZSQTSWSYXZUTX[XHYQ[US ?*;OWcO[Q^VQTS^RWQUNUTYRVXPVVgWRZMYVPSQTNbNXQT ;M7zOSMPNNIQNU?TGWJVMRO]LZSXEZPUSULSPTWVOTTSSWUTRTXXQSLWYQYSVXQTdP`GQVOSQjSPTSSQXOXQ =/6gMQQIKGNRLVNRLLPTRT:QLPKRQ_]QTUQUNQNOETQaTTVURVTVRULqKp @|7(]O`TOXPRQUKXQTMSOOOULOOUMSLOHSOONHQOTQQPMOQOTDYN^T @O7AOQVJQLTMWOSSNXJXMS @z6zRRMUHPSMXPTR @l6|QTMPRNTNSLQXOS A#7$LRNPXMTSOS @h7%KUOORNTPUQQS @r6wORPNROUPQTOS @o6WNRPLTQRU A7>2PRQLTNQROW Az=@QRMPTNRT fC5}TSSVSQTUSQSOSLOKWM fC5}YP]JRQQS fW5wR[TRSPMG fW5wSQ Qq-gWL_NWUZP Q+-naPXPROZQVUVQVS_PVNPLUQ P|-ZVUVSTVOY Q&-2OTMSPUUXZVKWLRQURUNT RD-=IQNPNMNRKPJN?TIVKS:O9OJQPOUNJN RD-=PVOSKQMUPZIWUSWY K~4T]TYP KH4uOLQCONRIvQXQRRXMVR Jk4bSTWRTWXVVRSOZN^QUUUVSP L&3cHNNRNOMRKVDWLRNWJONQLWOWKQPXLSIMMSMUSWLTSRPVLVITMSR[OUNSRWPW LT4DJIQOUPNLNQNSLPFIQKUQKLKONLOMROLLRI RT7~WQVNUMWGUMQPTPQKJNQNQPSL RL7ZUXQbU^ Rl7TNOKSNPOXNSKQONMPOS Fl3aPSMPONRLWX FI38NQPNWORSNT Fw3GUSQSORNPRM FZ3dNQPNTQRT F_3@RRMPPSOOQOWS d64cSOWPUNQMVRSOXPSTWRQLKLQJTOYRQLWP[KTQRRSORMOGTILCQMTJ d64cMNKPOPQRMSPPPOTOQNPNOOMVMQPKQLONQOPPQR dF3nNSOONOASIPIRKUJ[QRLRUdVUQXUY du3gOTOPJVNRKKNTNPPTNQSWPTNPNNMPMRNL O.4+T`WSSTP_DXJ]NZNSP[LSPTO[MUMQNWL`LXSTLUOWLTNQOKIKOTKQPOJVNUKVJYM`LZ OL5BRKOPJCBDJGVK^RbPJJNKOHRHQKMIPLONMNOMIO OZ6QNDNMNPECONSPOLKKOEOORFOPPNROVNZ?WK N{6SjQSPTSSQRSVPUSYRWUSQPISN NS6SQNUQsRSS N36PUTmQ N36PTAPMLLSPOQOMSPSQOOROMQQRPSHMOLQMNPOPRSNQQM +a&SQwQxQwQxQwgSVN^QOVrcTXcLWHcMYUSWqdijOSWRPUVRRUt[SU +a&SvTy]zVDLWOKPaJ`PRM[UKVgM^KnN[L`RVORU2Y1XCXUTOO`QOLdJ[SVOSVcGjLLTWRiGHNTNaVfaaUXOMM^JLPZOZZLXbP[IfQrWrWrWjRMOZPbTgZNTDQISKVWSmRmRjNjNYV^RUWVM^XQTGQk`GF^RA?TLmN`ICSNT=QNUFQINYK}KZRWZdXgPiXaRhNqS[PLLjZVLFNHSHHZRYONO]QYV]PLVaMIaUVZPWW=P^ZLJ_QTKIGUL`PlFIIMUFQ[KNM_ONTULCRIMNR9MEIVKYPQNJRKNSHYN[RTNHPeIiUb[QYn_BPMT[R?YfS`OLSgS@TaYOYXVe=kZVZOSHPRXeabKc9cOC:kQyUIT[VeSDV]RSUEUDQkeNZ&`5CLTXP]VX[HOJS>J:RQTaV5aDQ,E/QXSRPhSeZxT>eDVFORT?MUUKPQWDS-L9KTWWQNOjVLT^NiYOXDT?QYUERMUUUDMWTHVLQWUEV@fMo_XPYVHdQaoJYtJ[RuYmbvY[VNVWMiQpVUVM]VZNa`^LVYQbZUXIWXMYQa]JJQLYLYYTKLK]HD4SJCDxDgCUJQ@JF0>aCQKYSRIKOSHKOUNEQ`BGKNHbLqVQSZO`UeJfWPWVPVRUTNSXOUSMTZWhSWU]NK[SY=RdTR]XRMZLOJUXR]M]QWTR^CV_NYHSUNTWLRYTMcKXKXXPJ_LKNWOONZRJNPLYRONXHWSLVZPRWUPWWMS]UFT`QPUVPUVCWeNMWHUaN]VQWFS^SOT_VQW9OaVMT[RLSXROUXTXOUUUPTWIZcLWSIY^IVRUWYSZN]W7]9UJVLPWTLVtB`OJQSNbSVXJUTT[KYQ_]Q]GS]SPSMPWV6`2T0g0TMNAP+R+RFUI_>T5f5LiWNY7e>VAXHZEVLPWUCX /e,-}Q|Q}Q|Q}Q|Q}Q|Q}Q|Q}Q|Q}QQJWRRWUV]SXSWPYQ[TSTVPTR[V^NTS_QUSZQgKu`u`SVVUYOTZYQTSNUgZYvIeGWOTQTSTXTVQiGgNjHTONOOHWN{PXIWLVO`G[O /e,-NPNRQNOQPOWPROOSKPSJOSPTMRJONORNUTUONRNORIOPSTNTKTMPKMLIULQMMXHQPNOUHPKPPP]OEQTNNQQMNTIRKOJMQMWL`ODQKUMNQNSMOQRMXNUP]XGHVLPOPUHWKRK[LJWNQNSOKUUFKRNKNOHOPMTNTQPTXTYQUSLMKQNPOMUONPLRLUPVKTJKHNWHZOGRJMSLbANQOOPVMVR@ 7i&7eNcSSEDPFK^LfUFLVOBQKKYLfT8KgJ^RON[OvPle>Z_NJ]aKWQRLcUYXOHjTANOMiM{WTU@]aJdQPU?T[QK[[H_OJX[M[WOLYNkUZV3YdMhQOV9X^PNXdE^ObSbV.ZkNMUVR`Jd[@R7VaOvWOT9O:T_P]SPV4PeSYVjRKSTWTOSSQNZOLZ[MSTXPSVQM[NOVXPbWNUCQcSVN]TDZlOWNbYLSFO[VLSCOQT]UEQUULUGQKMMUWRQXLWBMSLKW@DeFFUASTMIR>GKSRVDN`YNSGQEKKR]SV]YOZULS_]RMZWVM[TUSKTZRGTZVZQOTYULZFGT[YXGPRW:HPSNPLMPT8DTX:J`^ZRtdPWKR9M9L>HDQ@LTOIRDJ^M?NSNKS>EUMDQNTDIMSUV=QPS:T8LPHaLQLpUYYSNHKiOhO@D~:::GQQJKQSTLQDLUL*XRKdN@JVN@QVNBPNIFQBJJUZSTWCS&M_XDMBS@N6Q5PGOOK3U=LEFrS`P5L5LQ?^CqElNnR/gZcj]0X 1V%sdPWK]PpWIYoJHJ_QkZ]cYR[L>7UMqThYfjO]dY[TRNp[ZQUXNTHMNTENJW@OYUPVeKXWPU;U#OSM9PGKAZ(W+S+SFC4O4NCElOlNyRfP%I*R)QDIpMoL6R5RKP[M7ORLaLNKvGiNhNVYHX :H-!rQrQTKURTOTSRNSPQOYJRJUMRLaBUQQUSR_N[VQmXTQWSTVQ :H-!eIUQYEgFcMaKg?_I]KsGhO_R^WRSKPVTOWKRNTHULPHNNSJQLSXP[TVV^MPRXRMYIVSRXQPTX__SRRMSXTUQUS^QPSVR]LUUVPTTRSNSXQRR:X9WKPRTPRMQMNOTPONRQUF[LSNQOUNRLPNLOQPROPPJSMVMKSRPUOWOSPLRSPaJZNQOSRQTUTPNSPaN7PNSOPQN]JMRNNRTMT:ZMORONRSSJTPPJSPOMQ ;V#VqRqQ&WuOtN[ScQYXqPZU9V8U2T2S%WpOoOdR1X0X1X9NZW,TpQ@X;R)NeSSV$S4OlVhQPU(Q&P`TsPvWHT2RjTBX&RG^&R:LXUBRUSjQiQWVdPWTKW8U8TLL0LWV/QKMOW@R6KLUAMQU?QOJPX=ORJhLrO=KRJmRbXcSiOeH9X;RCHmLCPSKAZEQWL=UDPaFvNuTpL6Q5QQObR4I4IOInQnQz]jSYP?P(E{M{N{M+OvG&Y&Y*RYN6T5S4OSNrMqM7R7R*Y3KmPlPqL1S1R1SOK|M5S5R[L*QwMvLgTXOrR1MtLiUhTSNqUqU2L2KXLlRMMiRhR9LjRjQpX9HnQmQuWAM_MwUNMrS ?b+UNTHRRTURQS?fNWRT^GRTUPURVPDYWPLUWPSRWPRTSNOYTNUPQR[KRUTPXPXTRTEXWQOSVROSKTgLOVHURSKSUQMURSTRXJYNRRKXQVRRTOTMTUIcORNPKRQGIWMPXFNKMOKZPRSMMTMQH[GRNORPYNWKYMNRIPOTNRLOKRWOQMLQNTGS0NQPETKPOKfFAPWMPSURWGYSOOSNMQQNUNURNM[ASOTQOOVNQNVNSM_MXSRNTQRR 0G%T]OSU]LgQ|a+Z+YIXCSI`9R5X?E+K{-?ErOrOyWMT 6&$wgTKW]NtOaU@R|TOS(Q|YJVaSVMZTZOUSWOlUQNzLvPkUkUTU?UfT>QRW/T=OFJPW?SEOOSKOJS6Q6QNJ=W=PJMDT@EUE?G$SALYO7N[PJNdOqT 8/(QYMYV^RcX^TXZMUgOUUYSAX5LPLEPQNLQ5cBUJE4SUK`LOI]6VPWSQWXV 6X#|k]nSYX_RKKcRLVdUKWePXTXO^W*XDVHKRZBPPY7I]ZAMKU%LcN4PJNZP=MoNnM2O9S9RFLkM3S?G|SYN9R=NcPIJzT1K[MtP?LiQiU 2y%,^RKUbOWUUKgRKb:U4QIO,X+W9PDLoKjQ]L6S6SVJFPHXFSIOJT+KXMiPeM(R}L/PZLnR=ObLbRYVhQs_yRTM?LYN@KoI]a 4k%WcUpN]SSTDTYS8ZbO[Y^PPc=UEQOMSYHTGP3A:N>IZIeYaPSLVSIKaQFNFREM[O[THJeQQN .g+htX_afZX[RORRSVNPOT6JKNWLRNNUIQNRJNUOMOORQNEQQMYPIPNMMPMRNLOSOOIQQNOPROVPTSRMKQQRKRKMROYP`U 6?%SeUhP`U.g%Q_VGZ9QH/eRLIvO 5>%#M`]XKOLSOX9Q9QTMFNpK/S.SLO_LjR@LVMEPXNy]LM]P@OYP@MgNdUULfV 1A$nAUYZ;TLVBOSI?WMXEMK[GQHJJU8RGMxFxEiQhPMO]OeU 5C&SiW]Z[R5Y@O@K9PQLfMOM[SNJ[PVU 4#$FcYdM]WiRfa>U:I1PNO8SAONMmQHO_O@PRMBUFGzQ 9A%^kQhTh^+R+QIIEOPJlR >J,lVPMSSROTWPWMKQZJRSYROTSRFWLRDRNNPLSM]DXMSQRVN[OSGU :4&o^TJb1SJH^FgP >;,+IQ@NGNLMCKXPlVgYSTOR 66%AQY=Q&I_IgMfVXX -S*|SSVPTTQSIUXPRJ[OJdGRLOSPUQINLGRNYQ =o,bSO]TfOTSFUQULROOOQSPNOROLSSQPRHOONJQPMLPROXKQTOSWX 8k)#OW?ZCRMK[HnP 5]$UlTHUYS&WDK`P:MKIePjV 2M$_cR7UaTEV/SAMNLfMwO 3Z%m/EXMhPcTRWCY 9A)/WUI]NRHMRIVMYQ -f+3SWKQ[UNSTUUQPSTQRSOR>DOOSOIN_OTR 9(+=JP>LUN`QYWQT 2Z$SWX*Q*PjMjMhS .K+8RZMUPHNSKJTKYUST 9M*QMXOQRKKXLRUJJWOP[HRMOXTOTKWUQT 4=%-JUCRVNCQDMsM[W 5k$e{RWSIU8Q7PMM`O :_&y?QLMXOdSOU 0d%5;QuGC[ 9c(vXUITEK_P 7%$p9OMMXO`RWX 3j$rDP@GaRa[ 3s%AAObLZVHS 7i&zJJVMWSMZ 9H&dMOaIYR>Z 3u$}eT6SLL^Q .0+4DISPZTUUOS 8H(FZSORHQQNKRJJ_TST 52%Y9PrMHV =Y)EEK_QTRMV 9C&POTGQRTAMYOeQ 5&$7NW8KYNeT ;E),IPHLaSSU 1d$fBQHM`N[X 84(KHMPLYTSW ;p)[OPULXSHU 9u&^KPPM_QKV 9{(wDMUO[UPS 4H$gCPPOkQUSCR :D&nGLYPSW 7(%!AL^OUX .(+#NSLOQSPPVMUT 1j$z6PeOXT 5k&UQULMLTTMXR /3+sNMROVUNS .r+}KORNTQSV >9,PTRLQRNYLTQKTMU 4g&eIRQLVQTU 9`&RQSASbM 5_%7BTNO_MVT 9K%.DR`LPU :`,vIQ[LOV =Z),YRNSKQOPTO .O+DOQQKSOSQOY 4E&iHOZOQU 7c&JXQMSFOYQ .C+BQRMNOMVTRT 5P%lLMZSMS 3j&mGNZQRT =c)YPRKOOOUQVT .W+WNPQNSPRV 9O*SPQSLTPQUMS /I+~GMVQVU 5~%2JMYPPV 97*ROQROZNOSKT 4Q$}JQ_N`Q=T >=*6STNQMNVQ =U)9UTKPPNTR 3$($LPQMVV R+5sNMPKPOHKMPMIRMHIEIOORNPOJJFNOPQLPP P/67Q@VNUIZLWRZVWYfUTP`TWHTO]RdJZRWQUPTLTPkVVNXS OZ6QVERKSJdM_UWOTS Q*4XJOHUKTPSQUPSORMVOQG]IVKQITGQMRPSUUF^?R@ZLKNSQRHUHQ QE5*HONPQNONTLRHJEHG Q*4XRHKLQINPPGPOOPKQOOTKVLNHROYLNIVNSKUNQITNcQR*Q* O$3{Z^ OB1uThRYY]PSRSXYMZNpNp:i?mT` QB2a(=(>(=(==Z ;V:uJURWNULSMR ;lC^ANMRNU8WM^QZKS?LMKSOXQSTPSSQRLZMTNOONP?YMTPTGMTNQLTOWRXNWRWOBOMTLOI[LQKMYNUNPPNSNQMSIPPLOQOKYTTPQOTRWQZMVVNTRQTONLTNPNEL[VRSJRHUOQLLMQLOTOSQQJ@MKJYPPMSOWTUWXTRLTPPNJXMLQOVQGNMNWMYQJMQMUPVRLNTHORNZNOQAXONPMRNPOHaRWTTPMNOJLWKQILSNWTSOJNXLQLNNNPPTGNQLFUTTPSLMRN`HONQOdNRPQMTOTRL[RSOSKRWQTPRKTPRVL[SQULRIQOMNRNUQWNWSKMMQRNROVOXNRNRNEKRLTPRMOMQNULTQOISNSQOLSPUVRPOILQPOTNWORNLUIMKWGPTNLNNGX=VNTELCRHMJRMPNRNVQTPSHSPUDULPNZGTGRHXGOFTNTKRLOMM3RIVMSGPMNLQLUKSLSETMRIV@QJPMVFOERBSJMMQORMSQSMV5OBR;OHO@PP ;hD4HRIPMNJSLPMR>MIROOTOVRTOWRWOSQQTYRFHQMUOPPTOTXLQSTYVYOXSTTUN>KNMRM`MROKPHRLQOKWNLMUPVS]KVTXPTR :[A^JQKOUJRDSH[STWNSSTJTXXOSMSQU :LBxQZRSNWNQNLUJLTOWGPRMTRRNNNSOVQQPOPVMPNSPXQRY :[AsLSQSTVSYOSLPQOGFSPQNYPQMSPSQUSPT ;RD5bSZPRSMSWSPSVTRTKNGPPMKOOQPTTULOMNNQMOSLUQ :mCuQSYQWUMUHSOPUMKQPTOQOPQMNQMMMQTOVPXSROTS :KBmJRKGQMXOQTVXRV ;/D#YRQTNSKOKQMRLLUN^T =+D:LTNOLRKPLMUPcRTT :7BpOQPNTLPKTPVZQTJT :kA{LRNOPOTNRNZTMW :FCOQTVTNXNPLHUPSO :NCiaT[WIPKMIQHJTQTT :PB1NRLQQOUMQNUNRZPS :@BrKWOSNPTONNRO[OQS ;7D4USYPSUMSOOJPLNMRQOYQ :AC3MSMPSJZSRSMS :KCHPSHQLUTKSQZORS :;C;PROQQLXQMSQS :^A{PROMQOSQRRQU :@B^NORQVPNT :SCUKOPOXSQS :ZAhQRNQMPQPWQRR cd2$WJYTTTXKTTSMXVSMSPUSXOSORLYMWWWTWPTSVPVSLWQTSSQVWSYWYPUT cO26SXWPTSSPOORFNNOLVLSSTPTR cO26PMGWHPPNNOPKCOUCSONNGOQINKTMLRIPGUNQTJPNOORKTPPMSMUPTLUPSMUPOMTNREOBMONSLDHKKW aE0pXQSPZOTOPPROYLTL[OUORO^JTS_TSN]LUUSQLTRUWNTWKXSRUOTSXQUT `X0nROZNUSRTOXTU _!0?USUKVPYRTW_XWSZYXOTSTW]XXPPW^QWYTMVTSQSN]VeQ ^>/-VQPVX_WSWUQRMVR[XXR_KTMLKSSWVVPUSTPWSQSPRPSQYYWRXTRV[TWTQS ^>/-JQCN ]W.kTPUSVQURRTXRUWPXTRTUXOQTUS ]E.8PUUWOSSVTRUOTQ[UPVUZPTUUMT ^o-]QTJROSHS@YJWGSCQLUNXMSPOITNQMJLTIQQTNRKTISNVRUOSNR `H,+LQLROXNTATL[T_NULQHUNODQ>LBrRSVSOVLPIQNN@UATMSTSVQVSNTQZZePRNPMSQSTSJSQ] `R,*GR fy+y?jQXKSSWWTXN[QWRWTYJYPXRVVXSRS]YUWPUNRJQGNNRIQLRKTKOOVGPKSKXPUGW9RNUKVGU?NKNGQKUM[ZYSVIUFTE^;W8Q4T1]MTGPQLATDL?NMPKKNP2NFT:O9NASOLHJKDMOQLKRJOGKLQHKCO8PFONQLJRMWKOMTKMINPMKNJLOPNLRKMHRHMOMGNRNKMSOPN j#-URPMNUPZOUGOKSJLAZNYJTSeUTOSJVORKXJQLXDPNZMTMMKSLJOHSITKQHTMV1QMKRJLLRNPOJPCGHRLOONCRHLPNSLLNPJIIOIH@JLRNKNONENLR8I7R5UKTDZSS[RSZPTDX?jUSOVAUEXEOFM h^.-RO[J[MXMVP[HSKSPUOWV[SWQTRTMLLQNcPWNSMUQUPUFXSRUVT h^.-LTJROOPSBUGVJWKRPTGSPN^MPOTMGQPNVOQMWOYIRMIKQOOSFPHWLX?XMTMXMUJQJTLMMRLXPVUWVS]SVPTSTXORPWXUZQTOQOYLPO[NdYWQSOWTWQOSRSNTRSNSOQOOMQ?XLPSUMRPVLSPMNROSUSLTE]KZRSTQd[V^X_QX[URVXUSUQSNQJNIQNMKPHTTRWOUQSUVS^YVYGSIVMUJPLTWPTTVQXNURVVYTEXYNRTPXMONQOSVUNQSSMUTXOQLSPNPQMWMRSSLWQUKWMZNRPQPLNSOPRUTRSUHWKPUTVPRSOWRUMPMQPSTSKROVLSRSPTJRMOOTNRRRTQQTMVOQOTMQOVPOMSMPPUMSRRNSOVMPOSKSMPNTKOJUOPOOOTQRMPOR fG1~NQOR fB2!NOLLQKORPRQSORUWRVPS f82(PR f72)JSPONWNPMTLMRUORJOOTPQMTKRKQQRLRMUOPPOQULURSTQPUUUNTLRNPPPQPSQPPOPMIRLSMSPROOQOPPQMNRTMSLQQNJPNOQNOQQVPRNOPTKR e_2VSXMSNVM]IVPSMQOTMRAJPKQH_HOQRNeNURQPURRNVT h*0!PRKONONNVRYV h30CLPONXSQS g]1COQQMTRPT =/6gK8IILQQO]GJHMDQBUKSKSOPLJOETGPKSMQC@ENIS@PMKMPPOQHSMPLLLNHNPOOKRXETCTJVLUOWH_M :;7$TPUTTQYYTX^WTUQVWTRVQUUSWPVSUPUPVMXUZNcZRSCgURUPYZ 9O6b_[XSTQRTURRV]TXQRQRNTPUSVV[U 9O6bMNSNTOUSRNONRKUNXQULRRTMPNTPTLRQVFPROPPNPSOORMORTMRKPEMLWLMIQORRRKONPQIF 9n5*NTW]NSQTMTPQNNQTNW 9n5*[]PTSQRPQKNL^HVJYOROOMTHNRTMSL^G[SNRQSSSVFcQ^IYMTKZMUPVSSWNU U`9_MNRISRQURW Uu9cQVKMUQSP N{6SNXSZPRSR]NXRVZNWMRNUO]URTUVSPmNSOURTMTOPQONMKVHOMJNOMSRTPVIROPMRNPP[SQSTPUVSOVRSMRMMLUOU Nv8%SPVVVNRLVRYMSTOTRVWR]EXLVOTMTKRIQ@XJXEYLZHPLUFQ@THQHTIWGSIQM Na8-MLQMDD 8X56NKUOPKTNMNQITNTSSO 8X56MKPLNPNPTUQSKONOTMPLOOHKIOPOQNPOKMLNSVURRTMUMMINNJUJQOLNTOQP 8I4XPSMRLPMMKPLSCLNT 8I4XW^]_VR Jk4bJRMUNPPHNRQSLOPWLQPUJONMNQNUMS KB5rUQRKPNNPPPMBPJVIUBUOQOSPOEPNOOSLPM KB5rNPQNPQNUBNGR]Q@SOPKQPRWQ@T/_ J-5AU]PULWWUYRSVXTQ]OUPWRZ J74hNUQZSSTQQUSSNSQUVTQVPQPPLPMRQUUSRRL]MPPR Oa,aMPPUMQITQXJSRSPRRTFPLNMTJQORKP P5,lLRKTFPGMHJJN P7-%TJVQIMRONOPLRO Ow-MCHGNIRPNBGOOXQHJOOPIKMLPJ[OQMLNISQ P--WPO P--WDJAMTPZT O7-*MLRLSURW O>-!ORLNSNVV Og-GIPROTQVRRROR Oo-IGRJOcR OF-0KNNMZX Od-L]SJQMO 8n1rVRXPSS[PWT]RPR^Z]Rg]TQOOSRXUMRSSTOVUQRSQSRYRUSXRSSPSRRNRRSbRYVXSQTORIRHTPONS@O1TTLZKNL@OIKOJNMEQ?LLLQRFQNMOTNOIQLMYOQONP?PD[GRNUHTQNJSPP]NQJWLbKiLVR 8`26ISLNTRSPNMSNWRTX 9S1~WQRSLQOPQP 9h2.PRMMVRQS S;/4UPRM_ReKEXPSST SV/6RRJRKUJRPTNOIONMQNSRTOTQ Oj,5UL^PXNRMZLVQ O>+dNQONLPPRSSAUEWIQLUMOSUWUOTWXh_ P4,!KIGNNSLNRMKRGMSUJTHKUNOOKRDMONLPQSMR Mx*m^S[P Mx*mOLSQPLHMQ=[SVLTPTSRKLQLWKRMOROWLcP[H_NNTRXMVQYUSXQSRMUMRMPNYKQSSIVRVMUVRRT Nl*ZQTLROTUTKSPYMRMHJQKGWPUMTQRUSRTMOPXNYRPV NE*_TWQTNSDONMQNZOURTP NS*mYSQSKRIOQMUQSR OD*kIOQNRPYTPT NG*pNOXKMY UT4VXG UJ48EaQ`TR^NXS UX43LSNUMOOR UX43VXRTQSJVLSNUNQSRZOUS >F3[OQOKROTSQW ;&2]SUPUSTNTRVOTNQVVQW ;&2]VMVRXPWSURVSVQUXZPRSPRKQQSdUXWOULULMKPGQLSMSKRNNISPUJYMOQMOO QA9ITRRTUSRSPSRRSRbLRYTT]TbRSPSKSQSUTTTWcVTXUSVYURXNSTSRR6KSQTHPFFNKW>P@MGZISMPOwK Nv8?MQITLL Rr67OOMPPMKNGELQLUHOKTLQIKIH RX7@PIT:VIQKVNSLUPaAROOOLNMPSHONTJPO RL7ZOQPLWLQJRNTMVO Rp8oF9GHNKPLSJKASH 907iSQR[OSMQQTTRNVSQVNXUTPTSQSTWWQTOQNUNQMWFRISSSPPOXJiH^I]ETDTRQJIGTRUP 907iYLUFPLPKO[OQRMKXDHQPUOQNOKRLOKROWNSLTQOQOLZGPDXMTR`LROQN 6f7!RUVUQUTTOULRMQNNYKLLOKORPPSOTPST 6x72MPQOWORRQSNS 947`ORQLTOURMTPS 6c7,MQPNUPRRQT 7/75NRPPUMSQQSOS 6s7*MQPOROVTPR QV2-{Q|Q{QUMSRPTvQvQvQ QY/|KWT]OXMVWfQvQvQvQv QY/|SSTR[OmUWUWQSS]R]UYO[KVQUM[OJTZPSNYTYOVULNNUVSSSUOOOYV]ORRZP]N S[0)PO Si0LD. Si0LNVJkMVHKGGOHHGNHOQOWVXRXVY__QWWYS]^e_kWWWULRPSQXU[UUXSTVZWQS 7P4$RPPPSKOOMQNOJTQNMPJKKP 7P4$QSNSLRINOQUSAKGPKM 703mMQQTGXPT N/6jTPTToPQ9 N/6jMOSKTOTIQJ Mz62TQRSLZMPPMTPRLSQ TX3!IZISLTNVIQOZQWHiRd TX3!ZdVj[bRJUSRUSTXRVUYTZ^^YTYSQVURTTRROSU T-3pWPURVMWWXCWUVUXPUNUTXPXSVQ_XWX_]UWUTVW Tx3RRRRPTRQRIQPOSQOPROPPTRRT QH*0bMTRRP`UZW[PYR QH*0VGMPLTJOLKUNMQPORK^OPPXOgPRNhSXSeRSO R**6ULVPKJPEZGVPNN Q$)}XQXTFUIRJVUMKOSNNOaO Q+)xJTNNJOYQUNVSQT S,=jSRRc S/=|OPP[GQIMNKOPQJYFUOZVSP SX4vPdOSDQK]VTYSVTTV_^WbVX T-3pO^L]PXHTFbN[QZMSMNMVOSRXMZQW Va57=Q2G2GIJOPKGNPMLMIVI U@6-TNbMTM]KZOeRj5w- Sp5kSTSPWRRUPXVXdRjanUXIdIYWaP >xCGYRRRORQSVRQNXQSSNSTRPR@VRTFOTTKRPSNPOOSL[MPMVL >ZCKTRVOSRXPRPTSD[JROTNRMQLN`KPPMROPXPLNPNVS u!:bQP !!:aSPOS u!:bQQ t]:rWWRZCTDNPLTOQOSOWNYOSR u!:YH[QSYLQVFROOOQMUOQMSOMOQSMURTNYOUNZO ta;6NSPPNSMQYNTQ !!:gTORRMUQN PX&`n]cTbYM[WROVXXK]ZZ RK&aOM[LMM4I8TGUK`AY>MCT?PAFFRQTHQ R3)Ur@q?^EJK8F]JPNGLSLGMVMLOSIYPQO;:eBDIDNNNPMVKJP]O R3)UJSLODTQLNVHPSSKSOO8X=QHUUMKMNTKQTJBOPOMRNPOJVDJISKLKXHUQONaOPNWMgIeBaPRNQGDNPMGR MV,lLMQLKPMSPTMRPPTOPNSNVNRMUOXLOORPUPURVN Ma-=QOULPPJQIMPNUMPNLPONROTQVORNJJQPUN Ma-=PQ M_-=RQ M_-=CYNTHTCMOOLQQOJSGNNONRDXMWRWST LF-VXTTPZRVOWQ KZ-DRSXRPUTP]TTTWPVT`QRN^TTS KZ-DTPTOV=TNPPOST?VTTWTSLHILQPTQOFDMLKRLMOTOWRMOFQRNKPPNLROOBNIRNNLOXOLNXQNPKQQMoKVRWVVOXQSRSOSRYQNNPIMKPM^QSWfS]NLPRMgKXLQGRNVO_O MI,#NPMRMO Mc,JPPRGVGWLQPFONOIRNONRMLMP ?|5nKXPTTbXZQTMWQXMXMS ?|5nVIRPYV]S^[QUSOTTSUPTSKRQU^ N--PR_JaIMSOMPRMNQSNOPPPSOOPVLXNTRRKSQRU XH;hLQMOOMRNTPURUVPU >O3kQRMQPOSPNPPMRQUSSV >@3LPROOQKUSPV >E3GNQPMSPWVMQ V&9uOQPOQMRPSSQV NO7sA?EGPPWTRPHMPMLLURQPLPMFVXUPQPMPRNNRNOJCSSTQUNTMRKPJRPSUXSQOUPMQLOMLQPTPSRQH H=4,SObQRN[OTNdWYOQNNPIREKHRPT;Q H=4,PKTNSUTRUPRO`PCQMSMOQN U7-kWRSP]RTOTPYWQRVRRS U7-kUMRLLCJMKMIOHL VA-cAKRKJPMNKPOTONNQDUOPRN;I9P>JGQNT Mc,JcQSQNOTOXTWQWT MD+sSUWSNX MZ+1N_JRRTWRPUKSSTKSNRMOMSVXOVRRKSUTPT MZ+1NOROUM`QTTPSTQSNTSQSRIRO^RYVURGKKOOKLPQOWPQOLLPO N2*nVURRMTWPRSTPYTVORSLURS]RYMWQ[KZRYVWQSWYS O>+dUIOMNPNJTLMLRMHJVKNF O&*wQSMPNSMORMUNVTPSSR O1+%QO O1+%LPNMYT L;5_MMLNLITGNOQOSMQISMJITOPLSKNONRSNOPRPSEGJSJPO L;5_NSOUCREVHVCUGWIMCN K@5sQP K@5rSQ Ql-zWMQKVNQMKO Ql-zMOBNKTKOIVJPSXXRTUHMNQUVQTKLMPQTVTPRLOOMIMPOROLSPZ_`STMSQNLPPRRSRSSQLTLR`USSURTTVSRSQZGJHTSSRUUQSTJSMNNOPRW`QUSUNOKLOQOXPPPMKJNRPVKJSKEGWKVQUNgYQOUQRNKPHMOSJPGSOMPTOQHGTOURQNIQIKOMMN Q+-nOQPTNREQIWMPHR Q?/,WPRRORTRRSYObTVPRV[MPVOR5RONLP@OPKSRSNSS Q5.CST_TTZVRRTORNPNONKIPPOJLMPNQXMTS Qs.:UWOQRRORJNTOMSMOROVPUPRR R4/#NQQMUMXONYNQOS Qm.ROROOSONMTPTRPX PX.NRTTSPSLPPNORRNSQRNRS PN.8QRMPLKUPRRPSSUTQ Q`.-OUOQQOPRNQQNVRTOQR Q|.ZURQRMRLPVO P_.ZSSOPOSMMSOUT QQ-}OQNOSOSQRU Qb.lOQOOUNRRPU QV.[PRLLSPTSRT R%/.QRPPPNTMPTSTOR PZ.JNQRNSOQV Q..{QRNPRMTTPR Q~.pVNTRIS EC#K|T{T&R%R&RPSuPuQtPuP_VnSmS4X$R#S$RKSXStOmRmQcWjKuPSZ+buItH~VmIwQnUnT2V2UPV:S9SbSFU1S4OCVib$]EedMmURTCNFSVTiVcPSXLT*N:UBOLS`TYW^PgUXd=O9WEO]T`OTYZJYQa_*VANPKJ[zUKY.U?N?JFTAL`X7V8M`U=SUSiNiMdQ|[Lb-IEF(XwMTWHV]PlXlWFXSTSM]PVe?SPILYDQEMEF5J8OQSkRSW>V.PYSPU=VkQjQQS>VTSXMpNxUmQQSBVARSTFQQT?UGXAU+V+VGPSTIR5IUZ=X2jFUDMUWBWNNOUIPCVLO`E@OYTIXJOWW)T[VEV@QTUWPZYEWAOfTRYGVJZAN]VLU;RbTNYUWGTVSCh@O`USXMSDPWTLRGOUJIVAMRN^KDUDNUE=Y5RZLDQPMHOIKOK]MBSRLBMQL[JEV;@OJlMMO:UNOZJ]NXQXVOLIPHHVYGTPOD]D9eJ[O3XDNSIKP}@,`FRUGfL6OOIlJxUFNUOAREO4W^DqTZJ;U8OXKZOfTZPXMHRTIbQAPb@)Q-JFKYOmRkWcREMRLGNaQIO0OSLhL/SWMGFKRZZGURU@SAMa@BUWNKO`OTKKNEQXJAMVMII=RfH9I9IRJ5M5L%M&UFOFSFPTV3N8KnL1OPL?UFL]NrQcMuSSLGN?U?OBT8LZN9R1IiImOlN^MlPlPr>6Q5QNKkKkKbP_TRKqRfBiQmWmV6K5JqOrNqOdUS[]D|YmQ4GdPuUvVuUYD8K|Q|Q0P0Q0PQMaRjOjNtTeL~XEJgNyQyQxPyQ @=&M`TTU.XEN]PMO;NSL[QFM[NgS]V FC&9RVAUIO3RZIfQbNXT B%#i7L7LeOpURY H!%9^X2QRLcO H+$:;TGNiMYU @a&UJK_QKW Gs%,HDWRT^ ?k%oFVDNjO Af)PNTIN^NPT @,&6IOXNRV Gk$bKIXPPZ ;*$n@P[PXS Gr#n>LWQ_V >>4BOQSMSQPTPR 743&+QQ]IQ`]RUVSPX6QHaSVPSQVOT 793NWTROPOXU 703mUMPLRMdC 6}3zGMFQLP@F I&4~VPSNUOVGRPTPTRVQQO_Q]`PUTRQUSTMXTRTMSQ I&4~ROMLONNQQIORNPOMOQKONKQMOROLOQOTPN Hz44STPULSUUQVGSHTJ] IN49=RFMORPNDQ J74hQNLMOGNPNRVJIKQLLGNOMRRUKSOSFNNRLVLKJUMMSM Ie5-TQSRVORSRPUTT_OWUQTUUPVHRQST Hz443PIU:T H`4WPPRNNSQOMPRMNQROYOMONSOORNVQSOJQJUNPRNLRMNSMMRLN >a5,TVQROROTJUORMVSVPSRRWQPTJVNPKSPSRYLV_a >a5,TUUQZW`_QXOUPZVHSPWSZZWTSWPX ?L6WMOGAOFJQQOMMMIUFPNQOUOXQTMONSM ;(2~KM@SGOJRNTMNKNOOSNTPoUUOUQROHIRORKJNJPQN[N`UYR :o2oQSKOMOQPVQVT 7Y4-XQTLSPQHYQWKRSVSRN[JRMSPRNTPUTUQUOSR[MSOYQ 7Y4-QOPPOMKP 7G3QSRVMUQUSUPYS]PYNPP[S]OYUSPPQVR[XJPQSTQUUTPSRNNWSRTTS fG1~STOSKPPOSP Q+,CNNNPLOONOQ PQ,iXPTOXPd:QOWLWQWM P5,lUPUQWN_R OX,YUQUX Px,9HRLM>QNVHTLPMSDSPU=RHLNQ HU(=eNGWYSNVZPPVWO]TMTUWHWJQPVGU?SAX9TNTCT1NMLLRGM2SPLUSZP^JESZJFSKL5RMO|MSNCQ_L;N=UFOUOYRLL[SWPFOXPKOXQQMfWQNGNZPEOUOZQgYQWLR[ZXIXSVF`XSJ]O`ZNIaUYL_QPLWP`V ^./5PSIVFSJT4LJSNVTTPUXSLVTUNWWURVWQRV]TSTAYPSSVOVTTKTHZRVNSITHcEXGb;VOPPMLPLTLYJXPX_VP^TUYRQVY`OTSTJTOPPOPQISOSMRLOCQPPPRPWKQLS ^./5aI `X0nRSN^TZNWNPHRORMOOOKSCMMRNLISNOIMOLGMLSIPNSFNPNLQHLNR7AMRJLX?ZITQ b]0gRVHXU[NPMMFSB[KTOVSWMXJYPSTTIaNYHOMRNOR[PZOSOPPXRZOROUOQNNNT `l2+QTOQSWNQPOOTPNRLOOPZNRNNPTNPPPTHMOPOQSUTMVLUETLVQTTYLWQSLTOTNPRROSDUPQRPPNLTPTTOSRC[DcHVHZ@[PTRTOVGUHQK^NQPONPJUMYPVT]OWU`NMOSWVO_I`OZRSOTSPRSQeKPLSPUK[PSSSVRTSIPETMUN[FWMPLNGEMFOGSSRWRQOJNOQMG9MJKJLGMFOFL@HFNJTQMNSONPLJOIM9K;TJPNOTPOQMUQMPQNPOOLVAOHOOPNSONQ[KFRRMSPMPRNVOEQSRQSLWTRRULY=YKQMOHJ@ALKSNVTdLWHQONTLQHUIOEJLJYKFVOL aZ4KPQOKTJSPOKTASNSPRTORRTNVRSRWNSQVOURTOW as5OPSMLRMSPTWPS aV4`NQQMTNRUPT g/6*GMEQORNPLRNPNTNVQ[OYMQNTQVSTIVRVNTMYOPGRKUEMPOHQKSOWMROSCPEU@BQMOOSN g/6*NRXYNRNOPSIRWTQVVTRSOQTRPRTSVZQSLTWX]YXWOSJSJPKLRUMTL[P]SZKUJVOQPNQWHZSQRSPTOSVRQSQULRQRSQPWOSOPSUMUOV7]PPOCOSOPQMOSNPNSLRPPPMLRKKOVMSNSKOHVPGONORLQISOPROMSNOKRN>NNSKPLMKFMSNMNPOSIRPKKPFRLUONQSLTMTMVN bL5pXQ`RXWSVVVQURSXTTUXT^YbfXVPKSPSRVVUWWSWVTXTT]USTPSHUXOZMTQTUTVJVPTSSPTSTTT`TSaRSWUQTMUQTWLZRUSZ^QSNUPUSVOWRcO`PSNQLLLUHLRYOQBA6>IFFHKIMNMJPKJDMHHFMJGKJ9MJGJINOGMNHENOJO=;LHRLRPZQYWXR lB9$Q#NNTIQ+P* lB9$=>SLNUFSOOPOPSLTPQPOVFJJZPJPLMVOIGNISOMPTOLQPLBHQPOREMELAOHLPOQNUQDQONMQLKQLTMNRPVNRRSNVQTNTJQNJSNOLIJKPOOWOZSXKTPYSSRRNTPQOOQSMMSBRDQKLPHDNMROPROTNRK]NXLVOZR^X[QTSPTUXNXS^V]RLROSRRYTPRXXSVQXJTLVNTJ_NSPPM`JcWTSfZXQSRXRTTUQ hi6kH]CTGPLN9RJPGRIOLSNUMZRXUWVUTWYRSPTLWLTSUQXM^QPOWOVSRTPUNQMNNRD_ITMULPPRQRVUTSX[UTSWOSPWXWSUTPQXNPQRLQJTPWHOONSGKMIITJQINOLQIWUaOYR[O]TZNPJRLSNONMPOVAQHOKPLOPJSOPPMQJPLWMRJTMQFUGUMTTNBTOPLZCRPSTUQVIVOWSUUcRYTUObSZNSMTPRNUPULTRSTJ[ dr8BWU`STTUX^RUPWS_RTNSKTOSRVVXP]VZRSVTSQVUS[R]PXTRUPYSUSSQRKNJPCLFS8O?NBKFNFPKTLQIOGL@OPOSMFMCQQOSORSSRTJTQRJUMbUTOROWS iG6nTQRMUOQNROXNTQQZIUPTXUSUUTHMHPOTS]V[UTNPPPMONKMNQFNMQORLNKUCVKTPNXSTQXOULTQRSS ip7^VTYQTTSVSQSTPWAINOJQQSPQGOQOOQMUNQJKLXQKWJbQTSXNVR h>8w9WPOMQPSKRGNHQMRONSKRRYMVQcX[NXUTPSNWNRONQSOTRQUMTRRPR g=8qSRVPSSRPUPUXPSKPPRSSIQPMMUCTHSLORHWMYSVVTRWNHLPMTPUQTU hl9-OKTQRNPPNRPO hl9-E_CUNOSNONRLYJ h`9&PSOTMPPP h`9&ZL dW7ESURXTVZSOSOVRTDMOMRNNKLOMQMPRNTOQNSOTQSUROPOUPTT kl8pLTDQUHVIUOZPUURSMXLU ga9+USSTTQSRVVQTJUKOMLJMLQKOONVO^QTORS i47cURUWQUKSLRNPJNNMQLRPSRXOWR f`8nVVJUNUPRPQRNONMOLPNLRPZSUNWS fx8wNUSSJQIOQPVQPKXLWTPV e&7aPTOSPPNOPRMRPKSJUQXTSTOT jz8;P^PRMQKKQPTQRNNNTQTLRQUV f?8XMQMSKQIPQOSNiPSTLS hF8#QVOOPROYURRTLRNVNQPNTKSESNTPST ba6bZ[NYOPOLMOOLMLTRSNTS c%7HOQMMLISLTPSRW`QSOR j38kMQRKYFSPSSORRUOUKX j)7![TRTORKQLLOQRRSTTRQRNRPNNRPOLPSNZP hj7FVQQSSQQSKRNPHSPNRMVQWR h:82OTNPORQOSLPMQOXNRXNURS k+70[SVVUSMSLQPOOKOSMNPO i38dQSMRNTIPLSQOTLVRYNUS jv8KPTMVOROPQISQOQQLZV iO7EORGRNORMUOVSVTQR k,7DaR`TDSBLPP hF7:RVSNSQSSPSNROPOTPPSPPMLWONSLWP iU6UNQOLTNVNSTOVNT hb8nRRZQRQRTCSOPSOPPRPSP i|7FRSQSQRNSJPNN^N fq7rMUOJSJTOR^ iC7)TTOTRSUQQTORNNNRQNNNQNTRSO bK6ODKOMSPSQ[YRT e)63OROPTONPONQPVNTUQTOT j-7>NQPPNKVPTQRROX cv6pPRGNQLRPZWRS cZ6TRTPTOSOPONQOVNRR hU8pNRLVKQVLOQUQTOUR hA9JOQQNUPWLRUHV i!7HXQISGRPO^P d96gRTPUNOQOMRQOSOVQ eF7;LSRKVRPT c@7eRTOOQNNOQMVUPU d>7&RPTTOQMONROPSMVU bt7.PROPTKNLSQTVOW h.86PQMMSMTSQW cj6kPRONPKUTQV i36,ORQPSMOORMSRRUOV ck6bQSINOOZSRR h]8rNUOQPOPQRNSRTNRRQS d67*TSOTOQPROMRPTP cx6nPQIMROVSTU hG7wOTPQNMSPTQRS iQ7nPSOPORPPROVOSQOT ks8sKPPPTOSPSV gl8HPTPLRIRTQX c;7[PRNQQLUTQR c47SLOPOQOTQTW ir8jPSOQONQOUQRT i#7UPPNKRNSRRZ jU8@OSSKTIRRPVNTQT hH8rQRLQTNTQPS i=7-NQRMTQPU g56)LR g56)QTNROOQP jR8?PSPPPKSRRU ch87PQMMSQTRQT j+73PRHRSPYP d(7*KQSOTRRR f_8UMQROTQSRRRNQ gU8zPQRKSROTQS iH8mWROSMPQO h+9DMPTOTQOT g.8rPQQNTPOU hx68NQPKUW d-6gTROTOPRN j*8qPRULURKSPR j~79OQQOSQRRPR Y[/+QLONRMOHBQIIGMNLGMFRLMDONLBPMTDQMRGVMXGSKQ Yc1HRFSOSIWOSQRNTP`OTGNOIQRLPBMQMNHNKLKFHG Yc1HMSBMNNOTAONOISLNEPLONRPPIONLM@MMHOCULVOPFWGMFPLMBJMKHMHPKKLEMMROMOPLGGOKGTGKQPUQQPLPRRNSQVPRKS Uz.hTXSSRVUSSXUQVUZRLTPSTURTLSMVPVNPPUSUNVXXTQPSTSTTPWWQ`[VRTVXXNYQYWQQ]XTSVSS U{.4MONSPVIQUVPUSSRZTRLZYUPVVTPT Vr.MS]TVVTbSYY]V_TZQqJTQMSVRROOH XP1$LUOPHTOPZNQNTRWOSROR Uz.hNPKUMKIREONRMPIV Vl0CGOPR VC0TXHVHUOWQXS Td/rjUuclelesTUP T[/YWcPRRTUPRSNS UI.iF[ISOSPXSYNXQ]MW:]9] J]*}HRQOJLJWGOLMQOXONOXPTKUP J]*}RSNQPRUXS_NYLUTSESPOPSFROSITJPRSPS?UFQXMES[LGSLPPP[LGPRPUOYRNNVNcNMPNSIQJSYLUKXOFPOOKQSPKQQNYPMPQOWPQOKRRLOQPOORRO[PVQTSTOZRPOXNSNKRKOXMTL[PQPSQSTOTTOQMUPQPXSLT S{/fSMPG Sv/mQLVO Sv/mJNNSOWQXUQRRLTPVUQXN Sj0KUEQLWBQJ Sj0KPR S[0)WJPP Sa/}UKY8 S|/WKUNUKP NA,YQWJPPSSVOQOOIROMMQQULWQTPQNNQONQMNPMKUQSKVLOISNP O&,sUQKMQNOPTMLPWL O&,sSPNOMRLPNSFUPQROLSPUWWOTOPPTT[WUcZZc]Z^WfRQTLTQSjZcY[ZRSNWLNLJJQLOPOLRKWNYSSURWURYPSNPJTPYLTLWJQPOQNTOSMQOROVPQMOPOJKDOPKQJMQMMMIRSNNPLQKHCQMNMPFGKNNMJONQQNHIMQQLMKOH?JFOMRFZGT ON.RJYNXUYMUQTEOJKLQBIGOMMSLUNTTVNUQZU`PWOWQYNTRPR N0-wTYNVRVNcGOOWPRLPLLQKTJNPRILJQMQPVRVP]JXVPRSR 9p2vXRUTXSTVKRJOOSNPOUNNIPKLLPQNSOXP^R lG-nUPQ`QSXWU[QXOXLSOVOXJRNURgLXM[W]MRMTOWHWOPRJVKOPNQMVSTPSLNMQOTPWMUNPRLSPMOOQI[DPGRVOPPMQOOPTQJOQORNWXVPTGSH_MRLPKHPKUOSMJPKOGRKTGSKTNPJSLOORNZIMGSMPNQQLSNXQdEZIUOXPTS^PjLRRQSSRXRUOUNOLRO_DQHTMZORRHXSRQUVSSQTMbLXLVI[KSJWIVCPLLPTOSLOKROXMSIVRSXUOTRSORMPPISQOTLWT l{-5WQYTUQ_IM[QUUXTQTOUQJUNQHULRHQLRG[MY4EHRIUKMMQNSQTUTURYWNRJPLWLSOPPNSKPNMLQK^JROOLSPWTXQTQSOQJVJSGRMMHRLWOecd] j1/TTRVOSRQSNVXQPTTUJZKgKPRUIVSLOJSQQONQOTQTSTPRIOPOTPQNONQJUOVINPRMNLNOOSRVTQQTOQMPKUSMNNQNTTTRONKLQOVRQN[MTMUOVSSUTR jr/GWQRYRRJUMXLMKPJTK[MSNQRNMQPNRLOPQOJS^JTKTOVTYPRNPOXOYS iQ1*IURSOSQSNRSJUNPOURTLSSOT kh.ZOPROPPQOVMPUSRPTNS ij0gORMO]LQRLUQR iw/pORPPRPQMTPRUOS j~/FNSPQOOUNTOOTRS j$0=NQPNSPTRPT j,09OQQPUIOZ ii/EPROPSLSORTOU iY/eURRSMRPM hT1ZMQROURPR h]1VPTOQPOSQSNQS T[/Y)gHOFJ Sj0OhTZKVJ`NUKXM;=zGUN Sj0OQM St0!SLQD XL-oQ+Q+lLkKk^j]TVc_jNkSZN^YWYWOOf[QUbkQTTPVXUTQRK]FeJWKURSOVO Wa-e]JgMaY^_]Q Wa-ePKTJQKOPLQPPKQKKKQQJHCGNOORNSQZPXTXPLPKKYHgPaRHMYDOKSNOMNOIPJTIONOIPEUMQGWFSQSPPPS `H,+POLOMMNPSNPOGW>OLKQNCMJFEMESLT;QPMJQSLMQPONQKSPVMRNTPPFC0-5BONVQUK4XLUJRIUOTNOJQHTOLYLPOISJNKPQTNRLIMTDRLPSIHCFTCMGPGUKRPT)XKPMSMQLSNTNPGQET*WCPLYVRUPSSKRPTZRXTSSNR?QKVVXJULQJUXURSdUUTNZHTFQJNLVKSPOFOFJGPMUMQHNIROQJTOTJSJPCJORSWOSIGAHAQJMEULRMMJOFZBUMVGVMQV^ORKSOQDFMQNTOVLTOTOXVUJXOVRTYTRWUUUP_SbePRJPQT`V [j-[POXI[P]RjXOMTIYMVP^V]TWRTNjQ}TWWZSWU SV6)UXPRWTPVRVY]TcPSNVQTKUOULVMZPi Sp5k7l U87FPNGCQ,P+YI]A U87FKVLQPSPPQVLWLQMTO]LXJdOTOPOS ST77xgwfRVOUrj (%6YTSPQJNRPSSSOOPTRPS Pl-[POVKJOQOEIMRQTOSPSOQ PW-dTQSMVOVRSOTP PS-OKSQU VC0TdSUZbQ Va0BTZMPLUXRYb Vf0JPQOMSMTUOU [j-[SPUTISPTEXQRVSVPSU^TQLUQRMVXVRRSTQWU[RFVMPPUMPMULSINJR [j.(HWPOGNISPUMPQRPTRVjOWUUQROYORSVSRSVPUTSNUP]R]O [o./MQQLVSPT du3gQKTLGFVNQOHKONOROPONPKAALIKMPORMHNAGTMQN]RXIOMNQONLOVMGKHVFMLJSHNOPSOQPMHG c92PRRTNUURSNXSUTRWOVRS]L]SWL]RRUR]IRNUPTOZVSTTNVOSNTOPPSP^S[^WVRTPYRZVWXTQTVUNYRWPXOTMS c92PTHXOOPUJYMRO Pb*U^LZObQTSTPdSXPYOUU^S_XWS Pb*UQBWMSKWLbN^YTUXTWPZLOE R:*SPILKMQUHJMNP S|/WUNOPQOTOVQPOWLOLNPSOPPIQ Sm/_[>RMXKQO RG>cXMRMTNSKONJMKK?XI[KUX_XWWRXGXP Ie5-PWMTOWE[LX JA6%CL?H9;INNMHLMM NV/]PYRYDWLTNUNRMVT[PTKYIT NV/]bXZR]OcUXU`STVT[UUYU`RgVXTZY[T]LYHRLMJQLTI[IZMYQUN]RdWQVUT[RXTaQTSSV QB2aQGfQQ( N`1kqW`^bI N.,QPUSQ Pf*fTQ_U[QWUNWRU Pf*fMA Q(*xTPZUTV f62)RPRRPRPP W#9jY^VfR`UYRVOVMWMNOJNQORR^TTQVOUQSNTNWR_NZFuEuK^JnJeNUKTESDWIQKMHOKLNJLJR?NKNMNGRHUEWNSJXHTGRHMIQKMHOCRMYCRIROYPWMTSVPSMZPVURPOOQOSM[KSVRQQKVISPRSPURQVJUQNOPMVIONRNSPUSTNYKSIOITQVJSQVX Vh9|NRQNSPRT S@9+SUURTUPUVUSWMVMSTVNVRYPWSUTROTITPTRSPWOVMTTSPRVVTPRR Sj9XPMNPNLRIPMPLPMMKKLPTPQMPKQPOHO SF:-Z]`NTUR`K^TURT[[TSQRPSRSUQQKNLUIYORASJPLEBJJLPONM8VFXQ eE6URUTSVRVQWTVQUTSQNOQNSOSIPPQMRPURQLROVOkKd:SKRP fY5wVPTNRONPPNUMTRTPTKSLXJVGSRQSPVSPVKSQRVWUSTOTQVORWPUOSUNRQSYOTRSTXTVRRSPTKTLRIPPTXXQSFTKOOU cc5[LZNQNOKSNTOOSMPKMQOMIOONPROU cc5[VSUW]ZW]RZO_SVQ]SUVT[hQSORMLQTKQMSNMEKMMIMJKKNMMROPLECSPMJQKL>QILH g%5IPRPNUOQTOR c45WRSNSONUP ei6NOPRKRX c>5oOQRNSRPS ]A6)RPRRPRPP I;3eSTPUVVRXOUUXSOSRVYPYRT Jy1L,QV|V}U|V|WVNb+Q+QNPQNOSQTGSBPLVFGLUM]NTMP L&3cSO_QXLtOROZSQNWNWCTDQ$ O8/%OROPQNUT s$5IWRNRNO HA3OSJUJ[RaMZRVRUUVVXQSSUZVTSU]Z HA3OQHSKX>RJPEOGKJTPRONRTJSHLIOPQSPPKHPQPRPV J)0yQl/Q/QQlQkEUHVOUTo)Q(QO] Xn;VLQOPSLUMRQTUQTNT 5I18LSIMGPAJNKMKPGLMFEPNICDFNPHQJPIUNZMTNR9FMKOKMH7@KK-PQZ4Q3Q*F*ETM8S7R 5I18QUJaN^OoOZSYTWWVOWQKJGSZTSWbacT[[]OQVSPO[SUTURVXSQVP_L_QUNVPZPSRQSXSWNOMQOORQP[LUMRIUMQETH]KdOZNZPaTROMQVPXURVNXG]PZNQOTRSUPPTNSQSSPRQLcOUMLQJNTOV 6Q3j??BEHLORZVDMRNMRQPOPOSUSJQKUBWKRCLFPILJOLL>NJMAKBHKKKQGOBKHG;HFCNISOWOONNPVKRILOMIQJNKEFFCAFUSRNHOPMKKTSSPDJONLRQPTMMTMPOOQKULSRMKMNLQMIJPMNOJRMJPMPJHLPHFPLMOQMJHPKKGQLRPQOFNPOOOMOPTNQAITVO[V_QXWW^[UVRTSQSTSQSWVSS]YXTWUSTYTSONQNVUU]RXTVSQTYUWPVSVWVSLZYSWURSSOXKVMQJCKN;AOQPOMMOMSGNJMKLOJKOOPLOTJSLLELOLHKPO[RVPQSVRNNRPOPUGONABMOGKNMQJMOPILNPLKJPMSQQOLNKF 2)0VOVMOSJSPSV 1r0UJLOLURRTTRRV 7b2PPRQNQOVOMW 2,1UNMOPTGPZTW 1I0jMPSLSW 0f0WPROMRORQRV p35POQPNTQQT R;,vWPQNVMQOUOQIVPQSSPWRSPTSWPMNPKJOQKILRKPNLQNNMPORNNMQKNLOKTIPLT Qw,=UQUS^bZXUXN`RWORTT M^-=RPRRPRPP fy+yGMGSLQCJHQ@WKTOULSKPITBRDU3MDRDJPKDPFKGQAN>TJTHQJPNOHOIMMBFONQ>KFQ=JLWKSNUNRMYUYVSNXNUISLTNQMNCQLOORNPKSIPNOJRLMOJ9PNMNQNSKNNTIQIVIRJUESPSJSQULSNPNTOROOPSDQOUKS PS-OOOCLJJ P?-dHILNQPNQ J)0rOQQ]EQIVLPMRGNDSSTPSKXPUJSIiEZLYEWNXNgHZRSNVMR:P>S H729RGTLWMTLRLTMPPYCQPMUSMf@SCY@bGY?VLeLZNZI^JWJ]CQJLLSCSKXISHaCrC]@Z=[NSRPTSTYWUSWR_NWSUPVNSV_R Ri:ORXbQUTVRVVWQ[VUQPURXRhOYMSQSTTPWUZQTJ[NTQWNUST9h SF:-3[2[T_ T~9AHXCWGTKTKOKQNWISJNKTIQILOQLTEQ T~9ATUOSSSM[RSQUSXP[STPTOUSQRhSSPXTNRWLYRTOUH]OVMRRTEXNT>WDWFZPTJXNVPROOQTNQLTG[IWOQMOSSP_WXT^SVRaSRRJSUPXRWMcUQPVLYLU/^FYMXVVSNPa S/=|bQ R{;}VhVYU]Pp by4gRHZHYCMBMMPKRMPHMJIKKHPMQMXNRCUNSNPPMRNIPLBARNOJMPPNSQVOPJSMQKUKXR]PTJWQTPPMVQUPUS by4gNTPPPEVKRLQJTOOONRRGOQSOOORMOGKEQMPPPXPPQHMGRPRRPOOQPOO;OORHROKRMIQMJKRSPSRTNXNTNRNOPNPQSWFWPTKWOPRJNVLRPIPTMTREPTMVMSQGWARLNDKFSQMNQIOTQVLNMKSPVTSOROIJSOOQJNOQRTPRNMSNOQRMNVPPPQSNNMPVIG ao2`VSPSNQONRP bs45RRQSNSQJSS bv4GQUOQPLSQRR ao2qMNVQPT b!3MOSQNUMPUPR bb3GPPPNSPRRPU Q[:{LLLPGQ@T O`>DWNTKTOWUQVSU_TaQWSYIZOQ,Q+ O`>DBDIDNGQKMMOFQCJ@P?PJRPRQQOPJ=1KCC7IGLHPB r+7-RPRRPRPP Ly+XEPNOWPYTTQKNUQLM]GVDTRTPWNUN[NaPTSVR Lh+XcQ qP;QSRTQ]YURZ[lcQUMSKNLNONBJIKAAOJTS r5;dJNQOTONOTPSSQTTTPS rB;jTQPTNRPPOMUPQS sNA3TQ`INXUMQPWQLVSQUNPTLUSSPSUSBaJ[EVTSMSTQSTVSQUNQNOLRSOOQMSLNTUFUMROSOQRRN^NQTSPRI_STHTD]ESJOJRNMIPKMMSGQNOUMNSOQRNMRQN[OMQQPUOLQRNSQPOWSPOTQMOQOSPSROOVNRSQNVNSPSRPN[IWNTRVNTRPO`LQOYKTROOTPTROOTPSSQOULSTQNTMSPPPVEVOUNWAYLWQMRPSRSVSSZ sQ?jRRTNQS_URTTPVXRUMQY[PURSOVURRPXTSUTQPGONRPVVRQV`SSRROQRR_V[SWOUMVNVQWTNVN^LTO]ONKPITNTQUTSL[@gCYNMLQPMOSOQ[CSKPOML;HMMSN]MTOTETLPOTOMJQONLRQSSROTQNNMRNPLHUSROOORNNOQSMNNMQSVXPRC@VLLUKKSMGFXQOSWY rEBIOSURQRBUWJQMTQUT !qAfMSQOOQTWNRNPSMKPWOXR qyC=RSLPOQUOQNTQPU t#@)QROPOOROTU 8S3aNUPOPRSSSYMXN`RdOQPPRLNUSUPWPPOUTRRTMXSWSS 7z4UMKGIKI?BRNTTSO Lm4HRPPNRDWLSNSG[K^QVObU__YO[LVR_YcSZIYNeQ^TSSXQULUO[MVP Mv5zOQMNSVPSGRLPQOOSNQMNRSQSLSNKRVRSMQPNPTKRQNPTOQGJOMOKSQNPQNTPRPNRMNVPOQQOMSPPQOLKIKKPDQUMLSOSDR i0.ZQOZIeQSPVL i0.ZKOLTPOKNNULSPNKOUNGPUOQOTMVOVPIOVGPLFMNTOMMOQO j&-ZNL j&-ZLQMSG[PSRWPZJSLVIUMTMSJRIUPYORQTYS^[ P|-ZOPCS NT)tRTUPTJOKVL]LSJKFYPUKBJTEMKSIMKTK_IYPaRSORJHNcCR@eNOMfFLIZMUL]M]TYEsUWNKPYKLN[P NT)tFNLFIaJRKNST2bCTHQONKRRNENFJSL[TVNLRMNRMZL;YMOTITPWRZNJQOPYIXNRVTLWO@T=`RH[QIONL[LITNOOIvOVUQN]OLOSNNVJRJNMT;RJNQMXPIMQM[Q]SaP2OOMUQ]LUR[PSPFRUMiRUPNP]O5RUL^N]Q[VHKSNYPKNVO]QQT]MWVaPQM^NNOVOLPKTRT?VKMNQQOeEfJQPLRUL_MXSYLGTKN^FXPLNkM>RSIYNXQKO`LgP>P[K_USNHORNGRVL]QKO`MWXOImN>QQN]O]IYPTKYTVPKNYPUM[PPYWIXNL^ZMVRNI]QWO]TDIeQYO_XRLfHNNYN^TUPWRFXNYoAVRNZYOULXPKNXNbSGWXRPY_EdUWPTTaTQTCT3PbTUVWRTNUTROXQ RK&aZK`NRM`SQL Og$9gSMYaMWXjU`PbX.TFU8d7d9K8JJL`PUN}ONO4S4RIKsNsNFNXN4UQKISKPPW2T,CgQIJATGEfP^SQOnPST7TbP^V_HubGCYJ]T P_$2nU`ISVlNkSjSXV1[.U;PPN(Q>NdM+QEO[M>OoRVJlU Pm$T`XiSJTvV%ZOL-S`H4EmO OQ&jYKXRQTGV-UiISHZLMa Ou&T[SPWHQIUKP`F P=&KXSAXBQ_MZHSU OF&bQX@O`KTR Q6&;EVGRJNoN NQ$TcX=MFH`W Q9&AJVJO`N O*&pURAURN]O J#&:^KXR>V Qc&4]SFSKOWO QB&AJNWQRT RM$N9R^O]R NQ(YGQVNVT WV2katRRW^ X;1{Z`Dz2[2[ XT1LJVOORONQPSP^URRTFSSTJaQX XT1LV]ZZkYVPTT`cXTQWH`HYH`LQRMOQKXN]S`ESITNTOZNT?TLVRWLVKSMOGRHVGS XN16RQQXTR XN16RNTPSORQO]PT Y&2RPQQNVJRULW ^(/*W] [01dPSPOOQOPPRNRQOOQLLNEHOQINLMONQPSUQSR/TNSEMORIQPT@PJSOPKRKP jw5DPRPMTNPW SZ0&WK 9c5GLKLGSPQNTNYVLNOMOSMOQTOKEJIRMSOURRCYQSYZRTKRNUIRMCORPVPPLPLHMPMQOOFQPRPU 8`4sUTQVTQPTTSWQOMXWUR[OWMYO]I[RTSZRYTa^ 8s5ELORNRQRTSS lA7XVRfZ`U^T]XZR^[VRYYQ^_U_WXRTSVVRXNREQNTV]][YUSZUTTXSR[PRTPURSaULSSU[U[RMSMPPRSSTRNTMQKPLL(KMNNLILPNQMORMNE@KNBNNNJOPTKRLOLMW[OQRRPRJPSUGSIPMRPQONNRTQSTXQWSWWPUCYIMDRMPLRNO ni7{UOWTPZOTLRQRTWPSLSJQOUNTAXARLMKQILKOPOQOSO]RXS[OSPTHRROVTUWPVRUOUKUNWPQLOJROUQSS o`8PPSQPMSJNNNQLMOLLQGXTX]XVTW n~8(PSNMPNPJJFIM@FKOSPQNXWWSWUVSecTVMY mb7KYRLUHPMRQPRPQORPYQ nM9*SSTPSSQTPRQPIPRPPMSQ nK7YKQMMWPURQU nX97TORRPVKOMIXW nx8~TQTSQTLPMNTP o.9VUSMRNOPPPQQPONXU mu8?MMQNVSPV nI9-OQNNSNSRRV oE86OJSOSUOV md86NNTORRPU n=7CORONROSSRS mL8(PQPOSORSPS nX8zQRPPRMOPSOQX ;D;*>DOJDJJK6GIK>GHGILJGQMOOTPRKPNE=KKPIHJOHHBF2LIIJMFIFOO;EQNROTRRMLGROLIRJ[FZJ gw2saWUPSNSRRTOVPYSUTTQSSSJdJSMTQWMXW]PTSZTTWRSPONWNTQWSSVRUTQROPNRPTSXSRRPSMQPRVYQTXRO[NNRMKQJNQNNLKNLKNQRVTVRTORMKJKLNKSNULPLMOQOSPIWKRNJLQYNRMJNPM=NNQLSOWWUPPFSKRHOLV@UOWQ i!4ySRSPQTSUQSNVUSSWQXSTRZNVLTRSPZNFLGOSK]UVRVQUMXORONQKMUOPBJONOEULQNLLKNNQOYMNONOTNQPNMPOSJ`OQNOTKSHSNTO[OSPQNSNVPSNVSTTRVNTRQYMUJUSTPRKROWSRMWRRNNGROZVSU hE4~NQNLKMNMQORNVPTOPITMRMVOVSRSIeQVTXNU hp46RVVSOVRXSWPRTSRSOOIQKJPPSMOPMMLNOLPNVQ^QSQ g)5.OSROSL]FUOd=UNSMPNROUIRRQXTZJTNWITPTK[KTNUCZ h74JSRVPSRPSVOPVOUMSPULSKSLTQISLRFPPNOQPTPZW go4!UQUSSPWWPUSWNXNSNPNMKCNOPNOQROWQ hb4OSRTOTRSTPYTTSXORQRNNRWLOPKRKPNOPMRNESQTT hI4vQRPOSHWGXAPcKVM]NT hc4oLTLRNQNMXJUQVSQV hP4;UTTUQUJMRPKMKVSHQMWTTT h^3|QSMQOORNQMSOUVPU h/5WNRNMRPUOVSQRMT gc4?TPSSPSKQNMROUT h+3~USQSOTNNQMRQ gx5`RRUQQROSOOLRPPTNSR hy4mMMQMTNR] h/4:OVOLSLTPPW gf5pPSOPNSNRROWMSS h.3aOSRTPSPNONROUR h:4bOQQNTNRSOU gb4HOQOLURQU hc4LOQNNTPSU h:4;PQMNUPRSQS i#4pPOSMRVOR hH40RTIJQPSQVV g_4aORPOSOTSOR hP4zQSOROOTORR hQ48RSMMQNTV g$59PSOORNSQQT Q#,,VRRPNOQHfAVQTNOLSPHHPM P4,!SQQSUQWMUUSRQTWQSOUOVQVSVO]QVRST]T O2+(XSPNJP O1+#URvIXLlLZPZTRRJOUWUS]PUP Q(*x1P0P JD.gOIRNVLUPRNNQLLRLVMRNNOMKMMZPSOSMNNVMNDaFOOLQPKFPLTGPLSPORNOOFU JD.gHUBOIRUIQKOMSJONVRNOIRPMVORLTONSMVMROPPPSFVMWFQNTGRJNFRPNPSM H3/d[SNSNQMOQO F?.YZQPSMRKPONUR Eh.MSRMQMQOOTPVS E~.ILQOOVPSRQS =?2v[RRTJV>RKPRMONSNfR W>1PTVWP W>1PROOFVFVNWVQSPVS[NYMR RZ,zKNESPRHOOO RZ,zNYGSRLOQOSQSOVSQLVP] PQ,iZXRQQVaXNTUSMR]UUSYNTRSSMQPSUU Qw,=KRNUCSHUILIRAOMOKT Vz,dNTISRULPJUHRPSMORUI`OOKXRTVRWVT]UJNYPZehTS Tu-D6?GOJKJQKLFMWNLPTOXUZNPNXHRPSSSNWQIKMQNLURWOVRPNbLRPONMQPRIRUOFT S(+JXRUPTMXRXO^Q_]QSKQUYOR]SWPSTTQTWPUUUWOURUSUQSSTO_OWWXUUN_VVPTS[UWPQXMUMRRSVSMQNUURQVSRNXNRBQLUKRNWSQOU R7)kRKWSTNZQUNeTROHLDQIMNKCT Rr&P`SZLeUPTAPWT^RQSZOKY]L}Sx[`XhWVOiZY[NX:]3V1N0MCMKRPO6MML;Pu`KSaS^WK]_e^R`YhU^KOMBOEIWJoWnVWNYPDFQLsGaIgSYTOT]SX>DKY=@IlSkRb_9SDXf[^SiMVEeOOMYRoJnJYUWNJOoI`QCSTZCUrR]J_OhSxHWVLW_STJ^PZLAEaLsTsT`W|Yp[_EEQ>DFONTY8EPPKrEi7|RlUL`C]c[OzfZHWOZ8aGRUV@UKOWN.PUUbU{TXKnHWI_JJDUJ[OmNb]P_]ViP6NRHXPJD/J8T=OMEaA7@]ImKMD]QVUKiZUwS`U`QGOKM-KIJbN`U_PMMFPgLdQiXhXoQOVCUN_RUYGYQK`YSPM`LEFYE3F7LL;|O|N|O:ZdXBJrJ1GYNcS3KYNZSYOYMHN_QlMkLyNxN9QXMjQiP[RHUcOQS}JhUMVVJ>JnRmQDORHrGrLwX+WsSrR;ZlQ[LoRoQcTQT_QRX^M^YJW;KlY@Z2X1XPT0Z>S%bmJkQpLpKPO=R]LbRSOYQNUaT_PVNZ]J^[SHN`FIN]OlOqRqR[SGRQUlVnRnRQO^RZLMHiOgW_OWU[M`RmYGU_U@TdSQX1Ki_WNVTESd]bUUPVUgG^Cg[fRnMwZWH]PYUbPDHcL=RPMZNpOKKvTwTvTQS3PGUlPkPBXTMGOQWCQTVcOjFiShS[V;UsUGVcN_S[WJQaTtOtNnSnRjZP`gUZ`GX`JQG^MgOwSwSeLZ[fTWWePZKIHHPXHnTnTTNkRjQpVoVfY !!&aiVb[VOHM_XiVhVQXXOTSPaYRSUWORUVMHMTKHNcP]SOURN`RGOjSl^OSWP]VDSLXBMVWBQ?M]VPTJRXRST@U_YGOLVMLIUAJ?OIMLH>N5SFFYJKUKNMUJPOWZYDZ t|(UIV>UBO@IFR`RTTNR=NLS7TiOXOWUMSkNRWVTXSUNZ[RUKSUQSTRNSUZTOUWVHZ:LCPRMJQPTUSHR#`CSMQHWKPRTGTQS,^L[JOIIJNAQ8U=]ONUG7YNVGMJTROJPKTL^:cMXZYVL^TG]RZZSSZKUMQMMYLIQNSRTHTI^YaHVGOIRCXMYT_IO@XKNTUOZI^5cLHN:LJL9K8T@WCcFTNNJ^QUM^QeG_Dx=WKdJaONNZKMOY@YN^SUN=M;TJ_VUNTLNHR/dESVJER[>BUJL9UEPJSIUPV>]BWD]NWbSUSQTHRLPHSKOJQFVGOMTBQLMdPVPOOJQHLKPLTKPTP=MESTTIPPUUQMSLQLNBT>MGWGL.QDR@UB[AXJ[HS5a>b$gJVRS^TeQO_STXQSLON[OKU[TEY`P^JQTKWUPVKPH_SYO[V[Z`WMWJOYVOYXVNWIWHbS`NUPeK]B[J[IXL[Da?_D_KTCb9^@VHMIQQIHUTMPQLSF]HQTTNU !!&,qQeXKT5S@P t}&7:UNLkH !!&,QQ lf*wVVOXZcPXNVRYSXTTXi]hXXQUONFHKPJQKSFiQWUWUTV[WRSYNWNGHPNOOQMTK_NOOHUCOHVIPKKHWAO:TFOLIKSPNNQKUFQFWNTSVPROOPUPQLJIUQTORQ [(%($W%X$W.`IOMUGQRV@VQVHOVU?X/NCSFIdM`HbOFNdKEM_RWLaQZKiMhL_RVLuRpNrKrKcRZV8Z X>%eiSJYCVO^iciXHTBNRU5O4NKPUM]PBLQM0RJKTLfLWJJObNOKqM[S Sk,pMPOMLRLNFOPS Sk,pZZYOTRTOYRNXFRNOLQJWIQLSJWJQKNTJPMNOMQKNKQOPiFPN l.%0aU`GyWxW5[8MTHDQOWeZCTHM-TFOEW=N:HVGZQOLjMkX bd$4QYeKoVJ[DQcWHT1R9N8NFRAJ9OyEmQlP P`*eJWWSWPRK PD*vVMSL]OYK P_*eRQ cs$GGYnKmXTW7T7T0Q:VAOiDiD_STM[U bM#}lXBTRX-T-S%JlL[HvMnT m]%:sPTT~SMVBS1Q$IWJXU lZ%XiXSW+P*O`O`JhP W2&]PTOPGVCSHPNLSK]NlW YK&MQUARNNFPGJ^Mn[ W3$#nV3U3TUU7RTN?RJOkLjRTKgN n$,yJSJULQHZKTXH_IQNTTVPZLSULR rZ&T4L]NgSMW [d%iBQZI_Q_V=T qE)}MSQOWMQMbMRW>W Yn$%:Z4PJOYKkQjQ o_+oGVNPPN[NUKUPQUMV X1#}pTpT4T/OEO_L k`*iVRGYLMMRXIXS f5%NEW6L^MlT Z*$)@OrMUNcQWU%V mP--TSUPPSISMTKVPUOOQOWMXHSQ aZ$>/KhPsT:U n;,rLRUL_JVQ@] VU$%fRVT=O1W7NlOkN Xq#taT:VDO:RLOjOiN ^:%yAQdJ^TCU r%*nQT?EUPXRPTYW Xt$5EPLJ}T@RHU lB%VESKKcPRV ^a%q@N[LXY Y$#~RW3LcO]R pt&cJGYLPa Wi&0SYBJ_P Xc$0OW6PXLgQ k6%9GQVHZVMU [V(7FM_QOU Wu$36PfNWU ]Y%nFNWN]SKU oH,&MQQOULSQOX k`&-LSDNdR oi+hLOWOPU bM%&LU=OkO bH$t;RlMLT k;%XAJ_TTU YY$#:PnOKT aC#|JS6OsQ ^l$%;QbO_QIS nk,XMSOPTQZKKV _:%9NTGO[NTS kP*iNTJQWNUQ `:%BZRCSVN rC*tEKZTTT WJ$86PcOZT ]z$?mT>QIN Y;$8AP_OTT X{#qNNkQ:T Rk78NQLWNSNOMR Rl7TWPRMOEKJQN >*32MORPTT >N3yPSOOQPTLQW >I4*NPROSPQU #d9~TVQSJQLKZP #v:.HPNNUPVSTSQR Ni-8RPRRPRPP MO6}NRPMSOTPRTOT UR3EXJPLRLSPPOUN[UVOfPYTaRZQVWTQWNTJ]CdHpMoM UR3EOIKJOJFHKFMLNIJDDGMPNOGFNJRMNISGPME:FGJOJGRNOJLJNOPKMPLG;3GOOSX6 Vj0`X_QUZUORVVTR^[NPRTTVPUOQRTTXUUSWVW WG1TTROUVR X;1{OS7N6M>9PM UB3>RQQOSSQTOONPONRPQOSRRV H>4:PMWPNONSQH HA3}MKTNMRNIMLMOPRPROOYNWIWF XC8&QSNMRPST IL5NHKFMRNPOQOMRMNPKMPOLQPTRUMKRQLTPOQNN I65CIOXOSRPT d,6dNSNORPSPTRQR Px,9QNYG O$,uSO pQ9(UUYPVUUVNSJNHQLLQLTP pf8qVWPUUTU_NMJLOMOJRPOMTP pT8v>GJKNMWRXWXTYWPRST py9@YRUXRQHPJMPMMQQNYU p!8^PSNOMPEFPOTQZVTVWU p(8pTVOSMNPMMQPSOOWKSRRUSR oo8iMMRNVTOU pc9]NQMNLPQN^X ox8mOQOORNSQSSPT p/8yORPQPOQOSPSRQT qx9GMRPROPSNSQTRQR pv90QSNPPJUW o}8yMNUNPVRR pY9!VTOQMPRO U[4LUTY]]X]QcIaScIWRWP]NYR Vt4QiKXMUMTPZTN[R`OUTPQPUTMPLSNdJ^J_LVM[I_M_;s:j@c9_8e.vHa R{;}LO@QFNKR S@=|JmLYLVLSHZ?lG^HXD_=aBZGUNRDQNSQTORFONULQ?NHSCOKRHWAQHSFXJPLNOQROLNLQPLPQMQOVPPPLQOSPQMMKLLNKSNSSRPVLNB@6I;GA iT.JUYaeRURWP`RRSPQSNZMWMSGQOSRTJOPPJRPRSSPSPQNNORSTMUNOSMJWNPMUPMLNRPVQOPTPMQOJUJSPOOUOROOPRONNPFORMPPPROWNWRRTTNNPOMRONNOLSO i*/]OQOOUNYOTRRROSNSJR i[/;ORNOUNRU iM/;QSOPPQPNRQTS i(/EOQPOTOSQRRNT Rr67SNUNYSVOTUUSUM_MTTXQ[H QE5*ROXNSGTNQMUKRLTP_PRV_^SRYOcQTVbQQOTNZNTNQNYLa]ZP^ETLZHPMQIKK`QPM[QN^SaQSVS[ZRXOXVR Le-WSTNRSWLUCWMT;VJVUSKS>hTZYWCZK]SSDSKTH^ORLOJTJPKRIPGRKUGSMVOQQSMQINMINPQOUNMRGJRONSIQ J&-bOQQNUNOPROPPQMLRSMKMRNXMWQWOQN]N_UjOmVdO]TUO[S]P Ld.1WRQRMWMSLOONMRNP]JWPPT HE0cPVLTLJXPVNUPLU Hq0hNSNPVOVGTPQTOXLS HX0hPXMRNNQOSNWQ H{0XORPQRMVOSOPVMS H%0aNLROTQSTNU L{.0HOQOXQSU LA.DPRMPTMVQNU H30kNOSOTSOS H$0oOTNOVOQR ^k4oVQZZ[`RTSRSXUWU[QYMZJVFULRLPNNLCN5ROQVRQT@TKQIUTTPMOMPOORP T42-SYW[QROPQSSZPZR[UbWSZZSPWW ?>5jTISP`SWSRSQMRPfPbUQUOV QE(F;RJOMRNPNVJRQTJQRTMPTTIXXXB^;YJPKVHRKUUQPSKSLPTVITLPVVLYRTLQPTScYTWP^XZY;[^PRRMROU6ZAQ^RTSKRSVMYSWNVRUDd8QRSMQJUTWNT?RIPRJGFXRNMUQRNGKDAPLLNQLMQODROUR P8*0LTQUSSIVNTMSTMMNRKYKVQSPTR Ob*PORPPQL^BSQFf UI.iNMNSFSAQCVDTEQKNLPBVIQOOKPOXSULSPTNRPSLP T!/?OKRLPMNNTJ gu1}OUP[OPNIKMMFRFd4]LWVRSNTRVL[MdI] [j.(JRPOMOYKJJOTEVKNPRNURXERWRNRRTMRPUNSBPLTOVWRRTXQSROWRUVVPTH[OY Rp8oSUUUWQUSSUVRRS[SZV ST771Q1QKR Te8&ImRWWUTVTSSSL[QWRPSRQUNZSVSTPSUVPUTZPTTQTTUSVU Tk8ERVPRKKQMSLUZ Tr8+QXOUOOQIUP To8kOPWKPVNS ct4HJGPSKKQRIKNPLSFPRAJOJRLTQSSUNXR]J`N]J^Q]TXPTTRWOTQT`TTQPTVVfOPPLOQQNPPOQQTVYUQYXWPURWYWU c95WIHQMNORNLQOLPOOQPMLNOMOOMTOPPKQMZ3 bs59QRORPNRMTRPU hi8~WKUPYObPXNXSIW>YFUJU hW9*YN LD5]IS #*;dRQPSMNRPTS >L4hNRBRYMQJNO]NUQNUSXPT Mw.lUPXM]NTRQTROWRQTTUPRSRTN[NSUJXKUQSSWYVSYI]EYPTSWTSTSVPQUUPROTSRUSRPRWR NK/ROQNPRNTQSSPS S}/$RONKYJQNNOIUOSNRCL=^?TINIJBLEPM^MPFTGNLINQGOOSMRSOHRMQ]NVM=RRNVQPOKNNLUOQLJPMNORKNSPPMSOTSRUSPSRWOLPNMVMMPRNNMULASSFSQZI]PUTVPSPOOSQTQPTgPRQLNTOdOGPLNPPSMaRZPZSZQUMcHhLmRVOTQPTUTVSXPTQTVUUYOVTmVgNXSZRcKYL R7-bQSUWcWOVNRDNLSIRLVGUFZRL]JCRPN Zk.dRHSNOPELJQ6BNRIMLL=EOJKJMIIMLSIPIRJMRMPNSPLNRLNOGQMMLPKLOTLPORWXPQONLPLWGSJVRYSSOS=P W}.dOER=NLJNMSPMTNTRUQNORLGOPSSTLKPJUDUVZQVTXPUQONYQQMEHKEDQMSNWSRPZJE tn8uRPRRPRPP TP,TDRMTKQLULPLSHRA[VMPNMUMRQUTV SN,iNRLNCSDMPQUPQOHObRVOLRKOOJMMTVPWKQQNNTESNWHYFTRZ XR1?RSR] WM1ZRPRSSQSVVR]MiSXOVNVIZJYHZKTL KI+TDULQJMJRTOKOMQKSMPNMhHTMOPQKESZJZNXPXSPNSPTTTQNPNNSLOQQNTPRLKRHITMUNUPGQITKPLSKOOTLNQNSQXGMMRLVQLOROHVRNUMIVN^OROQVHOQRHXGHUMQONMQYNOPVMRNLMUONOTLZQLNRMXQONSMWSUPRRnNNXAXPSURKUcOjQVSRTCbMTETYPVSQRCUHPUS]RZOZT[XYc^U]YOSWYJNIRXQ]XSUKVVSVN[QXRWURVMXKTRSORLQMRTRQTGSTPXT[QQTJTOSMQFUIPERENRSNRFRSRORIQFOIRKYOQINFSJVJPNRPOWOZKWLSMUPSNgQ`FMT JH*iSRTN[PWRSRXXMTWQTTPRNOQTSRPSLQNUMP J]*%JVTSFVNPVOMOQMWQPO]MRT J^*7QU[RKUONLQNNLQPOYMUT Ke)UVSL]QLJNWPMNUORR Je*OGRTMNPUOXTPT K)+1TQPRLSMOQNVQSS J^*WRWMRQMMSSNVO KA)tWSORJPOMVRQR Js*bLPQNTPSV Kj+gMSKPVOVR Jb*ZOOTPPOUPMW JH*3SROSKPWO JG*@NPQLTRQV =+,|QVSRMUNPLSLQMUOOMROPOVLOSOOQROMSMYJTPOPSPOOTPPQTPPNQRPOQMURQKWJ[SUTRLRMUWSTUPRUVTQWOOMNQTPSTRVHRLSPNHUQLORNOPXPR4SCWIVTKOMQXKXQSVQRRN^QMNYNRPTNSMWNRRMLPJKSKVPSNJTMUU]WWOUTQQTKYL[MSNWQLWFMQRNNPSMMRMNQNVQMNNRROTPOOORROSQROPRPNUNTPOQTOOQQOORPSORPPPTPOPTNQSSQSOQRSQYSUNONNRRVWRTINONPSONLRRNULPOQSMUQVUQTTXSWUOUNQHINP][VSPQSSQSNPPTKLTUVTRSORLMEN^UTVVPVRZhLHNIPUUXJMQTOPQSNPNTNPPMQW`QPVSQQMTPSSPUJWJPONNSKO]WNUNRLNSTURWPSROSKTIQNSONQUJVMXQMPVIQHUKWPTPNQVJTQSMSNQQTITKQUSNSPOPROOSVNSPTMRRSNSRSORRQMUSSPSOPPYVfXaY]OVTXNKQKOTQLNNSX`rOeQPNWPVNSESPNUSQPNOLGJNNHOPSMMTQJRPMQQSOQIDRQVJKOSSQRNSONUDQIONFIIGJNLROT?UOPQOSSPNJMSPPPROMTDLWQOO>TUOQOPROPNUMRRONTIQUPMINXFQMPIRKUFMOPOSPTUSZOSRNSTSTNSQRVMRNTUUWRUTNUOONSRPNMKOOOLOSUPTOSMMMRNSFNTQOLORNPNMNQOOLTRSNRIPGMCSPOTNOPOURSMRDVUNLQRMOQPROQSXJY=ZVNJQORMOSUTRKSPPOUPRPPMRQSSPQSOSKRTUNWPRLNRTURPWSZVZRQQS 0|/jQOOQPHNMDIKPQOONJQKOONJN?PNNQGMOPLILEDQMSMQOOOLPLMOJQMRPTUVSJHSPbPFPORLOORRVPQHMPRQLSTQOMLEHN?GHQLTLTCMJRMNOPGNMUFTPOQTKU*PEXQTQWRLOEPQKSTRMNOPOVOLOPSLCLKPH`VdQSSUOTVIXOUVPNQQO[IQTNTTTPTOQPSONMUXRXLPHTMNMQSOPSNLNTPQNKJ .-*XNVSXNV .)*jIW -}*pLPMJWNOPPILLSOBUNXNQOMXIWPJPKNKLQOKNPNEOQMMKSPZTHKRPWQJQNRJMQLTMKVEMJIMFNSSSOQYeMQLNJQRMMMUONRNMRVNRKMHPRROSZRUSOSWQTTPSJQNS>JGJGNRP7IVNQLTRRWSMUPHNHUGSHPFNSOOOPSMR6N8SPNHPLNUKFVDOVNGQOOKQTPLORNWPKPBVMOOSLQOPVLKSKRPRUPNUMQWTPSJS]PTRLSQVLTKRJONRNOMXONOTMPRSLTIQJWLPRRERMPRN[OXLISKPOOZHRHdKXRZQ]R>L^JLRKTHROPISAWQTGUOUKSJPXTQTOSHRTRPSLRPOLSOTJTOUbURROTITLVMRRTBTAZMQPSMQMSRTLUNQJTKRNTHRPRTRHRNTTQSSMTONMUCUNTPMPQBWIRKSLQRNUQKPEZKSLMQVMRLOPTMRRLYOaGZM[OQRWPOSUTSOYRLMVKnEQSVQQLXLZLYRLMSJROXPKPQN]JOQVIJV;WKLSNWQKOKTOQQ[NRCGLSHLHUHROTIRIPZNOMTOLQOPPNUKIENOZIMQFZTRQU9UHOQOGKIOQOKP]J[TPTXNVTXNGOWPNPLS:OOQXNLQPONRRONTNQNMNPQMKQQOXPKO[POL[JUOVROOVOMSQKSOWPOOSPZPXSNTVOUR`MWKUQTScOWLMHMNKPSOZPSNKMKTKQ;ZPNJNORVSOSFMEQCT9NJNSMFMYQSOWP7OENOOTORR[NWP`LaQSQKORPmK`QSRLPTRKXXSuR[LYSPNAPQOKMJOPOVPXTSVWSZP[TYPQOOOGPFSNPKOPOWMOQCQQOMS>OFG6H4KYOUHiQdPfHUJgETSJShNdKTRNUVRRMYQJPJOYNYORTmOoFQSbSRSFTUSXPZMUQWSNS^SeNeSNUUS[QMSaR]OYRYP^Q]SUSXPZTxR^T^QnOvZYQ (J2kORMOQJNJVLONRN_WSSRTVVLULRKV )$*1QRWOTQPTWSMTFPPRUQSSFSGUSSKUOPVMKQROMPNRTQRSNSJHTMZOYXNJTQMNRPTQUSSPUQRNWRPS -A*OXRSU[UZYJONTVPVUPSUQQZMQNNMPPMOSOQKKTPNOROLQIMSPURTOONISUMQM ,p*(TVVOYSQUIRXRRUENNVMPDGVLTSROXP #v(r^RYOdXcRNTGQJUNM=KASNNRMWR -#*:W^P]KKTNNQNPQOMQTLLMMUNRQKXL[U %*)XYSTYGRPS=LKM^QYMWQ -)**ZQZ[GIY`FWNOSJH@VU %a*kSUWTLOLSHRFUMQONYJUQ[NUQSR :u-uOSSQUOYP6YCSSOMRPPTNVPSPdOYNLT -u*aMWMOPOKVOMULQLYOVUQV $}+$SQTOSRKUVRHUBUKQ_LTNURQOKPRNYPRS -E*BXRRVOSKLUWPSKQNPPKKMTP[R -7*EVUOROZLRQKSPMNPLUOTS )/*%SPXSNTNOPSLRQPITHOZMUQOOVPUS (72CUQWUOSKROMMORNRQSS $b+0KSLUEUYIWPQOSOWPTROT &y28SQRTPQORMNQSOQNKWOTV -_*TPTMQOOMPPOWKXVPT &Y2.ORNQMNUNVQRSPT #3+KERfMRPMPWOTRMTSRES -O*mVQOUOQHHNPPOTPUTVW sH+7WQXTGSHMWP *2)eOQRO^HVRA[ !i+OTRQRGTVITRPS ()2>[RNSHPSO !N+SNQROMNVQWRLU -n*iSUMQQONQQLURRS 5I14LDQIRYU_ -P*QLOTOVQQTNR -Q*LMPSLWUMS &>*eTORUKRPMSPRS -F*`JWOLZP #K+I]R@RNPZP #[)W[TIPINTOTT *N)WWRGTONTOTR /j,?TVNOMLSNSSNRTS !^+RGQYOSNSROU %0*~MQPOUPUSNR tt+YNQDKVR]V &O*hIVSMVNRS (02GOQONTQSRPS tJ+NPROPVOROSQPTMR &9)}LPZNMU )!*?KTPPRNXRPQ 6Z0LMOTPSSPR *4)WNVOOSNTQ @0?QH_JVBWBMETMNIPKLCRFERCUNRNOH r(:?RWSQSMSQS[OTJROLQMOHROTU r5:XWTTUORKROINQPPRMRQSQRU r^;6ORLNQMTQUW rK:vTTOSLQRONQSNUQ rH:^KPPPUNTV ra;CPSOPNORNSQQSTS rF:UOLRLSZPR rK:gQRLPPNRPVU r@:KPRMPTNUQOT r9:2PROQPOSPSRQR r7:+OOSORSPS Ni-cRPRRPRPP ;14EMTHTSXUUOQTXPUKXNWSVVUQUTSXOTMRJH@PLSPQOjITNURSQQMIROKSMUOTTSXSUYQYRZWTVPUTUWRcNaPTSQSVU`UWP_JXQSPOPIQPObQbOZRXPGUGQUVRSOTTPQORQVYSORSQMRQUTTUQNTQQOWVWSUUMUL]JQWU[MWRTOXS =n4SRTOSGOUOTSTNRQ >L5%PQQOTORSNS d~27NQIUPVMSOPNRMPRVMUPVJWNRMXQWMXWZ^]QVNPa`ST]YSUUPUVX[UUW`UcQSPOQ]TXRXONNSSVOQRZPPPSRTPTOQPVMRFXNROUNQEWNOONPVNPPONSTQQTKQXUMVHJXYRTPSOQFHWYRSPSDWMWMTJRTNOPRARMUOQOKMNRML d.4cPXNKTORR H62FPPSF Wm3?GULTMXRWEW:X9XKUOUKUJRKPEYEU9SLWLROUKRNPLTJRJNNRQNLIRHPNNNN>OMMOROSSQOOKTIPK Wz44ZQWSJUHRILVNUR Q[:{YQXTTPURZSUOe;bJSNRI^KdP';
+  var $ = function (id) { return document.getElementById(id); };
+  var K = 'travelmap:', CONTS = ['Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America'];
+  var STATUS = { visited: 'Visited', lived: 'Lived in', wishlist: 'Wishlist' };
+  var ICONS = [['🏙️', 'City'], ['🛏️', 'Stay'], ['⭐', 'Highlight'], ['🍜', 'Food'], ['🌲', 'Nature'], ['🏛️', 'Sight'], ['🏖️', 'Beach'], ['📍', 'Place']];
+  var COLORS = [['#b3472d', 'Brick red'], ['#1f6f8b', 'Sea blue'], ['#5b7a2e', 'Olive'], ['#8a4f9e', 'Plum'], ['#b9791a', 'Ochre'], ['#3d4f8f', 'Indigo']];
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svg(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  var CHEV = svg('M9 6l6 6-6 6'), UP = svg('M6 14l6-6 6 6'), DOWN = svg('M6 10l6 6 6-6'), PENCIL = svg('M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3');
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  function flag(iso) { return iso === 'AQ' ? '🇦🇶' : String.fromCodePoint(127397 + iso.charCodeAt(0), 127397 + iso.charCodeAt(1)); }
+  function fold(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+  // ---- The map: Natural Earth projection, forwards and back ----
+  var RAD = Math.PI / 180, WW = 1000, U = WW / (2 * Math.PI * 0.8707);
+  function nl(p) { var a = p * p, b = a * a; return 0.8707 - 0.131979 * a + b * (-0.013791 + b * (0.003971 * a - 0.001529 * b)); }
+  function nd(p) { var a = p * p, b = a * a; return p * (1.007226 + a * (0.015085 + b * (-0.044475 + 0.028874 * a - 0.005916 * b))); }
+  var HH = 2 * nd(Math.PI / 2) * U;
+  function project(lon, lat) { var p = lat * RAD; return [WW / 2 + lon * RAD * nl(p) * U, HH / 2 - nd(p) * U]; }
+  function unproject(X, Y) {
+    var y = (HH / 2 - Y) / U, lo = -Math.PI / 2, hi = Math.PI / 2, i, mid, lon;
+    if (Math.abs(y) > nd(hi)) return null;
+    for (i = 0; i < 32; i++) { mid = (lo + hi) / 2; if (nd(mid) < y) lo = mid; else hi = mid; }
+    lon = (X - WW / 2) / U / nl(lo) / RAD;
+    return Math.abs(lon) > 180 ? null : [lon, lo / RAD];
+  }
+  var AL = {}, an = 0, ai;
+  for (ai = 33; ai < 127; ai++) if (ai !== 34 && ai !== 39 && ai !== 60 && ai !== 92) AL[String.fromCharCode(ai)] = an++;
+  var arcs = MAP_ARCS.split(' ').map(function (s) {
+    var x = AL[s[0]] * 90 + AL[s[1]], y = AL[s[2]] * 90 + AL[s[3]], out = [project(x / 20 - 180, 90 - y / 20)], j;
+    for (j = 4; j < s.length; j += 2) { x += AL[s[j]] - 45; y += AL[s[j + 1]] - 45; out.push(project(x / 20 - 180, 90 - y / 20)); }
+    return out;
+  });
+  var C = [], BY = {}, LAND = new Path2D(), OTHER = new Path2D(), metaList = MAP_META.split(';');
+  MAP_RINGS.split('"').forEach(function (rs, ci) {
+    var m = metaList[ci], path = new Path2D(), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, total = 0, big = 0, cx = 0, cy = 0;
+    rs.split(' ').forEach(function (r) {
+      // A ring that crosses the date line arrives as runs of points that end at one edge of the map and resume at
+      // the other; each run is drawn as a shape of its own.
+      var runs = [[]], j, v, a, k, p, last = null;
+      for (j = 0; j < r.length; j += 2) {
+        v = AL[r[j]] * 90 + AL[r[j + 1]]; a = arcs[v >> 1];
+        for (k = 0; k < a.length; k++) { p = a[v & 1 ? a.length - 1 - k : k]; if (last && Math.abs(p[0] - last[0]) > WW / 2) runs.push([]); else if (last && !k) continue; runs[runs.length - 1].push(p); last = p; }
+      }
+      if (runs.length > 1) runs[0] = runs.pop().concat(runs[0]);
+      runs.forEach(function (pts) {
+        var area = 0, bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+        pts.forEach(function (p, i) { var n = pts[(i + 1) % pts.length]; if (i) path.lineTo(p[0], p[1]); else path.moveTo(p[0], p[1]); area += p[0] * n[1] - n[0] * p[1]; bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); });
+        path.closePath(); area = Math.abs(area / 2); total += area;
+        if (area >= big) { big = area; cx = (bx0 + bx1) / 2; cy = (by0 + by1) / 2; }
+        x0 = Math.min(x0, bx0); x1 = Math.max(x1, bx1); y0 = Math.min(y0, by0); y1 = Math.max(y1, by1);
+      });
+    });
+    LAND.addPath(path);
+    if (!m) { OTHER.addPath(path); return; }
+    // size: the side of a square with the country's area, in map units. Small ones also get a dot that can be tapped.
+    var c = { iso: m.slice(0, 2), cont: +m[2], name: m.slice(3), path: path, x0: x0, y0: y0, x1: x1, y1: y1, cx: cx, cy: cy, size: Math.sqrt(total) };
+    c.key = fold(c.name + ' ' + c.iso); C.push(c); BY[c.iso] = c;
+  });
+  var N = C.length, TOTAL = CONTS.map(function (_, i) { return C.filter(function (c) { return c.cont === i; }).length; });
+  var GLOBE = new Path2D(), GRAT = new Path2D();
+  (function () {
+    var lat, lon, p;
+    function line(path, pts) { pts.forEach(function (q, i) { p = project(q[0], q[1]); if (i) path.lineTo(p[0], p[1]); else path.moveTo(p[0], p[1]); }); }
+    function meridian(l, from, to) { var a = []; for (lat = from; from < to ? lat <= to : lat >= to; lat += from < to ? 5 : -5) a.push([l, lat]); return a; }
+    line(GLOBE, meridian(-180, -90, 90).concat(meridian(180, 90, -90))); GLOBE.closePath();
+    for (lon = -150; lon < 180; lon += 30) line(GRAT, meridian(lon, -90, 90));
+    for (lat = -60; lat < 90; lat += 30) line(GRAT, [[-180, lat], [180, lat]]);
+  })();
+
+  // ---- Saved data ----
+  // Three keys, so marking countries on one device and editing pins on another merge: countries (marks by ISO code and
+  // the wishlist order), pins, trips. A trip's route is its pins in the order they are saved.
+  var D = { status: {}, wish: [], sample: [], pins: [], trips: [] };
+  var UI = { tab: 'countries', filter: 'all', title: 'My travel map', snap: 'world' };
+  function read(k) { var raw = null; try { raw = localStorage.getItem(K + k); } catch (e) { return null; } if (raw == null) return null; try { return JSON.parse(raw); } catch (e) { try { if (localStorage.getItem(K + k + ':unreadable') == null) localStorage.setItem(K + k + ':unreadable', raw); } catch (x) {} return undefined; } }
+  function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(K + k) !== j) localStorage.setItem(K + k, j); } catch (e) {} }
+  function str(v, max) { return typeof v === 'string' ? v.trim().slice(0, max) : ''; }
+  function cleanCountries(o) {
+    var out = { status: {}, wish: [], sample: [] }; if (!o || typeof o !== 'object') return out;
+    var st = o.status || o.countries || {}, w = Array.isArray(o.wishlist) ? o.wishlist : [];
+    Object.keys(st).forEach(function (iso) { if (BY[iso] && STATUS[st[iso]]) out.status[iso] = st[iso]; });
+    w.forEach(function (iso) { if (out.status[iso] === 'wishlist' && out.wish.indexOf(iso) < 0) out.wish.push(iso); });
+    Object.keys(out.status).forEach(function (iso) { if (out.status[iso] === 'wishlist' && out.wish.indexOf(iso) < 0) out.wish.push(iso); });
+    if (Array.isArray(o.sample)) out.sample = o.sample.filter(function (iso) { return out.status[iso]; });
+    return out;
+  }
+  function cleanTrips(a) {
+    var seen = {}; return (Array.isArray(a) ? a : []).map(function (t) {
+      if (!t || typeof t !== 'object' || !str(t.id, 40) || !str(t.name, 40) || seen[t.id]) return null; seen[t.id] = 1;
+      var o = { id: str(t.id, 40), name: str(t.name, 40), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : COLORS[0][0] }; if (t.sample === true) o.sample = true; return o;
+    }).filter(Boolean).slice(0, 40);
+  }
+  function cleanPins(a, trips) {
+    var seen = {}; return (Array.isArray(a) ? a : []).map(function (p) {
+      if (!p || typeof p !== 'object' || !str(p.id, 40) || seen[p.id] || !str(p.name, 60)) return null;
+      var la = Number(p.latitude), lo = Number(p.longitude); if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null; seen[p.id] = 1;
+      var o = { id: str(p.id, 40), name: str(p.name, 60), icon: ICONS.some(function (i) { return i[0] === p.icon; }) ? p.icon : '📍', latitude: la, longitude: lo, date: /^\d{4}-\d\d-\d\d$/.test(p.date) ? p.date : '', notes: str(p.notes, 500), tripId: trips.some(function (t) { return t.id === p.tripId; }) ? p.tripId : '' };
+      if (p.sample === true) o.sample = true; return o;
+    }).filter(Boolean).slice(0, 300);
+  }
+  function seed() {
+    D.status = { PT: 'visited', ES: 'visited', IT: 'visited', MA: 'visited', TH: 'visited', IE: 'lived', JP: 'wishlist', NZ: 'wishlist', PE: 'wishlist' };
+    D.wish = ['JP', 'NZ', 'PE']; D.sample = Object.keys(D.status);
+    D.trips = [{ id: 'sample-trip', name: 'Iberia by rail', color: COLORS[0][0], sample: true }];
+    D.pins = [
+      { id: 'sample-pin-1', name: 'Lisbon', icon: '🏙️', latitude: 38.72, longitude: -9.14, date: '2025-05-12', notes: 'Tram 28 at sunrise, then custard tarts by the river.', tripId: 'sample-trip', sample: true },
+      { id: 'sample-pin-2', name: 'Porto', icon: '🛏️', latitude: 41.15, longitude: -8.61, date: '2025-05-15', notes: 'Guesthouse above the Ribeira; port cellars across the bridge.', tripId: 'sample-trip', sample: true },
+      { id: 'sample-pin-3', name: 'Seville', icon: '⭐', latitude: 37.39, longitude: -5.99, date: '2025-05-18', notes: 'Alcázar gardens in the morning, flamenco in Triana at night.', tripId: 'sample-trip', sample: true }];
+  }
+  function load() {
+    var c = read('countries'), p = read('pins'), t = read('trips'), u = read('ui');
+    if (c === null && p === null && t === null) { seed(); save(); }
+    else { var cc = cleanCountries(c); D.status = cc.status; D.wish = cc.wish; D.sample = cc.sample; D.trips = cleanTrips(t && t.items); D.pins = cleanPins(p && p.items, D.trips); }
+    if (u && typeof u === 'object') { if (['countries', 'trips', 'wish'].indexOf(u.tab) >= 0) UI.tab = u.tab; if (typeof u.filter === 'string') UI.filter = u.filter; if (str(u.title, 40)) UI.title = str(u.title, 40); if (u.snap === 'view') UI.snap = 'view'; }
+    if (UI.filter !== 'all' && !trip(UI.filter)) UI.filter = 'all';
+  }
+  function save() { write('countries', { v: 1, status: D.status, wishlist: D.wish, sample: D.sample }); write('pins', { v: 1, items: D.pins }); write('trips', { v: 1, items: D.trips }); }
+  function saveUI() { write('ui', UI); }
+  function commit() { save(); renderAll(); }
+  function snapshotData() { return JSON.stringify(D); }
+  function restore(json) { D = JSON.parse(json); if (UI.filter !== 'all' && !trip(UI.filter)) UI.filter = 'all'; commit(); }
+  function trip(id) { return D.trips.filter(function (t) { return t.id === id; })[0]; }
+  function tripPins(id) { return D.pins.filter(function (p) { return p.tripId === id; }); }
+  function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function setStatus(iso, st) {
+    if (st) D.status[iso] = st; else delete D.status[iso];
+    D.wish = D.wish.filter(function (x) { return x !== iso; }); if (st === 'wishlist') D.wish.push(iso);
+    D.sample = D.sample.filter(function (x) { return x !== iso; }); commit();
+  }
+  function stats() {
+    var s = { n: 0, lived: 0, wish: D.wish.length, per: CONTS.map(function () { return 0; }) };
+    C.forEach(function (c) { var st = D.status[c.iso]; if (st === 'visited' || st === 'lived') { s.n++; s.per[c.cont]++; if (st === 'lived') s.lived++; } });
+    var p = s.n / N * 100; s.pct = (s.n && p < 1 ? '<1' : Math.round(p)) + '%'; s.conts = s.per.filter(Boolean).length; return s;
+  }
+  function hasSample() { return D.sample.length || D.pins.some(function (p) { return p.sample; }) || D.trips.some(function (t) { return t.sample; }); }
+
+  // ---- Toast, dialogs and sheets ----
+  var toastTimer;
+  function dropToast() { clearTimeout(toastTimer); var t = $('toasts').firstChild; if (!t || t.classList.contains('closing')) return; t.classList.add('closing'); setTimeout(function () { t.remove(); }, 160); }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    var t = el('div', 'toast'); t.append(el('span', '', text));
+    if (undo) { var b = el('button', '', 'Undo'); b.type = 'button'; b.addEventListener('click', function () { t.remove(); clearTimeout(toastTimer); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+  // While a dialog is open it follows the visible part of the screen, so it stays clear of the on-screen keyboard.
+  function fitViewport() {
+    var vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach(function (p) { st.removeProperty(p); }); return; }
+    var top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px'); st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    var a = document.activeElement; if (a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+  function openDlg(d, focusEl) { d._tok = (d._tok || 0) + 1; if (!d.open) d._opener = document.activeElement; d.classList.remove('closing'); d.style.transform = ''; if (!d.open) d.showModal(); fitViewport(); (focusEl || d.querySelector('[data-close]') || d).focus({ preventScroll: true }); }
+  function closeDlg(d, after) {
+    if (!d.open) { if (after) after(); return; } if (d.classList.contains('closing')) return;
+    var tok = d._tok, done = false; d.classList.add('closing');
+    function fin() { if (done) return; done = true; if (tok !== d._tok) return; d.classList.remove('closing'); d.style.transform = ''; d.close(); fitViewport(); if (after) after(); else if (d._opener && d._opener.focus && document.contains(d._opener)) d._opener.focus({ preventScroll: true }); }
+    d.addEventListener('animationend', function (e) { if (e.target === d) fin(); }, { once: true }); setTimeout(fin, 300);
+  }
+  [].forEach.call(document.querySelectorAll('dialog'), function (d) {
+    d.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(d); });
+    d.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) return closeDlg(d); if (e.target !== d) return; var r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDlg(d); });
+    // A sheet can be dragged down by its head to close it.
+    var head = d.querySelector('.sheet-head'), y0 = null, dy = 0; if (!head) return;
+    head.addEventListener('pointerdown', function (e) { if (e.target.closest('button') || innerWidth >= 600) return; y0 = e.clientY; dy = 0; head.setPointerCapture(e.pointerId); });
+    head.addEventListener('pointermove', function (e) { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); d.style.transform = 'translateY(' + dy + 'px)'; });
+    function end() { if (y0 == null) return; y0 = null; if (dy > 70) closeDlg(d); else d.style.transform = ''; }
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  });
+  // A question in the page: buttons are [label, kind, action]; the first is the safe choice.
+  function ask(title, text, buttons, from) {
+    var d = $('ask'), go = function () { $('askT').textContent = title; $('askP').textContent = text; $('askB').textContent = ''; var first;
+      buttons.forEach(function (b) { var x = el('button', 'btn' + (b[1] ? ' ' + b[1] : ''), b[0]); x.type = 'button'; x.addEventListener('click', function () { closeDlg(d, function () { if (b[2]) b[2](); else if (d._opener && d._opener.focus) d._opener.focus(); }); }); $('askB').append(x); first = first || x; });
+      openDlg(d, first); };
+    if (from && from.open) { var opener = from._opener; closeDlg(from, function () { if (opener && opener.focus) opener.focus(); go(); }); } else go();
+  }
+
+  // ---- Drawing ----
+  var canvas = $('map'), ctx = canvas.getContext('2d'), hctx = document.createElement('canvas').getContext('2d');
+  var cw = 300, ch = 225, base = .3, V = { k: 1, x: WW / 2, y: HH / 2 }, T = {}, raf = 0, placing = null, flyId = 0;
+  function readTheme() { var cs = getComputedStyle(document.documentElement); ['paper', 'sea', 'land', 'ink', 'grat', 'wash', 'visited', 'lived', 'wish', 'surface', 'fg', 'muted'].forEach(function (n) { T[n] = cs.getPropertyValue('--' + n).trim(); }); }
+  function shown(t) { return UI.filter === 'all' || UI.filter === t; }
+  // Draws the map into a W×H area. s: pixels per map unit; ox, oy: where the map's corner sits; u: size of one "pixel" of line and pin.
+  function paint(c, W, H, s, ox, oy, u) {
+    var m0 = c.getTransform(), px = u / s, vx0 = -ox / s, vy0 = -oy / s, vx1 = (W - ox) / s, vy1 = (H - oy) / s;
+    c.fillStyle = T.paper; c.fillRect(0, 0, W, H);
+    c.save(); c.translate(ox, oy); c.scale(s, s); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = T.sea; c.fill(GLOBE); c.strokeStyle = T.grat; c.lineWidth = .8 * px; c.stroke(GRAT);
+    // Two soft strokes around the land stand in for an old atlas's shaded coastline.
+    c.strokeStyle = T.wash; c.lineWidth = 9 * px; c.stroke(LAND); c.lineWidth = 4.5 * px; c.stroke(LAND);
+    c.fillStyle = T.land; c.fill(OTHER);
+    C.forEach(function (co) {
+      if (co.x1 < vx0 || co.x0 > vx1 || co.y1 < vy0 || co.y0 > vy1) return;
+      var st = D.status[co.iso]; c.fillStyle = st === 'visited' ? T.visited : st === 'lived' ? T.lived : T.land; c.fill(co.path, 'evenodd');
+      if (st !== 'wishlist') return;
+      // Wishlist countries are hatched, so they differ from visited ones by more than colour.
+      var x0 = Math.max(0, co.x0 * s + ox), y0 = Math.max(0, co.y0 * s + oy), x1 = Math.min(W, co.x1 * s + ox), y1 = Math.min(H, co.y1 * s + oy), step = 5 * u, m;
+      c.save(); c.clip(co.path, 'evenodd'); c.setTransform(m0); c.beginPath();
+      for (m = Math.floor((x0 + y0) / step); m <= Math.ceil((x1 + y1) / step); m++) { c.moveTo(m * step - y1, y1); c.lineTo(m * step - y0, y0); }
+      c.strokeStyle = T.wish; c.lineWidth = 1.7 * u; c.stroke(); c.restore();
+    });
+    c.strokeStyle = T.ink; c.lineWidth = .7 * px; c.stroke(LAND); c.lineWidth = 1.2 * px; c.stroke(GLOBE);
+    c.restore();
+    C.forEach(function (co) { // dots for countries too small to see at this zoom
+      if (co.size * s >= 7 * u || co.size > 2.6) return; var st = D.status[co.iso];
+      c.beginPath(); c.arc(co.cx * s + ox, co.cy * s + oy, (st ? 4.2 : 2.4) * u, 0, 7); c.fillStyle = st === 'wishlist' ? T.wish : st ? T[st] : T.land; c.fill(); c.strokeStyle = T.ink; c.lineWidth = u; c.stroke();
+    });
+    function at(p) { var w = project(p.longitude, p.latitude); return [w[0] * s + ox, w[1] * s + oy]; }
+    D.trips.forEach(function (t) { // each trip's stops in order, joined by a dashed route
+      var pts = shown(t.id) ? tripPins(t.id).map(at) : []; if (pts.length < 2) return;
+      c.beginPath(); pts.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); });
+      c.lineJoin = 'round'; c.lineCap = 'butt'; c.strokeStyle = T.paper; c.lineWidth = 5.5 * u; c.stroke(); c.setLineDash([7 * u, 4 * u]); c.strokeStyle = t.color; c.lineWidth = 2.6 * u; c.stroke(); c.setLineDash([]);
+    });
+    var order = {};
+    D.pins.forEach(function (p) {
+      var t = p.tripId && trip(p.tripId), n = t ? (order[t.id] = (order[t.id] || 0) + 1) : 0; if (!shown(p.tripId)) return;
+      var q = at(p), r = 13 * u; if (q[0] < -r || q[1] < -r || q[0] > W + r || q[1] > H + r) return;
+      c.beginPath(); c.arc(q[0], q[1], r, 0, 7); c.fillStyle = T.surface; c.fill(); c.strokeStyle = t ? t.color : T.ink; c.lineWidth = 2.5 * u; c.stroke();
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = T.fg; c.font = 14 * u + 'px sans-serif'; c.fillText(p.icon, q[0], q[1] + u);
+      if (!n) return;
+      c.beginPath(); c.arc(q[0] + 10 * u, q[1] - 10 * u, 8 * u, 0, 7); c.fillStyle = t.color; c.fill(); c.strokeStyle = T.surface; c.lineWidth = 1.5 * u; c.stroke();
+      c.fillStyle = '#fff'; c.font = '700 ' + 10 * u + 'px sans-serif'; c.fillText(n, q[0] + 10 * u, q[1] - 10 * u + .5 * u);
+    });
+  }
+  function scale() { return base * V.k; }
+  function draw() { raf = 0; var r = window.devicePixelRatio || 1, s = scale(); ctx.setTransform(r, 0, 0, r, 0, 0); paint(ctx, cw, ch, s, cw / 2 - V.x * s, ch / 2 - V.y * s, 1); }
+  function requestDraw() { if (!raf) raf = requestAnimationFrame(draw); }
+  function clampView(v) {
+    v.k = Math.min(48, Math.max(1, v.k)); var s = base * v.k, hw = cw / 2 / s, hh = ch / 2 / s;
+    // the map never leaves the frame: when it is smaller than the frame it stays inside it, otherwise it covers it
+    v.x = Math.min(Math.max(hw, WW - hw), Math.max(Math.min(hw, WW - hw), v.x)); v.y = Math.min(Math.max(hh, HH - hh), Math.max(Math.min(hh, HH - hh), v.y)); return v;
+  }
+  function toWorld(px, py) { var s = scale(); return [V.x + (px - cw / 2) / s, V.y + (py - ch / 2) / s]; }
+  function toScreen(X, Y) { var s = scale(); return [cw / 2 + (X - V.x) * s, ch / 2 + (Y - V.y) * s]; }
+  function zoomAt(f, px, py) { var w = toWorld(px, py), k = Math.min(48, Math.max(1, V.k * f)), s = base * k; flyId++; V = clampView({ k: k, x: w[0] - (px - cw / 2) / s, y: w[1] - (py - ch / 2) / s }); requestDraw(); }
+  function flyTo(k, x, y) {
+    var a = { k: V.k, x: V.x, y: V.y }, b = clampView({ k: k, x: x, y: y }), my = ++flyId, t0 = 0;
+    if (reduce.matches) { V = b; return requestDraw(); }
+    requestAnimationFrame(function step(t) { if (my !== flyId) return; t0 = t0 || t; var f = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - f, 3); V = clampView({ k: a.k * Math.pow(b.k / a.k, e), x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }); draw(); if (f < 1) requestAnimationFrame(step); });
+  }
+  function fitPins(pins) {
+    if (!pins.length) return; var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    pins.forEach(function (p) { var w = project(p.longitude, p.latitude); x0 = Math.min(x0, w[0]); x1 = Math.max(x1, w[0]); y0 = Math.min(y0, w[1]); y1 = Math.max(y1, w[1]); });
+    flyTo(Math.min(14, (cw - 110) / Math.max(1, x1 - x0) / base, (ch - 110) / Math.max(1, y1 - y0) / base), (x0 + x1) / 2, (y0 + y1) / 2);
+  }
+  function resize() {
+    var r = window.devicePixelRatio || 1, b = $('wrap').getBoundingClientRect(); if (!b.width) return;
+    cw = b.width; ch = b.height; canvas.width = Math.round(cw * r); canvas.height = Math.round(ch * r); base = Math.min(cw / WW, ch / HH) * .97; clampView(V); draw();
+  }
+  function countryAtWorld(X, Y) {
+    var best = null; C.forEach(function (c) { if (X < c.x0 || X > c.x1 || Y < c.y0 || Y > c.y1 || (best && best.size <= c.size)) return; if (hctx.isPointInPath(c.path, X, Y, 'evenodd')) best = c; }); return best;
+  }
+  function hit(px, py) {
+    var s = scale(), found = null, d = 18, w = toWorld(px, py), q;
+    D.pins.forEach(function (p) { if (!shown(p.tripId)) return; q = project(p.longitude, p.latitude); q = toScreen(q[0], q[1]); var dd = Math.hypot(q[0] - px, q[1] - py); if (dd <= d) { d = dd; found = { pin: p }; } });
+    if (found) return found;
+    d = 14; C.forEach(function (c) { if (c.size * s >= 7 || c.size > 2.6) return; q = toScreen(c.cx, c.cy); var dd = Math.hypot(q[0] - px, q[1] - py); if (dd <= d) { d = dd; found = { country: c }; } });
+    if (found) return found;
+    q = countryAtWorld(w[0], w[1]); return q ? { country: q } : null;
+  }
+  // Pointer events: one finger pans, two pinch and pan, and a touch that barely moved is a tap.
+  var ptrs = {}, nPtr = 0, moved = false, pinch = null;
+  function pos(e) { var b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }
+  function startPinch() { var ids = Object.keys(ptrs), a = ptrs[ids[0]], b = ptrs[ids[1]]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k: V.k, w: toWorld((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) }; }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button) return; try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+    if (e.isPrimary) { ptrs = {}; nPtr = 0; pinch = null; } // a first finger starts afresh, in case an earlier touch never ended
+    flyId++; if (!ptrs[e.pointerId]) nPtr++; ptrs[e.pointerId] = pos(e); ptrs[e.pointerId].start = pos(e);
+    if (nPtr === 1) moved = false; else { moved = true; if (nPtr === 2) startPinch(); }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return; var n = pos(e), s = scale();
+    if (nPtr === 1) {
+      if (!moved && Math.hypot(n[0] - p.start[0], n[1] - p.start[1]) > 6) moved = true;
+      if (moved) { V.x -= (n[0] - p[0]) / s; V.y -= (n[1] - p[1]) / s; clampView(V); requestDraw(); }
+    }
+    p[0] = n[0]; p[1] = n[1];
+    if (nPtr === 2 && pinch) { var ids = Object.keys(ptrs), a = ptrs[ids[0]], b = ptrs[ids[1]], k = Math.min(48, Math.max(1, pinch.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d)), s2 = base * k;
+      V = clampView({ k: k, x: pinch.w[0] - ((a[0] + b[0]) / 2 - cw / 2) / s2, y: pinch.w[1] - ((a[1] + b[1]) / 2 - ch / 2) / s2 }); requestDraw(); }
+  });
+  function pointerEnd(e) {
+    var p = ptrs[e.pointerId]; if (!p) return; delete ptrs[e.pointerId]; nPtr--; pinch = null;
+    if (nPtr === 2) startPinch();
+  }
+  // The tap is taken from the click that follows, so the same click cannot land on a sheet's backdrop and close it.
+  canvas.addEventListener('click', function (e) { if (moved || nPtr) return; var p = pos(e); tap(p[0], p[1]); });
+  canvas.addEventListener('pointerup', pointerEnd); canvas.addEventListener('pointercancel', pointerEnd);
+  canvas.addEventListener('wheel', function (e) { e.preventDefault(); var p = pos(e); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0022)), p[0], p[1]); }, { passive: false });
+  canvas.addEventListener('keydown', function (e) {
+    var step = 60 / scale(), k = e.key;
+    if (k === '+' || k === '=') zoomAt(1.6, cw / 2, ch / 2); else if (k === '-') zoomAt(1 / 1.6, cw / 2, ch / 2); else if (k === '0') flyTo(1, WW / 2, HH / 2);
+    else if (k === 'ArrowLeft') V.x -= step; else if (k === 'ArrowRight') V.x += step; else if (k === 'ArrowUp') V.y -= step; else if (k === 'ArrowDown') V.y += step;
+    else if (k === 'Escape' && placing != null) return setPlacing(null); else return;
+    e.preventDefault(); clampView(V); requestDraw();
+  });
+  $('zIn').addEventListener('click', function () { flyTo(V.k * 1.8, V.x, V.y); });
+  $('zOut').addEventListener('click', function () { flyTo(V.k / 1.8, V.x, V.y); });
+  $('zFit').addEventListener('click', function () { flyTo(1, WW / 2, HH / 2); });
+  function tap(px, py) {
+    if (placing != null) {
+      var w = toWorld(px, py), ll = unproject(w[0], w[1]); if (!ll) return toast('Tap a place on the map for the pin.');
+      var tripId = placing || (UI.filter !== 'all' ? UI.filter : ''); setPlacing(null);
+      return openPin({ id: '', name: '', icon: ICONS[0][0], latitude: Math.round(ll[1] * 1e4) / 1e4, longitude: Math.round(ll[0] * 1e4) / 1e4, date: '', notes: '', tripId: tripId });
+    }
+    var h = hit(px, py); if (!h) return; if (h.pin) openPin(h.pin); else openCountry(h.country);
+  }
+  // placing: null when off, '' for a pin without a trip, or the id of the trip the next pin joins.
+  function setPlacing(v) {
+    placing = v; var on = v != null, t = on && trip(v || (UI.filter !== 'all' ? UI.filter : ''));
+    canvas.classList.toggle('placing', on); $('addPin').setAttribute('aria-pressed', on); $('addPin').lastChild.textContent = on ? 'Cancel pin' : 'Add pin';
+    $('hint').hidden = !on; $('hint').textContent = on ? 'Tap the map where the pin goes' + (t ? ' on “' + t.name + '”.' : '.') : '';
+  }
+  $('addPin').addEventListener('click', function () { setPlacing(placing != null ? null : ''); });
+
+  // ---- Stats, legend, filter ----
+  var contEls = [];
+  CONTS.forEach(function (name, i) { var li = el('li'), b = el('b'), bar = el('span', 'bar'), f = el('i'); bar.append(f); li.append(el('span', '', name), b, bar); $('conts').append(li); contEls[i] = [b, f, li]; });
+  $('setNote').textContent = N + ' countries on this map: 197 states and eight territories that are usually counted by themselves (Greenland, Puerto Rico, Hong Kong, Macao, Western Sahara, New Caledonia, the Falkland Islands and Antarctica).';
+  function renderStats() {
+    var s = stats();
+    $('sN').textContent = s.n; $('sOf').textContent = 'of ' + N + ' countries'; $('sPct').textContent = s.pct; $('sLived').textContent = s.lived + ' lived in'; $('sCont').textContent = s.conts;
+    contEls.forEach(function (c, i) { c[0].textContent = s.per[i] + '/' + TOTAL[i]; c[1].style.transform = 'scaleX(' + s.per[i] / TOTAL[i] + ')'; c[2].setAttribute('aria-label', CONTS[i] + ': ' + s.per[i] + ' of ' + TOTAL[i] + ' visited'); });
+    var lg = $('legend'); lg.textContent = '';
+    [['visited', s.n - s.lived], ['lived', s.lived], ['wishlist', s.wish]].forEach(function (x) { var sp = el('span'); sp.append(el('i', 'sw ' + x[0]), STATUS[x[0]] + ' ', el('b', '', x[1])); lg.append(sp); });
+    var np = D.pins.filter(function (p) { return p.sample; }).length, nt = D.trips.filter(function (t) { return t.sample; }).length;
+    $('sample').hidden = $('mSample').hidden = !hasSample();
+    $('sampleTxt').textContent = 'Sample data to show how it works: ' + [D.sample.length && plural(D.sample.length, 'country', 'countries'), nt && plural(nt, 'trip'), np && plural(np, 'pin')].filter(Boolean).join(', ') + '.';
+  }
+  function renderFilter() {
+    var box = $('filter'); box.textContent = '';
+    [{ id: 'all', name: 'All trips' }].concat(D.trips).forEach(function (t) {
+      var b = el('button', 'chip'); b.type = 'button'; if (t.color) { var d = el('i', 'dot'); d.style.background = t.color; b.append(d); } b.append(t.name); b.setAttribute('aria-pressed', UI.filter === t.id);
+      b.addEventListener('click', function () { UI.filter = t.id; saveUI(); [].forEach.call(box.children, function (x) { x.setAttribute('aria-pressed', x === b); }); requestDraw(); if (t.id !== 'all') fitPins(tripPins(t.id)); });
+      box.append(b);
+    });
+    box.hidden = !D.trips.length;
+  }
+
+  // ---- Countries list: the same marks without the map ----
+  var rows = {};
+  C.forEach(function (c) {
+    var li = el('li'), b = el('button', 'crow'), st = el('span', 'st'); b.type = 'button'; b.innerHTML = '<span class="em" aria-hidden="true"></span><span class="nm"></span>';
+    b.firstChild.textContent = flag(c.iso); b.lastChild.append(c.name, el('small', '', CONTS[c.cont])); b.append(st); b.insertAdjacentHTML('beforeend', CHEV);
+    b.addEventListener('click', function () { openCountry(c); }); li.append(b); $('cList').append(li); rows[c.iso] = [li, st, b];
+  });
+  function renderCountries() {
+    var q = fold($('q').value.trim()), any = false, first = true;
+    C.forEach(function (c) {
+      var r = rows[c.iso], st = D.status[c.iso], show = !q || c.key.indexOf(q) >= 0; r[0].hidden = !show; r[0].classList.toggle('first', show && first); if (show) { any = true; first = false; }
+      r[1].textContent = ''; if (st) r[1].append(el('i', 'sw ' + st), STATUS[st]); r[2].setAttribute('aria-label', c.name + ', ' + CONTS[c.cont] + ', ' + (st ? STATUS[st] : 'not marked'));
+    });
+    $('cList').hidden = !any; $('cNone').hidden = any; $('cNone').textContent = 'No country matches “' + $('q').value.trim() + '”.';
+  }
+  $('q').addEventListener('input', function () { renderCountries(); $('cList').scrollTop = 0; });
+  function openCountry(c) {
+    var st = D.status[c.iso], box = $('cOpts'); $('cT').textContent = flag(c.iso) + ' ' + c.name; box.textContent = '';
+    $('cSub').textContent = CONTS[c.cont] + ' · ' + (st ? 'Marked: ' + STATUS[st] : 'Not marked yet');
+    [['visited', 'Visited', 'I have been there'], ['lived', 'Lived in', 'Counts as visited too'], ['wishlist', 'Wishlist', 'I want to go'], ['', 'Clear mark', '']].forEach(function (o) {
+      var b = el('button', 'opt'), sp = el('span', '', o[1]); b.type = 'button'; if (o[0]) { b.append(el('i', 'sw ' + o[0])); b.setAttribute('aria-pressed', st === o[0]); } else b.disabled = !st;
+      if (o[2]) sp.append(' ', el('small', '', '· ' + o[2])); b.append(sp);
+      b.addEventListener('click', function () { setStatus(c.iso, st === o[0] ? '' : o[0]); closeDlg($('cSheet')); });
+      box.append(b);
+    });
+    openDlg($('cSheet'));
+  }
+
+  // ---- Trips and pins ----
+  function when(iso) { var p = iso.split('-'); return new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function quiet(html, label, fn) { var b = el('button', 'quiet'); b.type = 'button'; b.innerHTML = html; b.setAttribute('aria-label', label); b.addEventListener('click', fn); return b; }
+  function pinRow(p, i, n, t) {
+    var li = el('li'), b = el('button', 'crow'), nm = el('span', 'nm', p.name), num = el('span', 'num' + (t ? ' trip' : ''), t ? i + 1 : ''); b.type = 'button';
+    if (t) { num.style.background = t.color; b.append(num); }
+    var em = el('span', 'em', p.icon); em.setAttribute('aria-hidden', 'true'); nm.append(el('small', '', [p.date && when(p.date), p.notes].filter(Boolean).join(' · ') || 'No date or notes yet')); b.append(em, nm);
+    b.setAttribute('aria-label', (t ? 'Stop ' + (i + 1) + ', ' : '') + p.name + ', edit'); b.addEventListener('click', function () { openPin(p); }); li.append(b);
+    if (t) { var up = quiet(UP, 'Move ' + p.name + ' earlier', function () { moveStop(p, -1); }), dn = quiet(DOWN, 'Move ' + p.name + ' later', function () { moveStop(p, 1); }); up.disabled = !i; dn.disabled = i === n - 1; li.append(up, dn); }
+    return li;
+  }
+  function moveStop(p, dir) { var ps = tripPins(p.tripId), o = ps[ps.indexOf(p) + dir]; if (!o) return; var a = D.pins.indexOf(p), b = D.pins.indexOf(o); D.pins[a] = o; D.pins[b] = p; commit(); var btn = $('tripList').querySelector('[data-pin="' + p.id + '"] .quiet' + (dir < 0 ? '' : ':last-child')); if (btn) (btn.disabled ? btn.parentNode.querySelector('.crow') : btn).focus(); }
+  function renderTrips() {
+    var box = $('tripList'); box.textContent = '';
+    D.trips.forEach(function (t) {
+      var ps = tripPins(t.id), card = el('section', 'card trip'), head = el('div', 'trip-head'), d = el('i', 'dot'), mid = el('div'), ds = ps.map(function (p) { return p.date; }).filter(Boolean).sort(), ul = el('ol', 'list');
+      d.style.background = t.color; mid.append(el('h3', '', t.name), el('small', 'muted', plural(ps.length, 'stop') + (ds.length ? ' · ' + when(ds[0]) + (ds.length > 1 && ds[ds.length - 1] !== ds[0] ? ' to ' + when(ds[ds.length - 1]) : '') : '')));
+      head.append(d, mid); if (t.sample) head.append(el('span', 'tag', 'Sample')); head.append(quiet(PENCIL, 'Edit trip ' + t.name, function () { openTrip(t); }));
+      ps.forEach(function (p, i) { var li = pinRow(p, i, ps.length, t); li.dataset.pin = p.id; ul.append(li); });
+      var add = el('button', 'btn', 'Add a stop on the map'); add.type = 'button'; add.addEventListener('click', function () { setPlacing(t.id); $('wrap').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' }); canvas.focus({ preventScroll: true }); });
+      card.append(head); if (ps.length) card.append(ul); else card.append(el('p', 'muted', 'No stops yet. Add the first one on the map.')); card.append(add); box.append(card);
+    });
+    var loose = tripPins('');
+    if (loose.length) { var c2 = el('section', 'card trip'), ul2 = el('ul', 'list'), h = el('h2', 'lbl', 'Pins without a trip'); loose.forEach(function (p) { ul2.append(pinRow(p, 0, 0, null)); }); c2.append(h, ul2); box.append(c2); }
+    if (!D.trips.length && !loose.length) { var e = el('div', 'empty'); e.append(el('span', '', 'No trips or pins yet.'), el('small', 'muted', 'Start a trip, then add its stops on the map. They join up into a numbered route.')); box.append(e); }
+  }
+  var editPin = null, pinIcon = '';
+  ICONS.forEach(function (ic) { var b = el('button', 'chip', ic[0] + ' ' + ic[1]); b.type = 'button'; b.addEventListener('click', function () { pinIcon = ic[0]; paintPick('pIcons', ICONS, pinIcon); }); $('pIcons').append(b); });
+  function paintPick(id, list, val) { [].forEach.call($(id).children, function (b, i) { b.setAttribute('aria-pressed', list[i][0] === val); }); }
+  function openPin(p) {
+    editPin = p; pinIcon = p.icon; var isNew = !p.id, co, w = project(p.longitude, p.latitude), sel = $('pTrip');
+    $('pT').textContent = isNew ? 'New pin' : 'Edit pin'; $('pName').value = p.name; $('pDate').value = p.date; $('pNotes').value = p.notes; $('pErr').hidden = true; $('pName').removeAttribute('aria-invalid'); $('pDel').hidden = isNew;
+    sel.textContent = ''; [{ id: '', name: 'No trip' }].concat(D.trips).forEach(function (t) { var o = el('option', '', t.name); o.value = t.id; sel.append(o); }); sel.value = p.tripId;
+    paintPick('pIcons', ICONS, pinIcon); co = countryAtWorld(w[0], w[1]);
+    $('pWhere').textContent = Math.abs(p.latitude).toFixed(2) + '° ' + (p.latitude < 0 ? 'S' : 'N') + ', ' + Math.abs(p.longitude).toFixed(2) + '° ' + (p.longitude < 0 ? 'W' : 'E') + (co ? ' · ' + co.name : '');
+    openDlg($('pSheet'), isNew ? $('pName') : null);
+  }
+  $('pName').addEventListener('input', function () { $('pErr').hidden = true; $('pName').removeAttribute('aria-invalid'); });
+  $('pForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var name = $('pName').value.trim(), p = editPin;
+    if (!name) { $('pErr').hidden = false; $('pName').setAttribute('aria-invalid', 'true'); return $('pName').focus(); }
+    var moved = p.id && p.tripId !== $('pTrip').value;
+    p.name = name.slice(0, 60); p.icon = pinIcon; p.date = $('pDate').value; p.notes = $('pNotes').value.trim().slice(0, 500); p.tripId = $('pTrip').value; delete p.sample;
+    if (!p.id) { p.id = uid('p'); D.pins.push(p); } else if (moved) { D.pins.splice(D.pins.indexOf(p), 1); D.pins.push(p); } // a pin that changes trip joins the end of its new route
+    commit(); closeDlg($('pSheet')); toast('Saved “' + p.name + '”');
+  });
+  $('pDel').addEventListener('click', function () { var before = snapshotData(), p = editPin; D.pins.splice(D.pins.indexOf(p), 1); commit(); closeDlg($('pSheet')); toast('Deleted “' + p.name + '”', function () { restore(before); }); });
+  var editTrip = null, tripColor = '';
+  COLORS.forEach(function (co) { var b = el('button', 'swatch'), i = el('i'); b.type = 'button'; i.style.background = co[0]; b.append(i); b.setAttribute('aria-label', co[1]); b.addEventListener('click', function () { tripColor = co[0]; paintPick('tCols', COLORS, tripColor); }); $('tCols').append(b); });
+  function openTrip(t) {
+    editTrip = t; tripColor = t ? t.color : COLORS[D.trips.length % COLORS.length][0];
+    $('tT').textContent = t ? 'Edit trip' : 'New trip'; $('tName').value = t ? t.name : ''; $('tErr').hidden = true; $('tName').removeAttribute('aria-invalid'); $('tDel').hidden = !t; paintPick('tCols', COLORS, tripColor);
+    openDlg($('tSheet'), t ? null : $('tName'));
+  }
+  $('newTrip').addEventListener('click', function () { openTrip(null); });
+  $('tName').addEventListener('input', function () { $('tErr').hidden = true; $('tName').removeAttribute('aria-invalid'); });
+  $('tForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var name = $('tName').value.trim().slice(0, 40), t = editTrip;
+    if (!name) { $('tErr').hidden = false; $('tName').setAttribute('aria-invalid', 'true'); return $('tName').focus(); }
+    if (t) { t.name = name; t.color = tripColor; delete t.sample; } else D.trips.push({ id: uid('t'), name: name, color: tripColor });
+    commit(); closeDlg($('tSheet')); toast(t ? 'Saved “' + name + '”' : 'Added “' + name + '”. Add its stops on the map.');
+  });
+  $('tDel').addEventListener('click', function () {
+    var before = snapshotData(), t = editTrip, n = tripPins(t.id).length; D.trips.splice(D.trips.indexOf(t), 1); D.pins.forEach(function (p) { if (p.tripId === t.id) p.tripId = ''; }); if (UI.filter === t.id) { UI.filter = 'all'; saveUI(); }
+    commit(); closeDlg($('tSheet')); toast('Deleted “' + t.name + '”' + (n ? '; its ' + plural(n, 'pin') + ' stayed' : ''), function () { restore(before); });
+  });
+
+  // ---- Wishlist: an ordered list; the first one is next ----
+  function renderWish() {
+    var box = $('wish'); box.textContent = '';
+    if (!D.wish.length) { var e = el('div', 'empty'); e.append(el('span', '', 'Nothing on the wishlist yet.'), el('small', 'muted', 'Tap a country on the map or in Countries and choose Wishlist. The first one here is your next destination.')); return box.append(e); }
+    var card = el('div', 'card stack'), ul = el('ol', 'list'); card.append(el('h2', 'lbl', 'Where to next'), ul);
+    D.wish.forEach(function (iso, i) {
+      var c = BY[iso], li = el('li'), b = el('button', 'crow'), nm = el('span', 'nm', c.name), em = el('span', 'em', flag(iso)); b.type = 'button'; em.setAttribute('aria-hidden', 'true'); nm.append(el('small', '', CONTS[c.cont]));
+      b.append(el('span', 'num', i + 1), em, nm); if (!i) b.append(el('span', 'tag next', 'Next')); b.setAttribute('aria-label', (i + 1) + ', ' + c.name + (i ? '' : ', next destination'));
+      b.addEventListener('click', function () { openCountry(c); });
+      var up = quiet(UP, 'Move ' + c.name + ' up', function () { moveWish(i, -1); }), dn = quiet(DOWN, 'Move ' + c.name + ' down', function () { moveWish(i, 1); }); up.disabled = !i; dn.disabled = i === D.wish.length - 1;
+      li.append(b, up, dn); ul.append(li);
+    });
+    box.append(card);
+  }
+  function moveWish(i, dir) { var j = i + dir, x = D.wish[i]; if (j < 0 || j >= D.wish.length) return; D.wish[i] = D.wish[j]; D.wish[j] = x; commit(); var b = $('wish').querySelectorAll('li')[j].querySelectorAll('.quiet')[dir < 0 ? 0 : 1]; (b.disabled ? b.parentNode.firstChild : b).focus(); }
+
+  // ---- Tabs ----
+  var TABS = ['countries', 'trips', 'wish'], tabsEl = $('tabs');
+  function tab(t, byUser) {
+    tabsEl.style.setProperty('--i', TABS.indexOf(t)); UI.tab = t;
+    [].forEach.call(tabsEl.children, function (b) { var on = b.dataset.t === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+    TABS.forEach(function (s) { $(s).hidden = s !== t; $(s).classList.remove('panel-in'); });
+    if (byUser) { void $(t).offsetWidth; $(t).classList.add('panel-in'); saveUI(); }
+  }
+  tabsEl.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.getAttribute('aria-selected') !== 'true') tab(b.dataset.t, true); });
+  tabsEl.addEventListener('keydown', function (e) {
+    var at = TABS.indexOf(UI.tab), to = e.key === 'ArrowRight' ? (at + 1) % 3 : e.key === 'ArrowLeft' ? (at + 2) % 3 : e.key === 'Home' ? 0 : e.key === 'End' ? 2 : -1;
+    if (to < 0) return; e.preventDefault(); tab(TABS[to], true); tabsEl.children[to].focus();
+  });
+
+  // ---- Snapshot: the map with a title and a legend, as a PNG ----
+  var ATLAS = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif', snapBlob = null, snapUrl = '', snapTimer = 0;
+  var snapImg = el('img'); snapImg.id = 'snapImg'; snapImg.alt = 'Preview of the map snapshot with its title and legend'; $('snapBox').append(snapImg);
+  function snapshot() {
+    var W = 1600, pad = 44, mw = W - 2 * pad, u = 2.5, top = 168, s, mh, ox, oy, st = stats();
+    if (UI.snap === 'view') { s = scale() * mw / cw; mh = Math.round(mw * ch / cw); ox = mw / 2 - V.x * s; oy = mh / 2 - V.y * s; }
+    else { s = (mw - 48) / WW; mh = Math.round(HH * s + 48); ox = 24; oy = 24; }
+    var cv = document.createElement('canvas'), c = cv.getContext('2d'), H = top + mh + 124, x = pad, y = top + mh + 66, size = 60;
+    cv.width = W; cv.height = H; c.fillStyle = T.paper; c.fillRect(0, 0, W, H);
+    c.fillStyle = T.fg; c.textBaseline = 'alphabetic';
+    do { c.font = '700 ' + size + 'px ' + ATLAS; size -= 4; } while (c.measureText(UI.title).width > mw && size > 28);
+    c.fillText(UI.title, pad, 92);
+    c.fillStyle = T.muted; c.font = 'italic 27px ' + ATLAS; c.fillText(st.n + ' of ' + N + ' countries · ' + st.pct + ' of the world · ' + plural(st.conts, 'continent'), pad, 136);
+    c.save(); c.translate(pad, top); c.beginPath(); c.rect(0, 0, mw, mh); c.clip(); paint(c, mw, mh, s, ox, oy, u); c.restore();
+    c.strokeStyle = T.ink; c.lineWidth = 3; c.strokeRect(pad - 8, top - 8, mw + 16, mh + 16); c.lineWidth = 1; c.strokeRect(pad, top, mw, mh);
+    c.font = '26px ' + ATLAS; c.textBaseline = 'middle'; c.textAlign = 'left';
+    function label(text) { c.fillStyle = T.fg; c.fillText(text, x + 44, y + 1); x += 44 + c.measureText(text).width + 40; }
+    [['visited', st.n - st.lived], ['lived', st.lived], ['wishlist', st.wish]].forEach(function (k) {
+      c.fillStyle = k[0] === 'wishlist' ? T.land : T[k[0]]; c.fillRect(x, y - 15, 30, 30);
+      if (k[0] === 'wishlist') { c.save(); c.beginPath(); c.rect(x, y - 15, 30, 30); c.clip(); c.beginPath(); for (var m = -30; m < 40; m += 9) { c.moveTo(x + m, y + 15); c.lineTo(x + m + 30, y - 15); } c.strokeStyle = T.wish; c.lineWidth = 3.5; c.stroke(); c.restore(); }
+      c.strokeStyle = T.ink; c.lineWidth = 1.5; c.strokeRect(x, y - 15, 30, 30); label(STATUS[k[0]] + ' ' + k[1]);
+    });
+    D.trips.forEach(function (t) {
+      if (!shown(t.id) || !tripPins(t.id).length || x + 60 + c.measureText(t.name).width > W - pad) return;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + 34, y); c.setLineDash([9, 5]); c.strokeStyle = t.color; c.lineWidth = 5; c.stroke(); c.setLineDash([]); label(t.name);
+    });
+    return cv;
+  }
+  function makeSnap() {
+    snapshot().toBlob(function (b) { if (!b) return; snapBlob = b; if (snapUrl) URL.revokeObjectURL(snapUrl); snapUrl = URL.createObjectURL(b); snapImg.src = snapUrl; }, 'image/png');
+  }
+  function fileName(ext) { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return 'travel-map-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.' + ext; }
+  function fileOf(blob, ext) { try { return new File([blob], fileName(ext), { type: blob.type }); } catch (e) { return null; } }
+  function canShare(f) { try { return !!(f && navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+  function download(blob, ext) { var a = el('a'), url = URL.createObjectURL(blob); a.href = url; a.download = fileName(ext); document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000); }
+  function paintMode() { var i = UI.snap === 'view' ? 1 : 0; $('sMode').style.setProperty('--i', i); [].forEach.call($('sMode').children, function (b, j) { b.setAttribute('aria-pressed', i === j); }); }
+  $('snapBtn').addEventListener('click', function () {
+    $('sTitle').value = UI.title; paintMode(); makeSnap();
+    var share = canShare(fileOf(new Blob(['x'], { type: 'image/png' }), 'png')); $('sShare').hidden = !share; $('sSave').classList.toggle('primary', !share);
+    openDlg($('sSheet'));
+  });
+  $('sMode').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; UI.snap = b.dataset.m; saveUI(); paintMode(); makeSnap(); });
+  $('sTitle').addEventListener('input', function () { UI.title = $('sTitle').value.trim().slice(0, 40) || 'My travel map'; saveUI(); clearTimeout(snapTimer); snapTimer = setTimeout(makeSnap, 250); });
+  $('sSave').addEventListener('click', function () { if (snapBlob) { download(snapBlob, 'png'); toast('Saved the snapshot as an image'); } });
+  $('sShare').addEventListener('click', function () { var f = snapBlob && fileOf(snapBlob, 'png'); if (!canShare(f)) return snapBlob && download(snapBlob, 'png'); navigator.share({ files: [f], title: UI.title }).catch(function () {}); });
+
+  // ---- Data menu: export, import, sample data, clear ----
+  $('menuBtn').addEventListener('click', function () { openDlg($('mSheet')); });
+  $('mExport').addEventListener('click', function () {
+    var data = { app: 'travel-map', version: 1, exportedAt: new Date().toISOString(), title: UI.title, countries: D.status, wishlist: D.wish, trips: D.trips, pins: D.pins };
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), f = fileOf(blob, 'json');
+    closeDlg($('mSheet')); if (canShare(f)) navigator.share({ files: [f], title: UI.title }).catch(function () {}); else { download(blob, 'json'); toast('Exported ' + plural(Object.keys(D.status).length, 'country', 'countries') + ', ' + plural(D.pins.length, 'pin') + ' and ' + plural(D.trips.length, 'trip')); }
+  });
+  $('mImport').addEventListener('click', function () { $('file').value = ''; $('file').click(); });
+  $('file').addEventListener('change', function () {
+    var f = $('file').files[0]; if (!f) return; var rd = new FileReader();
+    rd.onerror = function () { toast('That file could not be read.'); };
+    rd.onload = function () {
+      var o; try { o = JSON.parse(rd.result); } catch (e) { o = null; }
+      if (!o || typeof o !== 'object' || (!o.countries && !o.pins && !o.trips)) { closeDlg($('mSheet')); return toast('That is not a travel map file: nothing was changed.'); }
+      var cc = cleanCountries({ status: o.countries, wishlist: o.wishlist }), ts = cleanTrips(o.trips), ps = cleanPins(o.pins, ts.concat(D.trips)), nc = Object.keys(cc.status).length;
+      if (!nc && !ts.length && !ps.length) { closeDlg($('mSheet')); return toast('That file holds no countries, pins or trips.'); }
+      function done(msg, before) { commit(); toast(msg, function () { restore(before); }); }
+      ask('Import this file?', 'It holds ' + plural(nc, 'marked country', 'marked countries') + ', ' + plural(ps.length, 'pin') + ' and ' + plural(ts.length, 'trip') + '. Merge adds them to what is here and updates matching ones; Replace swaps everything here for the file.', [['Cancel'], ['Replace', 'danger', function () {
+        var before = snapshotData(); D = { status: cc.status, wish: cc.wish, sample: [], trips: ts, pins: cleanPins(o.pins, ts) }; UI.filter = 'all'; if (str(o.title, 40)) UI.title = str(o.title, 40); saveUI(); done('Replaced with the imported data', before);
+      }], ['Merge', 'primary', function () {
+        var before = snapshotData();
+        Object.keys(cc.status).forEach(function (iso) { D.status[iso] = cc.status[iso]; D.sample = D.sample.filter(function (x) { return x !== iso; }); });
+        D.wish = D.wish.filter(function (iso) { return D.status[iso] === 'wishlist'; }); cc.wish.forEach(function (iso) { if (D.wish.indexOf(iso) < 0) D.wish.push(iso); });
+        ts.forEach(function (t) { var cur = trip(t.id); if (cur) D.trips[D.trips.indexOf(cur)] = t; else D.trips.push(t); });
+        ps.forEach(function (p) { var cur = D.pins.filter(function (x) { return x.id === p.id; })[0]; if (cur) D.pins[D.pins.indexOf(cur)] = p; else D.pins.push(p); });
+        done('Merged the imported data', before);
+      }]], $('mSheet'));
+    };
+    rd.readAsText(f);
+  });
+  function removeSample() {
+    var before = snapshotData(); D.sample.forEach(function (iso) { delete D.status[iso]; }); D.wish = D.wish.filter(function (iso) { return D.status[iso]; }); D.sample = [];
+    D.pins = D.pins.filter(function (p) { return !p.sample; }); D.trips = D.trips.filter(function (t) { return !t.sample; }); D.pins.forEach(function (p) { if (!trip(p.tripId)) p.tripId = ''; });
+    if (UI.filter !== 'all' && !trip(UI.filter)) { UI.filter = 'all'; saveUI(); }
+    commit(); toast('Removed the sample data', function () { restore(before); });
+  }
+  $('sampleBtn').addEventListener('click', removeSample);
+  $('mSample').addEventListener('click', function () { closeDlg($('mSheet')); removeSample(); });
+  $('mClear').addEventListener('click', function () {
+    var nc = Object.keys(D.status).length;
+    ask('Clear all travel data?', 'This removes ' + plural(nc, 'marked country', 'marked countries') + ', ' + plural(D.pins.length, 'pin') + ' and ' + plural(D.trips.length, 'trip') + ' from this map.', [['Cancel'], ['Clear data', 'confirm', function () {
+      var before = snapshotData(); D = { status: {}, wish: [], sample: [], pins: [], trips: [] }; UI.filter = 'all'; saveUI(); commit(); toast('Cleared all travel data', function () { restore(before); });
+    }]], $('mSheet'));
+  });
+
+  // ---- Home Screen widget ----
+  function widgetSpec() {
+    var s = stats(), short = { 'North America': 'N. America', 'South America': 'S. America' };
+    function cont(i) { return { label: short[CONTS[i]] || CONTS[i], value: String(s.per[i]), suffix: '/' + TOTAL[i] }; }
+    var next = D.wish[0] && BY[D.wish[0]], blocks = [
+      { type: 'text', text: String(s.n), style: 'display', tone: 'accent', sizes: ['small'] },
+      { type: 'text', text: 'visited · ' + s.pct + ' of ' + N + ' countries', style: 'caption', tone: 'muted', sizes: ['small'] },
+      { type: 'metrics', items: [{ label: 'Visited', value: String(s.n), suffix: '/' + N, tone: 'accent' }, { label: 'World', value: s.pct }, { label: 'Continents', value: String(s.conts), suffix: '/7' }], sizes: ['medium', 'large'] },
+      { type: 'text', text: next ? 'Next on the wishlist: ' + flag(next.iso) + ' ' + next.name : 'No wishlist destination yet', style: 'body', tone: next ? 'primary' : 'muted', sizes: ['medium'] },
+      { type: 'metrics', items: [cont(3), cont(2), cont(0)], sizes: ['large'] },
+      { type: 'metrics', items: [cont(4), cont(6), cont(5)], sizes: ['large'] }];
+    if (next) blocks.push({ type: 'list', items: D.wish.slice(0, 4).map(function (iso, i) { var c = BY[iso]; return { label: c.name, icon: flag(iso), detail: CONTS[c.cont], badge: i ? String(i + 1) : 'Next' }; }), sizes: ['large'] });
+    else blocks.push({ type: 'text', text: 'Add a country to your wishlist to see where to go next.', style: 'caption', tone: 'muted', sizes: ['large'] });
+    return { version: 1, accent: '#96461F', blocks: blocks, updatedAt: new Date().toISOString() };
+  }
+  function publishWidget() { try { if (window.jones && window.jones.widget && typeof window.jones.widget.publish === 'function') window.jones.widget.publish(widgetSpec()); } catch (e) {} }
+
+  function renderAll() { renderStats(); renderFilter(); renderCountries(); renderTrips(); renderWish(); requestDraw(); publishWidget(); }
+  function themeChanged() { readTheme(); requestDraw(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
+  addEventListener('reliccolorschemechange', themeChanged); addEventListener('jonesapplookchange', themeChanged);
+  addEventListener('storage', function (e) { if (e.key && e.key.indexOf(K) === 0 && e.key !== K + 'ui' && !document.querySelector('dialog[open]')) { load(); renderAll(); } });
+  load(); readTheme(); tab(UI.tab); renderAll(); resize();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe($('wrap')); else addEventListener('resize', resize);
+  if (UI.filter !== 'all') { var fp = tripPins(UI.filter), was = reduce; reduce = { matches: true }; fitPins(fp); reduce = was; }
+})();
+</script>
+</body>
+</html>
