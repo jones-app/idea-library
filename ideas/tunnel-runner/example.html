@@ -1872,6 +1872,7 @@
     const s = score();
     const isBest = !dbg() && (!best || s > best.score);
     if (isBest) { best = { v: 1, score: s, distance: Math.floor(st.run), artifacts: st.artifacts, date: new Date().toISOString().slice(0, 10) }; save(KEY_BEST, best); }
+    if (!dbg()) { lastRun = isBest ? 'Last run was a new best' : 'Last run ' + Math.floor(st.run) + ' m · ' + st.artifacts + ' artifacts'; publishWidget(); }
     $('overReason').textContent = reason;
     $('oDist').textContent = Math.floor(st.run); $('oArt').textContent = st.artifacts; $('oScore').textContent = s;
     $('newBest').hidden = !isBest || s === 0;
@@ -1934,6 +1935,27 @@
     $('bestLine').textContent = best ? best.distance + ' m · ' + best.artifacts + ' artifacts' : 'No runs yet. The tunnel is waiting.';
     $('resetBtn').hidden = !best;
     $('resetBtn').textContent = 'Reset best score'; resetArmed = false;
+    publishWidget();
+  }
+  // Home Screen widget (Jones): the best run as the key numbers, the last run as a caption, and a
+  // "Run" button that opens the game on its start card (a tap there starts the run and the sound).
+  let widgetSent = '', lastRun = '';
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      const run = { type: 'actions', items: [{ id: 'run', label: 'Run', icon: 'run', op: 'open', style: 'primary' }] };
+      const day = best && new Date(best.date + 'T12:00');
+      const note = lastRun || (day && isFinite(day) ? 'Best run on ' + day.toLocaleDateString([], { day: 'numeric', month: 'short' }) : '');
+      const spec = { version: 1, accent: '#C9821F', blocks: best ? [
+        { type: 'text', text: String(best.score), style: 'display', sizes: ['small'] },
+        { type: 'text', text: 'Best score', style: 'caption', tone: 'muted', sizes: ['small'] },
+        { type: 'metrics', sizes: ['medium', 'large'], items: [{ label: 'Best score', value: String(best.score), icon: 'trophy', tone: 'accent' }, { label: 'Distance', value: best.distance + ' m' }, { label: 'Artifacts', value: String(best.artifacts) }] },
+      ].concat(note ? [{ type: 'text', text: note, style: 'caption', tone: 'muted', sizes: ['medium', 'large'] }] : [], [run])
+        : [{ type: 'text', text: 'No runs yet', style: 'title' }, { type: 'text', text: 'Open to play', style: 'caption', tone: 'muted' }, run] };
+      const json = JSON.stringify(spec); if (json === widgetSent) return; // nothing it shows has changed
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the game's way */ }
   }
   let resetArmed = false, resetTimer = 0;
   $('resetBtn').addEventListener('click', () => {
@@ -2450,6 +2472,9 @@
   newRun();
   showBest();
   openCard($('startCard'));
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction((ev) => {
+    try { if (ev && ev.op === 'open' && ev.actionId === 'run' && st.mode === 'over') toMenu(); } catch (e) { /* ignored */ }
+  });
   requestAnimationFrame(frame);
 })();
 </script>

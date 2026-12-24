@@ -259,6 +259,7 @@
     var total = 0, done = 0;
     Object.keys(BOOK).forEach(function (c) { BOOK[c].forEach(function (p) { total++; if (learned(p)) done++; }); });
     $('prog').textContent = done + ' / ' + total + ' learned';
+    publishWidget();
   }
   function setLearnedUI(row, lb, on) {
     lb.setAttribute('aria-pressed', on); lb.setAttribute('aria-label', on ? 'Mark as not learned' : 'Mark as learned');
@@ -370,6 +371,56 @@
     var moved = cat !== 'Mine' || $('q').value; cat = 'Mine'; $('q').value = ''; render(key); if (moved) swap();
     toast('Added “' + tr + '” to Mine');
   });
+  // ---------- Home Screen widget (Jones) ----------
+  // A phrase of the day: the Spanish, how to say it and what it means; the large size adds two more from the same
+  // situation and a button that opens it. Phrases still to learn (and your own) come first. The next three midnights
+  // carry the next days' phrases.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trim() + '…' : s; }
+  function dayNo(d) { return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); }
+  function mix(n) { var h = Math.imul(n, 2654435761) >>> 0; return (h ^ (h >>> 15)) >>> 0; }
+  function widgetBook() {
+    var all = [];
+    Object.keys(BOOK).forEach(function (c) { BOOK[c].forEach(function (p) { all.push({ c: c, p: p, todo: !learned(p) }); }); });
+    mine().forEach(function (m) { all.push({ c: 'Mine', p: m.p, todo: true }); });
+    if (!all.some(function (x) { return x.todo; })) all.forEach(function (x) { x.todo = true; });
+    return all;
+  }
+  // The day points at a place in the whole book and takes the first phrase from there that is still to learn, so
+  // marking other phrases as learned doesn't swap today's. Two days in a row differ.
+  function spot(all, k, skip) { var n = all.length, i = mix(k) % n, left = n; while ((!all[i].todo || i === skip) && left--) i = (i + 1) % n; return i; }
+  function pickFor(all, d) { var k = dayNo(d), one = all.filter(function (x) { return x.todo; }).length < 2; return all[spot(all, k, one ? -1 : spot(all, k - 1, -1))]; }
+  function widgetBlocks(all, d) {
+    var x = pickFor(all, d), p = x.p, blocks = [{ type: 'text', text: clip(p[1], 80), style: 'title' }];
+    if (p[2]) blocks.push({ type: 'text', text: clip(p[2], 80), style: 'caption', tone: 'accent' });
+    blocks.push({ type: 'text', text: clip(p[0], 80), style: 'body', tone: 'muted' });
+    var same = all.filter(function (y) { return y.c === x.c; }), at = same.indexOf(x);
+    var more = same.slice(at + 1).concat(same.slice(0, at)); more = more.filter(function (y) { return y.todo; }).concat(more.filter(function (y) { return !y.todo; })).slice(0, 2);
+    if (more.length) blocks.push({ type: 'text', sizes: ['large'], text: x.c === 'Mine' ? 'More of your own' : clip('More from ' + x.c, 80), style: 'caption', tone: 'muted' },
+      { type: 'list', sizes: ['large'], items: more.map(function (y) { return { label: clip(y.p[1], 48), detail: clip(y.p[0], 40) }; }) });
+    blocks.push({ type: 'actions', sizes: ['large'], items: [{ id: 'cat-' + CATS.indexOf(x.c), label: clip('Open ' + x.c, 24), icon: 'book', op: 'open' }] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var all = widgetBook(), t = new Date(), spec = { version: 1, accent: '#C92A2A', blocks: widgetBlocks(all, t), timeline: [] };
+      for (var i = 1; i <= 3; i++) { var m = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); spec.timeline.push({ at: m.toISOString(), blocks: widgetBlocks(all, m) }); }
+      var json = JSON.stringify(spec); if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) {}
+  }
+  // "Open Food" on the widget opens the page on that situation.
+  function widgetAction(ev) {
+    try {
+      var m = ev && ev.op === 'open' ? /^cat-(\d+)$/.exec(String(ev.actionId)) : null, c = m ? CATS[+m[1]] : null; if (!c) return;
+      if (big.open) closeBig();
+      var moved = cat !== c || $('q').value; cat = c; $('q').value = ''; render(); if (moved) swap();
+    } catch (e) {}
+  }
+  // Back on screen, perhaps on another day: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(widgetAction);
   addEventListener('storage', function (e) { if (e.key == null || e.key.indexOf(LEARN) === 0 || e.key.indexOf(MINE) === 0) render(); });
   render();
 })();

@@ -194,7 +194,25 @@
   }
   function setBpm(v) { s.bpm = Math.min(240, Math.max(30, Math.round(v))); save(); paintM(); }
   function setMeter(m) { s.meter = m; fitMarks(); if (m === 6) s.marks[3] = Math.max(1, s.marks[3]); save(); paintM(); }
-  var timer = null, nextT = 0, beat = 0, subi = 0;
+  var timer = null, nextT = 0, beat = 0, subi = 0, stream = null, micAsk = false;
+  // Keep the screen on while the metronome clicks or the tuner listens (or waits for the microphone). The lock ends
+  // whenever the page is hidden, so it is asked for again on return; without a wake lock nothing else changes.
+  var wake = null, wakeAsk = false;
+  function awake() { return !!(timer || stream || micAsk); }
+  function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    if (!awake() || document.hidden) { if (wake) { var old = wake; wake = null; try { Promise.resolve(old.release()).then(null, function () {}); } catch (e) {} } return; }
+    if (wake || wakeAsk) return;
+    wakeAsk = true;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (lock) {
+        wakeAsk = false;
+        if (wake || !awake() || document.hidden) { try { Promise.resolve(lock.release()).then(null, function () {}); } catch (e) {} return; }
+        wake = lock; if (lock.addEventListener) lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }, function () { wakeAsk = false; });
+    } catch (e) { wakeAsk = false; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
   function click(t, kind) {
     var a = ac, o = a.createOscillator(), g = a.createGain(); o.frequency.value = kind === 2 ? 1760 : kind === 1 ? 1100 : 800;
     var peak = kind === 2 ? .5 : kind === 1 ? .32 : .14;
@@ -211,8 +229,8 @@
     }
   }
   function light(b) { if (b >= 0 && !timer) return; var dots = $('dots').children; for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === b); if (b === 0 && s.marks[0]) { $('flash').style.opacity = .7; setTimeout(function () { $('flash').style.opacity = 0; }, 90); } }
-  function start() { if (!ctx()) return; beat = 0; subi = 0; nextT = ac.currentTime + .06; tick(); timer = setInterval(tick, 25); $('go').textContent = 'Stop'; }
-  function stop() { clearInterval(timer); timer = null; $('go').textContent = 'Start'; light(-1); }
+  function start() { if (!ctx()) return; beat = 0; subi = 0; nextT = ac.currentTime + .06; tick(); timer = setInterval(tick, 25); $('go').textContent = 'Stop'; keepAwake(); }
+  function stop() { clearInterval(timer); timer = null; $('go').textContent = 'Start'; light(-1); keepAwake(); }
   $('go').addEventListener('click', function () { timer ? stop() : start(); });
   $('slider').addEventListener('input', function () { setBpm(+$('slider').value); });
   $('minus').addEventListener('click', function () { setBpm(s.bpm - 1); });
@@ -238,7 +256,7 @@
   function midiFreq(m) { return s.a4 * Math.pow(2, (m - 69) / 12); }
   GUITAR.forEach(function (m) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = NOTE_NAMES[m % 12].replace('♯', '#') + (Math.floor(m / 12) - 1); b.dataset.m = m; b.setAttribute('aria-label', 'Play ' + b.textContent); b.addEventListener('click', function () { var a = ctx(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t0 = a.currentTime + .02; o.type = 'triangle'; o.frequency.value = midiFreq(m); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.3, t0 + .02); g.gain.exponentialRampToValueAtTime(.001, t0 + 2.2); o.connect(g); g.connect(sfxAudio.out); o.start(t0); o.stop(t0 + 2.3); }); $('strings').append(b); });
   $('a4').addEventListener('change', function () { s.a4 = +$('a4').value; save(); });
-  var stream = null, analyser = null, buf = null, raf = 0;
+  var analyser = null, buf = null, raf = 0;
   function detect(b, rate) {
     var n = b.length, rms = 0; for (var i = 0; i < n; i++) rms += b[i] * b[i]; rms = Math.sqrt(rms / n); if (rms < .01) return -1;
     var min = Math.floor(rate / 1400), max = Math.floor(rate / 60), best = -1, bestC = 0, prev = 1, c;
@@ -269,15 +287,17 @@
     raf = requestAnimationFrame(loop);
   }
   function listen() {
-    if (stream) { cancelAnimationFrame(raf); stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('listen').textContent = 'Start listening'; return; }
+    if (stream) { cancelAnimationFrame(raf); stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('listen').textContent = 'Start listening'; keepAwake(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('err').textContent = 'This browser can’t use the microphone here — the reference tones still work.'; return; }
     if (!ctx()) return;
+    micAsk = true; keepAwake();
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (st) {
       // Permission can arrive after the person has gone back to the metronome, or after a second tap: don't keep a microphone nobody sees.
-      if (stream || $('tuner').hidden) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+      micAsk = false;
+      if (stream || $('tuner').hidden) { st.getTracks().forEach(function (t) { t.stop(); }); keepAwake(); return; }
       stream = st; var src = ac.createMediaStreamSource(st); analyser = ac.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize); src.connect(analyser);
       $('listen').textContent = 'Stop listening'; $('err').textContent = ''; if ($('note').textContent === '–') $('cents').textContent = 'Play a note'; loop();
-    }, function () { $('err').textContent = 'Microphone access was denied — the reference tones still work.'; });
+    }, function () { micAsk = false; keepAwake(); $('err').textContent = 'Microphone access was denied — the reference tones still work.'; });
   }
   $('listen').addEventListener('click', listen);
 

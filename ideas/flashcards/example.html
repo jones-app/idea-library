@@ -197,7 +197,7 @@
   // Data this version can't read is copied aside once, never silently discarded.
   function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
-  function today() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function today(at) { var d = at ? new Date(at) : new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
   function load() {
     var ids = read(INDEX, null); if (!Array.isArray(ids)) return null;
     return ids.map(function (id) { var c = read(CARD + id, null); if (!c || typeof c.front !== 'string') return null; c.id = id; return c; }).filter(Boolean);
@@ -224,11 +224,11 @@
     c.ease = ease; c.reps = reps; c.interval = interval; c.due = q < 3 ? Date.now() + 60000 : today() + interval * DAY;
   }
   function label(days) { return days === 0 ? '<1m' : days === 1 ? '1d' : days < 30 ? days + 'd' : Math.round(days / 30) + 'mo'; }
-  function dueCards() { var now = Date.now(); return cards.filter(function (c) { return c.due <= now; }).sort(function (a, b) { return a.due - b.due; }); }
-  // When a card that is not due yet comes back, in words.
-  function when(due) {
-    var t = today();
-    if (due - Date.now() < 90000) return 'in a minute';
+  function dueCards(at) { var now = at || Date.now(); return cards.filter(function (c) { return c.due <= now; }).sort(function (a, b) { return a.due - b.due; }); }
+  // When a card that is not due yet comes back, in words (seen from now, or from the moment `at`).
+  function when(due, at) {
+    var t = today(at);
+    if (due - (at || Date.now()) < 90000) return 'in a minute';
     if (due < t + DAY) return 'later today';
     if (due < t + 2 * DAY) return 'tomorrow';
     return 'on ' + new Date(due).toLocaleDateString([], due < t + 7 * DAY ? { weekday: 'long' } : { day: 'numeric', month: 'long' });
@@ -244,6 +244,7 @@
     flipped = false;
     $('dueCount').textContent = due.length + ' due';
     $('streak').textContent = '🔥 ' + stats.streak;
+    publishWidget();
     $('done').classList.toggle('hidden', !!current); $('card').classList.toggle('hidden', !current); $('rates').classList.toggle('hidden', !current);
     clearTimeout(wake);
     if (!current) {
@@ -266,6 +267,60 @@
     if (stats.lastDay !== t) { stats.streak = stats.lastDay === t - DAY ? stats.streak + 1 : 1; stats.lastDay = t; stats.reviewedToday = 0; }
     stats.reviewedToday++;
     saveCard(current); write(STATS, stats); next();
+  }
+
+  // Home Screen widget (Jones): how many cards are due, in which deck, and a way straight into the review; with nothing
+  // due, when the next card comes back. `t` is the moment the widget is read at: every card's due time is already
+  // saved, so the same function says what the widget shows after each coming midnight if nothing is reviewed until then.
+  var widgetSent = '';
+  function clip(s, n) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; }
+  function dayAt(t, i) { var d = new Date(today(t)); d.setDate(d.getDate() + i); return d.getTime(); }
+  function widgetBlocks(t) {
+    if (!cards.length) return [{ type: 'text', text: 'No cards yet', style: 'title' }, { type: 'text', text: 'Open to add your first card', style: 'caption', tone: 'muted' }];
+    var name = clip(document.querySelector('h1').textContent, 30), td = today(t), n = dueCards(t).length, rows = [], blocks;
+    // Reviewed today and the streak as the page counts them: the streak lives while the last review was today or yesterday.
+    var seen = stats.lastDay === td ? stats.reviewedToday : 0, run = stats.lastDay === td || stats.lastDay === td - DAY ? stats.streak : 0;
+    var more = [{ label: 'Reviewed today', value: String(seen), icon: 'check' }, { label: 'Streak', value: run + (run === 1 ? ' day' : ' days'), icon: 'flame' }];
+    // What comes due next, day by day, on the large size.
+    for (var i = 0; i < 7 && rows.length < 4; i++) {
+      var from = i ? dayAt(t, i) : t + 1, to = dayAt(t, i + 1), c = cards.filter(function (x) { return x.due >= from && x.due < to; }).length;
+      if (c) rows.push({ label: i === 0 ? 'Later today' : i === 1 ? 'Tomorrow' : new Date(from).toLocaleDateString([], { weekday: 'long' }), badge: c + (c === 1 ? ' card' : ' cards') });
+    }
+    if (n) {
+      blocks = [{ type: 'text', sizes: ['small', 'large'], text: n + ' due', style: 'display' },
+        { type: 'text', sizes: ['small', 'large'], text: name + ' · ' + seen + ' reviewed today', style: 'caption', tone: 'muted' },
+        { type: 'text', sizes: ['medium'], text: name, style: 'title' },
+        { type: 'metrics', sizes: ['medium'], items: [{ label: 'Due', value: String(n), icon: 'book', tone: 'accent' }].concat(more) }];
+    } else {
+      var soon = cards.slice().sort(function (a, b) { return a.due - b.due; })[0];
+      blocks = [{ type: 'text', text: 'All caught up', style: 'title' },
+        { type: 'text', text: name + ' · next review ' + when(soon.due, t), style: 'caption', tone: 'muted' },
+        { type: 'metrics', sizes: ['medium'], items: more }];
+    }
+    blocks.push({ type: 'metrics', sizes: ['large'], items: more.concat([{ label: 'Deck', value: cards.length + (cards.length === 1 ? ' card' : ' cards') }]) });
+    if (rows.length) blocks.push({ type: 'list', sizes: ['large'], items: rows });
+    blocks.push(n ? { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'study', label: 'Study now', icon: 'play', op: 'open', style: 'primary' }] }
+      : { type: 'actions', sizes: ['large'], items: [{ id: 'practise', label: 'Practise 10 more', icon: 'refresh', op: 'open' }] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = Date.now(), spec = { version: 1, accent: '#6344E0', blocks: widgetBlocks(t) }, shown = JSON.stringify(spec.blocks), steps = [];
+      // The next three midnights, and before them the first moments a card rated Again comes back.
+      var times = [dayAt(t, 1), dayAt(t, 2), dayAt(t, 3)], soon = [];
+      cards.forEach(function (c) { if (c.due > t && c.due < times[2] && times.indexOf(c.due) < 0 && soon.indexOf(c.due) < 0) soon.push(c.due); });
+      times.concat(soon.sort(function (a, b) { return a - b; }).slice(0, 3)).sort(function (a, b) { return a - b; }).forEach(function (at) {
+        var blocks = widgetBlocks(at), next = JSON.stringify(blocks);
+        if (next !== shown) steps.push({ at: new Date(at).toISOString(), blocks: blocks }); shown = next;
+      });
+      spec.timeline = steps;
+      while (steps.length && JSON.stringify(spec).length > 6500) steps.pop();
+      if (!steps.length) delete spec.timeline;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
   }
 
   // Toast: one at a time, with an optional Undo.
@@ -298,6 +353,7 @@
       del.addEventListener('click', function () { remove(c); });
       li.append(what, due, del); list.append(li);
     });
+    publishWidget();
   }
   function fail(id, text) { $(id).textContent = text; $(id).hidden = !text; }
 
@@ -350,6 +406,18 @@
   if (stats.lastDay !== today()) stats.reviewedToday = 0;
   // Opening on the saved view: no slide and no fade on first load.
   var seg = $('seg'); seg.classList.add('still'); show(view, false); void seg.offsetWidth; seg.classList.remove('still');
+  // The widget's button opens the page straight into a review: "Study now" on the card that is due, "Practise 10
+  // more" on an extra round when nothing is.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || (ev.actionId !== 'study' && ev.actionId !== 'practise')) return;
+        if (view !== 'study') show('study', false);
+        if (ev.actionId === 'practise' && !current && cards.length) $('extra').click(); else if (current) $('card').focus({ preventScroll: true });
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
 })();
 </script>
 </body>

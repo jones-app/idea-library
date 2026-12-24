@@ -112,12 +112,30 @@
   applyTheme();
   // Clean display: tap anywhere (or press any key) to bring the controls back.
   var peekT = 0;
+  // The clean display is the one to leave on a desk or by the bed, so the screen stays on while the controls are hidden
+  // (asked for by the tap on Hide controls). The lock ends whenever the page is hidden and is asked for again on return.
+  var wake = null, wakeAsk = false;
+  function awake() { return document.body.classList.contains('clean'); }
+  function keepAwake() {
+    if (!('wakeLock' in navigator)) return;
+    if (!awake() || document.hidden) { if (wake) { var old = wake; wake = null; try { Promise.resolve(old.release()).then(null, function () {}); } catch (e) {} } return; }
+    if (wake || wakeAsk) return;
+    wakeAsk = true;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then(function (lock) {
+        wakeAsk = false;
+        if (wake || !awake() || document.hidden) { try { Promise.resolve(lock.release()).then(null, function () {}); } catch (e) {} return; }
+        wake = lock; if (lock.addEventListener) lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }, function () { wakeAsk = false; });
+    } catch (e) { wakeAsk = false; }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
   function showControls(byKey) {
     if (!document.body.classList.contains('clean')) return;
-    document.body.classList.remove('clean'); $('peek').classList.remove('on');
+    document.body.classList.remove('clean'); $('peek').classList.remove('on'); keepAwake();
     if (byKey) $('clean').focus();
   }
-  $('clean').addEventListener('click', function (e) { e.stopPropagation(); document.body.classList.add('clean'); $('peek').classList.add('on'); clearTimeout(peekT); peekT = setTimeout(function () { $('peek').classList.remove('on'); }, 2500); });
+  $('clean').addEventListener('click', function (e) { e.stopPropagation(); document.body.classList.add('clean'); $('peek').classList.add('on'); keepAwake(); clearTimeout(peekT); peekT = setTimeout(function () { $('peek').classList.remove('on'); }, 2500); });
   document.addEventListener('click', function () { showControls(false); });
   document.addEventListener('keydown', function (e) { if (document.body.classList.contains('clean') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); showControls(true); } });
   var rings = [['hr', 88], ['mr', 68], ['sr', 48]].map(function (r) { var el = $(r[0]), c = 2 * Math.PI * r[1]; el.style.strokeDasharray = c; return { el: el, c: c }; });

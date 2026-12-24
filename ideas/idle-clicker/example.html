@@ -197,7 +197,7 @@
   var s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { try { if (localStorage.getItem(KEY + ':unreadable') == null) localStorage.setItem(KEY + ':unreadable', localStorage.getItem(KEY)); } catch (x) {} }
   if (!s || !Array.isArray(s.owned)) s = fresh(); while (s.owned.length < UNITS.length) s.owned.push(0); s.owned.length = UNITS.length;
-  function save() { s.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function save() { s.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} publishWidget(); }
   function mult() { return 1 + s.prestige * 0.1; }
   function rate() { return s.owned.reduce(function (sum, n, i) { return sum + n * UNITS[i][4]; }, 0) * mult(); }
   function tapValue() { return (1 + rate() * 0.02) * mult(); }
@@ -300,11 +300,53 @@
       if (!yes) return; s = fresh(); save(); shownUnits = null; renderShop(); show('shop'); toast('Started over at a fresh dig site');
     });
   });
+  // Home Screen widget (Jones): the coins and what the crew earns. The crew keeps digging while the page is closed
+  // (the offline rule above: rate × time away, up to 8 hours), so the timeline shows the pile growing by that same
+  // rule until the crew stops. secs is the time away a snapshot stands for; 0 is now.
+  var AWAY_MAX = 8 * 3600, widgetSent = '', widgetAt = 0, widgetKey = '';
+  function widgetBlocks(secs) {
+    var r = rate(), got = r * Math.min(AWAY_MAX, secs), full = secs >= AWAY_MAX, coins = s.coins, total = s.total, blocks;
+    if (!total && !s.prestige) return [{ type: 'text', style: 'title', text: 'Dig Site Tycoon' }, { type: 'text', style: 'caption', tone: 'muted', text: 'Open to start digging' },
+      { type: 'actions', sizes: ['medium', 'large'], items: [{ id: 'play', label: 'Play', icon: 'play', op: 'open', style: 'primary' }] }];
+    // The page's own sums are used on the projected totals, then the real ones are put back.
+    s.coins += got; s.total += got;
+    try {
+      var g = prestigeGain(), from = g ? Math.pow(g, 2) * 1e6 : 0, need = Math.pow(g + 1, 2) * 1e6;
+      blocks = [{ type: 'text', style: 'display', text: '🪙 ' + fmt(s.coins) }];
+      blocks.push({ type: 'text', style: 'caption', tone: 'muted', sizes: r ? ['small'] : ['small', 'medium', 'large'], text: full ? 'The crew has stopped · collect' : r ? fmt(r) + ' coins / s' : 'No crew yet · tap to dig' });
+      if (r) blocks.push({ type: 'metrics', sizes: ['medium', 'large'], items: [{ label: 'Coins / s', value: fmt(r) }, { label: 'Coins / hour', value: fmt(r * 3600) }].concat(secs ? [{ label: 'While away', value: '+' + fmt(got), tone: 'success' }] : []) });
+      blocks.push({ type: 'progress', sizes: ['large'], style: 'bar', value: Math.round(Math.max(0, Math.min(1, (s.total - from) / (need - from))) * 100), max: 100, label: g < 1 ? 'Museum level ' + s.prestige + ': ' + fmt(s.total) + ' of ' + fmt(1e6) + ' dug up' : 'Museum ready: +' + g + ' level' + (g === 1 ? '' : 's') });
+      if (full) blocks.push({ type: 'text', style: 'caption', tone: 'muted', sizes: ['large'], text: 'The crew digs for up to 8 hours while you’re away' });
+      blocks.push({ type: 'actions', sizes: ['medium', 'large'], items: [{ id: secs ? 'collect' : 'play', label: secs ? 'Collect' : 'Play', icon: secs ? 'coin' : 'play', op: 'open', style: 'primary' }] });
+    } catch (e) { blocks = null; }
+    s.coins = coins; s.total = total;
+    return blocks;
+  }
+  // Coins change all the time while the page is open, so the widget is sent when the crew, the museum or the site
+  // changes, when the page is left (force), and otherwise once a minute.
+  function publishWidget(force) {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = Date.now(), key = rate() + '|' + s.prestige + '|' + (s.total > 0);
+      if (force !== true && key === widgetKey && now - widgetAt < 60000) return;
+      var spec = { version: 1, accent: '#8F5A10', blocks: widgetBlocks(0) };
+      if (!spec.blocks) return;
+      if (rate() > 0) spec.timeline = [30, 60, 120, 180, 240, 300, 360, 420, 480].map(function (m) { return { at: new Date(now + m * 60000).toISOString(), blocks: widgetBlocks(m * 60) }; });
+      widgetKey = key; widgetAt = now;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date(now).toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
   var last = performance.now(), saveT = 0;
   (function loop(now) { var dt = Math.min(1, (now - last) / 1000); last = now; earn(rate() * dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } update(); requestAnimationFrame(loop); })(last);
   document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
   renderShop(); show(TABS.indexOf(s.tab) >= 0 ? s.tab : 'shop');
+  // Leaving and coming back both send the widget the latest pile (after the save above).
+  document.addEventListener('visibilitychange', function () { publishWidget(true); });
+  window.addEventListener('pagehide', function () { publishWidget(true); });
+  publishWidget(true);
 })();
 </script>
 </body>

@@ -187,7 +187,7 @@
     game.guesses.push(cur); cur = '';
     if (game.guesses[game.guesses.length - 1] === ANSWER) { game.done = game.won = true; }
     else if (game.guesses.length === 6) game.done = true;
-    write(PREFIX + day, game);
+    write(PREFIX + day, game); if (!game.done) publishWidget();
     animating = true; paint(true);
     setTimeout(function () { animating = false; paintKeys(); if (game.done) finish(); }, reduce && reduce.matches ? 250 : 1100);
   }
@@ -197,6 +197,7 @@
       stats.played++; if (game.won) { stats.won++; stats.streak = stats.lastWin === iso(y) ? stats.streak + 1 : 1; stats.best = Math.max(stats.best, stats.streak); stats.dist[game.guesses.length - 1]++; stats.lastWin = day; } else stats.streak = 0;
       stats.last = day; write(STATS, stats);
     }
+    publishWidget();
     toast(game.won ? ['Genius', 'Magnificent', 'Impressive', 'Splendid', 'Great', 'Phew'][game.guesses.length - 1] : ANSWER.toUpperCase(), 2000);
     setTimeout(showStats, game.won && !(reduce && reduce.matches) ? 1700 : 1200);
   }
@@ -263,8 +264,59 @@
     var txt = 'Daily Word #' + (n + 1) + ' ' + (game.won ? game.guesses.length : 'X') + '/6\n\n' + game.guesses.map(function (g) { return score(g).map(function (s) { return s === 'hit' ? '🟩' : s === 'near' ? '🟨' : '⬛'; }).join(''); }).join('\n');
     if (navigator.share) navigator.share({ text: txt }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(txt); }); else copy(txt);
   });
-  window.addEventListener('storage', function (e) { if (e.key === PREFIX + day) { var g = read(e.key, null); if (g && Array.isArray(g.guesses) && g.guesses.length > game.guesses.length) { game = g; cur = ''; paint(false); } } if (e.key === STATS) stats = read(STATS, stats) || stats; });
-  paint(false);
+  window.addEventListener('storage', function (e) { if (e.key === PREFIX + day) { var g = read(e.key, null); if (g && Array.isArray(g.guesses) && g.guesses.length > game.guesses.length) { game = g; cur = ''; paint(false); } } if (e.key === STATS) stats = read(STATS, stats) || stats; if (e.key === PREFIX + day || e.key === STATS) publishWidget(); });
+
+  // Home Screen widget (Jones): how today's puzzle stands (never the word or its letters), the streak and the
+  // guess distribution. A streak is alive while the last win was today or yesterday, which is what the next win
+  // counts from; the timeline starts a fresh, unplayed puzzle at each of the next three midnights.
+  var widgetSent = '';
+  function widgetBlocks(d, g) {
+    var y = new Date(d); y.setDate(y.getDate() - 1);
+    var used = g.guesses.length, won = g.done && g.won, wonToday = stats.lastWin === iso(d);
+    var live = wonToday || stats.lastWin === iso(y) ? stats.streak : 0, risk = live > 0 && !wonToday && !g.done;
+    var blocks = [{ type: 'text', style: 'title', tone: won ? 'success' : 'primary', text: won ? 'Solved in ' + used : g.done ? 'Not solved today' : used ? 'In progress · ' + used + ' of 6' : 'Today’s word: not played' }];
+    blocks.push({ type: 'text', sizes: ['small'], style: 'caption', tone: 'muted', text: risk ? 'Play to keep your ' + live + '-day streak' : stats.played ? 'Streak ' + live + ' · best ' + stats.best : 'Open to play' });
+    if (stats.played) blocks.push({ type: 'metrics', sizes: ['medium', 'large'], items: [{ label: risk ? 'Streak at risk' : 'Streak', value: String(live), icon: 'flame' }, { label: 'Best', value: String(stats.best), icon: 'trophy' }, { label: 'Played', value: String(stats.played) }] });
+    else blocks.push({ type: 'text', sizes: ['medium', 'large'], style: 'caption', tone: 'muted', text: 'Six guesses, and a new word every midnight' });
+    if (stats.won) {
+      // Six columns, one per number of guesses; today's winning column is in the accent colour, like the page's.
+      var max = Math.max.apply(null, stats.dist.concat([1])), rest = '', cur = '';
+      stats.dist.forEach(function (v, i) { var h = Math.max(2, Math.round(v / max * 28)), bar = 'M' + i * 12 + ' ' + (30 - h) + 'h10v' + h + 'h-10z'; if (won && used === i + 1) cur = bar; else rest += bar; });
+      var paths = [{ d: rest, fill: 'muted' }]; if (cur) paths.push({ d: cur, fill: 'accent' });
+      blocks.push({ type: 'graphic', sizes: ['large'], viewBox: '0 0 70 30', size: 'lg', paths: paths, label: 'Wins by guesses used, 1 to 6' });
+    }
+    if (g.done) blocks.push({ type: 'text', style: 'caption', tone: 'muted', text: 'New word at midnight' });
+    else blocks.push({ type: 'actions', items: [{ id: 'play', label: 'Play today’s word', icon: 'play', op: 'open', style: 'primary' }] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var now = new Date(), blank = { guesses: [], done: false, won: false };
+      // The page keeps the day it was opened on; once the date has moved on, today's puzzle is a new, unplayed one.
+      var spec = { version: 1, accent: '#437F3D', blocks: widgetBlocks(now, iso(now) === day ? game : blank), timeline: [] }, k, was;
+      // A midnight that changes nothing is left out.
+      for (k = 1, was = JSON.stringify(spec.blocks); k <= 3; k++) {
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k), next = widgetBlocks(d, blank), same = JSON.stringify(next) === was;
+        was = JSON.stringify(next); if (!same) spec.timeline.push({ at: d.toISOString(), blocks: next });
+      }
+      if (!spec.timeline.length) delete spec.timeline;
+      var json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = now.toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // "Play today's word" on the widget opens the page: a finished puzzle shows its result, an open one its board.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      try {
+        if (!ev || ev.op !== 'open' || ev.actionId !== 'play') return;
+        if (game.done) showStats(); else if ($('stats').open) shut($('stats'));
+      } catch (e) {}
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
+  paint(false); publishWidget();
   var seen = null; try { seen = localStorage.getItem('word:seenHelp'); } catch (e) {}
   if (game.done) setTimeout(showStats, 400); else if (!seen && !game.guesses.length) openDlg($('help'));
 })();

@@ -290,6 +290,7 @@
     var cal = $('cal'); cal.textContent = ''; var hr = document.createElement('tr'); hr.append(document.createElement('th')); MONTHS.forEach(function (m, i) { var th = document.createElement('th'); th.textContent = m[0]; th.title = m; if (i + 1 === now) th.className = 'now'; hr.append(th); }); cal.append(hr);
     keys.forEach(function (k) { var tr = document.createElement('tr'), td0 = document.createElement('td'); td0.textContent = CROPS[k][0] + ' ' + CROPS[k][1]; tr.append(td0); for (var m = 1; m <= 12; m++) { var td = document.createElement('td'), s = CROPS[k][2].indexOf(m) >= 0, hv = CROPS[k][3].indexOf(m) >= 0; td.className = s && hv ? 'SH' : s ? 'S' : hv ? 'H' : ''; if (s || hv) td.append(document.createElement('i')); td.title = (s ? 'sow ' : '') + (hv ? 'harvest' : ''); tr.append(td); } cal.append(tr); });
     if (had) focusOn(had);
+    publishWidget();
   }
   $('mPrev').addEventListener('click', function () { month = month === 1 ? 12 : month - 1; render(); });
   $('mNext').addEventListener('click', function () { month = month === 12 ? 1 : month + 1; render(); });
@@ -380,6 +381,54 @@
     d.addEventListener('click', function (e) { if (e.target !== d) return; var r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) p[1](true); });
   });
   addEventListener('storage', function (e) { if (e.key === CROPS_KEY) { loadCrops(); if (!CROPS[pick]) pick = Object.keys(CROPS)[0]; render(); } else if (e.key && e.key.indexOf(PRE) === 0) render(); });
+
+  // Home Screen widget (Jones): what to sow and what to harvest this month, from what is planted in the beds. It goes
+  // by today's month, not the one being browsed above. The coming months are known too, so each is sent along to
+  // show from its first day while the page stays closed.
+  var lastWidget = '';
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '') + '…' : s; }
+  function bytes(s) { try { return new TextEncoder().encode(s).length; } catch (e) { return s.length * 3; } }
+  function jobs(m, have) { var ks = Object.keys(have); return { sow: ks.filter(function (k) { return CROPS[k][2].indexOf(m) >= 0; }), har: ks.filter(function (k) { return CROPS[k][3].indexOf(m) >= 0; }) }; }
+  function names(ks) { return ks.map(function (k) { return CROPS[k][1]; }).join(', '); }
+  function rows(ks, n) { return ks.slice(0, n).map(function (k) { return { label: clip(CROPS[k][1], 40), icon: CROPS[k][0] }; }); }
+  function widgetBlocks(m, have) {
+    if (!Object.keys(have).length) return [{ type: 'text', text: 'Nothing planted yet', style: 'title' }, { type: 'text', text: 'Open to plant a bed', style: 'caption', tone: 'muted' }];
+    var w = jobs(m, have), b = [{ type: 'text', text: MONTHS[m - 1], style: 'title' }];
+    if (!w.sow.length && !w.har.length) {
+      b.push({ type: 'text', text: 'Nothing to sow or harvest', style: 'body' });
+      for (var i = 1; i < 12; i++) {
+        var n = (m - 1 + i) % 12 + 1, x = jobs(n, have); if (!x.sow.length && !x.har.length) continue;
+        b.push({ type: 'text', text: clip('From ' + MONTHS[n - 1] + ': ' + (x.sow.length ? 'sow ' + names(x.sow) : 'harvest ' + names(x.har)), 80), style: 'caption', tone: 'muted' }); break;
+      }
+      return b;
+    }
+    b.push({ type: 'text', sizes: ['small', 'medium'], text: clip('Sow: ' + (names(w.sow) || 'nothing this month'), 80), style: 'body' },
+      { type: 'text', sizes: ['small', 'medium'], text: clip('Harvest: ' + (names(w.har) || 'nothing this month'), 80), style: 'body' });
+    // The large size lists up to five crops, shared between the two jobs.
+    var s = Math.min(w.sow.length, Math.max(2, 5 - w.har.length)), h = Math.min(w.har.length, 5 - s);
+    [['Sow / plant', w.sow, s, 'Nothing to sow this month'], ['Harvest', w.har, h, 'Nothing to harvest this month']].forEach(function (p) {
+      if (!p[1].length) { b.push({ type: 'text', sizes: ['large'], text: p[3], style: 'caption', tone: 'muted' }); return; }
+      b.push({ type: 'text', sizes: ['large'], text: p[0] + (p[1].length > p[2] ? ' · ' + p[1].length + ' crops' : ''), style: 'caption', tone: 'muted' }, { type: 'list', sizes: ['large'], items: rows(p[1], p[2]) });
+    });
+    return b;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      var t = new Date(), have = planted(), spec = { version: 1, accent: '#467308', blocks: widgetBlocks(t.getMonth() + 1, have) }, json = JSON.stringify(spec), later = [];
+      // The next six months, or as many as fit (crop names and emoji can take three bytes a character).
+      for (var i = 1; i <= 6 && Object.keys(have).length; i++) {
+        var at = new Date(t.getFullYear(), t.getMonth() + i, 1), next = { at: at.toISOString(), blocks: widgetBlocks(at.getMonth() + 1, have) };
+        if (bytes(json + JSON.stringify(later.concat([next]))) > 7000) break;
+        later.push(next);
+      }
+      if (later.length) { spec.timeline = later; json = JSON.stringify(spec); }
+      if (json === lastWidget) return; // publish only what changed
+      lastWidget = json; spec.updatedAt = new Date().toISOString(); window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  // Back on screen, perhaps in another month: bring the widget up to date.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) publishWidget(); });
   render();
 })();
 </script>
