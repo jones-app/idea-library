@@ -75,7 +75,7 @@ import { isLocal, lanAddresses, phoneCode, terminalQR } from './phone.mjs';
 import { fullPrompt, promptSegments, relicStorageScript } from './vendor/jones.mjs';
 import { CAPABILITIES, describeCapability } from './capabilities.mjs';
 import { MAX_OPTION_LENGTH, MAX_OPTIONS, setBlankOptions } from './ideaSource.mjs';
-import { proposal, proposals, reviewProposal } from './proposals.mjs';
+import { proposal, proposalLater, proposalsNow, reviewProposal } from './proposals.mjs';
 import { buildManifest, buildPagesManifest, EXAMPLES_DIR, PAGES, PAGES_MANIFEST_PATH, readChanges, readManifest, REPO, reviewFile, REVIEW_STATUSES, setReview, writeManifest } from './manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -145,7 +145,8 @@ async function storageScript(id) {
 
 /** The example's HTML with the storage script ahead of everything else. */
 export async function examplePage(id) {
-  const proposed = proposal(id);
+  // A proposal opened straight after the server started may still be on its way from GitHub.
+  const proposed = await proposalLater(id);
   const html = proposed ? proposed.html : readFileSync(reviewFile(id), 'utf8');
   const script = await storageScript(id);
   const head = /<head[^>]*>/i.exec(html);
@@ -223,9 +224,12 @@ export async function state(req) {
   const newest = Object.values(next).reduce((d, e) => (e.updated > d ? e.updated : d), '');
   fullPrompts = Object.fromEntries(ideas.filter((idea) => next[idea.id]).map((idea) => [idea.id, fullPrompt(idea)]));
   // Examples in open pull requests, listed first under "Proposed"; their verdicts go to the pull request.
-  const proposed = proposals();
+  // Answered with the ones known now; GitHub is read in the background and the page asks again (see proposals.mjs).
+  const live = proposalsNow();
+  const proposed = live.list;
   for (const p of proposed) if (p.idea) fullPrompts[p.id] = fullPrompt(p.idea);
   return {
+    proposalsLoading: live.loading,
     statuses: REVIEW_STATUSES,
     optionLimits: { count: MAX_OPTIONS, length: MAX_OPTION_LENGTH },
     // Another device writes only with the review code; this computer never needs it.
