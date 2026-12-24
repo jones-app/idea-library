@@ -313,6 +313,11 @@
   .shead { display: flex; align-items: center; gap: 8px; } .shead b { flex: 1; font-size: 15px; }
   .statePanel .row input { flex: 1; min-width: 0; font: 14px -apple-system, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 34px; padding: 0 8px; }
   .btn.danger { color: var(--bad); }
+  .backup { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--bg)); font-size: 13px; }
+  .backup[hidden] { display: none; }
+  .backup p { margin: 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  .backup .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ov > .backup { margin: 12px 0; }
   .snaps { display: grid; gap: 6px; }
   /* The inspector: every stored key as a tree, JSON (even JSON kept in a string) opened up into its parts. */
   .inspect > summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; }
@@ -427,6 +432,7 @@
       <div class="progress" id="progress">Loading…</div>
     </div>
   </div>
+  <div class="backup" id="ovBackup" hidden></div>
   <div id="out"></div>
   <div class="legend"><span><i class="dot good"></i>good</span><span><i class="dot acceptable"></i>acceptable</span><span><i class="dot needs-work"></i>needs work</span><span><i class="dot stale"></i>stale</span><span><i class="dot unreviewed"></i>not reviewed</span><span class="keys"><kbd>/</kbd> search · <kbd>s</kbd> random · <kbd>n</kbd> next to review</span></div>
 </div>
@@ -605,6 +611,7 @@
     if (!S) return;
     var vis = visible(); renderFilters(vis);
     if (view === 'review') renderList(vis); else renderOverview(vis);
+    renderBackupBanner();
   }
 
   // ---------- Overview ----------
@@ -873,7 +880,8 @@
       cb.addEventListener('change', function () { if (e.review) save(e.review.status, true); });
       up.append(cb, document.createTextNode(' Also update the prompt from this note')); if (!e.page) rb.append(up);
       // The previous verdict sits under the note, just above the buttons that change it, after what changed since.
-      rb.append(ch, s);
+      var bk = el('div', 'backup'); bk.id = 'rbackup'; bk.hidden = true;
+      rb.append(bk, ch, s);
       var v = el('div', 'verdict'); v.id = 'verdict'; S.statuses.forEach(function (k, i) { var b = el('button', '', label(k)); b.type = 'button'; b.dataset.s = k; b.title = 'Key ' + (i + 1); b.addEventListener('click', function () { save(k); }); v.append(b); }); rb.append(v);
     }
     m.append(rb);
@@ -1001,6 +1009,84 @@
     if ($('saveNote')) $('saveNote').disabled = !e.review;
     // Clear empties the note, and drops the saved review if there is one.
     [].forEach.call(document.querySelectorAll('[data-clear]'), function (clr) { clr.textContent = e.review ? 'Clear review' : 'Clear note'; clr.disabled = !e.review && !(ta && ta.value); });
+    renderBackupBanner();
+  }
+  // ---------- Local backup of submitted reviews ----------
+  // Every submitted verdict + note is saved in localStorage under review:backup before the network write.
+  // If a write fails or examples.json is later reverted/overwritten, any mismatch shows a Restore banner.
+  function readBackups() { try { var b = JSON.parse(stored('backup') || '{}'); return b && typeof b === 'object' ? b : {}; } catch (e) { return {}; } }
+  function writeBackups(b) { store('backup', Object.keys(b).length ? JSON.stringify(b) : null); }
+  function backupReview(id, status, note, updatePrompt, version) {
+    if (!status) return dropBackup(id);
+    var b = readBackups();
+    b[id] = { status: status, note: String(note || '').trim(), updatePrompt: !!updatePrompt, version: version, at: Date.now() };
+    writeBackups(b);
+  }
+  function dropBackup(id) { var b = readBackups(); if (!(id in b)) return; delete b[id]; writeBackups(b); }
+  function backupDiffers(e, bk) {
+    if (!e || !bk || !bk.status) return false;
+    var r = e.review;
+    if (!r) return true;
+    return r.status !== bk.status || String(r.note || '').trim() !== String(bk.note || '').trim() || !!r.updatePrompt !== !!bk.updatePrompt;
+  }
+  function unsyncedBackups() {
+    if (!S || locked()) return [];
+    var b = readBackups(), out = [];
+    S.examples.forEach(function (e) { if (backupDiffers(e, b[e.id])) out.push({ e: e, bk: b[e.id] }); });
+    return out;
+  }
+  function restoreOne(id, bk) {
+    return write('PUT', '/api/review', { id: id, status: bk.status, note: bk.note, updatePrompt: !!bk.updatePrompt }).then(function (j) {
+      var e = byId(id); if (e) e.review = j.entry.review;
+    });
+  }
+  function renderBackupBanner() {
+    var box = $('rbackup');
+    if (box) {
+      var bk = cur && !locked() ? readBackups()[cur.id] : null;
+      if (cur && backupDiffers(cur, bk)) {
+        box.textContent = ''; box.hidden = false;
+        var head = el('div', '', 'Local backup (' + label(bk.status) + (bk.at ? ' · ' + when(bk.at) : '') + ') differs from server:');
+        var row = el('div', 'row');
+        var restore = el('button', 'btn', 'Restore'); restore.type = 'button';
+        restore.addEventListener('click', function () {
+          if ($('note')) $('note').value = bk.note || '';
+          if ($('updatePrompt')) $('updatePrompt').checked = !!bk.updatePrompt;
+          save(bk.status, true);
+        });
+        var dismiss = el('button', 'btn', 'Dismiss'); dismiss.type = 'button';
+        dismiss.addEventListener('click', function () { dropBackup(cur.id); renderBackupBanner(); toast('Local backup dismissed'); });
+        row.append(restore, dismiss);
+        box.append(head);
+        if (bk.note) box.append(el('p', '', '“' + bk.note + '”'));
+        box.append(row);
+      } else { box.hidden = true; box.textContent = ''; }
+    }
+    var ov = $('ovBackup');
+    if (ov) {
+      var list = unsyncedBackups();
+      if (list.length) {
+        ov.textContent = ''; ov.hidden = false;
+        var n = list.length;
+        var msg = el('div', '', n + ' backed-up review' + (n === 1 ? ' is' : 's are') + ' missing or different on the server: ' + list.slice(0, 4).map(function (x) { return x.e.title; }).join(', ') + (n > 4 ? '…' : ''));
+        var row2 = el('div', 'row');
+        var allBtn = el('button', 'btn', 'Restore ' + (n === 1 ? 'review' : 'all ' + n)); allBtn.type = 'button';
+        allBtn.addEventListener('click', function () {
+          allBtn.disabled = true;
+          var ok = 0, fail = 0;
+          list.reduce(function (p, item) {
+            return p.then(function () { return restoreOne(item.e.id, item.bk).then(function () { ok++; }, function () { fail++; }); });
+          }, Promise.resolve()).then(function () {
+            render(); if (cur) paintReview();
+            toast(fail ? 'Restored ' + ok + ', ' + fail + ' failed' : 'Restored ' + ok + ' review' + (ok === 1 ? '' : 's'));
+          });
+        });
+        var dropAll = el('button', 'btn', 'Dismiss'); dropAll.type = 'button';
+        dropAll.addEventListener('click', function () { list.forEach(function (x) { dropBackup(x.e.id); }); renderBackupBanner(); toast('Local backups dismissed'); });
+        row2.append(allBtn, dropAll);
+        ov.append(msg, row2);
+      } else { ov.hidden = true; ov.textContent = ''; }
+    }
   }
   // No confirmation and the sheet stays open: the note is emptied and focused inside the tap itself (a phone only
   // opens its keyboard for focus given there), ready for the new note.
@@ -1008,6 +1094,7 @@
     var id = cur.id, had = !!cur.review, ta = $('note');
     if (ta) { ta.value = ''; ta.focus(); }
     if ($('updatePrompt')) $('updatePrompt').checked = false;
+    dropBackup(id);
     paintReview();
     if (!had) return;
     write('PUT', '/api/review', { id: id, status: null, note: '', updatePrompt: false })
@@ -1018,6 +1105,8 @@
     // Marking an example good settles whatever the note asked for, so it goes; "Save note" (stay) keeps it.
     var note = status === 'good' && !stay ? '' : $('note') ? $('note').value : '';
     var updatePrompt = !!note.trim() && !!$('updatePrompt') && $('updatePrompt').checked, id = cur.id;
+    // Back up immediately before the network write so a failed save or overwritten manifest can be restored.
+    backupReview(id, status, note, updatePrompt, cur.version);
     // The list as it shows now: a verdict can take the example out of it (under "To review", say).
     var order = listOrder();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1038,7 +1127,7 @@
         toast(done);
         var next = nextOf(id, 1, true); if (next) select(next); else if (cur && cur.id === id) select(id, true);
       })
-      .catch(function (err) { toast('Not saved: ' + err.message); });
+      .catch(function (err) { toast('Not saved (kept in local backup): ' + err.message); renderBackupBanner(); });
   }
   $('closeSheet').addEventListener('click', function () { setSheet(false); });
   // The folded bar's quick verdict: good, as the expanded sheet's Good button, which moves on to the next example.
@@ -1856,6 +1945,11 @@
         if (!cur && /^#\/pr\d+-/.test(location.hash)) route();
       }).catch(function () {});
     }, tries ? 1500 : 700);
+  }
+  if (!STATIC && window.EventSource) {
+    var bootId = null, es = new EventSource('/api/events');
+    es.addEventListener('boot', function (ev) { if (bootId && ev.data !== bootId) location.reload(); bootId = ev.data; });
+    es.addEventListener('reload', function () { location.reload(); });
   }
   applyTheme(); load().then(route);
 })();

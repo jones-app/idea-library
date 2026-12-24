@@ -66,7 +66,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +88,8 @@ const PREVIEWS_PATH = join(REPO, 'previews.json');
 const CODE_PATH = join(REPO, 'node_modules', '.cache', 'review-phone-code');
 
 const CODE = PHONE ? phoneCode(CODE_PATH, { renew: process.argv.includes('--new-code') }) : null;
+const BOOT_ID = String(Date.now());
+const eventClients = new Set();
 let failures = 0;
 
 /** The idea catalogue: every ideas/<id>/idea.json, and the regions. */
@@ -225,8 +227,9 @@ export async function state(req) {
   fullPrompts = Object.fromEntries(ideas.filter((idea) => next[idea.id]).map((idea) => [idea.id, fullPrompt(idea)]));
   // Examples in open pull requests, listed first under "Proposed"; their verdicts go to the pull request.
   // Answered with the ones known now; GitHub is read in the background and the page asks again (see proposals.mjs).
+  // When an open PR's example is already present locally, prefer the local version instead of listing it twice.
   const live = proposalsNow();
-  const proposed = live.list;
+  const proposed = live.list.filter((p) => !(p.ideaId in next));
   for (const p of proposed) if (p.idea) fullPrompts[p.id] = fullPrompt(p.idea);
   return {
     proposalsLoading: live.loading,
@@ -335,6 +338,13 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/') {
       return send(res, 200, readFileSync(join(here, 'review.html'), 'utf8'), 'text/html; charset=utf-8');
     }
+    if (req.method === 'GET' && url.pathname === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write(`event: boot\ndata: ${BOOT_ID}\n\n`);
+      eventClients.add(res);
+      req.on('close', () => eventClients.delete(res));
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, await state(req));
     if (req.method === 'GET' && url.pathname === '/api/prompt') {
       const id = url.searchParams.get('id') ?? '';
@@ -396,18 +406,40 @@ const server = createServer(async (req, res) => {
 });
 
 // Imported (by build-review.mjs, for the read-only copy on the library site), it only lends state() and examplePage().
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) server.listen(PORT, HOST, () => {
-  console.log(`Example review on http://127.0.0.1:${PORT}  (Ctrl+C to stop)`);
-  if (!PHONE) return;
-  const lan = lanAddresses();
-  if (!lan.length) return console.log('  No network found, so only this computer can open it.');
-  console.log('On a phone on the same Wi-Fi:');
-  for (const address of lan) console.log(`  http://${address}:${PORT}`);
-  const signedIn = `http://${lan[0]}:${PORT}/#code=${CODE}`;
-  console.log(`Review code: ${CODE}  (or open ${signedIn} once)`);
-  if (process.stdout.isTTY) {
-    console.log('Or scan this with the phone’s camera (it carries the code):');
-    console.log(terminalQR(signedIn));
-  }
-  console.log('Anyone on this network can browse it while it runs; only the code can write reviews from another device.');
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  let reloadTimer = null;
+  try {
+    watch(join(here, 'review.html'), () => {
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        for (const res of eventClients) res.write('event: reload\ndata: review.html\n\n');
+      }, 80);
+    });
+  } catch {}
+  setInterval(() => {
+    for (const res of eventClients) res.write(':\n\n');
+  }, 25000).unref();
+  const shutdown = () => {
+    for (const res of eventClients) res.end();
+    eventClients.clear();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 200).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  server.listen(PORT, HOST, () => {
+    console.log(`Example review on http://127.0.0.1:${PORT}  (Ctrl+C to stop)`);
+    if (!PHONE) return;
+    const lan = lanAddresses();
+    if (!lan.length) return console.log('  No network found, so only this computer can open it.');
+    console.log('On a phone on the same Wi-Fi:');
+    for (const address of lan) console.log(`  http://${address}:${PORT}`);
+    const signedIn = `http://${lan[0]}:${PORT}/#code=${CODE}`;
+    console.log(`Review code: ${CODE}  (or open ${signedIn} once)`);
+    if (process.stdout.isTTY) {
+      console.log('Or scan this with the phone’s camera (it carries the code):');
+      console.log(terminalQR(signedIn));
+    }
+    console.log('Anyone on this network can browse it while it runs; only the code can write reviews from another device.');
+  });
+}
