@@ -52,6 +52,7 @@ never `transition: all`: name the properties.
 | Button pressed | Scales to 0.97, back on release | `--dur-fast` | `--ease-out` |
 | Full-width row pressed | Dims; it does not scale | `--dur-fast` | `--ease-out` |
 | Segment selected | The selected pill slides to the new segment | `--dur` | `--ease-move` |
+| Tab selected | The accent line slides to the new tab, or the pill fades in behind the new icon | `--dur` | `--ease-move` |
 | Switch toggled | The thumb slides across and the track changes colour | `--dur-fast` | `--ease-out` |
 | Checkbox ticked, chip selected | The fill cross-fades; the tick scales in | `--dur-fast` | `--ease-out` |
 | Dialog opens | Fades in and scales from 0.96; the backdrop fades in | `--dur` | `--ease-out` |

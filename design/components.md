@@ -6,9 +6,10 @@ looks and how it behaves. Sizes, colours and names refer to the tokens in
 
 Contents: [Page header](#page-header) · [Card](#card) ·
 [Section label](#section-label) · [Tab bar](#tab-bar) ·
-[Back button](#back-button) · [Buttons](#buttons) · [Fields](#fields) ·
+[Back button](#back-button) · [Segmented control](#segmented-control) ·
+[Buttons](#buttons) · [Fields](#fields) ·
 [Select](#select) · [Checkbox and switch](#checkbox-and-switch) ·
-[Segmented control](#segmented-control) · [Chips](#chips) ·
+[Chips](#chips) ·
 [Stepper](#stepper) · [List row](#list-row) · [Stat tile](#stat-tile) ·
 [Progress bar](#progress-bar) · [Chart](#chart) ·
 [Empty state](#empty-state) · [Collapsible section](#collapsible-section) ·
@@ -52,6 +53,10 @@ Contents: [Page header](#page-header) · [Card](#card) ·
 - **Not:** a second style of heading on the same page. Titles of things
   (a recipe, a plant) are 18px, 600, in `--fg`.
 
+## Navigation
+
+Which pattern to use is in [README.md](README.md#navigation).
+
 ### Tab bar
 
 - **Use:** three to five separate areas people keep switching between (Today /
@@ -60,8 +65,12 @@ Contents: [Page header](#page-header) · [Card](#card) ·
   areas are a home screen that lists them.
 - **Looks:** full width at the bottom edge, `--surface` with a 1px `--border`
   on top and no shadow. Equal tabs, each a 20px SVG icon over a one-word 12px
-  label, at least 48px tall. The selected one is `--accent` text with a tinted
-  pill behind its icon; the others are `--muted`.
+  label, at least 48px tall. The selected one is `--accent`; the others are
+  `--muted`.
+- **Variants:** the selected tab is also marked by a tinted **pill** behind its
+  icon, or by a 3px `--accent` **line** at the bar's top edge, 40px wide and
+  centred above it. The line is one element that slides to the new tab in
+  `--dur` with `--ease-move`, and jumps under reduced motion. Either is fine; a page uses one.
 - **Clear of the edges:** the background runs to the bottom of the screen and
   the tabs stay above the home indicator, with
   `padding-bottom: max(8px, env(safe-area-inset-bottom))` and
@@ -84,6 +93,18 @@ Contents: [Page header](#page-header) · [Card](#card) ·
   browser history: Jones shows no browser controls, and the system back
   button or edge swipe can leave the page altogether.
 - **Not:** a bare arrow, which reads like the one Jones shows above the page.
+
+### Segmented control
+
+- **Use:** switching between two to four views or modes of the same thing
+  (Week / Month, Solo / Two players). More than four, or filters that
+  combine, are chips.
+- **Looks:** one pill-shaped track in `--bg` with a 1px `--border`; the
+  selected segment is a `--surface` pill (or `--accent` fill when it is the
+  page's main switch). 36–40px tall, equal-width segments.
+- **Behaves:** buttons with `aria-pressed`, or a `role="tablist"` when each
+  segment shows a different panel. The pill slides to the new segment and
+  the content below cross-fades. The selection is saved.
 
 ## Actions
 
@@ -108,18 +129,6 @@ Four kinds, and a page uses each for one job:
   `--accent` outline with a 2px offset, the same on every focusable thing.
 - **Not:** an ink-black primary on one page and an accent primary on the next;
   emoji-only buttons; two primaries side by side.
-
-### Segmented control
-
-- **Use:** switching between two to four views or modes of the same thing
-  (Week / Month, Solo / Two players). More than four, or filters that
-  combine, are chips.
-- **Looks:** one pill-shaped track in `--bg` with a 1px `--border`; the
-  selected segment is a `--surface` pill (or `--accent` fill when it is the
-  page's main switch). 36–40px tall, equal-width segments.
-- **Behaves:** buttons with `aria-pressed`, or a `role="tablist"` when each
-  segment shows a different panel. The pill slides to the new segment and
-  the content below cross-fades. The selection is saved.
 
 ### Chips
 

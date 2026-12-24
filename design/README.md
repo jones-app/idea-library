@@ -152,6 +152,22 @@ today; every utility page should.
 - Full-screen pages pin the scene to the viewport (`100dvh`) and lay controls
   over it, clear of the safe areas.
 
+### Navigation
+
+Use the least navigation the page needs, and one main pattern per page.
+
+| The page has | Use |
+| --- | --- |
+| One screen (most pages) | No navigation |
+| Two to four views of the same thing | [Segmented control](components.md#segmented-control) at the top, under the title |
+| Three to five separate areas people keep switching between | [Tab bar](components.md#tab-bar) at the bottom |
+| More areas than that | A home screen that lists them |
+| A record opened from a list | A detail screen with a [back button](components.md#back-button) |
+| A short task: add, edit, settings | A [sheet](components.md#sheet) over the current screen |
+
+Expressive and full-screen pages have no tab bar. Actions such as Add are not
+tabs. Pages reopen on the last tab, and never rely on browser history.
+
 ### Shape and depth
 
 - **Radius:** 10px for fields, buttons and small tiles; 16px (`--radius`) for

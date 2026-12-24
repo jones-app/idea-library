@@ -48,6 +48,9 @@ the app gets the changes with its next release (it doesn't download them
 live). The full set is also published as
 [`ideas.json`](https://library.artifacts.locker/ideas.json).
 
+The [style guide](https://library.artifacts.locker/styleguide) for the examples is
+published there too, from [`design/style-guide.html`](design/style-guide.html).
+
 ## Tools
 
 The scripts run on Node 20 or later with no dependencies:
