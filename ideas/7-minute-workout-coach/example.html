@@ -629,7 +629,28 @@
   $('sheetDone').addEventListener('click', function () { closeDlg(sheet); });
 
   /* ---------- Sound: one context, a master gain and a limiter, enveloped beeps scheduled a little ahead ---------- */
-  var au = null;
+  var au = null, mediaLoop = null;
+  function silentWav() {
+    var n = 22050, b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer); // 0.5 s of 16-bit silence
+    var str = function (at, t) { for (var i = 0; i < t.length; i++) b[at + i] = t.charCodeAt(i); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  // Keeps the OS/headphone playback channel open during a workout so speech doesn't wake/close the DAC with a click.
+  function mediaHold(on) {
+    try { if (on && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (!on) { if (mediaLoop && !mediaLoop.paused) try { mediaLoop.pause(); } catch (e) {} return; }
+    if (document.hidden) return;
+    try {
+      if (!mediaLoop) {
+        mediaLoop = new Audio(silentWav()); mediaLoop.loop = true; mediaLoop.volume = .01;
+        mediaLoop.setAttribute('playsinline', ''); mediaLoop.setAttribute('x-webkit-airplay', 'deny');
+      }
+      if (mediaLoop.paused) { var p = mediaLoop.play(); if (p && p.catch) p.catch(function () {}); }
+    } catch (e) {}
+  }
   function audio(tap) {
     if (!au && tap) {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
@@ -649,9 +670,14 @@
     return au;
   }
   document.addEventListener('visibilitychange', function () {
-    if (!au || !document.hidden) return;
-    var t = au.ctx.currentTime; au.out.gain.cancelScheduledValues(t); au.out.gain.setTargetAtTime(0, t, .01);
-    setTimeout(function () { if (document.hidden) { try { au.ctx.suspend(); } catch (e) {} } }, 60);
+    if (document.hidden) {
+      mediaHold(false);
+      if (!au) return;
+      var t = au.ctx.currentTime; au.out.gain.cancelScheduledValues(t); au.out.gain.setTargetAtTime(0, t, .01);
+      setTimeout(function () { if (document.hidden) { try { au.ctx.suspend(); } catch (e) {} } }, 60);
+    } else if (run && !run.done && run.left == null) {
+      mediaHold(true);
+    }
   });
   function beep(freq, len, delay, vol) {
     if (!set.sound || !au || au.ctx.state !== 'running') return;
@@ -689,12 +715,14 @@
       var speak = function () {
         try {
           var u = new SpeechSynthesisUtterance(text);
-          u.rate = 1;
-          if (pickedVoice) { u.voice = pickedVoice; u.lang = pickedVoice.lang; }
-          else u.lang = 'en-US';
-          u.onend = u.onerror = function () { if (lastUtter === u) lastUtter = null; };
-          lastUtter = u;
+          var tail = new SpeechSynthesisUtterance('a');
+          u.rate = 1; tail.volume = 0; tail.rate = 4;
+          if (pickedVoice) { u.voice = tail.voice = pickedVoice; u.lang = tail.lang = pickedVoice.lang; }
+          else { u.lang = tail.lang = 'en-US'; }
+          tail.onend = tail.onerror = function () { if (lastUtter === tail) lastUtter = null; };
+          lastUtter = tail;
           ss.speak(u);
+          ss.speak(tail);
         } catch (e) {}
       };
       if (ss.speaking || ss.pending) { ss.cancel(); sayTimer = setTimeout(speak, 50); }
@@ -919,7 +947,7 @@
     if (!armed) begin(); else $('go').focus();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
-  function begin() { audio(true); run.armed = false; awake(true); resume(); checkVoice(); }
+  function begin() { audio(true); mediaHold(true); run.armed = false; awake(true); resume(); checkVoice(); }
   function announce() {
     var st = run.plan[run.idx], d = moveAt(st.m), name = d.say || d.name; run.said = true;
     if (st.kind === 'ready') say('Get ready. First up: ' + name);
@@ -936,11 +964,11 @@
   }
   function pause() {
     if (!run || run.done || run.left != null) return;
-    var now = Date.now(); run.left = Math.max(0, run.endAt - now); run.activeMs += now - run.since; hush(); renderStep();
+    var now = Date.now(); run.left = Math.max(0, run.endAt - now); run.activeMs += now - run.since; hush(); mediaHold(false); renderStep();
   }
   function resume() {
     if (!run || run.done || run.left == null) return;
-    var now = Date.now(); audio(true); awake(true);
+    var now = Date.now(); audio(true); mediaHold(true); awake(true);
     run.endAt = now + run.left; run.left = null; run.since = now;
     if (!run.said) announce();
     renderStep();
@@ -1028,7 +1056,7 @@
     $('dTime').textContent = mmss(e.secs); $('dMoves').textContent = n; $('dStreak').textContent = st;
     $('doneTitle').focus();
   }
-  function leave() { cancelAnimationFrame(raf); awake(false); hush(); run = null; show('home'); refresh(); $('start').focus(); }
+  function leave() { cancelAnimationFrame(raf); awake(false); hush(); mediaHold(false); run = null; show('home'); refresh(); $('start').focus(); }
   $('doneBtn').addEventListener('click', leave);
   $('end').addEventListener('click', function () {
     if (!run) return; if (run.done || run.armed) return leave();
