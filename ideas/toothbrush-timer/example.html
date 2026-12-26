@@ -7,6 +7,9 @@
 <meta name="jones:icon" content="🪥">
 <meta name="jones:category" content="home">
 <title>Toothbrush timer</title>
+<script type="application/jones-widget+json">
+{"version":1,"accent":"#0B7285","blocks":[{"type":"text","sizes":["small"],"text":"🔥 0","style":"display","tone":"accent"},{"type":"text","sizes":["small"],"text":"Mia · not brushed yet","style":"caption","tone":"muted"},{"type":"actions","sizes":["small"],"layout":"column","align":"bottom","items":[{"id":"start","label":"Brush now","icon":"play","style":"primary","op":"open"}]},{"type":"metrics","sizes":["medium","large"],"items":[{"label":"Streak","value":"0","icon":"flame","tone":"accent"},{"label":"Best","value":"0","icon":"trophy"},{"label":"Today","value":"0/2","icon":"check"}]},{"type":"text","sizes":["medium","large"],"text":"Mia · morning and evening left","style":"caption","tone":"muted"},{"type":"actions","sizes":["medium","large"],"align":"bottom","items":[{"id":"start","label":"Start brushing","icon":"play","style":"primary","op":"open"}]}]}
+</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -76,8 +79,7 @@
   .btn.sq { width: 44px; padding: 0; flex: none; }
   .btn.danger { color: var(--danger); }
   .btn.danger.fill { background: var(--danger); color: var(--on-danger); border-color: transparent; }
-  button:focus-visible, summary:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* Who brushes */
   .who { display: flex; gap: 8px; overflow-x: auto; margin: 0 -12px; padding: 4px 12px 10px; scrollbar-width: none; }
@@ -447,6 +449,7 @@
     var opener = document.activeElement; openDlg(askDlg); if (opener && opener !== document.body) openers.ask = opener; c.focus();
   }
   askDlg.addEventListener('cancel', function (e) { e.preventDefault(); if (askCancel) askCancel(); });
+  askDlg.addEventListener('click', function (e) { if (e.target === askDlg && askCancel) askCancel(); });
   Array.prototype.forEach.call(document.querySelectorAll('dialog.sheet'), function (d) {
     d.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(d); });
     d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-close]')) closeDlg(d); });
@@ -644,6 +647,7 @@
     [['slotAm', 1], ['slotPm', 2]].forEach(function (s) { var on = !!(v & s[1]); $(s[0]).classList.toggle('on', on); $(s[0]).lastElementChild.lastElementChild.textContent = on ? 'Brushed' : 'Not yet'; });
     $('calLabel').textContent = kid.name + '’s streak'; $('sNow').textContent = streak(log, today); $('sBest').textContent = best(log); $('sAll').textContent = all;
     renderCal(log);
+    publishWidget();
   }
   function renderCal(log) {
     var box = $('cal'), y = month.getFullYear(), m = month.getMonth(), tk = dkey(today); box.textContent = '';
@@ -766,6 +770,57 @@
           var before = snapshot(); restore({}); drop(K_KIDS); drop(K_SET); toast('All data cleared', 'Undo', function () { restore(before); });
         } }] });
     });
+  });
+
+  /* ---------- Home Screen widget & live sync ---------- */
+  function widgetBlocks(day) {
+    var kid = me(), log = logs[kid.id] || {}, st = streak(log, day), v = log[dkey(day)] || 0;
+    var count = v === 3 ? 2 : v ? 1 : 0, done = v === 3;
+    var status = done ? 'done today' : v === 1 ? 'morning done · evening left' : v === 2 ? 'evening done · morning left' : 'not brushed yet';
+    var cells = [];
+    for (var i = 27; i >= 0; i--) { var cv = log[dkey(addDays(day, -i))] || 0; cells.push(cv === 3 ? 4 : cv ? 2 : 0); }
+    var blocks = [
+      { type: 'text', sizes: ['small'], text: '🔥 ' + st, style: 'display', tone: done ? 'accent' : 'primary' },
+      { type: 'text', sizes: ['small'], text: kid.name + ' · ' + (done ? 'done today' : v === 1 ? 'morning done' : v === 2 ? 'evening done' : 'not brushed yet'), style: 'caption', tone: done ? 'success' : 'muted' },
+      { type: 'actions', sizes: ['small'], layout: 'column', align: 'bottom', items: [{ id: 'start', label: 'Brush now', icon: 'play', style: 'primary', op: 'open' }] },
+      { type: 'metrics', sizes: ['medium', 'large'], items: [
+        { label: 'Streak', value: String(st), icon: 'flame', tone: 'accent' },
+        { label: 'Best', value: String(Math.max(st, best(log))), icon: 'trophy' },
+        { label: 'Today', value: count + '/2', icon: 'check', tone: done ? 'success' : 'primary' }] },
+      { type: 'text', sizes: ['medium', 'large'], text: kid.name + ' · ' + status, style: 'caption', tone: done ? 'success' : 'muted' },
+      { type: 'grid', sizes: ['large'], columns: 7, label: kid.name + ' · last 28 days', cells: cells }
+    ];
+    if (kids.length > 1) {
+      blocks.push({ type: 'list', sizes: ['large'], items: kids.slice(0, 4).map(function (k) {
+        var kv = (logs[k.id] && logs[k.id][dkey(day)]) || 0, ks = streak(logs[k.id] || {}, day);
+        return { label: KINDS[k.kind][0] + ' ' + k.name, detail: kv === 3 ? 'Morning & evening' : kv === 1 ? 'Morning done' : kv === 2 ? 'Evening done' : 'Not yet', badge: '🔥 ' + ks };
+      }) });
+    }
+    blocks.push({ type: 'actions', sizes: ['medium', 'large'], align: 'bottom', items: [{ id: 'start', label: 'Start brushing', icon: 'play', style: 'primary', op: 'open' }] });
+    return blocks;
+  }
+  function publishWidget() {
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    var now = new Date(), timeline = [];
+    for (var i = 1; i <= 2; i++) {
+      var day = addDays(now, i), at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 0, 0, 1);
+      timeline.push({ at: at.toISOString(), blocks: widgetBlocks(day) });
+    }
+    try { window.jones.widget.publish({ version: 1, accent: '#0B7285', blocks: widgetBlocks(now), timeline: timeline, updatedAt: now.toISOString() }); } catch (e) {}
+  }
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    window.jones.widget.onAction(function (ev) {
+      if (!ev || ev.op !== 'open' || ev.actionId !== 'start' || run) return;
+      Array.prototype.forEach.call(document.querySelectorAll('dialog[open]'), function (d) { d.close(); d.classList.remove('closing'); });
+      start();
+    });
+  }
+  window.addEventListener('storage', function (e) {
+    if (!e.key || e.key.indexOf(KEY) !== 0 || run) return;
+    set = cleanSettings(read(K_SET, null));
+    kids = cleanKids(read(K_KIDS, null)); if (!kids.length) kids = starters();
+    logs = {}; kids.forEach(function (k) { logs[k.id] = cleanLog(read(K_LOG + k.id, null)); });
+    syncSettings(); render();
   });
 
   syncSettings(); render();
