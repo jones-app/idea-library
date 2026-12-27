@@ -66,11 +66,12 @@ Each one is small; do them all, then check again.
    marker and redraw on `reliccolorschemechange`. If the page had only one
    theme, design the other one to match it. Don't simply invert it.
 8. **Phone.** No sideways scrolling at 390px. Tap targets about 44px.
-   Inputs at 16px or more. `touch-action: manipulation` on the page and
-   `none` on areas people drag. `viewport-fit=cover` in the viewport meta and
-   safe-area insets on fixed bars, with the last content clear of a bottom bar
-   (see Navigation in the jones-artifacts skill). A
-   `prefers-reduced-motion` path for animation.
+   Inputs at 16px or more. `touch-action: pan-x pan-y` on `html` for anything
+   people use rather than read, so the page doesn't zoom; `manipulation` for
+   long reading, dense tables and detailed images. `none` on areas people drag.
+   `viewport-fit=cover` in the viewport meta and safe-area insets on fixed
+   bars, with the last content clear of a bottom bar (see Navigation in the
+   jones-artifacts skill). A `prefers-reduced-motion` path for animation.
 9. **Valid HTML.** Fix what the checker reports, such as block elements inside
    `<button>` or `<label>`, one control per `<label>`, and `aria-label` only
    on elements that take it (give the element a `role`, or label the control
