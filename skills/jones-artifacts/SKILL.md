@@ -24,6 +24,7 @@ Call standard web APIs; where the WebView lacks one, Jones supplies it under the
 - navigator.wakeLock.request('screen') keeps the display awake while the artifact is open (auto-released on exit or background; handle rejection as a fallback).
 - window.jones.notify schedules local-only reminders: schedule({ id, title, body?, at }) (at as ISO string, epoch ms, or Date; 1s to 1 year ahead; max 32 per artifact, title ≤ 80, body ≤ 240), cancel(id), cancelAll(), list(), and permission(). Ask only from a user action; Jones prompts for permission per visit and cancels reminders when the artifact is archived or removed. Always guard with if (window.jones && window.jones.notify) so the page still works in browsers.
 - window.jones.sensors exposes native device sensors: available() returns the supported kinds present on the device (accelerometer, gyroscope, magnetometer, barometer, pedometer, light); subscribe(kind, fn, { intervalMs?, onError? }) streams throttled readings (50–2000 ms) and returns a stop() function; steps({ start, end }) queries pedometer step counts (up to 7 days); permission() prompts early. All readings and step counts require explicit per-visit user consent (plus OS permissions where needed), and streams auto-stop on exit or background. Always guard with if (window.jones && window.jones.sensors).
+- window.jones.inApp is true (and html[data-jones-app] is set on the root element) only when the artifact is open inside the Jones app, and absent when shared as a public webpage or opened in a browser. Use Boolean(window.jones && window.jones.inApp) (or CSS :root[data-jones-app] / :root:not([data-jones-app])) when an artifact should show an editor or management controls inside Jones while rendering as a clean, read-only page when published.
 - window.jones.platform is set to "ios" or "android" (and html[data-jones-platform="ios"|"android"] is set on the root element) so artifacts can adapt platform-specific deep links, presets, or CSS without User-Agent sniffing. Always guard with window.jones && window.jones.platform (or :root[data-jones-platform="..."]) so the page still works in normal browsers.
 
 Speech recognition and orientation lock vary by device, so give them a fallback.
@@ -38,7 +39,7 @@ Use stable keys for independently editable records or settings, within the key b
 
 Stay comfortably below 250 keys, 512 characters per key, 128 Ki characters per value, and 512 KiB for the entire UTF-8 JSON snapshot (including keys and JSON overhead). Large images, files, and base64 data do not belong in saved state. The local bridge has its own character-based budget and may keep oversized writes only in memory; sync enforces the byte budget. A write succeeding does not prove it will survive reopening.
 
-Received shared data is applied through a page reload once Jones considers it safe, not a live storage event or a custom API for the artifact. Rehydrate correctly on every load and save drafts as they change. Sharing is not a real-time collaborative database.
+When another device updates a shared artifact while it is open, Jones applies the changes in place and dispatches standard window "storage" events (key, oldValue, newValue, storageArea) if the page listens for them (and no text input is focused). Listening to window.addEventListener('storage', …) lets shared artifacts update live without reloading; otherwise Jones shows a tap-to-refresh banner so the user reloads when ready. Rehydrate correctly on every load and save drafts as they change. Sharing is not a real-time collaborative database.
 
 When modifying an artifact, inspect and preserve its existing keys and schemas. Use explicit, repeatable migrations only when needed; retain unreadable or newer-version data for recovery. Do not reset user data or change keys just to rename the UI. Existing paired devices can retain older HTML: keep data changes backward-compatible where practical and explain any required document update. HTML backup and saved-data history are independent.
 
@@ -202,6 +203,48 @@ Shape (8 KB max, plain text only, up to 12 blocks):
 - Full reference & recipes: https://jones.expo.app/widgets.md
 
 Interactive taps on the Home Screen mutate state/checklist locally while Jones is closed and queue events; buttons with op: "open" launch the artifact directly and deliver { actionId, op: "open", at } so the artifact can immediately start a timer or trigger an action. Subscribe with window.jones?.widget?.onAction(event => { ... }) on startup to reconcile { actionId, op, targetKey, value, at } into localStorage and re-publish the updated spec. Call window.jones?.widget?.clear() to revert the widget to the artifact's seal tile.
+
+## Updating a shared artifact via the API (optional)
+
+When the user asks you to push updated HTML directly to a shared Jones artifact without replacing it manually in the app, preserve the existing title and saved localStorage data, and never print, log, or commit any token or any link with a `#` part:
+
+1. **Public link** (`https://<origin>/v/<name>` + 64-hex API token from Share & sync → Public link → Copy API token):
+   - Parse `<origin>` and `<name>` from the URL (strip trailing slashes/query strings). If given a custom domain without `/v/<name>`, ask for the `/v/<name>` name.
+   - Send `PATCH <origin>/v2/public/<name>` with headers `Authorization: Bearer <token>` and `Content-Type: application/json`, and JSON body `{ "html": "<full UTF-8 HTML>" }` (omit `title` and `data` so existing values stay intact; optionally include `title` if requested).
+   - Expect `200` with `{ name, updatedAt }`.
+
+2. **Update link** for an encrypted shared artifact (`https://<origin>/update#room=<room>&key=<token>&uk=<key>` from Share & sync → Copy update link):
+   - Save the script below as `jones-update.mjs` outside any repository, then run `node jones-update.mjs artifact.html` (Node 20+) with the full link in the environment variable `JONES_UPDATE_LINK`. It encrypts the file locally and uploads it.
+   - Expect `200` with `{ documentRevision }`. `401` means the link was turned off or replaced: ask for a new one. Paired phones offer the new version as an opt-in update.
+   - The link only uploads HTML. It cannot read the artifact or its saved data, or change the title.
+
+```js
+// JONES_UPDATE_LINK='https://…/update#…' node jones-update.mjs artifact.html
+import { createCipheriv, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const { origin, hash } = new URL(process.env.JONES_UPDATE_LINK);
+const link = new URLSearchParams(hash.slice(1));
+const html = readFileSync(process.argv[2], 'utf8');
+if (!html.trim()) throw new Error('The HTML file is empty.');
+
+const iv = randomBytes(12);
+const cipher = createCipheriv('aes-256-gcm', Buffer.from(link.get('uk'), 'hex'), iv);
+cipher.setAAD(Buffer.from('jones-share:v2:' + link.get('room') + ':html'));
+const sealed = Buffer.concat([iv, cipher.update(html, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+
+const response = await fetch(origin + '/v2/artifacts/' + link.get('room') + '/document', {
+  method: 'PATCH',
+  headers: { Authorization: 'Bearer ' + link.get('key'), 'Content-Type': 'application/json' },
+  body: JSON.stringify({ html: sealed.toString('base64') }),
+});
+console.log(response.status, await response.text());
+if (!response.ok) process.exitCode = 1;
+```
+
+Never use a recovery or invitation link (`/join#…`) for this: it can decrypt the artifact and its saved data, and a recovery link also manages the share. If you are given one, don't use it. Ask for an update link and suggest **More → Replace recovery link** in Share & sync.
+
+Limits: 20 MiB HTML, 800 B title, 512 KiB saved data. Full API docs and CI examples: https://github.com/dnnsmnstrr/Jones/blob/main/docs/artifact-sync.md#updating-shared-html-via-the-api
 
 ## Handoff
 
