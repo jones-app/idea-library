@@ -110,7 +110,7 @@ export async function checkExample(file) {
   if (!/prefers-color-scheme/.test(html)) warnings.push('no prefers-color-scheme fallback for use outside Jones');
   const moves = /@keyframes|transition\s*:|animation\s*:|requestAnimationFrame/.test(html);
   if (moves && !/prefers-reduced-motion/.test(html)) warnings.push('animates but never checks prefers-reduced-motion');
-  if (!/touch-action/.test(css)) warnings.push('no touch-action (manipulation on the page stops double-tap zoom on buttons)');
+  if (!/touch-action/.test(css)) warnings.push('no touch-action (pan-x pan-y on html stops page zoom in app-like pages; manipulation only stops the double tap)');
   const smallInputs = [...css.matchAll(/(input|select|textarea)[^{}]*\{[^}]*font(-size)?\s*:[^;}]*?\b(1[0-5]|[0-9])px/gi)].length;
   const coarse16 = /pointer\s*:\s*coarse[^{]*\{[^}]*font-size\s*:\s*1[6-9]px/i.test(css);
   if (smallInputs && !coarse16) warnings.push('form fields under 16px make phones zoom in when focused');
