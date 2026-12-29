@@ -2,6 +2,9 @@
 // prompt helpers and localStorage + widget shims, for the tools in this folder.
 // Don't edit by hand; refresh it from the Jones repo with
 //   npm run library:vendor -- <path to this checkout>
+// src/lib/acquireIntent.ts
+var ADD_PAGE_URL = "https://jones.expo.app/add";
+
 // src/lib/updateLink.ts
 var UPDATE_SCRIPT = `// JONES_UPDATE_LINK='https://\u2026/update#\u2026' node jones-update.mjs artifact.html
 import { createCipheriv, randomBytes } from 'node:crypto';
@@ -225,11 +228,17 @@ Check offline loading, narrow-screen interaction, that the last item on each scr
 `;
 var promptHandoff = `## Reply
 
-Reply with only the HTML document, nothing else: no introduction, explanation, summary, or follow-up questions before or after it. If the chat shows code in blocks, put the document in a single html code block with nothing outside it. Put anything the person needs to know (what is saved and under which keys, any migration, essential online dependencies, checks you could not run, and backing up first before an incompatible migration) in one short HTML comment right after <!DOCTYPE html>.
+Reply with only the HTML document and, below it, the import link described here: no introduction, explanation, summary, or follow-up questions. If the chat shows code in blocks, put the document in a single html code block. Put anything the person needs to know (what is saved and under which keys, any migration, essential online dependencies, checks you could not run, and backing up first before an incompatible migration) in one short HTML comment right after <!DOCTYPE html>.
+
+When the document is in a code block or an artifact of its own, end the reply with this line outside it, as a Markdown link, so the person can import the artifact with a tap:
+
+Copy the HTML, then tap [Add to Jones](${ADD_PAGE_URL})
+
+If you published the artifact and were given its https link, write [Add to Jones](${ADD_PAGE_URL}#<that link>) instead, with nothing to copy. Never guess a link, and never put this line inside the document. Leave it out when the reply is the bare document.
 `;
 var skillHandoff = `## Handoff
 
-Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
+Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). If you published the artifact and were given its https link, also give the person [Add to Jones](${ADD_PAGE_URL}#<that link>), which opens it in Jones from their phone; never guess that link. For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
 `;
 var PROMPT_HEAD = `Create or modify the artifact described below for Jones. If I provide an existing artifact, preserve its purpose, behavior, and saved data while making the requested changes. Follow these compatibility requirements and recommendations.
 
@@ -248,7 +257,7 @@ var BRIEF_RULES = [
 var JONES_BRIEF = `Build it for the Jones app:
 ${BRIEF_RULES.map((rule) => `- ${rule}`).join("\n")}
 
-Reply with only the HTML document (in one html code block if the chat uses them), with no text before or after it. Put any notes in an HTML comment at the top.`;
+Reply with only the HTML document (in one html code block if the chat uses them), with any notes in an HTML comment at the top. Then end with only this line, outside the code block: Copy the HTML, then tap [Add to Jones](${ADD_PAGE_URL})`;
 var MINIMAL_HEAD = `Create or modify the artifact described below for Jones. If I attach an existing artifact, keep its purpose, behavior and saved data.
 
 ${JONES_BRIEF}
@@ -744,6 +753,10 @@ function relicStorageScript(seed, session = "") {
 true;
 `;
 }
+
+// src/lib/storageWidget.ts
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var HORIZON_MS = 5 * 366 * DAY_MS;
 
 // src/lib/relicWidget.ts
 var RELIC_WIDGET_VERSION = 1;
@@ -1414,6 +1427,7 @@ function parseArtifactWidgetSpec(value) {
   let timeline = parseTimeline(obj.timeline);
   const refresh = parseRefresh(obj.refresh);
   const updatedAt = cleanIsoDate(obj.updatedAt) ?? void 0;
+  const auto = obj.auto === true;
   const build = () => ({
     version: RELIC_WIDGET_VERSION,
     ...accent ? { accent } : {},
@@ -1421,7 +1435,8 @@ function parseArtifactWidgetSpec(value) {
     blocks,
     ...timeline && timeline.length > 0 ? { timeline } : {},
     ...refresh ? { refresh } : {},
-    ...updatedAt ? { updatedAt } : {}
+    ...updatedAt ? { updatedAt } : {},
+    ...auto ? { auto } : {}
   });
   let spec = build();
   while (timeline && timeline.length > 0 && utf8Bytes(JSON.stringify(spec)) > RELIC_WIDGET_MAX_BYTES) {
@@ -1433,6 +1448,11 @@ function parseArtifactWidgetSpec(value) {
     spec = build();
   }
   return utf8Bytes(JSON.stringify(spec)) <= RELIC_WIDGET_MAX_BYTES ? spec : null;
+}
+function withoutAuto(spec) {
+  if (!spec?.auto) return spec;
+  const { auto: _auto, ...own } = spec;
+  return own;
 }
 function applyWidgetAction(spec, relicId, action, now = (/* @__PURE__ */ new Date()).toISOString()) {
   const nextState = { ...spec.state ?? {} };
@@ -1612,7 +1632,7 @@ function extractEmbeddedWidgetSpec(html) {
   const match = html.match(/<script\b[^>]*\btype=["']application\/jones-widget\+json["'][^>]*>([\s\S]*?)<\/script>/i);
   if (!match) return null;
   try {
-    return parseArtifactWidgetSpec(JSON.parse(match[1]));
+    return withoutAuto(parseArtifactWidgetSpec(JSON.parse(match[1])));
   } catch {
     return null;
   }
@@ -1626,7 +1646,7 @@ function validateWidgetJson(raw) {
   } catch (e) {
     return { ok: false, error: `Invalid JSON: ${String(e?.message ?? "parse error")}` };
   }
-  const spec = parseArtifactWidgetSpec(parsed);
+  const spec = withoutAuto(parseArtifactWidgetSpec(parsed));
   if (!spec) {
     return { ok: false, error: "Needs at least one valid block (text, metrics, progress, timer, checklist, list, or actions)." };
   }

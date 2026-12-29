@@ -250,4 +250,4 @@ Limits: 20 MiB HTML, 800 B title, 512 KiB saved data. Full API docs and CI examp
 
 ## Handoff
 
-Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
+Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). If you published the artifact and were given its https link, also give the person [Add to Jones](https://jones.expo.app/add#<that link>), which opens it in Jones from their phone; never guess that link. For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
