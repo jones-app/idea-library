@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Twelve picture-logic puzzles from 5×5 to 15×15, each revealed in colour when solved.">
+<meta name="jones:icon" content="🧩">
+<meta name="jones:category" content="games">
+<title>Nonogram</title>
+<style>
+  /* Graph paper and ink: the grid is the piece. Controls are the shared ones. */
+  :root { color-scheme: light dark;
+    --bg: #f1f5f4; --surface: #ffffff; --fg: #172022; --muted: #56636a; --border: #d7dfde; --accent: #0c6f6a; --on-accent: #ffffff;
+    --danger: #b3261e; --on-danger: #ffffff; --ink: #1c292d; --line: #c9d3d2; --rule: #172022; --band: #e4ebea; --clue-done: #9ba7a7; --stripe: rgba(255, 255, 255, .55);
+    --shadow: 0 12px 32px rgba(15, 25, 27, .2); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c1011; --surface: #151b1c; --fg: #e6eeed; --muted: #98a6a6; --border: #2a3435; --accent: #62d2c8; --on-accent: #06211f;
+      --danger: #ff8f85; --on-danger: #2a0906; --ink: #dce7e6; --line: #303b3c; --rule: #a3b3b2; --band: #1b2324; --clue-done: #556263; --stripe: rgba(0, 0, 0, .5); --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c1011; --surface: #151b1c; --fg: #e6eeed; --muted: #98a6a6; --border: #2a3435; --accent: #62d2c8; --on-accent: #06211f;
+    --danger: #ff8f85; --on-danger: #2a0906; --ink: #dce7e6; --line: #303b3c; --rule: #a3b3b2; --band: #1b2324; --clue-done: #556263; --stripe: rgba(0, 0, 0, .5); --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --border: var(--j-hairline); --accent: var(--j-brass); --on-accent: var(--j-on-brass);
+    --danger: var(--j-oxide); --ink: var(--j-parchment); --line: var(--j-hairline); --rule: var(--j-parchment-dim); --band: var(--j-scrim-soft); --clue-done: var(--j-dust-dim);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius); }
+  :root, ::backdrop { --scrim: rgba(8, 14, 15, .55); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
+  [hidden] { display: none !important; }
+  *, *::before, *::after { box-sizing: border-box; }
+  * { -webkit-tap-highlight-color: transparent; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); overscroll-behavior: none;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; animation: fade var(--dur) var(--ease-out); }
+  h1 { margin: 0; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+  .muted { margin: 0; color: var(--muted); font-size: 13px; }
+  button { font: inherit; color: var(--fg); cursor: pointer; margin: 0; }
+  svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; white-space: nowrap;
+    transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+  .btn.danger-fill { border-color: transparent; background: var(--danger); color: var(--on-danger); }
+  .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .quiet { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-weight: 600; }
+  .quiet.end { margin: 0 -8px 0 0; justify-content: center; }
+
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: -8px; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .head span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* The board: clue numbers above and to the left of the grid. The script sets --n, --cell, --lw and --fs. */
+  .np { display: grid; grid-template-columns: var(--lw) auto; justify-content: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 600 var(--fs, 12px)/1 var(--font); font-variant-numeric: tabular-nums; }
+  .top { grid-column: 2; display: grid; grid-template-columns: repeat(var(--n), var(--cell)); padding: 0 2px; }
+  .left { display: grid; grid-template-rows: repeat(var(--n), var(--cell)); padding: 2px 0; }
+  .tc { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 3px 0; border-radius: 5px 5px 0 0; }
+  .lc { display: flex; justify-content: flex-end; align-items: center; padding: 0 3px; border-radius: 5px 0 0 5px; }
+  .tc:nth-child(odd), .lc:nth-child(odd) { background: var(--band); }
+  .tc span { display: block; height: calc(var(--fs) + 3px); line-height: calc(var(--fs) + 3px); }
+  .lc span { display: block; padding: 0 3px; }
+  .np span { transition: color var(--dur-fast) var(--ease-out); }
+  .np span.ok { color: var(--clue-done); }
+  .grid { display: grid; grid-template-columns: repeat(var(--n), var(--cell)); grid-auto-rows: var(--cell); border: 2px solid var(--rule); border-radius: 4px; background: var(--surface); touch-action: none; cursor: pointer; overflow: hidden; }
+  .grid:focus-visible { outline-offset: 3px; }
+  .c { --xc: var(--muted); box-shadow: inset calc(-1 * var(--wr, 1px)) 0 0 var(--cr, var(--line)), inset 0 calc(-1 * var(--wb, 1px)) 0 var(--cb, var(--line)); background-position: center; background-repeat: no-repeat; }
+  .c.r5 { --wb: 2px; --cb: var(--rule); } .c.c5 { --wr: 2px; --cr: var(--rule); }
+  .c.rl { --wb: 0px; } .c.cl { --wr: 0px; }
+  .c.f { background-color: var(--ink); }
+  /* A cross is two diagonals; a cell fixed by a hint carries the accent (a dot on a filled cell, an accent cross). */
+  .c.x { background-image: linear-gradient(45deg, transparent calc(50% - 1px), var(--xc) calc(50% - 1px), var(--xc) calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(-45deg, transparent calc(50% - 1px), var(--xc) calc(50% - 1px), var(--xc) calc(50% + 1px), transparent calc(50% + 1px)); background-size: 58% 58%; }
+  .c.x.lk { --xc: var(--accent); }
+  .c.f.lk { background-image: radial-gradient(circle, var(--accent) 0 22%, transparent 24%); }
+  /* A mistake is red and striped or ringed, so it does not rest on colour. */
+  .c.f.bad { background-color: var(--danger); background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--stripe) 3px 5px); }
+  .c.x.bad { --xc: var(--danger); outline: 2px solid var(--danger); outline-offset: -3px; }
+  .grid:focus-visible .c.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .np.done .grid { cursor: default; }
+  .np.done .c { box-shadow: none; background-image: none; outline: 0; transition: background-color 500ms var(--ease-out); }
+
+  .status { margin: 0; min-height: 38px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  #tools, #solved { display: flex; flex-direction: column; gap: 8px; }
+  /* Fill or cross: one track, the accent pill slides. */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 2); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 600; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .acts .btn { padding: 0 4px; }
+  #solved { align-items: center; text-align: center; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); animation: fade var(--dur) var(--ease-out); }
+  #solved h2 { margin: 0; font: 600 18px/1.2 var(--heading-font); }
+  #solved .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+  #solved .btn:not(.primary) { background: var(--bg); }
+
+  /* The list of puzzles: finished ones show their picture, the rest what has been filled so far. */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; transition: transform var(--dur-fast) var(--ease-out); }
+  .tile:active { transform: scale(.97); }
+  .tile svg { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; stroke: none; background: var(--bg); color: var(--ink); }
+  .tile svg text { fill: var(--clue-done); font-family: var(--font); font-weight: 700; }
+  .tile b { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .tile b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile b svg { width: 14px; height: 14px; aspect-ratio: auto; background: none; color: var(--accent); stroke: currentColor; stroke-width: 2.5; border-radius: 0; }
+  .tile small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+  @media (min-width: 440px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+  dialog.ask { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog p { margin: 0 0 18px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .btn:not(.danger-fill) { background: var(--bg); }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask { animation-name: fade; }
+    dialog.ask.closing { animation-name: fade-out; }
+    .seg::before { transition: none; }
+    .btn:active:not(:disabled), .tile:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main id="play" hidden>
+  <div class="bar">
+    <button type="button" class="quiet" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Puzzles</button>
+    <button type="button" class="quiet end" id="clear" aria-label="Clear this puzzle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+  </div>
+  <div class="head"><h1 id="title">Puzzle</h1><span id="sub"></span></div>
+  <div class="np" id="np">
+    <div class="top" id="top" aria-hidden="true"></div>
+    <div class="left" id="left" aria-hidden="true"></div>
+    <div class="grid" id="grid" role="grid" tabindex="0" aria-label="Puzzle grid"></div>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <div id="tools">
+    <div class="seg" id="mode" role="group" aria-label="What a tap does">
+      <button type="button" id="mFill" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>Fill</button>
+      <button type="button" id="mCross" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Cross</button>
+    </div>
+    <div class="acts">
+      <button type="button" class="btn" id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
+      <button type="button" class="btn" id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.700c.6.5 1 1.300 1 2.300h6c0-1 .4-1.800 1-2.300A7 7 0 0 0 12 2z"/></svg>Hint</button>
+      <button type="button" class="btn" id="check" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.800 2.800L16 9.500"/></svg>Check</button>
+    </div>
+  </div>
+  <div id="solved" hidden>
+    <h2 id="solvedName"></h2>
+    <p class="muted" id="solvedText"></p>
+    <div class="row"><button type="button" class="btn" id="again">Play again</button><button type="button" class="btn primary" id="next">Next puzzle</button></div>
+  </div>
+</main>
+<main id="home" hidden>
+  <div class="head"><h1>Nonogram</h1><span id="count"></span></div>
+  <div class="tiles" id="tiles"></div>
+  <p class="muted">Each number is the length of a run of filled cells in that row or column, in order, with at least one empty cell between runs. Every puzzle can be solved by logic alone.</p>
+</main>
+<dialog class="ask" id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div class="row"><button type="button" class="btn" id="askNo">Cancel</button><button type="button" class="btn danger-fill" id="askYes">Clear</button></div>
+</dialog>
+<script>
+(() => {
+  'use strict';
+  // Pictures: a lower-case letter is a filled cell in that colour, "." is empty (the picture's ground),
+  // and an upper-case letter is empty in the puzzle but coloured in the finished picture (eyes, highlights).
+  const PUZZLES = /*PUZZLES*/[
+    { id: 'house', name: 'House', bg: '#cfe6f3', pal: { r: '#c4472f', w: '#f0dcae', d: '#7b4a26' }, rows: ['..r..', '.rrr.', 'rrrrr', '.wdw.', '.wdw.'] },
+    { id: 'umbrella', name: 'Umbrella', bg: '#dfe6ee', pal: { r: '#d8374a', k: '#3a3f4b' }, rows: ['.rrr.', 'rrrrr', '..k..', '..k..', '.kk..'] },
+    { id: 'butterfly', name: 'Butterfly', bg: '#e2f2d5', pal: { p: '#8e4fd0', o: '#f08a24', k: '#33283d' }, rows: ['p...p', 'po.op', 'ppkpp', 'po.op', 'p...p'] },
+    { id: 'cat', name: 'Cat', bg: '#d9ecf2', pal: { o: '#e8892f', n: '#f4a9b0', G: '#3c8f4a', d: '#b9641c' }, rows: [
+      'oo......oo', 'odo....odo', 'oooooooooo', 'oooooooooo', 'oGGooooGGo', 'oooooooooo', 'oooonnoooo', 'ooo.oo.ooo', '.oooooooo.', '..oooooo..'] },
+    { id: 'duck', name: 'Duck', bg: '#d6ecf7', pal: { y: '#f6c927', o: '#ee7b1c', K: '#2b2b33', w: '#e0a50f' }, rows: [
+      '....yyy...', '...yyyyy..', '...yyKyyoo', '...yyyyy..', '....yyy...', 'y...yyyy..', 'yy.yyyyyy.', 'ywwwyyyyy.', '.yywwyyyy.', '..yyyyyy..'] },
+    { id: 'padlock', name: 'Padlock', bg: '#e6e2f2', pal: { g: '#8d96a3', b: '#e0a81c', d: '#b98208', K: '#33301f' }, rows: [
+      '..gggggg..', '.gg....gg.', '.g......g.', '.g......g.', 'bbbbbbbbbb', 'bbbbKKbbbb', 'bbbbKKbbbb', 'bbbbbKbbbb', 'bbbbbbbbbb', 'dddddddddd'] },
+    { id: 'mug', name: 'Mug', bg: '#f3e6d8', pal: { b: '#2f6fb8', l: '#6aa3df', s: '#9aa0ab' }, rows: [
+      '..s..s....', '...s..s...', '..s..s....', '..........', 'blbbbbb...', 'blbbbbbbb.', 'blbbbbb.b.', 'blbbbbb.b.', 'blbbbbbbb.', '.bbbbb....'] },
+    { id: 'fish', name: 'Fish', bg: '#cfe9f5', pal: { o: '#f07f2a', w: '#fff3e0', K: '#2b2b33', d: '#c85a12' }, rows: [
+      '...dd.....', '..oooo...d', '.oowooo.dd', 'ooowooo.dd', 'oKowoooodd', 'ooowoooodd', 'ooowooo.dd', '.oowooo.dd', '..oooo...d', '...dd.....'] },
+    { id: 'penguin', name: 'Penguin', bg: '#d2ecf6', pal: { k: '#2a2f3a', w: '#fbfbf6', o: '#f29a1f', W: '#ffffff' }, rows: [
+      '.....kkkkk.....', '....kkkkkkk....', '....kWkkkWk....', '....kkoookk....', '...kkwwwwwkk...', '..kkwwwwwwwkk..', '.kkkwwwwwwwkkk.', '.kkkwwwwwwwkkk.',
+      'kk.kwwwwwwwk.kk', 'k..kwwwwwwwk..k', '...kwwwwwwwk...', '...kkwwwwwkk...', '....kkkkkkk....', '...ooo...ooo...', '..oooo...oooo..'] },
+    { id: 'teapot', name: 'Teapot', bg: '#f4e4dc', pal: { t: '#2a9d8f', l: '#63c7ba', d: '#1c6b62', s: '#a2a8b3' }, rows: [
+      '.............s.', '......dd......s', '....dddddd...s.', '...tttttttt....', '..tltttttttt..t', 'ttttltttttttttt', 't.ttlttttttttt.', 't.ttltttttttt..',
+      't.ttttttttttt..', 'ttttttttttttt..', '..tttttttttt...', '..tttttttttt...', '...tttttttt....', '..dddddddddd...', '.dddddddddddd..'] },
+    { id: 'snail', name: 'Snail', bg: '#dff0f4', pal: { b: '#b5702e', B: '#e9b872', g: '#d8b45a', K: '#2b2b33', l: '#4f9a45' }, rows: [
+      '...........g.g.', '....bbbbb..g.g.', '...bbbbbbb.g.g.', '..bbbBBBbbbggg.', '.bbbBbbbBbbgggg', '.bbBbbBbbBbgKgg', '.bbBbBBbbBbgggg', '.bbBbbbbBbbggg.',
+      '.bbbBBBBbbbggg.', '..bbbbbbbbbggg.', '...bbbbbbbgggg.', 'gggggggggggggg.', '.ggggggggggggg.', '..lllllllllllll', '....lllllllll..'] },
+    { id: 'owl', name: 'Owl', bg: '#dcdcf0', pal: { b: '#8a5a33', c: '#ecd9b0', W: '#fffdf2', k: '#2b2b33', o: '#f29a1f' }, rows: [
+      '.bb.........bb.', '.bbb.......bbb.', '.bbbbbbbbbbbbb.', '.bbWWWbbbWWWbb.', '.bWWkWWbWWkWWb.', '.bWWkWWbWWkWWb.', '.bbWWWbobWWWbb.', '.bbbbbbobbbbbb.',
+      'bbbbcccccccbbbb', 'bbbcccccccccbbb', 'bbbcccccccccbbb', '.bbcccccccccbb.', '.bbbcccccccbbb.', '..bbbbbbbbbbb..', '....oo...oo....'] }
+  ]/*END*/;
+  const EMPTY = 0, FILL = 1, CROSS = 2;
+  const $ = (id) => document.getElementById(id);
+  const KEY = { puzzle: (id) => 'nonogram:p:' + id, prefs: 'nonogram:prefs', open: 'nonogram:open' };
+  function read(k, fb) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? fb : v; } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { if (localStorage.getItem(k) != null) localStorage.removeItem(k); } catch (e) {} }
+
+  const runs = (line) => { const out = []; let run = 0; for (const v of line) { if (v) run++; else if (run) { out.push(run); run = 0; } } if (run) out.push(run); return out; };
+  PUZZLES.forEach((p, i) => {
+    p.no = i + 1; p.n = p.rows.length;
+    p.sol = []; p.rows.forEach((r) => { for (const ch of r) p.sol.push(ch >= 'a' && ch <= 'z' ? 1 : 0); });
+    p.rc = p.rows.map((r, y) => runs(p.sol.slice(y * p.n, y * p.n + p.n)));
+    p.cc = p.rows.map((r, x) => runs(p.rows.map((q, y) => p.sol[y * p.n + x])));
+  });
+  const colourAt = (p, i) => { const ch = p.rows[Math.floor(i / p.n)][i % p.n]; return ch === '.' ? p.bg : p.pal[ch]; };
+
+  // What one line's numbers force, given what is known (-1 unknown, 0 empty, 1 filled): the same reasoning a person
+  // does along a row or column. Returns the line with every cell that can only be one thing set, or null if nothing fits.
+  function lineForce(clues, cur) {
+    const n = cur.length, k = clues.length;
+    const clear = (a, b) => { for (let i = a; i < b; i++) if (cur[i] === 0) return false; return true; };
+    const A = [], B = []; // A[i][j]: the first i cells can hold the first j runs. B[i][j]: cells from i on can hold runs j and later.
+    for (let i = 0; i <= n; i++) { A.push(new Array(k + 1).fill(false)); B.push(new Array(k + 1).fill(false)); }
+    A[0][0] = true; B[n][k] = true;
+    for (let i = 1; i <= n; i++) for (let j = 0; j <= k; j++) {
+      let ok = cur[i - 1] !== 1 && A[i - 1][j];
+      if (!ok && j > 0) { const s = i - clues[j - 1]; ok = s >= 0 && clear(s, i) && (s === 0 ? j === 1 : cur[s - 1] !== 1 && A[s - 1][j - 1]); }
+      A[i][j] = ok;
+    }
+    for (let i = n - 1; i >= 0; i--) for (let j = k; j >= 0; j--) {
+      let ok = cur[i] !== 1 && B[i + 1][j];
+      if (!ok && j < k) { const e = i + clues[j]; ok = e <= n && clear(i, e) && (e === n ? j === k - 1 : cur[e] !== 1 && B[e + 1][j + 1]); }
+      B[i][j] = ok;
+    }
+    if (!B[0][0]) return null;
+    const canF = new Array(n).fill(false), canE = new Array(n).fill(false);
+    for (let c = 0; c < n; c++) if (cur[c] !== 1) for (let j = 0; j <= k; j++) if (A[c][j] && B[c + 1][j]) { canE[c] = true; break; }
+    for (let j = 0; j < k; j++) for (let s = 0; s + clues[j] <= n; s++) {
+      const e = s + clues[j];
+      if (clear(s, e) && (s === 0 ? j === 0 : cur[s - 1] !== 1 && A[s - 1][j]) && (e === n ? j === k - 1 : cur[e] !== 1 && B[e + 1][j + 1])) for (let c = s; c < e; c++) canF[c] = true;
+    }
+    return cur.map((v, c) => v !== -1 ? v : canF[c] && !canE[c] ? 1 : canE[c] && !canF[c] ? 0 : -1);
+  }
+
+  // --- saved progress: one key per puzzle --------------------------------------
+  // cells is one character per cell: 0 empty, 1 filled, 2 crossed, 3 filled by a hint, 4 crossed by a hint.
+  function load(p) {
+    const s = read(KEY.puzzle(p.id), null), size = p.n * p.n;
+    const ok = s && typeof s.cells === 'string' && s.cells.length === size && /^[0-4]*$/.test(s.cells);
+    return { cells: ok ? s.cells : '0'.repeat(size), hints: ok && s.hints > 0 ? Math.floor(s.hints) : 0, done: !!(ok && s.done) };
+  }
+  let prefs = read(KEY.prefs, null); if (!prefs || typeof prefs !== 'object') prefs = {};
+  let mode = prefs.mode === 'cross' ? CROSS : FILL, checking = !!prefs.check;
+  let cur = null, cells = null, lock = null, hints = 0, done = false, undo = [], els = [], note = '', kc = 0, cellPx = 20, stroke = null;
+
+  function save() {
+    let s = ''; for (let i = 0; i < cells.length; i++) s += lock[i] ? (cells[i] === FILL ? 3 : 4) : cells[i];
+    if (!done && !hints && !/[^0]/.test(s)) drop(KEY.puzzle(cur.id)); else write(KEY.puzzle(cur.id), { v: 1, cells: s, hints: hints, done: done });
+  }
+  function adopt(p) {
+    const s = load(p); cells = new Uint8Array(p.n * p.n); lock = new Uint8Array(p.n * p.n);
+    for (let i = 0; i < cells.length; i++) { const v = +s.cells[i]; cells[i] = v === 3 ? FILL : v === 4 ? CROSS : v; lock[i] = v > 2 ? 1 : 0; }
+    hints = s.hints; done = s.done;
+  }
+
+  // --- the board -------------------------------------------------------------------
+  const np = $('np'), grid = $('grid');
+  function open(p, keepUndo) {
+    cur = p; adopt(p); if (!keepUndo) { undo = []; note = ''; kc = 0; }
+    const n = p.n; np.style.setProperty('--n', n); grid.textContent = ''; $('top').textContent = ''; $('left').textContent = ''; els = [];
+    const clue = (list) => (list.length ? list : [0]).map((v) => { const s = document.createElement('span'); s.textContent = v; return s; });
+    p.cc.forEach((c) => { const d = document.createElement('div'); d.className = 'tc'; d.append(...clue(c)); $('top').append(d); });
+    p.rc.forEach((c) => { const d = document.createElement('div'); d.className = 'lc'; d.append(...clue(c)); $('left').append(d); });
+    for (let i = 0; i < n * n; i++) {
+      const d = document.createElement('div'), y = Math.floor(i / n), x = i % n; d.setAttribute('role', 'gridcell');
+      d.dataset.k = (y === n - 1 ? ' rl' : y % 5 === 4 ? ' r5' : '') + (x === n - 1 ? ' cl' : x % 5 === 4 ? ' c5' : '');
+      grid.append(d); els.push(d);
+    }
+    size(); for (let i = 0; i < els.length; i++) paint(i);
+    refresh();
+  }
+  function size() {
+    if (!cur) return;
+    const n = cur.n, fs = n > 10 ? 12 : n > 5 ? 13 : 15;
+    const lw = Math.ceil(Math.max(...cur.rc.map((c) => (c.length ? c : [0]).reduce((a, v) => a + String(v).length * fs * .64 + 6, 0))) + 8);
+    const th = Math.max(...cur.cc.map((c) => Math.max(1, c.length))) * (fs + 3) + 6;
+    const w = Math.min(480, document.documentElement.clientWidth - 24) - lw - 4, h = window.innerHeight - th - 318;
+    cellPx = Math.max(12, Math.min(46, Math.floor(w / n), Math.max(18, Math.floor(h / n))));
+    np.style.setProperty('--cell', cellPx + 'px'); np.style.setProperty('--lw', lw + 'px'); np.style.setProperty('--fs', fs + 'px');
+  }
+  const wrong = (i) => (cells[i] === FILL && !cur.sol[i]) || (cells[i] === CROSS && cur.sol[i] === 1);
+  function paint(i) {
+    const d = els[i], v = cells[i], n = cur.n;
+    d.className = 'c' + d.dataset.k + (done ? '' : (v === FILL ? ' f' : v === CROSS ? ' x' : '') + (lock[i] ? ' lk' : '') + (checking && wrong(i) ? ' bad' : '') + (i === kc ? ' cur' : ''));
+    d.style.backgroundColor = done ? colourAt(cur, i) : '';
+    d.setAttribute('aria-label', 'Row ' + (Math.floor(i / n) + 1) + ', column ' + (i % n + 1) + ': ' + (v === FILL ? 'filled' : v === CROSS ? 'crossed' : 'empty') + (lock[i] ? ', fixed by a hint' : ''));
+  }
+  // Which numbers of a line are done: all of them when the filled runs match, otherwise the runs that are closed off
+  // from either end (only crosses and finished runs between them and the edge).
+  function clueMarks(clues, line) {
+    const got = runs(line.map((v) => v === FILL)), n = line.length;
+    if (!clues.length) return [!got.length];
+    if (got.length === clues.length && got.every((v, i) => v === clues[i])) return clues.map(() => true);
+    const ok = clues.map(() => false); let i = 0, ci = 0;
+    while (i < n && ci < clues.length) {
+      if (line[i] === CROSS) { i++; continue; } if (line[i] !== FILL) break;
+      let j = i; while (j < n && line[j] === FILL) j++;
+      if ((j < n && line[j] !== CROSS) || j - i !== clues[ci]) break; ok[ci++] = true; i = j;
+    }
+    const lo = ci; i = n - 1; ci = clues.length - 1;
+    while (i >= 0 && ci >= lo) {
+      if (line[i] === CROSS) { i--; continue; } if (line[i] !== FILL) break;
+      let j = i; while (j >= 0 && line[j] === FILL) j--;
+      if ((j >= 0 && line[j] !== CROSS) || i - j !== clues[ci]) break; ok[ci--] = true; i = j;
+    }
+    return ok;
+  }
+  const rowOf = (y) => Array.from(cells.subarray(y * cur.n, y * cur.n + cur.n));
+  const colOf = (x) => { const out = []; for (let y = 0; y < cur.n; y++) out.push(cells[y * cur.n + x]); return out; };
+  function refresh() {
+    const n = cur.n, tops = $('top').children, lefts = $('left').children;
+    for (let k = 0; k < n; k++) {
+      const r = done ? null : clueMarks(cur.rc[k], rowOf(k)), c = done ? null : clueMarks(cur.cc[k], colOf(k));
+      Array.from(lefts[k].children).forEach((s, i) => s.classList.toggle('ok', !r || r[i]));
+      Array.from(tops[k].children).forEach((s, i) => s.classList.toggle('ok', !c || c[i]));
+    }
+    np.classList.toggle('done', done);
+    $('title').textContent = done ? cur.name : 'Puzzle ' + cur.no;
+    $('sub').textContent = cur.n + '×' + cur.n + (hints ? ' · ' + hints + (hints === 1 ? ' hint' : ' hints') : '');
+    $('tools').hidden = done; $('solved').hidden = !done;
+    $('mFill').setAttribute('aria-pressed', String(mode === FILL)); $('mCross').setAttribute('aria-pressed', String(mode === CROSS)); $('mode').style.setProperty('--i', mode === FILL ? 0 : 1);
+    $('check').setAttribute('aria-pressed', String(checking)); $('undo').disabled = !undo.length;
+    $('clear').hidden = !done && !hints && !cells.some(Boolean);
+    let filled = 0, total = 0, bad = 0; for (let i = 0; i < cells.length; i++) { if (cells[i] === FILL) filled++; if (cur.sol[i]) total++; if (wrong(i)) bad++; }
+    let text = note;
+    if (done) text = '';
+    else if (!text && !filled && !hints && !cells.some(Boolean)) text = 'Each number is a run of filled cells in that row or column, in order. Tap or drag to fill; cross out cells that must stay empty.';
+    else if (!text) text = filled + ' of ' + total + ' cells filled' + (checking ? bad ? ' · ' + bad + (bad === 1 ? ' mistake' : ' mistakes') + ' marked' : ' · no mistakes so far' : '');
+    $('status').textContent = text;
+    if (done) {
+      const left = PUZZLES.filter((p) => !load(p).done).length;
+      $('solvedName').textContent = cur.name;
+      $('solvedText').textContent = 'Solved ' + (hints ? 'with ' + hints + (hints === 1 ? ' hint' : ' hints') : 'without hints') + '. ' + (left ? left + ' of ' + PUZZLES.length + ' still to go.' : 'That was the last one: all ' + PUZZLES.length + ' are done.');
+      $('next').textContent = left ? 'Next puzzle' : 'All puzzles';
+    }
+  }
+  function finish() {
+    for (let i = 0; i < cells.length; i++) if ((cells[i] === FILL) !== (cur.sol[i] === 1)) return false;
+    done = true; undo = []; note = ''; save();
+    for (let i = 0; i < els.length; i++) paint(i);
+    refresh(); if (navigator.vibrate) { try { navigator.vibrate([12, 60, 24]); } catch (e) {} }
+    return true;
+  }
+  function set(list) { // list of [index, from, to]; one entry on the undo stack
+    if (!list.length) return;
+    undo.push(list); if (undo.length > 300) undo.shift(); note = '';
+    save(); if (!finish()) refresh();
+  }
+
+  // --- filling by tap and drag ---------------------------------------------------
+  // The first cell decides what the stroke paints; the stroke then runs along one row or column and only changes
+  // cells that were in the state the first cell was in, so dragging a fill across a line leaves its crosses alone.
+  function cellAt(e, clamp) {
+    const r = grid.getBoundingClientRect(), n = cur.n; let x = Math.floor((e.clientX - r.left - 2) / cellPx), y = Math.floor((e.clientY - r.top - 2) / cellPx);
+    if (!clamp && (x < 0 || y < 0 || x >= n || y >= n)) return -1;
+    x = Math.max(0, Math.min(n - 1, x)); y = Math.max(0, Math.min(n - 1, y)); return y * n + x;
+  }
+  function begin(i, m, pid) {
+    if (lock[i]) { note = 'That cell was fixed by a hint.'; refresh(); return; }
+    const from = cells[i]; stroke = { pid: pid, i0: i, from: from, to: from === m ? EMPTY : m, axis: '', did: new Map() }; kc = i; extend(i);
+  }
+  function extend(i) {
+    const s = stroke, n = cur.n, y0 = Math.floor(s.i0 / n), x0 = s.i0 % n, y = Math.floor(i / n), x = i % n;
+    if (i === s.i0) s.axis = ''; else if (!s.axis) s.axis = Math.abs(x - x0) >= Math.abs(y - y0) ? 'row' : 'col';
+    const want = new Set([s.i0]);
+    if (s.axis === 'row') for (let c = Math.min(x0, x); c <= Math.max(x0, x); c++) want.add(y0 * n + c);
+    if (s.axis === 'col') for (let r = Math.min(y0, y); r <= Math.max(y0, y); r++) want.add(r * n + x0);
+    s.did.forEach((v, k) => { if (!want.has(k)) { cells[k] = s.from; s.did.delete(k); paint(k); } });
+    want.forEach((k) => { if (!s.did.has(k) && !lock[k] && cells[k] === s.from) { cells[k] = s.to; s.did.set(k, 1); paint(k); } });
+    refreshClues();
+  }
+  function refreshClues() { const keep = note; refresh(); note = keep; }
+  function end(cancel) {
+    const s = stroke; if (!s) return; stroke = null;
+    if (cancel) { s.did.forEach((v, k) => { cells[k] = s.from; paint(k); }); refresh(); return; }
+    set(Array.from(s.did.keys()).map((k) => [k, s.from, s.to]));
+  }
+  grid.addEventListener('pointerdown', (e) => {
+    if (stroke || done || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2)) return;
+    const i = cellAt(e, false); if (i < 0) return;
+    e.preventDefault(); try { grid.setPointerCapture(e.pointerId); } catch (x) {}
+    begin(i, e.button === 2 ? (mode === FILL ? CROSS : FILL) : mode, e.pointerId);
+  });
+  grid.addEventListener('pointermove', (e) => { if (stroke && e.pointerId === stroke.pid) extend(cellAt(e, true)); });
+  grid.addEventListener('pointerup', (e) => { if (stroke && e.pointerId === stroke.pid) end(false); });
+  grid.addEventListener('pointercancel', (e) => { if (stroke && e.pointerId === stroke.pid) end(true); });
+  grid.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Keyboard: arrows move, Space fills, X crosses.
+  grid.addEventListener('keydown', (e) => {
+    if (done || !cur) return; const n = cur.n, was = kc;
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -n, ArrowDown: n }[e.key];
+    if (step) { const to = kc + step; if (to >= 0 && to < n * n && (Math.abs(step) > 1 || Math.floor(to / n) === Math.floor(kc / n))) kc = to; e.preventDefault(); paint(was); paint(kc); return; }
+    const m = e.key === ' ' || e.key === 'Enter' ? FILL : e.key === 'x' || e.key === 'X' ? CROSS : 0; if (!m) return;
+    e.preventDefault(); begin(kc, m, -1); end(false);
+  });
+  document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !$('play').hidden && !document.querySelector('dialog[open]')) { e.preventDefault(); $('undo').click(); } });
+
+  $('mFill').addEventListener('click', () => setMode(FILL)); $('mCross').addEventListener('click', () => setMode(CROSS));
+  function setMode(m) { mode = m; prefs.mode = m === CROSS ? 'cross' : 'fill'; write(KEY.prefs, prefs); refresh(); }
+  $('check').addEventListener('click', () => { checking = !checking; prefs.check = checking; write(KEY.prefs, prefs); note = ''; for (let i = 0; i < els.length; i++) paint(i); refresh(); });
+  $('undo').addEventListener('click', () => {
+    const list = undo.pop(); if (!list || done) return;
+    list.forEach((c) => { if (!lock[c[0]]) { cells[c[0]] = c[1]; paint(c[0]); } }); note = ''; save(); refresh();
+  });
+  // A hint fixes one cell for good: a mistake first, otherwise a cell that one row or column already forces.
+  $('hint').addEventListener('click', () => {
+    if (done) return; const n = cur.n; let at = -1, why = '';
+    for (let i = 0; i < cells.length && at < 0; i++) if (wrong(i)) { at = i; why = 'was a mistake'; }
+    if (at < 0) {
+      const known = (v) => v === FILL ? 1 : v === CROSS ? 0 : -1; let pick = -1, alt = -1, altWhy = '';
+      for (let k = 0; k < n * 2 && pick < 0; k++) {
+        const isRow = k < n, idx = isRow ? k : k - n, f = lineForce(isRow ? cur.rc[idx] : cur.cc[idx], (isRow ? rowOf(idx) : colOf(idx)).map(known)); if (!f) continue;
+        for (let j = 0; j < n; j++) { const i = isRow ? idx * n + j : j * n + idx; if (cells[i] === EMPTY && f[j] !== -1) { const w = 'follows from ' + (isRow ? 'row ' : 'column ') + (idx + 1); if (f[j] === 1) { pick = i; why = w; break; } if (alt < 0) { alt = i; altWhy = w; } } }
+      }
+      at = pick >= 0 ? pick : alt; if (pick < 0) why = altWhy;
+      if (at < 0) { for (let i = 0; i < cells.length && at < 0; i++) if (cells[i] === EMPTY && cur.sol[i]) at = i; why = 'is part of the picture'; }
+    }
+    if (at < 0) return;
+    cells[at] = cur.sol[at] ? FILL : CROSS; lock[at] = 1; hints++; kc = at; undo = undo.map((l) => l.filter((c) => c[0] !== at)).filter((l) => l.length);
+    save(); for (let i = 0; i < els.length; i++) paint(i);
+    if (!finish()) { note = 'Hint: row ' + (Math.floor(at / n) + 1) + ', column ' + (at % n + 1) + ' is ' + (cur.sol[at] ? 'filled' : 'empty') + '. It ' + why + '.'; refresh(); }
+  });
+
+  // --- the list of puzzles -----------------------------------------------------------
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  function thumb(p, s) {
+    const n = p.n, svg = svgEl('svg', { viewBox: '0 0 ' + n + ' ' + n, 'aria-hidden': 'true' }), by = {};
+    const add = (colour, i) => { by[colour] = (by[colour] || '') + 'M' + (i % n) + ' ' + Math.floor(i / n) + 'h1v1h-1z'; };
+    if (s.done) { svg.append(svgEl('rect', { width: n, height: n, fill: p.bg })); for (let i = 0; i < n * n; i++) { const c = colourAt(p, i); if (c !== p.bg) add(c, i); } }
+    else for (let i = 0; i < n * n; i++) if (s.cells[i] === '1' || s.cells[i] === '3') add('currentColor', i);
+    for (const c in by) svg.append(svgEl('path', { d: by[c], fill: c }));
+    if (!s.done && !by.currentColor) { const t = svgEl('text', { x: n / 2, y: n / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': n * .5 }); t.textContent = '?'; svg.append(t); }
+    return svg;
+  }
+  function list() {
+    const box = $('tiles'); box.textContent = ''; let solved = 0;
+    PUZZLES.forEach((p) => {
+      const s = load(p), started = /[^0]/.test(s.cells), b = document.createElement('button'); b.type = 'button'; b.className = 'tile'; if (s.done) solved++;
+      const name = document.createElement('b'), label = document.createElement('span'), small = document.createElement('small');
+      label.textContent = s.done ? p.name : 'Puzzle ' + p.no; name.append(label);
+      if (s.done) { const tick = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); tick.append(svgEl('path', { d: 'M5 12.500l4.500 4.500L19 7.500', fill: 'none' })); name.append(tick); }
+      small.textContent = p.n + '×' + p.n + (s.done ? ' · solved' : started ? ' · started' : '');
+      b.setAttribute('aria-label', (s.done ? p.name + ', solved' : 'Puzzle ' + p.no + (started ? ', started' : '')) + ', ' + p.n + ' by ' + p.n);
+      b.append(thumb(p, s), name, small); b.addEventListener('click', () => show(p.id, true)); box.append(b);
+    });
+    $('count').textContent = solved + ' of ' + PUZZLES.length + ' solved';
+  }
+  // Which screen is open is saved once the person has chosen one; a first visit starts on the first puzzle.
+  function show(id, remember) {
+    const p = PUZZLES.find((q) => q.id === id);
+    if (remember) write(KEY.open, p ? p.id : 'list');
+    $('play').hidden = !p; $('home').hidden = !!p;
+    if (p) open(p); else { cur = null; list(); }
+    window.scrollTo(0, 0);
+  }
+  $('back').addEventListener('click', () => show('list', true));
+  $('next').addEventListener('click', () => {
+    const at = PUZZLES.indexOf(cur), order = PUZZLES.slice(at + 1).concat(PUZZLES.slice(0, at)), p = order.find((q) => !load(q).done);
+    show(p ? p.id : 'list', true);
+  });
+
+  // --- clearing a puzzle asks first, in the page ----------------------------------------
+  const dlg = $('ask'); let opener = null;
+  function fitViewport() {
+    const vv = window.visualViewport, st = document.documentElement.style;
+    if (!vv || !dlg.open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach((p) => st.removeProperty(p)); return; }
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px'); st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+  function askClear(from) {
+    opener = from; $('askText').textContent = done ? 'Clear “' + cur.name + '”? It counts as unsolved until you finish it again.' : 'Clear puzzle ' + cur.no + '? Your marks' + (hints ? ' and hints' : '') + ' will be removed.';
+    dlg.classList.remove('closing'); dlg.showModal(); fitViewport(); $('askNo').focus();
+  }
+  function closeAsk(then) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    dlg.classList.add('closing'); let over = false;
+    const fin = () => { if (over) return; over = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); if (then) then(); else if (opener && !opener.hidden) opener.focus(); };
+    dlg.addEventListener('animationend', (e) => { if (e.target === dlg) fin(); }, { once: true }); setTimeout(fin, 220);
+  }
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeAsk(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeAsk(); });
+  $('askNo').addEventListener('click', () => closeAsk());
+  $('askYes').addEventListener('click', () => closeAsk(() => { drop(KEY.puzzle(cur.id)); open(cur); grid.focus({ preventScroll: true }); }));
+  $('clear').addEventListener('click', () => askClear($('clear')));
+  $('again').addEventListener('click', () => askClear($('again')));
+
+  window.addEventListener('resize', size);
+  // Progress made on a paired device shows up here without a reload.
+  window.addEventListener('storage', (e) => {
+    if (stroke || (e.key && e.key.indexOf('nonogram:') !== 0)) return;
+    if (!cur) list(); else if (!e.key || e.key === KEY.puzzle(cur.id)) open(cur, true);
+  });
+  const first = read(KEY.open, null);
+  show(first === 'list' || PUZZLES.some((p) => p.id === first) ? first : PUZZLES[0].id, false);
+})();
+</script>
+</body>
+</html>

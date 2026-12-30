@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A fast shopping list sorted by aisle, with a shop mode and your usual items one tap away.">
+<meta name="jones:icon" content="🛒">
+<meta name="jones:category" content="home">
+<title>Shopping list</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f0f5f1; --surface: #ffffff; --fg: #14201a; --muted: #55655b; --border: #d2ded6;
+    --accent: #1c7a3c; --on-accent: #ffffff; --danger: #c22727; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0b110d; --surface: #151d18; --fg: #e7f0ea; --muted: #94a69b; --border: #26342b;
+      --accent: #6fd08c; --on-accent: #06230f; --danger: #ff8a8a; --on-danger: #2b0808;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0b110d; --surface: #151d18; --fg: #e7f0ea; --muted: #94a69b; --border: #26342b;
+    --accent: #6fd08c; --on-accent: #06230f; --danger: #ff8a8a; --on-danger: #2b0808;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(96px, calc(env(safe-area-inset-bottom) + 96px)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, p, ul, ol { margin: 0; padding: 0; }
+  button, input, select { font: inherit; color: var(--fg); }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+  .top { display: flex; align-items: center; gap: 8px; }
+  .top h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.icon { flex: none; width: 44px; padding: 0; }
+  .btn.quiet { min-width: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn.wide { width: 100%; }
+  .btn.wide.primary { min-height: 48px; }
+  .btn.wide:active { transform: none; opacity: .8; }
+
+  /* Chips: the lists, and the one-tap items under the field. The rows scroll sideways, with room below for the focus ring. */
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px -8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 15px; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .chip.new { border-style: dashed; color: var(--muted); }
+  .chip svg.icon { width: 16px; height: 16px; }
+  .chip i { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card .chip { background: var(--bg); }
+
+  /* Plan / In the shop: one pill that slides between the two segments. */
+  .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 40px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 15px/1.2 var(--font); transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .label span + span { flex: none; font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+  /* Adding: the field, one line that says how the text will be read, then chips that never cover the field. */
+  .add { display: flex; flex-direction: column; gap: 8px; }
+  .add > label { font-size: 13px; color: var(--muted); margin-bottom: -4px; }
+  .add-row { display: flex; gap: 8px; }
+  input, select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  .add-row input { flex: 1; }
+  .add .hint { min-height: 19px; }
+  .add .label { margin-top: 4px; }
+  select { -webkit-appearance: none; appearance: none; padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 1px), transparent calc(50% + 1px)); background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+
+  /* In the shop: what is left, as the page's key number. */
+  .shop-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .shop-top b { font: 700 36px/1.1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .shop-top span { color: var(--muted); }
+  .shop-top .awake { flex: none; font-size: 13px; }
+  .bar { height: 6px; margin: 10px 0 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); transition: transform var(--dur-slow) var(--ease-move); }
+
+  /* One card per aisle; each item a row. */
+  #aisles { display: flex; flex-direction: column; gap: 12px; }
+  .aisle { padding: 12px 14px 2px; }
+  .rows { list-style: none; margin-top: 6px; }
+  .row { display: flex; align-items: stretch; min-height: 48px; border-top: 1px solid var(--border); }
+  .row:first-child { border-top: 0; }
+  .row.enter { animation: row-in var(--dur) var(--ease-out); }
+  .row.leaving { animation: fade-out 150ms var(--ease-in) forwards; pointer-events: none; }
+  .row button { display: flex; align-items: center; gap: 10px; min-width: 0; border: 0; background: none; text-align: left; border-radius: 10px; transition: opacity var(--dur-fast) var(--ease-out); }
+  .row button:active { opacity: .6; }
+  .row .tick { flex: none; width: 44px; margin-left: -11px; justify-content: center; }
+  .row .open { flex: 1; padding: 8px 0; }
+  .row .whole { flex: 1; padding: 8px 0; min-height: 56px; }
+  .box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1.75px solid var(--muted); border-radius: 6px; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .box svg { width: 16px; height: 16px; fill: none; stroke: var(--on-accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transform: scale(0); transition: transform var(--dur-fast) var(--ease-out); }
+  [aria-checked="true"] .box { background: var(--accent); border-color: var(--accent); }
+  [aria-checked="true"] .box svg { transform: scale(1); }
+  .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .txt small { display: block; font-size: 13px; color: var(--muted); }
+  .qty { flex: none; max-width: 45%; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .chev { width: 16px; height: 16px; color: var(--muted); }
+  #trolleyRows .txt > span { color: var(--muted); text-decoration: line-through; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 12px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  .empty small { font-size: 13px; color: var(--muted); }
+
+  /* In the trolley: a collapsible card whose summary is a section label. */
+  .fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 14px; }
+  .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary span:first-child { flex: 1; }
+  .fold > summary span + span { font-weight: 400; letter-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border-top: 1.75px solid var(--muted); border-right: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur) var(--ease-out); }
+  .fold[open] > summary::after { transform: rotate(135deg); }
+  .fold[open] > .body { animation: fade var(--dur) var(--ease-out); padding-bottom: 2px; }
+  .fold .rows { margin-top: 0; border-top: 1px solid var(--border); }
+
+  /* Dialogs sit in the middle of the part of the screen that is visible: the script keeps --vv-top, --vv-h and --kb
+     in step with visualViewport, so with the keyboard up they are centred above it and scroll inside. */
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--kb, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; overflow-y: auto; border-radius: var(--radius); animation: pop var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask form { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+  dialog.ask h2 { font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  dialog.ask p { color: var(--muted); overflow-wrap: anywhere; }
+  dialog.ask p.error { color: var(--danger); font-size: 13px; margin-top: -6px; }
+  .ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  dialog .btn:not(.primary):not(.fill):not(.quiet) { background: var(--bg); }
+
+  /* Sheets slide up from the bottom edge and rest on the keyboard when it is open; a centred panel on wide screens. */
+  dialog.sheet { position: fixed; inset: auto 0 var(--kb, 0px) 0; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 32px); margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); transition: transform var(--dur) var(--ease-move); }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  dialog.sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  dialog.sheet.drag { transition: none; }
+  .sheet header { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 6px 6px 16px; touch-action: none; }
+  .sheet header::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--border); }
+  .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  .sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 6px 16px 16px; }
+  .sheet footer { flex: none; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+  .sheet footer .left { margin-right: auto; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .menu { gap: 0; padding-top: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .menu button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 2px; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; font-size: 16px; transition: opacity var(--dur-fast) var(--ease-out); }
+  .menu button:first-child { border-top: 0; }
+  .menu button:active { opacity: .6; }
+  .menu button.danger { color: var(--danger); }
+  .menu svg.icon { color: var(--muted); }
+  .menu .danger svg.icon { color: inherit; }
+  .order { list-style: none; -webkit-user-select: none; user-select: none; }
+  .order li { display: flex; align-items: center; gap: 4px; min-height: 48px; border-top: 1px solid var(--border); background: var(--surface); }
+  .order li:first-child { border-top: 0; }
+  .order li.moved { position: relative; z-index: 1; }
+  .order li.lift { position: relative; z-index: 2; border-top-color: transparent; border-radius: 10px; box-shadow: var(--shadow); }
+  .order li.lift + li { border-top-color: transparent; }
+  .order li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .order li b { flex: none; width: 28px; padding-left: 2px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .order .grip { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); touch-action: none; cursor: grab; }
+  @media (min-width: 720px) {
+    dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: var(--radius); animation-name: pop; }
+    dialog.sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+    .sheet header { touch-action: auto; padding-top: 8px; }
+    .sheet header::before { display: none; }
+  }
+
+  /* Toast: above the bottom edge, and above the keyboard while it is open. */
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom) + var(--kb, 0px)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* Reduced motion keeps the change and drops the travel. */
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask, dialog.sheet, .toast, .row.enter { animation-name: fade !important; }
+    dialog.ask.closing, dialog.sheet.closing, .toast.closing { animation-name: fade-out !important; }
+    .btn:active { transform: none; }
+    .seg::before, .bar i, .box svg, dialog.sheet, .fold > summary::after, .order li { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Shopping list</h1>
+    <button type="button" class="btn icon" id="shareBtn" aria-label="Share this list as text"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+    <button type="button" class="btn icon" id="menuBtn" aria-label="List options" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01" stroke-width="3"/><path d="M12 12h.01" stroke-width="3"/><path d="M19 12h.01" stroke-width="3"/></svg></button>
+  </header>
+
+  <div class="chips" id="lists" role="group" aria-label="Lists"></div>
+
+  <div class="seg" id="mode" role="group" aria-label="Mode">
+    <button type="button" data-mode="plan" aria-pressed="true">Plan</button>
+    <button type="button" data-mode="shop" aria-pressed="false">In the shop</button>
+  </div>
+
+  <form class="card add" id="addForm" novalidate autocomplete="off">
+    <label for="q">Add an item</label>
+    <div class="add-row">
+      <input id="q" type="text" placeholder="2 l milk" maxlength="400" autocomplete="off" autocapitalize="sentences" enterkeyhint="enter" aria-describedby="addHint">
+      <button type="submit" class="btn primary" id="addBtn">Add</button>
+    </div>
+    <p class="hint" id="addHint" role="status"></p>
+    <h2 class="label" id="stripLabel">Often bought</h2>
+    <div class="chips" id="strip"></div>
+  </form>
+
+  <section class="card" id="shopCard" aria-label="Progress" hidden>
+    <div class="shop-top">
+      <div><b id="shopLeft">0</b> <span id="shopLeftLabel">to go</span></div>
+      <span class="awake" id="awake" hidden>Screen stays awake</span>
+    </div>
+    <div class="bar"><i id="shopBar"></i></div>
+    <p class="hint" id="shopSub"></p>
+  </section>
+
+  <div id="aisles"></div>
+
+  <details class="fold" id="trolley" hidden>
+    <summary><span>In the trolley</span><span id="trolleyN"></span></summary>
+    <div class="body"><ul class="rows" id="trolleyRows"></ul></div>
+  </details>
+  <button type="button" class="btn wide" id="finish" hidden>Finish trip</button>
+</main>
+
+<dialog class="sheet" id="menu" aria-labelledby="menuT">
+  <header>
+    <h2 id="menuT">List</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body menu">
+    <button type="button" id="mCopy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v11H9z"/><path d="M5 15V4h10"/></svg>Copy this list as text</button>
+    <button type="button" id="mAisles"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16"/><path d="M5 7l3-3 3 3"/><path d="M16 20V4"/><path d="M13 17l3 3 3-3"/></svg>Change the aisle order</button>
+    <button type="button" id="mRename"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename this list</button>
+    <button type="button" id="mDelete"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>Delete this list</button>
+    <button type="button" id="mClear" class="danger"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 4.2L2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/></svg>Clear all data</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="aisleSheet" aria-labelledby="aisleT">
+  <header>
+    <h2 id="aisleT">Aisle order</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body">
+    <p class="hint">Drag the aisles into the order you walk through your shop. Every list is grouped this way.</p>
+    <ol class="order" id="aisleList"></ol>
+  </div>
+  <footer>
+    <button type="button" class="btn left" id="aisleReset">Reset order</button>
+    <button type="button" class="btn primary" data-close>Done</button>
+  </footer>
+</dialog>
+
+<dialog class="sheet" id="editSheet" aria-labelledby="editT">
+  <header>
+    <h2 id="editT">Edit item</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body">
+    <label class="field">Name<input id="eName" type="text" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+    <label class="field">Quantity (optional)<input id="eQty" type="text" maxlength="20" autocomplete="off" placeholder="2, 500 g, 1 pack" enterkeyhint="done"></label>
+    <label class="field">Note (optional)<input id="eNote" type="text" maxlength="80" autocomplete="off" placeholder="The ripe ones" enterkeyhint="done"></label>
+    <label class="field">Aisle<select id="eAisle"></select></label>
+  </div>
+  <footer>
+    <button type="button" class="btn danger left" id="eDelete">Delete</button>
+    <button type="button" class="btn primary" data-close>Done</button>
+  </footer>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  function el(tag, props, kids) { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach((k) => e.append(k)); return e; }
+  const SVG = 'http://www.w3.org/2000/svg';
+  function icon(paths, cls) {
+    const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', cls || 'icon');
+    paths.forEach((d) => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); }); return s;
+  }
+  const I = { check: ['M5 12.5l4.5 4.5L19 7.5'], chev: ['M9 6l6 6-6 6'], grip: ['M5 9h14', 'M5 15h14'], plus: ['M12 5v14', 'M5 12h14'] };
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  /* ---------- The visible part of the screen ---------- */
+  // Dialogs, sheets and toasts follow visualViewport, so they stay clear of the on-screen keyboard.
+  const vv = window.visualViewport;
+  function fit() {
+    if (!vv) return;
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    root.style.setProperty('--vv-top', top + 'px'); root.style.setProperty('--vv-h', h + 'px');
+    root.style.setProperty('--kb', Math.max(0, root.clientHeight - top - h) + 'px');
+    const open = document.querySelector('dialog[open]'), a = document.activeElement;
+    if (open && a && a !== open && open.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({ block: 'nearest' });
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+
+  /* ---------- Asking in the page ---------- */
+  // ask({ title, text, ok, danger, value, placeholder }) resolves true or false, or the typed text (null if cancelled)
+  // when value is given. It animates out before it is removed, and focus returns to where it was.
+  let askN = 0;
+  function ask(o) {
+    return new Promise((done) => {
+      const from = document.activeElement, d = el('dialog', { className: 'ask' }), f = el('form', { noValidate: true });
+      const h = el('h2', { textContent: o.title, id: 'ask' + (++askN) }); d.setAttribute('aria-labelledby', h.id); f.append(h);
+      let field = null, err = null, closed = false;
+      if (o.text) f.append(el('p', { textContent: o.text }));
+      if (o.value != null) {
+        field = el('input', { type: 'text', value: o.value, maxLength: 30, autocomplete: 'off', placeholder: o.placeholder || '' }); field.setAttribute('aria-label', o.title); field.setAttribute('enterkeyhint', 'done');
+        err = el('p', { className: 'error', hidden: true }); f.append(field, err);
+        field.addEventListener('input', () => { err.hidden = true; });
+      }
+      const no = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
+      const yes = el('button', { type: 'submit', className: 'btn ' + (o.danger ? 'danger fill' : 'primary'), textContent: o.ok });
+      f.append(el('div', { className: 'ask-row' }, [no, yes])); d.append(f);
+      function close(val) {
+        if (closed) return; closed = true; d.classList.add('closing');
+        let fin = () => { fin = () => {}; d.close(); d.remove(); if (from && from.isConnected && from.focus) from.focus(); done(val); };
+        d.addEventListener('animationend', (e) => { if (e.target === d) fin(); }); setTimeout(() => fin(), 220);
+      }
+      const cancel = () => close(field ? null : false);
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!field) return close(true);
+        const v = field.value.trim().replace(/\s+/g, ' ');
+        if (!v) { err.textContent = 'Type a name first.'; err.hidden = false; field.focus(); return; }
+        close(v);
+      });
+      no.addEventListener('click', cancel);
+      d.addEventListener('cancel', (e) => { e.preventDefault(); cancel(); });
+      d.addEventListener('click', (e) => { if (e.target === d) cancel(); });
+      document.body.append(d); d.showModal(); fit();
+      if (field) { field.focus(); field.select(); } else no.focus();
+    });
+  }
+
+  /* ---------- Sheets ---------- */
+  function openSheet(d) {
+    d._from = document.activeElement; d.classList.remove('closing'); d.style.transform = ''; d.showModal(); fit();
+    d.tabIndex = -1; d.focus({ preventScroll: true }); // the sheet itself, so no button opens with a focus ring
+  }
+  function closeSheet(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    let fin = () => {
+      fin = () => {}; d.removeEventListener('animationend', onEnd); d.classList.remove('closing'); d.style.transform = ''; d.close();
+      if (then) then(); else if (d._from && d._from.isConnected) d._from.focus();
+    };
+    const onEnd = (e) => { if (e.target === d) fin(); };
+    d.addEventListener('animationend', onEnd); setTimeout(() => fin(), 260);
+  }
+  document.querySelectorAll('dialog.sheet').forEach((d) => {
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(d); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeSheet(d); });
+    // Drag the head down to close it.
+    const head = d.querySelector('header'); let st = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button') || matchMedia('(min-width: 720px)').matches) return;
+      st = { y: e.clientY, id: e.pointerId, dy: 0 }; try { head.setPointerCapture(e.pointerId); } catch (x) {} d.classList.add('drag');
+    });
+    head.addEventListener('pointermove', (e) => { if (!st || e.pointerId !== st.id) return; st.dy = Math.max(0, e.clientY - st.y); d.style.transform = 'translateY(' + st.dy + 'px)'; });
+    const end = (e) => { if (!st || e.pointerId !== st.id) return; const dy = st.dy; st = null; d.classList.remove('drag'); if (dy > 80 && e.type === 'pointerup') closeSheet(d); else d.style.transform = ''; };
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  });
+
+  /* ---------- Toast ---------- */
+  let toastTimer = 0;
+  function dropToast() {
+    const t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return;
+    t.classList.add('closing'); const fin = () => t.remove(); t.addEventListener('animationend', fin); setTimeout(fin, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    const t = el('div', { className: 'toast' }, [el('span', { textContent: text })]);
+    if (undo) { const b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', () => { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  /* ---------- The catalogue ---------- */
+  // Aisles in the order of a typical supermarket: produce first, frozen last so it stays cold.
+  const AISLES = [['produce', 'Fruit & vegetables'], ['bakery', 'Bakery'], ['meat', 'Meat & fish'], ['dairy', 'Dairy & chilled'], ['pantry', 'Pasta, rice & tins'],
+    ['cooking', 'Cooking & baking'], ['breakfast', 'Breakfast & spreads'], ['snacks', 'Snacks & sweets'], ['drinks', 'Drinks'], ['household', 'Household'],
+    ['care', 'Toiletries'], ['other', 'Everything else'], ['frozen', 'Frozen']];
+  const AISLE_NAME = {}; AISLES.forEach((a) => { AISLE_NAME[a[0]] = a[1]; });
+  const DEFAULT_ORDER = AISLES.map((a) => a[0]);
+  const GROCERIES = {
+    produce: 'Apples,Bananas,Oranges,Lemons,Grapes,Strawberries,Blueberries,Avocados,Tomatoes,Cucumber,Peppers,Carrots,Onions,Red onions,Garlic,Ginger,Potatoes,Sweet potatoes,Mushrooms,Courgettes,Aubergine,Broccoli,Cauliflower,Spinach,Lettuce,Rocket,Spring onions,Green beans,Sweetcorn,Basil,Parsley,Coriander',
+    bakery: 'Bread,Wholemeal bread,Rolls,Baguette,Wraps,Pitta bread,Croissants,Bagels',
+    meat: 'Chicken breasts,Chicken thighs,Minced beef,Sausages,Bacon,Ham,Salami,Salmon,White fish,Prawns',
+    dairy: 'Milk,Oat milk,Butter,Eggs,Cheese,Cheddar,Mozzarella,Parmesan,Feta,Cream cheese,Yoghurt,Greek yoghurt,Cream,Crème fraîche,Tofu,Hummus,Fresh pasta',
+    pantry: 'Pasta,Spaghetti,Rice,Noodles,Lentils,Chickpeas,Kidney beans,Baked beans,Chopped tomatoes,Tomato purée,Coconut milk,Tuna,Stock cubes,Soup,Olives,Pesto,Pasta sauce',
+    cooking: 'Olive oil,Vegetable oil,Vinegar,Soy sauce,Salt,Pepper,Sugar,Flour,Baking powder,Yeast,Paprika,Curry powder,Oregano,Cinnamon,Mustard,Ketchup,Mayonnaise',
+    breakfast: 'Cereal,Porridge oats,Muesli,Granola,Jam,Honey,Peanut butter,Chocolate spread',
+    snacks: 'Crisps,Biscuits,Chocolate,Nuts,Crackers,Popcorn,Cereal bars,Sweets',
+    drinks: 'Coffee,Tea,Orange juice,Apple juice,Sparkling water,Still water,Beer,Red wine,White wine',
+    household: 'Toilet roll,Kitchen roll,Washing-up liquid,Dishwasher tablets,Laundry detergent,Bin bags,Kitchen foil,Baking paper,Sponges,Surface cleaner',
+    care: 'Toothpaste,Shampoo,Shower gel,Soap,Deodorant,Tissues,Sun cream,Plasters',
+    frozen: 'Frozen peas,Frozen spinach,Frozen berries,Frozen pizza,Fish fingers,Oven chips,Ice cream,Ice cubes'
+  };
+  // Shown as chips until there is a shopping history of your own.
+  const STAPLES = ['Milk', 'Bread', 'Eggs', 'Butter', 'Bananas', 'Tomatoes', 'Onions', 'Pasta', 'Cheese', 'Coffee', 'Yoghurt', 'Toilet roll'];
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const CAT = [], CAT_BY = {};
+  Object.keys(GROCERIES).forEach((aisle) => GROCERIES[aisle].split(',').forEach((name) => { const c = { name: name, key: norm(name), aisle: aisle }; CAT.push(c); CAT_BY[c.key] = c; }));
+
+  /* ---------- Saved data ---------- */
+  // One key per list, so two people editing different lists on paired phones never clash. The aisle order, the
+  // shopping history and the open list each have their own key. Nothing is written until something changes.
+  const K = { index: 'shop:index', list: 'shop:list:', aisles: 'shop:aisles', history: 'shop:history', ui: 'shop:ui' };
+  const MAX_LISTS = 12, MAX_ITEMS = 250, MAX_HISTORY = 400;
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  let lists = [], order = [], hist = {}, curId = '', mode = 'plan';
+  const cur = () => lists.find((l) => l.id === curId) || lists[0];
+  function cleanItem(x) {
+    if (!x || typeof x.name !== 'string' || !x.name.trim()) return null;
+    return { id: String(x.id || uid()), name: x.name.slice(0, 60), qty: typeof x.qty === 'string' ? x.qty.slice(0, 20) : '', note: typeof x.note === 'string' ? x.note.slice(0, 80) : '',
+      aisle: AISLE_NAME[x.aisle] ? x.aisle : 'other', done: x.done === true, at: Number(x.at) || 0, doneAt: Number(x.doneAt) || 0 };
+  }
+  function load() {
+    const ids = read(K.index, null); lists = [];
+    if (Array.isArray(ids)) ids.forEach((id) => {
+      const l = read(K.list + id, null);
+      if (l && typeof l.name === 'string') lists.push({ id: String(id), name: l.name.slice(0, 30) || 'List', items: (Array.isArray(l.items) ? l.items : []).map(cleanItem).filter(Boolean) });
+    });
+    if (!lists.length) lists = [{ id: 'main', name: 'Weekly shop', items: [] }];
+    const o = read(K.aisles, null), seen = {};
+    order = (Array.isArray(o) ? o : []).filter((a) => AISLE_NAME[a] && !seen[a] && (seen[a] = true));
+    DEFAULT_ORDER.forEach((a) => { if (!seen[a]) order.push(a); });
+    const h = read(K.history, null); hist = {};
+    if (h && h.items && typeof h.items === 'object') Object.keys(h.items).forEach((k) => { const e = h.items[k]; if (e && typeof e.name === 'string') hist[k] = { name: e.name, n: Number(e.n) || 0, at: Number(e.at) || 0, aisle: AISLE_NAME[e.aisle] ? e.aisle : 'other' }; });
+    const u = read(K.ui, null) || {};
+    curId = lists.some((l) => l.id === u.list) ? u.list : lists[0].id; mode = u.mode === 'shop' ? 'shop' : 'plan';
+  }
+  function saveIndex() { write(K.index, lists.map((l) => l.id)); }
+  function saveList(l) { write(K.list + l.id, { v: 1, name: l.name, items: l.items }); saveIndex(); queueWidget(); }
+  function saveHistory() {
+    const keys = Object.keys(hist);
+    if (keys.length > MAX_HISTORY) keys.sort((a, b) => (hist[a].n - hist[b].n) || (hist[a].at - hist[b].at)).slice(0, keys.length - MAX_HISTORY).forEach((k) => { delete hist[k]; });
+    write(K.history, { v: 1, items: hist });
+  }
+  function saveUi() { write(K.ui, { list: curId, mode: mode }); }
+
+  /* ---------- Reading what was typed ---------- */
+  const UNIT = 'kg|g|mg|ml|cl|dl|l|lbs?|oz|litres?|liters?|grams?|kilos?|packs?|pkts?|bags?|bottles?|cans?|tins?|jars?|box|boxes|bunch|bunches|loaf|loaves|dozen|pcs?|pieces?|slices?|tubs?|punnets?|cartons?';
+  const NUM = '(?:\\d+(?:[.,]\\d+)?(?:\\/\\d+)?|[½¼¾])';
+  const LEAD = new RegExp('^(' + NUM + ')\\s*(?:[x×]\\s+)?(?:(' + UNIT + ')\\b\\.?\\s+(?:of\\s+)?)?(\\S.*)$', 'i');
+  const TRAIL_X = new RegExp('^(.+?)\\s+[x×]\\s*(' + NUM + ')$', 'i');
+  const TRAIL = new RegExp('^(.+?)\\s+(' + NUM + ')\\s*(' + UNIT + ')?$', 'i');
+  const BULLET = /^\s*(?:[-*•–·]|\[[ xX]?\]|\d+[.)])\s+/;
+  // "2 l milk", "milk 2 l", "milk x2", "500g flour", "tomatoes (ripe)" and "6 eggs - free range" all read as
+  // a name with an optional quantity and note.
+  function parseLine(raw) {
+    let s = String(raw).replace(BULLET, '').replace(/\s+/g, ' ').trim(), note = '', qty = '', m;
+    if (!s) return null;
+    if ((m = /^(.*?)\s*\(([^()]*)\)$/.exec(s)) && m[1]) { s = m[1]; note = m[2].trim(); }
+    else if ((m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(s))) { s = m[1]; note = m[2].trim(); }
+    let name = s;
+    if ((m = LEAD.exec(s))) { qty = m[1] + (m[2] ? ' ' + m[2].toLowerCase() : ''); name = m[3]; }
+    else if ((m = TRAIL_X.exec(s))) { name = m[1]; qty = m[2]; }
+    else if ((m = TRAIL.exec(s))) { name = m[1]; qty = m[2] + (m[3] ? ' ' + m[3].toLowerCase() : ''); }
+    name = name.trim(); if (!name || !norm(name)) return null;
+    return { name: name.slice(0, 60), qty: qty.slice(0, 20), note: note.slice(0, 80) };
+  }
+  // One typed line may hold several items ("milk, eggs, bread"); a decimal comma ("1,5 kg") is left alone.
+  function splitTyped(text) { return /[()]/.test(text) ? [text] : text.split(/;|,(?!\d)/); }
+  // A pasted list: if it has bullets, only the bulleted lines are items, so headings are skipped.
+  function splitPasted(text) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), bullets = lines.filter((l) => BULLET.test(l));
+    return bullets.length ? bullets : lines;
+  }
+  const tidy = (name) => name.charAt(0).toUpperCase() + name.slice(1);
+  // Where an item goes: where you put it before, then the catalogue (also for "tomato" or "cherry tomatoes"), else "Everything else".
+  function lookup(name) {
+    const key = norm(name), h = hist[key];
+    const c = CAT_BY[key] || CAT_BY[key + 's'] || CAT_BY[key + 'es'] || CAT_BY[key.replace(/es$/, '')] || CAT_BY[key.replace(/s$/, '')];
+    if (h) return { name: h.name, aisle: h.aisle };
+    if (c) return { name: c.key === key ? c.name : tidy(name), aisle: c.aisle };
+    if (/^frozen\b/.test(key)) return { name: tidy(name), aisle: 'frozen' };
+    let best = null; const hay = ' ' + key + ' ';
+    CAT.forEach((x) => [x.key, x.key.replace(/es$/, ''), x.key.replace(/s$/, '')].forEach((form) => {
+      if (form.length < 3) return; const at = hay.indexOf(' ' + form + ' '); if (at < 0) return;
+      const end = at + form.length; if (!best || end > best.end || (end === best.end && form.length > best.len)) best = { end: end, len: form.length, aisle: x.aisle };
+    }));
+    return { name: tidy(name), aisle: best ? best.aisle : 'other' };
+  }
+  function splitQty(q) { const m = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(q || ''); return m ? { n: parseFloat(m[1].replace(',', '.')), u: m[2].trim() } : null; }
+  const fmtNum = (n) => String(Math.round(n * 100) / 100);
+  // Adding something that is already on the list adds the amounts up where they can be ("2 l" + "1 l", or one more).
+  function mergeQty(a, b) {
+    const x = splitQty(a), y = splitQty(b);
+    if (!a) return b || '2';
+    if (!b) return x && !x.u ? fmtNum(x.n + 1) : a;
+    if (x && y && x.u.replace(/s$/, '') === y.u.replace(/s$/, '')) return fmtNum(x.n + y.n) + (y.u || x.u ? ' ' + (x.n + y.n > 1 ? y.u || x.u : x.u) : '');
+    return a;
+  }
+
+  /* ---------- Changing the list ---------- */
+  let fresh = ''; // the row that was just added, so it can settle into place
+  function addItem(p) {
+    const list = cur(), key = norm(p.name);
+    let it = list.items.find((x) => norm(x.name) === key), said;
+    if (it) {
+      if (it.done) { it.done = false; it.doneAt = 0; if (p.qty) it.qty = p.qty; said = it.name + ' is back on the list'; }
+      else { const before = it.qty; it.qty = mergeQty(it.qty, p.qty); said = it.qty !== before ? it.name + ' is now ' + it.qty : it.name + ' is already on the list'; }
+      if (p.note && !it.note) it.note = p.note;
+    } else {
+      if (list.items.length >= MAX_ITEMS) return { said: 'This list is full. Finish a trip or delete items to add more.' };
+      const known = lookup(p.name);
+      it = { id: uid(), name: known.name, qty: p.qty || '', note: p.note || '', aisle: known.aisle, done: false, at: Date.now(), doneAt: 0 };
+      list.items.push(it); said = 'Added ' + it.name + (it.qty ? ', ' + it.qty : '') + ' to ' + AISLE_NAME[it.aisle];
+    }
+    fresh = it.id; saveList(list);
+    return { item: it, said: said };
+  }
+  function addMany(lines) {
+    let n = 0, last = null;
+    lines.slice(0, 80).forEach((line) => { const p = parseLine(line); if (!p) return; const r = addItem(p); if (r.item) n++; last = r; });
+    if (!last) return '';
+    if (n > 1) fresh = '';
+    render();
+    return n > 1 ? 'Added ' + n + ' items' : last.said;
+  }
+  let tickTimer = 0;
+  function setDone(id, done) {
+    const list = cur(), it = list.items.find((x) => x.id === id); if (!it || it.done === done) return;
+    it.done = done; it.doneAt = done ? Date.now() : 0; saveList(list);
+    if (done && navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+    // The tick shows at once; the row fades and then moves to its new place.
+    const row = document.querySelector('.row[data-id="' + id + '"]');
+    if (row) { row.querySelectorAll('[role="checkbox"]').forEach((b) => b.setAttribute('aria-checked', String(done))); row.classList.add('leaving'); }
+    renderProgress();
+    clearTimeout(tickTimer); tickTimer = setTimeout(render, 160);
+  }
+  function finishTrip() {
+    const list = cur(), bought = list.items.filter((x) => x.done); if (!bought.length) return;
+    const was = { items: clone(list.items), hist: clone(hist), mode: mode }, now = Date.now();
+    bought.forEach((it) => { const k = norm(it.name), h = hist[k] || (hist[k] = { name: it.name, n: 0, at: 0, aisle: it.aisle }); h.name = it.name; h.n += 1; h.at = now; h.aisle = it.aisle; });
+    list.items = list.items.filter((x) => !x.done); mode = 'plan';
+    saveList(list); saveHistory(); saveUi(); $('trolley').open = false; render(); window.scrollTo(0, 0);
+    toast('Trip finished. ' + plural(bought.length, 'item') + ' remembered.', () => { list.items = was.items; hist = was.hist; mode = was.mode; saveList(list); saveHistory(); saveUi(); render(); });
+  }
+
+  /* ---------- Suggestions ---------- */
+  function suggest(query) {
+    const q = norm(query); if (!q) return [];
+    const seen = {}, out = [];
+    const score = (key, name, weight) => {
+      if (seen[key]) return;
+      const s = key === q ? 5 : key.indexOf(q) === 0 ? 4 : (' ' + key).indexOf(' ' + q) > 0 ? 3 : q.length > 2 && key.indexOf(q) > 0 ? 1 : 0;
+      if (!s) return; seen[key] = true; out.push({ name: name, s: s * 10 + weight, len: key.length });
+    };
+    Object.keys(hist).forEach((k) => { if (hist[k].n > 0) score(k, hist[k].name, 2 + Math.min(hist[k].n, 20) / 10); });
+    CAT.forEach((c) => score(c.key, c.name, 1));
+    return out.sort((a, b) => b.s - a.s || a.len - b.len || a.name.localeCompare(b.name)).slice(0, 8).map((x) => x.name);
+  }
+  function frequent() {
+    const on = {}; cur().items.forEach((x) => { if (!x.done) on[norm(x.name)] = true; });
+    const bought = Object.keys(hist).filter((k) => hist[k].n > 0);
+    const names = bought.length ? bought.sort((a, b) => hist[b].n - hist[a].n || hist[b].at - hist[a].at).map((k) => hist[k].name) : STAPLES;
+    return { own: bought.length > 0, names: names.filter((n) => !on[norm(n)]).slice(0, 12) };
+  }
+
+  /* ---------- Rendering ---------- */
+  const q = $('q');
+  function renderLists() {
+    const box = $('lists'); box.textContent = '';
+    lists.forEach((l) => {
+      const b = el('button', { type: 'button', className: 'chip', textContent: l.name }); b.setAttribute('aria-pressed', String(l.id === curId)); b.dataset.k = 'list:' + l.id;
+      const n = l.items.filter((x) => !x.done).length; if (n && l.id !== curId) b.append(el('i', { textContent: n }));
+      b.addEventListener('click', () => { if (l.id === curId) return; curId = l.id; saveUi(); $('trolley').open = false; render(); queueWidget(); });
+      box.append(b);
+    });
+    const add = el('button', { type: 'button', className: 'chip new' }, [icon(I.plus), 'New list']); add.dataset.k = 'list:new';
+    add.addEventListener('click', newList); box.append(add);
+  }
+  function renderStrip() {
+    const strip = $('strip'), label = $('stripLabel'), text = q.value.trim(); strip.textContent = '';
+    const parts = text ? splitTyped(text).map(parseLine).filter(Boolean) : [];
+    let names = [], lead = '';
+    if (parts.length === 1) {
+      const p = parts[0], known = lookup(p.name); names = suggest(p.name); lead = p.qty ? p.qty + ' ' : '';
+      label.firstChild.textContent = 'Suggestions';
+      $('addHint').textContent = 'Adds ' + known.name + (p.qty ? ', ' + p.qty : '') + (p.note ? ' (' + p.note + ')' : '') + ' to ' + AISLE_NAME[known.aisle] + '.';
+      names.forEach((n) => strip.append(chip(lead + n, () => submit({ name: n, qty: p.qty, note: p.note }))));
+    } else if (parts.length > 1) {
+      $('addHint').textContent = 'Adds ' + parts.length + ' items.';
+    } else {
+      const f = frequent(); names = f.names; label.firstChild.textContent = f.own ? 'Often bought' : 'Staples to start with';
+      if (!said) $('addHint').textContent = 'Try “2 l milk” or “eggs x6”, or paste a whole list.';
+      names.forEach((n) => strip.append(chip(n, () => submit({ name: n, qty: '', note: '' }))));
+    }
+    label.hidden = strip.hidden = !names.length;
+    strip.scrollLeft = 0;
+  }
+  function chip(text, act) { const b = el('button', { type: 'button', className: 'chip', textContent: text }); b.addEventListener('click', act); return b; }
+  function box() { return el('span', { className: 'box' }, [icon(I.check, '')]); }
+  function rowFor(it, kind) {
+    const li = el('li', { className: 'row' + (it.id === fresh ? ' enter' : '') }); li.dataset.id = it.id;
+    const txt = el('span', { className: 'txt' }, [el('span', { textContent: it.name })]);
+    if (it.note) txt.append(el('small', { textContent: it.note }));
+    const qty = it.qty ? el('span', { className: 'qty', textContent: it.qty }) : '';
+    const what = (it.qty ? it.qty + ' ' : '') + it.name + (it.note ? ', ' + it.note : '');
+    if (kind === 'plan') {
+      const t = el('button', { type: 'button', className: 'tick' }, [box()]); t.setAttribute('role', 'checkbox'); t.setAttribute('aria-checked', 'false'); t.setAttribute('aria-label', what + ', in the trolley'); t.dataset.k = 'tick:' + it.id;
+      t.addEventListener('click', () => setDone(it.id, true));
+      const o = el('button', { type: 'button', className: 'open' }, [txt, qty, icon(I.chev, 'icon chev')]); o.setAttribute('aria-label', 'Edit ' + what); o.setAttribute('aria-haspopup', 'dialog'); o.dataset.k = 'open:' + it.id;
+      o.addEventListener('click', () => openEdit(it.id));
+      li.append(t, o);
+    } else {
+      const b = el('button', { type: 'button', className: 'whole' }, [box(), txt, qty]); b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(it.done)); b.setAttribute('aria-label', what); b.dataset.k = 'tick:' + it.id;
+      b.addEventListener('click', () => setDone(it.id, !it.done));
+      li.append(b);
+    }
+    return li;
+  }
+  function openItems(list) {
+    const rank = {}; order.forEach((a, i) => { rank[a] = i; });
+    return list.items.filter((x) => !x.done).sort((a, b) => rank[a.aisle] - rank[b.aisle] || a.at - b.at);
+  }
+  function renderProgress() {
+    const list = cur(), done = list.items.filter((x) => x.done).length, total = list.items.length, left = total - done;
+    $('shopLeft').textContent = left; $('shopLeftLabel').textContent = left ? 'to go' : total ? 'to go: all in the trolley' : 'to go';
+    $('shopBar').style.transform = 'scaleX(' + (total ? done / total : 0) + ')';
+    $('shopSub').textContent = total ? done + ' of ' + plural(total, 'item') + ' in the trolley' : 'Nothing on this list yet.';
+    $('trolleyN').textContent = done;
+  }
+  function render() {
+    clearTimeout(tickTimer);
+    const active = document.activeElement, key = active && active.dataset ? active.dataset.k : '';
+    const list = cur(), shop = mode === 'shop', open = openItems(list), done = list.items.filter((x) => x.done).sort((a, b) => b.doneAt - a.doneAt);
+    renderLists();
+    $('mode').style.setProperty('--i', shop ? 1 : 0);
+    $('mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    $('addForm').hidden = shop; $('shopCard').hidden = !shop;
+    if (!shop) renderStrip();
+    renderProgress();
+
+    const wrap = $('aisles'); wrap.textContent = '';
+    order.forEach((a) => {
+      const items = open.filter((x) => x.aisle === a); if (!items.length) return;
+      const ul = el('ul', { className: 'rows' }, items.map((it) => rowFor(it, shop ? 'shop' : 'plan')));
+      const card = el('section', { className: 'card aisle' }, [el('h2', { className: 'label' }, [el('span', { textContent: AISLE_NAME[a] }), el('span', { textContent: items.length })]), ul]);
+      card.setAttribute('aria-label', AISLE_NAME[a]); wrap.append(card);
+    });
+    if (!open.length) {
+      const words = done.length ? ['Everything is in the trolley.', 'Finish the trip to clear it and remember what you bought.']
+        : shop ? ['Nothing to buy on this list.', 'Switch to Plan to add what you need.']
+        : ['Nothing on this list yet.', 'Type an item above, or tap a chip to add it.'];
+      wrap.append(el('div', { className: 'empty' }, [el('span', { textContent: words[0] }), el('small', { textContent: words[1] })]));
+    }
+    const rows = $('trolleyRows'); rows.textContent = ''; done.forEach((it) => rows.append(rowFor(it, 'trolley')));
+    $('trolley').hidden = !done.length; if (!done.length) $('trolley').open = false;
+    const fin = $('finish'); fin.hidden = !done.length; fin.classList.toggle('primary', shop);
+    fin.textContent = 'Finish trip and clear ' + plural(done.length, 'ticked item');
+    fresh = '';
+    if (key) { const back = document.querySelector('[data-k="' + key + '"]'); if (back && back !== document.activeElement) back.focus({ preventScroll: true }); }
+    keepAwake();
+  }
+
+  /* ---------- Adding ---------- */
+  // The field keeps its focus through every add, so the on-screen keyboard stays up: buttons near it never take
+  // the focus, and it is handed back after each tap.
+  let said = false, hadFocus = false;
+  function noSteal(node) {
+    node.addEventListener('pointerdown', (e) => { hadFocus = document.activeElement === q; if (hadFocus && e.target.closest('button')) e.preventDefault(); });
+    node.addEventListener('mousedown', (e) => { if (document.activeElement === q && e.target.closest('button')) e.preventDefault(); });
+  }
+  noSteal($('strip')); noSteal($('addBtn'));
+  function say(text) { said = !!text; if (text) $('addHint').textContent = text; }
+  function submit(one) {
+    const text = q.value.trim();
+    const lines = one ? [(one.qty ? one.qty + ' ' : '') + one.name + (one.note ? ' (' + one.note + ')' : '')] : splitTyped(text);
+    if (!one && !text) { say('Type what you need, for example “2 l milk”.'); q.focus(); return; }
+    const result = addMany(lines);
+    if (!result) { say('That has no name to add. Try “2 l milk”.'); return; }
+    q.value = ''; said = true; renderStrip(); $('addHint').textContent = result; said = false;
+    if (hadFocus || document.activeElement === q) q.focus({ preventScroll: true });
+  }
+  $('addForm').addEventListener('submit', (e) => { e.preventDefault(); if (document.activeElement === q) hadFocus = true; submit(); });
+  q.addEventListener('input', () => { said = false; renderStrip(); });
+  q.addEventListener('paste', (e) => {
+    const text = ((e.clipboardData || window.clipboardData) ? (e.clipboardData || window.clipboardData).getData('text') : '').trim();
+    if (!/\n/.test(text)) return;
+    e.preventDefault(); const result = addMany(splitPasted(text));
+    q.value = ''; said = true; renderStrip(); $('addHint').textContent = result || 'Nothing to add in what was pasted.'; said = false;
+  });
+
+  /* ---------- Plan and shop ---------- */
+  $('mode').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.dataset.mode === mode) return;
+    mode = b.dataset.mode; saveUi(); render(); window.scrollTo(0, 0);
+  });
+  $('finish').addEventListener('click', finishTrip);
+  // The screen stays on in the shop. The lock is dropped whenever the page is hidden, so it is asked for again on return.
+  let wake = null;
+  function keepAwake() {
+    const want = mode === 'shop';
+    if (!want) { if (wake) { const old = wake; wake = null; try { Promise.resolve(old.release()).then(null, () => {}); } catch (e) {} } $('awake').hidden = true; return; }
+    if (wake || document.hidden || !('wakeLock' in navigator)) return;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then((lock) => {
+        if (wake || mode !== 'shop') { Promise.resolve(lock.release()).then(null, () => {}); return; }
+        wake = lock; $('awake').hidden = false;
+        lock.addEventListener('release', () => { if (wake === lock) { wake = null; $('awake').hidden = true; } });
+      }).then(null, () => {});
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); else if (widgetTimer) publishWidget(); });
+
+  /* ---------- Editing an item: the sheet saves as you type ---------- */
+  let editing = '';
+  const editItem = () => cur().items.find((x) => x.id === editing);
+  function openEdit(id) {
+    editing = id; const it = editItem(); if (!it) return;
+    const sel = $('eAisle'); sel.textContent = ''; order.forEach((a) => sel.append(el('option', { value: a, textContent: AISLE_NAME[a] })));
+    $('eName').value = it.name; $('eQty').value = it.qty; $('eNote').value = it.note; sel.value = it.aisle;
+    openSheet($('editSheet'));
+  }
+  function saveEdit() {
+    const it = editItem(); if (!it) return;
+    const name = $('eName').value.replace(/\s+/g, ' ').trim();
+    if (name) it.name = name;
+    it.qty = $('eQty').value.replace(/\s+/g, ' ').trim(); it.note = $('eNote').value.replace(/\s+/g, ' ').trim();
+    if (it.aisle !== $('eAisle').value) {
+      // Remembered for next time this item is added.
+      it.aisle = $('eAisle').value; const k = norm(it.name), h = hist[k] || (hist[k] = { name: it.name, n: 0, at: 0, aisle: it.aisle }); h.aisle = it.aisle; saveHistory();
+    }
+    saveList(cur()); render();
+  }
+  ['eName', 'eQty', 'eNote'].forEach((id) => {
+    $(id).addEventListener('input', saveEdit);
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeSheet($('editSheet')); } });
+  });
+  $('eName').addEventListener('blur', () => { const it = editItem(); if (it && !$('eName').value.trim()) $('eName').value = it.name; });
+  $('eAisle').addEventListener('change', saveEdit);
+  $('eDelete').addEventListener('click', () => {
+    const list = cur(), at = list.items.findIndex((x) => x.id === editing); if (at < 0) return;
+    const it = list.items.splice(at, 1)[0]; saveList(list);
+    closeSheet($('editSheet'), () => { render(); toast('Deleted ' + it.name, () => { if (lists.indexOf(list) < 0 || list.items.some((x) => x.id === it.id)) return; list.items.splice(Math.min(at, list.items.length), 0, it); fresh = it.id; saveList(list); render(); }); });
+  });
+
+  /* ---------- Lists ---------- */
+  function newList() {
+    if (lists.length >= MAX_LISTS) { toast('This page keeps up to ' + MAX_LISTS + ' lists. Delete one to add another.'); return; }
+    ask({ title: 'New list', value: '', placeholder: 'Market', ok: 'Create list' }).then((name) => {
+      if (!name) return;
+      const l = { id: uid(), name: name.slice(0, 30), items: [] }; lists.push(l); curId = l.id; mode = 'plan'; saveList(l); saveUi(); render();
+    });
+  }
+  $('menuBtn').addEventListener('click', () => { $('menuT').textContent = cur().name; $('mDelete').hidden = lists.length < 2; openSheet($('menu')); });
+  const fromMenu = (act) => () => closeSheet($('menu'), act);
+  $('mRename').addEventListener('click', fromMenu(() => {
+    const l = cur();
+    ask({ title: 'Rename list', value: l.name, ok: 'Rename' }).then((name) => { if (!name) return; l.name = name.slice(0, 30); saveList(l); render(); });
+  }));
+  $('mDelete').addEventListener('click', fromMenu(() => {
+    const l = cur(), at = lists.indexOf(l); if (lists.length < 2 || at < 0) return;
+    lists.splice(at, 1); curId = lists[Math.max(0, at - 1)].id; drop(K.list + l.id); saveIndex(); saveUi(); render(); queueWidget();
+    toast('Deleted “' + l.name + '”', () => { if (lists.indexOf(l) >= 0) return; lists.splice(Math.min(at, lists.length), 0, l); curId = l.id; saveList(l); saveUi(); render(); });
+  }));
+  $('mClear').addEventListener('click', fromMenu(() => {
+    const items = lists.reduce((n, l) => n + l.items.length, 0), bought = Object.keys(hist).filter((k) => hist[k].n > 0).length;
+    ask({ title: 'Clear all data?', text: 'This removes ' + plural(lists.length, 'list') + ' with ' + plural(items, 'item') + ', the ' + plural(bought, 'item') + ' remembered from past trips, and your aisle order.', ok: 'Clear all data', danger: true }).then((yes) => {
+      if (!yes) return;
+      lists.forEach((l) => drop(K.list + l.id)); [K.index, K.aisles, K.history, K.ui].forEach(drop);
+      load(); render(); queueWidget(); toast('All data cleared');
+    });
+  }));
+
+  /* ---------- Sharing as plain text ---------- */
+  function listText(list) {
+    const open = openItems(list), out = [list.name, ''];
+    order.forEach((a) => {
+      const items = open.filter((x) => x.aisle === a); if (!items.length) return;
+      out.push(AISLE_NAME[a]); items.forEach((it) => out.push('- ' + (it.qty ? it.qty + ' ' : '') + it.name + (it.note ? ' (' + it.note + ')' : ''))); out.push('');
+    });
+    return out.join('\n').trim();
+  }
+  function copy(text) {
+    const ok = () => toast('List copied'), manual = () => {
+      const t = el('textarea', { value: text }); t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(t); t.select();
+      let done = false; try { done = document.execCommand('copy'); } catch (e) {} t.remove(); toast(done ? 'List copied' : 'Copying is not available here');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, manual); else manual();
+  }
+  function hasOpen() { if (openItems(cur()).length) return true; toast('Nothing left to buy on this list'); return false; }
+  $('shareBtn').addEventListener('click', () => {
+    if (!hasOpen()) return; const list = cur(), text = listText(list);
+    if (navigator.share) { try { navigator.share({ title: list.name, text: text }).then(null, (e) => { if (!e || e.name !== 'AbortError') copy(text); }); } catch (e) { copy(text); } }
+    else copy(text);
+  });
+  $('mCopy').addEventListener('click', fromMenu(() => { if (hasOpen()) copy(listText(cur())); }));
+
+  /* ---------- Aisle order ---------- */
+  // Rows are dragged by their handle; with a keyboard the handle takes the arrow keys.
+  function renderOrder(moved) {
+    const ol = $('aisleList'), body = ol.parentNode, top = body.scrollTop, before = {};
+    ol.querySelectorAll('li').forEach((li) => { before[li.dataset.a] = li.getBoundingClientRect().top; });
+    ol.textContent = '';
+    order.forEach((a, i) => {
+      const grip = el('button', { type: 'button', className: 'grip' }, [icon(I.grip)]);
+      grip.setAttribute('aria-label', 'Move ' + AISLE_NAME[a] + ', ' + (i + 1) + ' of ' + order.length + '. Drag, or press the up and down arrow keys.');
+      const li = el('li', {}, [el('b', { textContent: i + 1 }), el('span', { textContent: AISLE_NAME[a] }), grip]); li.dataset.a = a; ol.append(li);
+      grip.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); moveAisle(i, e.key === 'ArrowUp' ? -1 : 1); } });
+      grip.addEventListener('pointerdown', (e) => dragAisle(e, li, grip, i));
+      if (a === moved) { li.classList.add('moved'); setTimeout(() => grip.focus(), 0); }
+    });
+    body.scrollTop = top;
+    $('aisleReset').textContent = undoOrder ? 'Undo reset' : 'Reset order';
+    $('aisleReset').disabled = !undoOrder && order.join() === DEFAULT_ORDER.join();
+    // After a move by keyboard, the rows that changed places slide from where they were.
+    if (moved) ol.querySelectorAll('li').forEach((li) => {
+      const from = before[li.dataset.a], dy = from == null ? 0 : from - li.getBoundingClientRect().top; if (!dy) return;
+      li.style.transition = 'none'; li.style.transform = 'translateY(' + dy + 'px)'; void li.offsetHeight;
+      li.style.transition = 'transform var(--dur) var(--ease-move)'; li.style.transform = '';
+    });
+  }
+  let undoOrder = null;
+  function setOrder(next) { undoOrder = null; order = next; write(K.aisles, order); render(); queueWidget(); }
+  function moveAisle(i, dir) {
+    const to = i + dir; if (to < 0 || to >= order.length) return;
+    const next = order.slice(), a = next.splice(i, 1)[0]; next.splice(to, 0, a); setOrder(next); renderOrder(a);
+  }
+  function dragAisle(e, li, grip, from) {
+    if (e.button) return; e.preventDefault();
+    const ol = $('aisleList'), body = ol.parentNode, rows = Array.from(ol.children), h = li.getBoundingClientRect().height;
+    const d = { y0: e.clientY, y: e.clientY, s0: body.scrollTop, to: from, raf: 0 };
+    try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+    li.classList.add('lift'); rows.forEach((r) => { if (r !== li) r.style.transition = 'transform var(--dur) var(--ease-move)'; });
+    const place = () => {
+      const dy = Math.max(-from * h, Math.min((rows.length - 1 - from) * h, d.y - d.y0 + body.scrollTop - d.s0));
+      li.style.transform = 'translateY(' + dy + 'px)'; d.to = from + Math.round(dy / h);
+      rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= d.to ? 'translateY(' + -h + 'px)' : i < from && i >= d.to ? 'translateY(' + h + 'px)' : ''; });
+    };
+    // Near the top or bottom edge the list scrolls under the finger.
+    const loop = () => { const r = body.getBoundingClientRect(), step = d.y < r.top + 36 ? -8 : d.y > r.bottom - 36 ? 8 : 0; if (step) { body.scrollTop += step; place(); } d.raf = requestAnimationFrame(loop); };
+    const move = (ev) => { if (ev.pointerId !== e.pointerId) return; d.y = ev.clientY; place(); };
+    const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      cancelAnimationFrame(d.raf); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
+      if (ev.type === 'pointerup' && d.to !== from) { const next = order.slice(), a = next.splice(from, 1)[0]; next.splice(d.to, 0, a); setOrder(next); }
+      renderOrder();
+    };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+    d.raf = requestAnimationFrame(loop);
+  }
+  $('mAisles').addEventListener('click', fromMenu(() => { undoOrder = null; renderOrder(); openSheet($('aisleSheet')); }));
+  // Resetting can be taken back for as long as the sheet stays open and nothing else is moved.
+  $('aisleReset').addEventListener('click', () => {
+    if (undoOrder) { const back = undoOrder; setOrder(back); } else { const was = order.slice(); setOrder(DEFAULT_ORDER.slice()); undoOrder = was; }
+    renderOrder();
+  });
+
+  /* ---------- Home Screen widget (Jones) ---------- */
+  // How many items are open on the list in front, and the next few to tick off, which can be ticked on the Home Screen.
+  let widgetSent = '', widgetTimer = 0;
+  function publishWidget() {
+    clearTimeout(widgetTimer); widgetTimer = 0;
+    if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
+    try {
+      const list = cur(), open = openItems(list), n = open.length, spec = { version: 1, accent: '#1C7A3C', blocks: [] };
+      const row = (it) => ({ id: it.id, label: ((it.qty ? it.qty + ' ' : '') + it.name).slice(0, 48), checked: false });
+      if (!n) {
+        spec.blocks.push({ type: 'text', text: 'Nothing to buy', style: 'title' }, { type: 'text', text: list.name.slice(0, 60) + ' is empty. Open to add items.', style: 'caption', tone: 'muted' });
+      } else {
+        spec.blocks.push(
+          { type: 'text', text: String(n), style: 'display', sizes: ['small', 'large'] },
+          { type: 'text', text: (n === 1 ? 'item' : 'items') + ' to buy · ' + list.name, style: 'caption', tone: 'muted', sizes: ['small', 'large'] },
+          { type: 'text', text: 'Next: ' + row(open[0]).label, style: 'caption', sizes: ['small'] },
+          { type: 'text', text: n + ' to buy · ' + list.name, style: 'title', sizes: ['medium'] },
+          { type: 'checklist', items: open.slice(0, 2).map(row), sizes: ['medium'] },
+          { type: 'checklist', items: open.slice(0, 6).map(row), sizes: ['large'] }
+        );
+      }
+      const json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString();
+      window.jones.widget.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+  // Ticks made on the widget while the page was closed.
+  if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') {
+    try {
+      window.jones.widget.onAction((ev) => {
+        if (!ev || ev.op !== 'toggle') return;
+        lists.forEach((l) => { const it = l.items.find((x) => x.id === String(ev.actionId)); if (!it) return; it.done = ev.value !== false; it.doneAt = it.done ? Date.parse(ev.at) || Date.now() : 0; saveList(l); });
+        widgetSent = ''; render();
+      });
+    } catch (e) {}
+  }
+
+  // Changes from a paired device arrive as storage events.
+  addEventListener('storage', (e) => {
+    if (e.key && e.key.indexOf('shop:') !== 0) return;
+    load(); if (editing && $('editSheet').open && !editItem()) closeSheet($('editSheet')); render(); queueWidget();
+  });
+
+  load(); render(); publishWidget();
+})();
+</script>
+</body>
+</html>

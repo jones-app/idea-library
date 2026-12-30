@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Two teams describe words without saying the banned ones, against a 60-second clock. Plus hot potato.">
+<meta name="jones:icon" content="🤐">
+<meta name="jones:category" content="games">
+<title>Forbidden words</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f2fb; --surface: #ffffff; --fg: #1d1830; --muted: #645d78; --border: #dcd5ea;
+    --accent: #6a3fd6; --on-accent: #ffffff; --danger: #c0271f; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(40, 20, 90, .16); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #14111d; --surface: #1f1a2c; --fg: #efeaf8; --muted: #a59fb8; --border: #342d47;
+      --accent: #b39bff; --on-accent: #1c0f4a; --danger: #ff8a80; --on-danger: #4a0b06;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #14111d; --surface: #1f1a2c; --fg: #efeaf8; --muted: #a59fb8; --border: #342d47;
+    --accent: #b39bff; --on-accent: #1c0f4a; --danger: #ff8a80; --on-danger: #4a0b06;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+  }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); }
+  h1, h2, p, ul { margin: 0; }
+  ul { padding: 0; list-style: none; }
+  button, input { font: inherit; color: var(--fg); }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hint { font-size: 14px; color: var(--muted); }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 6px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+
+  .view { max-width: 480px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .view.enter { animation: view-in var(--dur-slow) var(--ease-out); }
+  @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; min-height: 48px; }
+  .btn.big { width: 100%; min-height: 68px; border-radius: var(--radius); font: 700 22px/1.2 var(--heading-font); }
+  .btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+  .row { display: flex; gap: 8px; }
+  .row > .btn { flex: 1; }
+
+  /* ---------- start ---------- */
+  h1 { font: 800 30px/1.15 var(--heading-font); letter-spacing: -.01em; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  .seg button { min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 15px/1.2 var(--font); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .panel { display: flex; flex-direction: column; gap: 12px; }
+  .panel h2 { font: 700 18px/1.3 var(--heading-font); }
+  .rules li { position: relative; padding: 3px 0 3px 18px; font-size: 15px; }
+  .rules li::before { content: ""; position: absolute; left: 3px; top: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .team { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); text-align: center; }
+  .team b { display: block; font: 800 34px/1.1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .team span { font-size: 14px; color: var(--muted); }
+  .team.up { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .team.up span { color: var(--accent); font-weight: 600; }
+  .own li { display: flex; align-items: center; gap: 8px; padding: 6px 0 6px 2px; border-top: 1px solid var(--border); }
+  .own li > div { flex: 1; min-width: 0; }
+  .own b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .own small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .own button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 22px; line-height: 1; }
+  .box-top { display: flex; align-items: center; gap: 12px; }
+  .box-top p { flex: 1; min-width: 0; }
+  .own { margin-top: 12px; }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; }
+  .switch span { flex: 1; min-width: 0; }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+
+  /* ---------- pass the phone ---------- */
+  .topbar { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+  .topbar .btn { flex: none; }
+  .topbar p { flex: 1; min-width: 0; font-weight: 600; }
+  .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; text-align: center; padding: 12px 0; }
+  .mid h2 { font: 800 36px/1.12 var(--heading-font); letter-spacing: -.01em; }
+  .mid .lead { font-size: 17px; color: var(--muted); }
+  #lastRound { padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); font-size: 15px; }
+
+  /* ---------- the round: read at arm's length ---------- */
+  #time { flex: none; min-width: 2ch; text-align: right; font: 800 46px/1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .last10 #time { color: var(--danger); }
+  #time.beat { animation: beat 300ms var(--ease-out); }
+  @keyframes beat { from { transform: scale(1.28); } }
+  .bar { flex: none; height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: 0 50%; transition: transform 110ms linear; }
+  .last10 .bar i { background: var(--danger); }
+  .word-card { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .word-card.next { animation: card-in var(--dur) var(--ease-out); }
+  @keyframes card-in { from { opacity: 0; transform: translateX(28px) rotate(1.5deg); } }
+  .word-card .group { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  #word { font: 800 52px/1.08 var(--heading-font); letter-spacing: -.015em; padding: 4px 0 12px; }
+  .dont { align-self: center; padding: 3px 12px; border-radius: 999px; background: var(--danger); color: var(--on-danger); font: 700 12px/1.5 var(--font); text-transform: uppercase; letter-spacing: .08em; }
+  #no { margin-top: 6px; border-top: 2px dashed var(--border); padding-top: 8px; }
+  #no li { font: 600 clamp(19px, 3.3vh, 25px)/1.5 var(--font); overflow-wrap: anywhere; }
+  .acts { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .acts button { min-height: 68px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font: 700 22px/1.2 var(--heading-font); transition: transform var(--dur-fast) var(--ease-out); touch-action: manipulation; }
+  .acts button:active { transform: scale(.96); }
+  .acts .buzz { border-color: transparent; background: var(--danger); color: var(--on-danger); }
+  .acts .correct { grid-column: 1 / -1; min-height: 84px; border-color: transparent; background: var(--accent); color: var(--on-accent); font-size: 28px; }
+  .acts small { display: block; font: 400 13px/1.3 var(--font); opacity: .85; }
+
+  /* ---------- winner ---------- */
+  #win .mid h2 { font-size: 44px; }
+  .crown { align-self: center; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font: 800 40px/1 var(--heading-font); animation: pop var(--dur-slow) var(--ease-out); }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+
+  /* ---------- hot potato ---------- */
+  #category { font: 800 40px/1.12 var(--heading-font); letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .fuse { align-self: center; width: 120px; height: 120px; margin: 8px 0; border-radius: 50%; background: radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--accent) 45%, white), var(--accent) 68%); box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow); }
+  .fuse.beat { animation: thump 220ms var(--ease-out); }
+  @keyframes thump { from { transform: scale(1.16); } }
+  #potato[data-state="bang"] .fuse { margin: 30px 0; background: var(--danger); box-shadow: 0 0 0 10px color-mix(in srgb, var(--danger) 22%, transparent), 0 0 0 26px color-mix(in srgb, var(--danger) 10%, transparent); animation: bang 420ms var(--ease-out); }
+  @keyframes bang { from { transform: scale(2.2); opacity: .4; } }
+  #potato[data-state="bang"] #bangTitle { color: var(--danger); }
+
+  /* ---------- dialogs: centred in the part of the screen that is visible, above the keyboard ---------- */
+  dialog.ask { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; padding: 18px; overflow: auto; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask h2 { font: 600 18px/1.3 var(--heading-font); margin-bottom: 4px; }
+  dialog.ask label { display: block; margin-top: 12px; font-size: 14px; color: var(--muted); }
+  dialog.ask input { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 16px; }
+  dialog.ask .err { margin-top: 10px; color: var(--danger); font-size: 14px; }
+  dialog.ask .row { justify-content: flex-end; margin-top: 16px; }
+  dialog.ask .row > .btn { flex: none; min-height: 44px; }
+  dialog.ask .btn:not(.primary) { background: var(--bg); }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+
+  .toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 32px); padding: 4px 4px 4px 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 15px; box-shadow: var(--shadow); animation: toast-in var(--dur) var(--ease-out); }
+  .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: inherit; font-weight: 700; }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .view.enter, .word-card.next, .crown, .toast { animation-name: fade; }
+    #time.beat, .fuse.beat { animation: none; }
+    #potato[data-state="bang"] .fuse { animation-name: fade; }
+    .btn:active, .acts button:active { transform: none; }
+    .bar i, .switch i::after { transition: none; }
+    dialog.ask { animation-name: fade; }
+    dialog.ask.closing { animation-name: fade-out; }
+  }
+</style>
+</head>
+<body>
+
+<main>
+<section class="view" id="home">
+  <header>
+    <h1>Forbidden words</h1>
+    <p class="hint">Describe the word. Do not say it, and do not say the five words under it.</p>
+  </header>
+  <div class="seg" role="group" aria-label="Game">
+    <button type="button" id="modeTeams" aria-pressed="true">Two teams</button>
+    <button type="button" id="modePotato" aria-pressed="false">Hot potato</button>
+  </div>
+
+  <div class="panel" id="teamsPanel">
+    <div class="card panel">
+      <h2 id="gameTitle">First team to 25 wins</h2>
+      <div class="scores" id="homeScores" hidden>
+        <div class="team"><b id="hs0">0</b><span>Team 1</span></div>
+        <div class="team"><b id="hs1">0</b><span>Team 2</span></div>
+      </div>
+      <ul class="rules" id="rules">
+        <li>One player describes, their team guesses, for 60 seconds.</li>
+        <li><b>Correct</b> is a point for the team.</li>
+        <li><b>Buzz</b>, when a forbidden word slips out, is a point for the other team.</li>
+        <li><b>Skip</b> costs nothing but time.</li>
+      </ul>
+      <button type="button" class="btn primary big" id="startBtn">Start game</button>
+      <button type="button" class="btn" id="newBtn" hidden>New game</button>
+    </div>
+  </div>
+
+  <div class="panel" id="potatoPanel" hidden>
+    <div class="card panel">
+      <h2>Do not be holding it when it goes off</h2>
+      <ul class="rules">
+        <li>A category appears. Name something that fits, then pass the phone on.</li>
+        <li>No repeats, and no passing before you have an answer.</li>
+        <li>The ticking gets faster. Nobody can see how long is left.</li>
+        <li>Whoever holds the phone when it goes off loses the round.</li>
+      </ul>
+      <button type="button" class="btn primary big" id="potatoStart">Start a round</button>
+    </div>
+  </div>
+
+  <section>
+    <h2 class="label">Cards</h2>
+    <div class="card">
+      <div class="box-top"><p id="boxCount"></p><button type="button" class="btn" id="addBtn">Add a card</button></div>
+      <ul class="own" id="ownList" hidden></ul>
+    </div>
+  </section>
+  <section>
+    <h2 class="label">Sound</h2>
+    <div class="card">
+      <button type="button" class="switch" id="soundSw" role="switch" aria-checked="true"><span>Ticking, buzzer and chimes</span><i></i></button>
+    </div>
+  </section>
+</section>
+
+<section class="view" id="pass" hidden>
+  <div class="topbar"><button type="button" class="btn" id="passBack">Back</button><p id="turnNo"></p></div>
+  <div class="scores">
+    <div class="team" id="ps0box"><b id="ps0">0</b><span>Team 1</span></div>
+    <div class="team" id="ps1box"><b id="ps1">0</b><span>Team 2</span></div>
+  </div>
+  <p id="lastRound" hidden></p>
+  <div class="mid">
+    <p class="label">Next turn</p>
+    <h2 id="passTitle"></h2>
+    <p class="lead" id="passText"></p>
+  </div>
+  <button type="button" class="btn primary big" id="goBtn">Start the 60 seconds</button>
+</section>
+
+<section class="view" id="round" hidden>
+  <div class="topbar"><button type="button" class="btn" id="pauseBtn">Pause</button><p id="roundTeam"></p><span id="time" role="timer" aria-label="Seconds left">60</span></div>
+  <div class="bar"><i id="barFill"></i></div>
+  <div class="word-card" id="wordCard">
+    <p class="group" id="group"></p>
+    <p id="word"></p>
+    <p class="dont">Do not say</p>
+    <ul id="no"></ul>
+  </div>
+  <div class="acts">
+    <button type="button" class="buzz" id="buzzBtn">Buzz<small>forbidden word said</small></button>
+    <button type="button" class="skip" id="skipBtn">Skip<small>next card</small></button>
+    <button type="button" class="correct" id="correctBtn">Correct</button>
+  </div>
+</section>
+
+<section class="view" id="win" hidden>
+  <div class="mid">
+    <div class="crown" id="crown" aria-hidden="true">1</div>
+    <p class="label">Game over</p>
+    <h2 id="winTitle"></h2>
+    <p class="lead" id="winText"></p>
+  </div>
+  <div class="scores">
+    <div class="team" id="ws0box"><b id="ws0">0</b><span>Team 1</span></div>
+    <div class="team" id="ws1box"><b id="ws1">0</b><span>Team 2</span></div>
+  </div>
+  <button type="button" class="btn primary big" id="againBtn">Play again</button>
+  <button type="button" class="btn quiet" id="winBack">Back to the start</button>
+</section>
+
+<section class="view" id="potato" data-state="tick" hidden>
+  <div class="topbar"><button type="button" class="btn" id="potatoStop">Stop</button><p>Hot potato</p></div>
+  <div class="mid">
+    <p class="label" id="catLabel">Name one, then pass it on</p>
+    <h2 id="category"></h2>
+    <div class="fuse" id="fuse" aria-hidden="true"></div>
+    <h2 id="bangTitle" hidden>Bang!</h2>
+    <p class="lead" id="bangText" hidden>Whoever is holding the phone loses this round.</p>
+  </div>
+  <button type="button" class="btn primary big" id="potatoNext" hidden>Next round</button>
+  <button type="button" class="btn quiet" id="potatoDone" hidden>Back to the start</button>
+</section>
+</main>
+
+<dialog class="ask" id="addDlg" aria-labelledby="addTitle">
+  <form id="addForm" novalidate>
+    <h2 id="addTitle">Add a card</h2>
+    <p class="hint">Your cards are shuffled in with the others.</p>
+    <label for="addWord">Word to describe</label>
+    <input id="addWord" maxlength="40" autocomplete="off" autocapitalize="sentences" enterkeyhint="next">
+    <label for="addNo">Five forbidden words, with commas between</label>
+    <input id="addNo" maxlength="140" autocomplete="off" autocapitalize="none" enterkeyhint="done" placeholder="sand, sea, waves, towel, shells">
+    <p class="err" id="addErr" role="alert" hidden></p>
+    <div class="row"><button type="button" class="btn" id="addCancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
+  </form>
+</dialog>
+
+<dialog class="ask" id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <p class="hint" id="askText"></p>
+  <div class="row"><button type="button" class="btn" id="askNo"></button><button type="button" class="btn primary" id="askYes"></button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const TARGET = 25, ROUND_MS = 60000, TEAM = ['Team 1', 'Team 2'];
+
+  /* ---------- The box: 120 cards, one per line, "word|five forbidden words" ---------- */
+  const BOX = [['Everyday things', `Toothbrush|teeth,paste,bristles,bathroom,dentist
+Umbrella|rain,wet,open,handle,dry
+Alarm clock|wake,morning,ring,snooze,bed
+Backpack|school,carry,shoulders,straps,books
+Mirror|reflection,glass,look,face,bathroom
+Pillow|sleep,head,bed,soft,feathers
+Ladder|climb,rungs,steps,high,roof
+Scissors|cut,paper,blades,sharp,hair
+Candle|wax,flame,wick,light,birthday
+Keys|lock,door,open,ring,car
+Wallet|money,cards,pocket,leather,cash
+Sunglasses|eyes,shades,dark,summer,bright
+Vacuum cleaner|dust,carpet,suck,floor,noise
+Remote control|television,buttons,channel,sofa,batteries
+Doorbell|ring,press,visitor,front,chime
+Shoelace|tie,knot,trainers,bow,feet
+Washing machine|clothes,laundry,spin,detergent,dirty
+Calendar|dates,months,year,days,wall
+Envelope|letter,post,stamp,seal,paper
+Blanket|warm,bed,cover,cosy,wool
+Kettle|boil,water,tea,steam,kitchen
+Hammer|nail,hit,tool,wood,bang
+Stapler|paper,office,clip,metal,fasten
+Zip|jacket,teeth,pull,fasten,trousers
+Light bulb|lamp,electric,switch,idea,glow
+Passport|travel,border,photo,country,airport
+Headphones|music,ears,listen,sound,wireless
+Suitcase|luggage,pack,holiday,wheels,travel
+Wheelbarrow|garden,push,soil,carry,handles
+Thermometer|temperature,fever,degrees,mercury,hot`], ['Places', `Airport|planes,fly,terminal,luggage,gate
+Library|books,quiet,borrow,read,shelves
+Lighthouse|sea,ships,beam,coast,tower
+Desert|sand,dry,camel,hot,dunes
+Hospital|doctor,nurse,sick,ward,ambulance
+Supermarket|food,shopping,trolley,aisle,checkout
+Museum|exhibits,history,art,old,gallery
+Volcano|lava,erupt,mountain,ash,hot
+Playground|children,swing,slide,park,climb
+Petrol station|fuel,car,pump,fill,tank
+Island|sea,surrounded,water,beach,palm
+Cinema|film,screen,popcorn,tickets,seats
+Castle|king,knight,moat,towers,medieval
+Farm|animals,tractor,cows,fields,barn
+Beach|sand,sea,waves,towel,shells
+Jungle|trees,monkeys,tropical,vines,rain
+Gym|exercise,weights,fitness,treadmill,muscles
+Zoo|animals,cages,lions,keeper,visit
+Bakery|bread,cakes,oven,flour,pastry
+Campsite|tent,outdoors,fire,sleeping,caravan
+Harbour|boats,ships,port,dock,sea
+Waterfall|river,cliff,drop,cascade,rocks
+Train station|platform,tracks,tickets,railway,carriage
+Cave|dark,bats,underground,rock,hole
+Attic|roof,loft,stairs,storage,top
+Glacier|ice,frozen,mountain,slow,melt
+Rainforest|tropical,trees,jungle,wet,canopy
+Car park|vehicles,spaces,ticket,barrier,levels
+Bridge|river,cross,over,span,road
+North Pole|Arctic,ice,cold,top,reindeer`], ['Food', `Pancake|flat,batter,flip,syrup,breakfast
+Spaghetti|pasta,long,noodles,sauce,fork
+Popcorn|cinema,kernels,butter,snack,microwave
+Sandwich|bread,slices,filling,lunch,butter
+Chocolate|cocoa,sweet,bar,brown,milk
+Omelette|eggs,pan,fold,breakfast,beaten
+Ice cream|cold,cone,scoop,frozen,vanilla
+Pizza|cheese,tomato,slice,oven,dough
+Honey|bees,sweet,jar,sticky,golden
+Banana|yellow,fruit,peel,monkey,bunch
+Soup|bowl,spoon,hot,liquid,broth
+Sushi|rice,fish,raw,seaweed,rolls
+Lemon|yellow,sour,citrus,juice,fruit
+Cheese|milk,dairy,cheddar,mouse,holes
+Porridge|oats,breakfast,bowl,hot,bears
+Curry|spicy,rice,sauce,hot,chilli
+Doughnut|ring,hole,fried,sugar,jam
+Salad|lettuce,leaves,dressing,healthy,green
+Burger|bun,beef,patty,grill,chips
+Toast|bread,brown,butter,breakfast,crispy
+Mushroom|fungus,grow,cap,stalk,forest
+Pineapple|tropical,fruit,spiky,yellow,rings
+Garlic|cloves,smell,vampire,bulb,breath
+Milkshake|drink,straw,blended,thick,dairy
+Carrot|orange,rabbit,vegetable,root,crunchy
+Biscuit|tea,dunk,crumbs,tin,sweet
+Peanut butter|spread,jar,crunchy,smooth,toast
+Jelly|wobble,dessert,set,mould,fruit
+Chilli|hot,spicy,pepper,red,burn
+Coconut|palm,milk,shell,tropical,hairy`], ['Pop culture', `Superhero|cape,powers,save,villain,mask
+Karaoke|sing,microphone,lyrics,screen,bar
+Selfie|photo,phone,yourself,camera,arm
+Zombie|dead,undead,brains,walking,horror
+Sequel|second,follow,film,part,next
+Soap opera|drama,television,daily,episodes,families
+Game show|contestants,prizes,quiz,host,television
+Vampire|blood,fangs,bite,bat,coffin
+Podcast|listen,episodes,audio,hosts,subscribe
+Spoiler|ending,reveal,ruin,plot,secret
+Emoji|smiley,face,message,icon,text
+Boy band|singers,group,pop,fans,dance
+Red carpet|premiere,stars,walk,awards,photographers
+Talent show|judges,audition,sing,contestants,vote
+Wizard|magic,wand,spell,beard,hat
+Cliffhanger|ending,suspense,episode,wait,next
+Trailer|preview,film,advert,coming,clips
+Playlist|songs,music,shuffle,tracks,queue
+Sitcom|comedy,television,laugh,funny,episodes
+Meme|internet,funny,picture,share,viral
+Villain|bad,evil,hero,enemy,baddie
+Music festival|bands,tent,stage,field,weekend
+Encore|more,again,concert,end,song
+Cartoon|animated,drawn,children,characters,funny
+Fan club|supporters,members,join,star,admire
+Stunt double|dangerous,actor,replace,action,falls
+Pirate|ship,treasure,parrot,sea,plank
+Robot|machine,metal,mechanical,android,program
+Flash mob|crowd,dance,sudden,public,surprise
+Binge-watching|episodes,series,row,sofa,marathon`]];
+  const CARDS = [];
+  BOX.forEach((g) => g[1].split('\n').forEach((line) => { const p = line.trim().split('|'); CARDS.push({ key: p[0].toLowerCase(), word: p[0], no: p[1].split(','), group: g[0] }); }));
+  const CATEGORIES = `Fruit|Things in a kitchen|Animals with four legs|Things that are round|Countries|Things you take on holiday|Sports|Musical instruments|Things in a classroom|Pizza toppings|Things that fly|Jobs|Colours|Vegetables|Things at the beach|Capital cities|Things in a bathroom|Breakfast foods|Things with wheels|Kinds of film|Drinks|Things that are cold|Sea creatures|Things in a toolbox|Clothes|Things you find in a park|Flowers and trees|Things that make a noise|Birds|Desserts|Things in a handbag|Rivers, lakes and seas|Hobbies|Things that are red|Insects|Things in an office|Languages|Fairy-tale characters|Things you plug in|Words that rhyme with "day"`.split('|');
+
+  /* ---------- Saved: settings, your own cards, and the game in progress ---------- */
+  const KEY = { settings: 'forbidden:settings', cards: 'forbidden:cards', game: 'forbidden:game' };
+  const unreadable = {};
+  function read(key) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); if (raw == null) return null; const v = JSON.parse(raw); if (v && typeof v === 'object') return v; } catch (e) { /* kept below */ }
+    if (raw != null) unreadable[key] = raw;
+    return null;
+  }
+  function write(key, value) {
+    try {
+      if (unreadable[key] != null) { if (localStorage.getItem(key + ':unreadable') == null) localStorage.setItem(key + ':unreadable', unreadable[key]); delete unreadable[key]; }
+      if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage is full or off: the game still plays */ }
+  }
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const str = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+  let settings = { sound: true, mode: 'teams' }, own = [], game = null;
+  function load() {
+    const s = read(KEY.settings) || {};
+    settings = { sound: s.sound !== false, mode: s.mode === 'potato' ? 'potato' : 'teams' };
+    const c = read(KEY.cards);
+    own = Array.isArray(c) ? c.filter((x) => x && str(x.id, 40) && str(x.word, 40) && Array.isArray(x.no) && x.no.length === 5 && x.no.every((w) => str(w, 40))).slice(0, 300).map((x) => ({ id: x.id, word: x.word, no: x.no.slice() })) : [];
+    const g = read(KEY.game);
+    game = g && Array.isArray(g.scores) && int(g.scores[0], 999) && int(g.scores[1], 999) && (g.turn === 0 || g.turn === 1) && int(g.turns, 9999) && Array.isArray(g.used)
+      ? { scores: [g.scores[0], g.scores[1]], turn: g.turn, turns: g.turns, used: g.used.filter((k) => str(k, 60)).slice(0, 1000), over: g.over === true, winner: g.winner === 0 || g.winner === 1 ? g.winner : -1,
+        last: g.last && (g.last.team === 0 || g.last.team === 1) && int(g.last.correct, 99) && int(g.last.skipped, 99) && int(g.last.buzzed, 99) ? { team: g.last.team, correct: g.last.correct, skipped: g.last.skipped, buzzed: g.last.buzzed } : null }
+      : null;
+  }
+  load();
+  const saveGame = () => write(KEY.game, game);
+  const allCards = () => CARDS.concat(own.map((c) => ({ key: c.id, word: c.word, no: c.no, group: 'Your card' })));
+
+  /* ---------- Sound and taps ---------- */
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx = null, master = null;
+  function audioOn() {
+    if (!AC || !settings.sound) return;
+    if (!ctx) {
+      try {
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.5;
+        const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+        const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); // keeps the output awake between sounds
+      } catch (e) { ctx = null; }
+    }
+    if (ctx && ctx.state !== 'running' && !document.hidden) { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* the next touch tries again */ } }
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((type) => document.addEventListener(type, audioOn, true));
+  function note(type, f0, f1, at, dur, vol) {
+    const t = ctx.currentTime + 0.02 + at, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02); o.onended = () => { try { g.disconnect(); } catch (e) { /* gone */ } };
+  }
+  function crash(at, dur, vol) {
+    const t = ctx.currentTime + 0.02 + at, n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(180, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t); src.onended = () => { try { g.disconnect(); } catch (e) { /* gone */ } };
+  }
+  const SOUNDS = {
+    correct() { note('sine', 660, 660, 0, 0.1, 0.5); note('sine', 990, 990, 0.08, 0.2, 0.5); },
+    skip() { note('triangle', 420, 250, 0, 0.14, 0.35); },
+    buzz() { note('sawtooth', 130, 120, 0, 0.36, 0.4); note('square', 98, 92, 0, 0.36, 0.25); },
+    tick(a) { note('square', 1150 + (a || 0), 900, 0, 0.035, 0.22); },
+    timeup() { note('sawtooth', 196, 196, 0, 0.26, 0.4); note('sawtooth', 196, 196, 0.32, 0.26, 0.4); note('sawtooth', 147, 147, 0.64, 0.6, 0.45); },
+    win() { [523, 659, 784, 1047].forEach((f, i) => note('sine', f, f, i * 0.11, 0.3, 0.45)); },
+    bang() { crash(0, 1.1, 0.9); note('sine', 140, 38, 0, 0.7, 0.9); }
+  };
+  function play(name, a) { if (settings.sound && ctx && ctx.state === 'running') { try { SOUNDS[name](a); } catch (e) { /* silent */ } } }
+  function buzz(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* no motor */ } } }
+
+  /* ---------- Keeping the screen awake while a round runs ---------- */
+  let lock = null, wantLock = false;
+  function wakeOn() {
+    wantLock = true;
+    if (!navigator.wakeLock || lock || document.hidden) return;
+    try {
+      navigator.wakeLock.request('screen').then((l) => {
+        if (!wantLock) { try { l.release().catch(() => {}); } catch (e) { /* gone */ } return; }
+        lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; });
+      }, () => {});
+    } catch (e) { /* not allowed here */ }
+  }
+  function wakeOff() { wantLock = false; if (lock) { const l = lock; lock = null; try { l.release().catch(() => {}); } catch (e) { /* gone */ } } }
+
+  /* ---------- Views ---------- */
+  const VIEWS = ['home', 'pass', 'round', 'win', 'potato'];
+  let view = 'home';
+  function show(name) {
+    VIEWS.forEach((v) => { $(v).hidden = v !== name; });
+    const el = $(name); el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    view = name; window.scrollTo(0, 0); hideToast();
+  }
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  function renderHome() {
+    $('modeTeams').setAttribute('aria-pressed', String(settings.mode === 'teams')); $('modePotato').setAttribute('aria-pressed', String(settings.mode === 'potato'));
+    $('teamsPanel').hidden = settings.mode !== 'teams'; $('potatoPanel').hidden = settings.mode !== 'potato';
+    const going = game && !game.over;
+    $('homeScores').hidden = !game; $('rules').hidden = !!game;
+    if (game) { $('hs0').textContent = game.scores[0]; $('hs1').textContent = game.scores[1]; }
+    $('gameTitle').textContent = going ? 'Game in progress: ' + TEAM[game.turn] + ' is up next' : game ? (game.winner < 0 ? 'The last game was a draw' : TEAM[game.winner] + ' won the last game') : 'First team to ' + TARGET + ' wins';
+    $('startBtn').textContent = going ? 'Carry on' : game ? 'Play again' : 'Start game';
+    $('newBtn').hidden = !going;
+    const total = CARDS.length + own.length;
+    $('boxCount').textContent = total + ' cards in the box' + (own.length ? ', ' + own.length + ' of them yours' : '');
+    const list = $('ownList'); list.hidden = !own.length; list.textContent = '';
+    own.forEach((c) => {
+      const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), x = document.createElement('button');
+      b.textContent = c.word; s.textContent = c.no.join(', '); d.append(b, s);
+      x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + c.word); x.addEventListener('click', () => removeOwn(c.id));
+      li.append(d, x); list.append(li);
+    });
+    $('soundSw').setAttribute('aria-checked', String(settings.sound));
+  }
+  function scoresInto(prefix, up) {
+    [0, 1].forEach((i) => { $(prefix + i).textContent = game.scores[i]; $(prefix + i + 'box').classList.toggle('up', i === up); });
+  }
+  function renderPass() {
+    const t = game.turn, o = 1 - t;
+    $('turnNo').textContent = 'Turn ' + (game.turns + 1) + ' · first to ' + TARGET;
+    scoresInto('ps', t);
+    const l = game.last; $('lastRound').hidden = !l;
+    if (l) $('lastRound').textContent = TEAM[l.team] + ' got ' + l.correct + ' right' + (l.skipped ? ', skipped ' + l.skipped : '') + (l.buzzed ? ', and gave away ' + plural(l.buzzed, 'point', 'points') + ' for forbidden words' : '') + '.';
+    $('passTitle').textContent = 'Pass the phone to ' + TEAM[t];
+    $('passText').textContent = 'One of you describes, the rest of ' + TEAM[t] + ' guesses. Someone from ' + TEAM[o] + ' looks over the shoulder and presses Buzz when a forbidden word slips out.';
+  }
+
+  /* ---------- The team game ---------- */
+  let round = null, ticker = 0;
+  function newGame() { game = { scores: [0, 0], turn: 0, turns: 0, used: [], over: false, winner: -1, last: null }; saveGame(); }
+  function drawCard() {
+    const used = new Set(game.used), left = allCards().filter((c) => !used.has(c.key));
+    if (!left.length) return null;
+    const c = left[Math.floor(Math.random() * left.length)];
+    game.used.push(c.key); // a card that has been seen is spent, whatever happens to it
+    return c;
+  }
+  function fitWord() {
+    const el = $('word'); let s = 52; el.style.fontSize = s + 'px';
+    while (s > 26 && (el.scrollWidth > el.clientWidth + 1 || el.offsetHeight > s * 2.6)) { s -= 2; el.style.fontSize = s + 'px'; }
+  }
+  function showCard(c) {
+    round.card = c; round.lockedUntil = Date.now() + 250; // a double tap must not answer the next card as well
+    $('group').textContent = c.group; $('word').textContent = c.word;
+    const ul = $('no'); ul.textContent = ''; c.no.forEach((w) => { const li = document.createElement('li'); li.textContent = w; ul.append(li); });
+    const el = $('wordCard'); el.classList.remove('next'); void el.offsetWidth; el.classList.add('next');
+    fitWord();
+  }
+  function showClock() {
+    const left = Math.max(0, round.paused ? round.left : round.endsAt - Date.now()), sec = Math.ceil(left / 1000);
+    $('barFill').style.transform = 'scaleX(' + (left / ROUND_MS).toFixed(4) + ')';
+    if (sec === round.sec) return false;
+    round.sec = sec; $('time').textContent = sec; $('round').dataset.sec = sec; $('round').classList.toggle('last10', sec <= 10);
+    return true;
+  }
+  function tickRound() {
+    if (!round || round.paused) return;
+    // The clock is read off the wall each time, so a slow timer or a busy phone cannot stretch the minute.
+    if (round.endsAt - Date.now() <= 0) return endTurn(true);
+    if (showClock() && round.sec <= 10) { play('tick'); const t = $('time'); t.classList.remove('beat'); void t.offsetWidth; t.classList.add('beat'); }
+  }
+  function startTurn() {
+    if (!game || game.over) return;
+    round = { endsAt: Date.now() + ROUND_MS, paused: false, left: ROUND_MS, sec: -1, stats: { correct: 0, skipped: 0, buzzed: 0 }, card: null, lockedUntil: 0 };
+    const c = drawCard();
+    if (!c) { round = null; return finish(); }
+    saveGame();
+    $('roundTeam').textContent = TEAM[game.turn] + ' · ' + plural(game.scores[game.turn], 'point', 'points');
+    show('round'); showCard(c); showClock();
+    clearInterval(ticker); ticker = setInterval(tickRound, 100); wakeOn();
+  }
+  function stopRound() { clearInterval(ticker); ticker = 0; round = null; wakeOff(); }
+  function endTurn(timeUp) {
+    game.last = { team: game.turn, correct: round.stats.correct, skipped: round.stats.skipped, buzzed: round.stats.buzzed };
+    game.turn = 1 - game.turn; game.turns++; saveGame(); stopRound();
+    if (timeUp) { play('timeup'); buzz([220, 90, 220]); }
+    renderPass(); show('pass');
+  }
+  function finish() {
+    const a = game.scores[0], b = game.scores[1];
+    game.over = true; game.winner = a === b ? -1 : a > b ? 0 : 1; game.last = null; saveGame(); stopRound();
+    play('win'); buzz([60, 60, 60, 60, 160]);
+    scoresInto('ws', game.winner);
+    $('crown').hidden = game.winner < 0; $('crown').textContent = game.winner + 1;
+    $('winTitle').textContent = game.winner < 0 ? 'A draw' : TEAM[game.winner] + ' wins';
+    $('winText').textContent = Math.max(a, b) >= TARGET ? 'First to ' + TARGET + ', ' + Math.max(a, b) + ' to ' + Math.min(a, b) + '.' : 'Every card in the box has been played.';
+    show('win');
+  }
+  function answer(kind) {
+    if (!round || round.paused || Date.now() < round.lockedUntil) return;
+    const t = game.turn;
+    if (kind === 'correct') { game.scores[t]++; round.stats.correct++; buzz(12); }
+    else if (kind === 'buzz') { game.scores[1 - t]++; round.stats.buzzed++; buzz(70); }
+    else { round.stats.skipped++; buzz(8); }
+    play(kind);
+    $('roundTeam').textContent = TEAM[t] + ' · ' + plural(game.scores[t], 'point', 'points');
+    if (game.scores[0] >= TARGET || game.scores[1] >= TARGET) return finish();
+    const c = drawCard(); saveGame();
+    if (!c) return finish();
+    showCard(c);
+  }
+  $('correctBtn').addEventListener('click', () => answer('correct'));
+  $('skipBtn').addEventListener('click', () => answer('skip'));
+  $('buzzBtn').addEventListener('click', () => answer('buzz'));
+  $('startBtn').addEventListener('click', () => { if (!game || game.over) newGame(); renderPass(); show('pass'); });
+  $('goBtn').addEventListener('click', startTurn);
+  $('passBack').addEventListener('click', () => { renderHome(); show('home'); });
+  $('againBtn').addEventListener('click', () => { newGame(); renderPass(); show('pass'); });
+  $('winBack').addEventListener('click', () => { renderHome(); show('home'); });
+  $('newBtn').addEventListener('click', () => ask('Start a new game?', 'The scores go back to 0 and every card can come up again.', 'New game', 'Keep playing', () => { newGame(); renderHome(); renderPass(); show('pass'); }));
+
+  /* ---------- Hot potato ---------- */
+  let potato = null, potatoTimer = 0, bag = [];
+  function potatoState(state) {
+    const bang = state === 'bang';
+    $('potato').dataset.state = state;
+    $('bangTitle').hidden = $('bangText').hidden = $('potatoNext').hidden = $('potatoDone').hidden = !bang;
+    $('potatoStop').hidden = bang; $('catLabel').textContent = bang ? 'The category was' : 'Name one, then pass it on';
+  }
+  function startPotato() {
+    if (!bag.length) { bag = CATEGORIES.slice(); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = bag[i]; bag[i] = bag[j]; bag[j] = t; } }
+    const total = 15000 + Math.random() * 30000; // somewhere between 15 and 45 seconds, and nobody is told
+    potato = { total, endsAt: Date.now() + total, nextTick: Date.now() + 600, paused: false, left: total, n: 0 };
+    $('category').textContent = bag.pop(); potatoState('tick'); show('potato');
+    clearInterval(potatoTimer); potatoTimer = setInterval(tickPotato, 40); wakeOn();
+  }
+  function tickPotato() {
+    if (!potato || potato.paused) return;
+    const now = Date.now();
+    if (now >= potato.endsAt) {
+      clearInterval(potatoTimer); potatoTimer = 0; potato = null; wakeOff();
+      potatoState('bang'); play('bang'); buzz([400, 80, 300]);
+      return;
+    }
+    if (now < potato.nextTick) return;
+    // The gap between ticks shrinks from about a second to a seventh of one as the end comes closer.
+    const p = 1 - (potato.endsAt - now) / potato.total;
+    potato.nextTick = now + 140 + 900 * Math.pow(1 - p, 1.6); potato.n++;
+    $('potato').dataset.ticks = potato.n;
+    play('tick', (potato.n % 2 ? -260 : -120) + p * 300); buzz(6);
+    const f = $('fuse'); f.classList.remove('beat'); void f.offsetWidth; f.classList.add('beat');
+  }
+  function stopPotato() { clearInterval(potatoTimer); potatoTimer = 0; potato = null; wakeOff(); renderHome(); show('home'); }
+  $('potatoStart').addEventListener('click', startPotato);
+  $('potatoNext').addEventListener('click', startPotato);
+  $('potatoDone').addEventListener('click', stopPotato);
+  $('potatoStop').addEventListener('click', stopPotato);
+
+  /* ---------- Pause: by the button, or whenever the page goes out of sight ---------- */
+  function pause() {
+    const r = view === 'round' ? round : view === 'potato' ? potato : null;
+    if (!r || r.paused) return;
+    r.paused = true; r.left = Math.max(0, r.endsAt - Date.now());
+    const teams = view === 'round';
+    ask('Paused', teams ? 'The clock has stopped. Hide the card from the guessers.' : 'The timer has stopped.', 'Carry on', teams ? 'End this turn' : 'Stop the round', resume, () => { if (teams) endTurn(false); else stopPotato(); }, true);
+  }
+  function resume() {
+    const r = view === 'round' ? round : view === 'potato' ? potato : null;
+    if (!r || !r.paused) return;
+    r.endsAt = Date.now() + r.left; r.paused = false; if (r.nextTick != null) r.nextTick = Date.now() + 300;
+    wakeOn();
+  }
+  $('pauseBtn').addEventListener('click', pause);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pause();
+      if (ctx && ctx.state === 'running') { const c = ctx; master.gain.setTargetAtTime(0, c.currentTime, 0.01); setTimeout(() => { if (document.hidden) { try { const p = c.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* stays */ } } }, 60); }
+      return;
+    }
+    if (ctx) master.gain.setTargetAtTime(0.5, ctx.currentTime, 0.02);
+    if (wantLock) wakeOn();
+  });
+
+  /* ---------- Dialogs ---------- */
+  function fitViewport() {
+    const vv = window.visualViewport, st = document.documentElement.style, open = document.querySelector('dialog[open]');
+    if (!vv || !open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach((p) => st.removeProperty(p)); return; }
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px');
+    st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+    const a = document.activeElement;
+    if (a && a !== open && open.contains(a) && a.tagName === 'INPUT') a.scrollIntoView({ block: 'nearest' });
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+  function openDlg(dlg) { dlg.classList.remove('closing'); if (!dlg.open) dlg.showModal(); fitViewport(); }
+  function closeDlg(dlg, then) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    dlg.classList.add('closing');
+    let done = false;
+    const fin = () => { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); if (then) then(); };
+    dlg.addEventListener('animationend', fin, { once: true }); setTimeout(fin, 260);
+  }
+  // One question at a time, asked in the page. `must` means there is no way out but the two buttons.
+  let onYes = null, onNo = null, askMust = false;
+  function ask(title, text, yes, no, thenYes, thenNo, must) {
+    $('askTitle').textContent = title; $('askText').textContent = text; $('askYes').textContent = yes; $('askNo').textContent = no;
+    onYes = thenYes || null; onNo = thenNo || null; askMust = !!must;
+    openDlg($('askDlg')); $('askYes').focus();
+  }
+  $('askYes').addEventListener('click', () => { const f = onYes; closeDlg($('askDlg'), f); });
+  $('askNo').addEventListener('click', () => { const f = onNo; closeDlg($('askDlg'), f); });
+  $('askDlg').addEventListener('cancel', (e) => { e.preventDefault(); if (!askMust) closeDlg($('askDlg'), onNo); });
+  $('askDlg').addEventListener('click', (e) => { if (e.target === $('askDlg') && !askMust) closeDlg($('askDlg'), onNo); });
+
+  /* ---------- Your own cards ---------- */
+  const tidy = (s) => s.replace(/\s+/g, ' ').trim();
+  function addError(msg) { $('addErr').textContent = msg; $('addErr').hidden = false; fitViewport(); }
+  $('addBtn').addEventListener('click', () => { $('addForm').reset(); $('addErr').hidden = true; openDlg($('addDlg')); $('addWord').focus(); });
+  $('addCancel').addEventListener('click', () => closeDlg($('addDlg')));
+  $('addDlg').addEventListener('cancel', (e) => { e.preventDefault(); closeDlg($('addDlg')); });
+  $('addDlg').addEventListener('click', (e) => { if (e.target === $('addDlg')) closeDlg($('addDlg')); });
+  $('addForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const word = tidy($('addWord').value), low = word.toLowerCase();
+    const no = $('addNo').value.split(/[,;\n]/).map(tidy).filter(Boolean);
+    if (!word) { $('addWord').focus(); return addError('Give the word to describe.'); }
+    if (allCards().some((c) => c.word.toLowerCase() === low)) { $('addWord').focus(); return addError('"' + word + '" is already in the box.'); }
+    $('addNo').focus();
+    if (no.length !== 5) return addError('A card needs five forbidden words. ' + (no.length ? 'You have ' + no.length + '.' : 'Put a comma between them.'));
+    if (no.some((w) => w.length > 40)) return addError('Keep each forbidden word short.');
+    const lows = no.map((w) => w.toLowerCase());
+    if (new Set(lows).size !== 5) return addError('The five forbidden words must all be different.');
+    const clash = no.find((w, i) => lows[i].indexOf(low) >= 0 || low.indexOf(lows[i]) >= 0);
+    if (clash) return addError('"' + clash + '" gives away the word itself. Pick another.');
+    // The random part keeps two cards added in the same moment apart.
+    own.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), word, no });
+    write(KEY.cards, own); renderHome();
+    closeDlg($('addDlg'), () => $('addBtn').focus());
+  });
+  let toastTimer = 0, undo = null;
+  function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; undo = null; }
+  function removeOwn(id) {
+    const i = own.findIndex((c) => c.id === id); if (i < 0) return;
+    const gone = own.splice(i, 1)[0];
+    write(KEY.cards, own.length ? own : null); renderHome();
+    undo = () => { own.splice(Math.min(i, own.length), 0, gone); write(KEY.cards, own); renderHome(); };
+    $('toastMsg').textContent = 'Removed "' + gone.word + '"'; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 6000);
+  }
+  $('toastUndo').addEventListener('click', () => { const u = undo; hideToast(); if (u) u(); });
+
+  /* ---------- Start screen controls ---------- */
+  const saveSettings = () => write(KEY.settings, settings);
+  $('modeTeams').addEventListener('click', () => { if (settings.mode === 'teams') return; settings.mode = 'teams'; saveSettings(); renderHome(); });
+  $('modePotato').addEventListener('click', () => { if (settings.mode === 'potato') return; settings.mode = 'potato'; saveSettings(); renderHome(); });
+  $('soundSw').addEventListener('click', () => { settings.sound = !settings.sound; saveSettings(); renderHome(); if (settings.sound) { audioOn(); setTimeout(() => play('correct'), 80); } });
+  addEventListener('resize', () => { if (view === 'round' && round) fitWord(); });
+  // Another tab changed something: take it over, but never under a round that is running.
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('forbidden:') !== 0) return; if (view !== 'home') return; load(); renderHome(); });
+
+  renderHome();
+})();
+</script>
+</body>
+</html>

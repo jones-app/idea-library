@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Draw subway lines between stations and keep a growing river city moving.">
+<meta name="jones:icon" content="🚇">
+<meta name="jones:category" content="games">
+<title>Subway builder</title>
+<style>
+  /* Chrome tokens first, then the map's own colours: paper, water, and one colour per line. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1ea; --surface: #ffffff; --fg: #1f2024; --muted: #5d5f66; --border: #d8d2c5;
+    --accent: #1f5fbf; --on-accent: #ffffff; --warn: #c27a00; --danger: #c22727; --on-danger: #ffffff;
+    --water: #bcd9ea; --station: #ffffff; --ink: #26272b;
+    --line-1: #dc4334; --line-2: #1f6fd1; --line-3: #e0a100; --line-4: #2a9a5b; --line-5: #8a55c9; --line-6: #d6498f; --line-7: #0f9aa0;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .2); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #14171c; --surface: #20242b; --fg: #ecebe6; --muted: #a2a6ae; --border: #363b45;
+      --accent: #8fb8ff; --on-accent: #0c1a33; --warn: #f0b34a; --danger: #ff8a8a; --on-danger: #2b0808;
+      --water: #1c3a55; --station: #14171c; --ink: #ecebe6;
+      --line-1: #ff6f5e; --line-2: #5c9dff; --line-3: #ffc83d; --line-4: #4fd08a; --line-5: #b48cff; --line-6: #ff7ab8; --line-7: #3fd0d0;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #14171c; --surface: #20242b; --fg: #ecebe6; --muted: #a2a6ae; --border: #363b45;
+    --accent: #8fb8ff; --on-accent: #0c1a33; --warn: #f0b34a; --danger: #ff8a8a; --on-danger: #2b0808;
+    --water: #1c3a55; --station: #14171c; --ink: #ecebe6;
+    --line-1: #ff6f5e; --line-2: #5c9dff; --line-3: #ffc83d; --line-4: #4fd08a; --line-5: #b48cff; --line-6: #ff7ab8; --line-7: #3fd0d0;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+  }
+  /* Jones's own theme, when the person shares it. The water and the line colours stay the map's. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --station: var(--j-ink); --ink: var(--j-parchment);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(10, 14, 22, .45);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  }
+  * { box-sizing: border-box; }
+  html { touch-action: pan-x pan-y; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
+  button:focus-visible, .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .app { position: fixed; inset: 0; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* HUD */
+  .hud { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+  .pill { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 82%, transparent); white-space: nowrap; min-width: 0; }
+  .pill span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pill b { display: inline-block; font: 700 16px/1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .pill svg { flex: none; color: var(--muted); }
+  .speed { margin-left: auto; flex: none; display: flex; padding: 2px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 82%, transparent); }
+  .speed button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); display: grid; place-items: center; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .speed button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .quiet { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--fg); display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease-out); }
+  .quiet:active { transform: scale(.97); }
+
+  /* One line of guidance under the HUD. It overlays the map, so nothing shifts when it comes and goes. */
+  .note { position: absolute; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 52px); max-width: calc(100% - 32px); width: max-content; padding: 7px 14px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; pointer-events: none; opacity: 0; transform: translate(-50%, -6px); transition: opacity 150ms var(--ease-in), transform 150ms var(--ease-in); }
+  .note.on { opacity: 1; transform: translate(-50%, 0); transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+
+  /* Bottom dock: the lines I own and the spare parts. */
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 4px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 90%, transparent); border-top: 1px solid var(--border); }
+  .swatches { display: flex; }
+  .swatches button { width: 38px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+  .swatches i { display: block; width: 22px; height: 22px; border-radius: 50%; border: 4px solid var(--c); transition: transform var(--dur-fast) var(--ease-out); }
+  .swatches .used i { background: var(--c); }
+  .swatches [aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg); transform: scale(1.08); }
+  .assets { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 4px; margin-left: auto; }
+  .asset { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 14px; }
+  .asset b { min-width: 9px; font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .asset.none b { color: var(--muted); font-weight: 600; }
+
+  /* What can be done with the selected line or station. */
+  .panel { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: calc(var(--dock, 56px) + 10px); max-width: 460px; margin: 0 auto; padding: 8px 8px 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); animation: rise var(--dur) var(--ease-out); }
+  .panel.closing { animation: sink 150ms var(--ease-in) forwards; pointer-events: none; }
+  .phead { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .phead .dot { flex: none; width: 16px; height: 16px; border-radius: 50%; }
+  .ptext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ptext b { font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .ptext small { font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .phead .quiet { color: var(--muted); }
+  .pbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-right: 6px; margin-top: 4px; }
+  .pbtns .btn { min-width: 0; padding: 0 8px; font-size: 14px; line-height: 1.2; background: var(--bg); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .pbtns .btn i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+  .pbtns .wide { grid-column: 1 / -1; }
+
+  /* Buttons */
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn.primary { min-height: 48px; width: 100%; border: 0; background: var(--accent); color: var(--on-accent); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); }
+
+  /* Game overlay: one card for start, pause, the weekly choice and game over */
+  .overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--scrim); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { width: 100%; max-width: 320px; max-height: calc(100dvh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: center; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card h1 { margin: 0; font: 700 22px/1.2 var(--heading-font); }
+  .card p { margin: 0; font-variant-numeric: tabular-nums; }
+  .card .hint { font-size: 13px; color: var(--muted); }
+  .card .primary { margin-top: 8px; }
+  .card ul { margin: 4px 0 0; padding: 0 0 0 18px; text-align: left; font-size: 14px; display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; }
+  .row .btn { flex: 1; min-width: 0; padding: 0 8px; }
+  .choices { display: grid; gap: 8px; margin-top: 6px; }
+  .choice { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 2px 10px; min-height: 68px; padding: 10px 12px; text-align: left; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); transition: transform var(--dur-fast) var(--ease-out); }
+  .choice:active { transform: scale(.97); }
+  .choice svg { grid-row: 1 / 3; justify-self: center; color: var(--accent); }
+  .choice b { font-weight: 600; align-self: end; line-height: 1.2; }
+  .choice small { font-size: 13px; color: var(--muted); align-self: start; line-height: 1.3; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 4px; text-align: left; cursor: pointer; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 44px; height: 26px; border-radius: 999px; position: relative; background: color-mix(in srgb, var(--muted) 55%, var(--surface)); transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .overlay.in { animation: fade var(--dur) var(--ease-out); }
+  .overlay.in .card { animation: pop var(--dur) var(--ease-out); }
+  .overlay.out { pointer-events: none; animation: fade-out 150ms var(--ease-in) forwards; }
+  .overlay.out .card { animation: pop-out 150ms var(--ease-in) forwards; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes sink { to { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay.in .card, .panel { animation-name: fade; }
+    .overlay.out .card, .panel.closing { animation-name: fade-out; }
+    .btn:active, .quiet:active, .choice:active { transform: none; }
+    .note, .note.on { transform: translate(-50%, 0); }
+    .switch input::after, .swatches i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <canvas id="map" role="img" aria-label="Subway map. Drag from station to station to draw a line."></canvas>
+  <header class="hud" id="hud">
+    <div class="pill"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg><b id="score">0</b><span class="sr">passengers delivered</span></div>
+    <div class="pill"><span id="week">Week 1</span><b id="day">Mon</b></div>
+    <div class="speed" role="group" aria-label="Speed">
+      <button type="button" data-speed="0" aria-pressed="false" aria-label="Pause"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+      <button type="button" data-speed="1" aria-pressed="true" aria-label="Normal speed"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg></button>
+      <button type="button" data-speed="3" aria-pressed="false" aria-label="Fast forward"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 6.2v11.6a.8.8 0 0 0 1.2.7l8.8-5.8v5.1a.8.8 0 0 0 1.2.7l8.3-5.8a.8.8 0 0 0 0-1.4l-8.3-5.8a.8.8 0 0 0-1.2.7v5.1L4.2 5.5a.8.8 0 0 0-1.2.7z"/></svg></button>
+    </div>
+    <button type="button" class="quiet" id="menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  </header>
+  <div class="note" id="note" role="status"></div>
+  <section class="panel" id="panel" aria-label="Selected line or station" hidden>
+    <div class="phead">
+      <span class="dot" id="pDot"></span>
+      <div class="ptext"><b id="pTitle"></b><small id="pSub"></small></div>
+      <button type="button" class="quiet" id="pClose" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="pbtns" id="pBtns"></div>
+  </section>
+  <footer class="dock" id="dock">
+    <div class="swatches" id="swatches" role="group" aria-label="Lines"></div>
+    <div class="assets" id="assets"></div>
+  </footer>
+</div>
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="card">
+    <h1 id="ovTitle">Subway builder</h1>
+    <p id="ovText">Draw lines between stations and carry every passenger to a station of their shape.</p>
+    <p class="hint" id="ovHint">Drag from station to station. A station that stays overcrowded ends the game.</p>
+    <ul id="ovHelp" hidden>
+      <li>Drag from one station to another to draw a line. Keep dragging to add more stops.</li>
+      <li>Drag the bar at a line's end to extend it, or back to the stop before to shorten it.</li>
+      <li>Drag the middle of a line onto a station to add a stop there.</li>
+      <li>Tap a line for trains and carriages. Tap a station to take it off a line.</li>
+      <li>Crossing the river uses a tunnel. Passengers change lines by themselves.</li>
+      <li>On a keyboard: Space pauses, F is fast forward.</li>
+    </ul>
+    <div class="choices" id="ovChoices" hidden></div>
+    <button type="button" class="btn primary" id="ovMain">Start</button>
+    <div class="row" id="ovRow">
+      <button type="button" class="btn" id="ovAlt" hidden>New game</button>
+      <button type="button" class="btn" id="ovHow">How to play</button>
+    </div>
+    <div id="ovSwitches">
+      <label class="switch">Sound<input type="checkbox" role="switch" id="sound"></label>
+      <label class="switch" id="hapticRow">Vibration<input type="checkbox" role="switch" id="haptic"></label>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY_GAME = 'subway:game', KEY_BEST = 'subway:best', KEY_SET = 'subway:settings';
+
+  /* ---------- Tuning: the calm pace ---------- */
+  var STEP = 1 / 60;            // one simulation step, in game seconds
+  var DAY = 14, WEEK = DAY * 7; // a week of play lasts about a minute and a half at normal speed
+  var CAP = 6;                  // seats per train or carriage, and the crowd a station holds
+  var OVER_LIMIT = 45;          // seconds a station may stay overcrowded
+  var TRAIN_SPEED = 62, STOP_T = 0.3, LOAD_T = 0.15;
+  var MIN_DIST = 115, RIVER_W = 56, MAX_STATIONS = 24, MAX_LINES = 7;
+  var VIEW_MIN = 400, VIEW_MAX = 700, VIEW_GROW = 16;
+  var FIRST_STATION = 20;
+  function stationGap() { return 26 + G.stations.length * 1.7; }
+  function paxGap() { return Math.max(7, 17.5 - (G.week - 1) * 0.75) * (0.6 + rnd() * 0.8); }
+
+  var LINE_NAMES = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Pink', 'Teal'];
+  var SHAPE_NAMES = ['Circle', 'Triangle', 'Square', 'Diamond', 'Cross', 'Star', 'Pentagon'];
+  var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  var ICON = {
+    line: '<circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="7" r="2.2"/><path d="M7.2 17H12l5.4-8.4"/>',
+    train: '<rect x="4" y="6" width="16" height="11" rx="3"/><path d="M4 11.5h16M8.5 17l-1.5 2.5M15.5 17l1.5 2.5"/>',
+    car: '<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M9 8v8M15 8v8"/>',
+    tunnel: '<path d="M3 19h18M5 19v-6a7 7 0 0 1 14 0v6M9.5 19v-5.5a2.5 2.5 0 0 1 5 0V19"/>',
+    inter: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'
+  };
+  var UPGRADES = {
+    line: ['New line', 'One more colour to draw with.'],
+    train: ['Train', 'A locomotive for any line.'],
+    car: ['Carriage', 'Six more seats on one train.'],
+    tunnel: ['Two tunnels', 'Two more river crossings.'],
+    inter: ['Interchange', 'One station holds twice the crowd.']
+  };
+  function svg(name, size) { return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '<\/svg>'; }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ---------- Saved data ---------- */
+  function read(k, d) { var raw = null; try { raw = localStorage.getItem(k); var v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  // Data this version can't read is copied aside once, never silently discarded.
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  var set = read(KEY_SET, {}); if (!set || typeof set !== 'object') set = {};
+  set = { sound: set.sound !== false, haptics: set.haptics !== false, tip: set.tip | 0 };
+  var best = Number(read(KEY_BEST, 0)) || 0;
+  function saveSet() { write(KEY_SET, set); }
+
+  /* ---------- State ---------- */
+  var G = null;                 // the game: plain data, saved as it is
+  var river = [], pathCache = {}, dist = [], handles = [];
+  var started = false, speed = 1, lastSpeed = 1, acc = 0, saveTimer = 0, overTimer = 0;
+  var sel = { line: null, station: -1 }, drag = null, fx = [], warned = false;
+  var reduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  function mulberry(a) { return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // The game's own random numbers keep their state in the save, so a reloaded game carries on the same way.
+  function rnd() { G.rs = (G.rs + 0x6D2B79F5) | 0; var t = Math.imul(G.rs ^ (G.rs >>> 15), 1 | G.rs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+
+  /* ---------- Geometry ---------- */
+  function segHit(ax, ay, bx, by, cx, cy, dx, dy) {
+    var d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (!d) return false;
+    var t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  }
+  function ptSeg(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = clamp(t, 0, 1);
+    return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+  }
+  function ptPoly(px, py, pts) { var m = 1e9; for (var i = 0; i + 1 < pts.length; i++) m = Math.min(m, ptSeg(px, py, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])); return m; }
+  function polyLen(pts) { var l = 0; for (var i = 0; i + 1 < pts.length; i++) l += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return l; }
+  // The river runs across the map in straight and 45° reaches, like everything else on it.
+  function makeRiver(seed) {
+    var r = mulberry(seed), y0 = Math.round((r() - 0.5) * 140);
+    function walk(sign) {
+      var x = 0, y = y0, out = [], diag = 1, len;
+      while (Math.abs(x) < 2400) {
+        diag = diag ? 0 : (y > 230 ? -1 : y < -230 ? 1 : r() < 0.5 ? -1 : 1);
+        len = diag ? 70 + r() * 130 : 130 + r() * 210;
+        x += sign * len; y += diag * len; out.push([x, y]);
+      }
+      return out;
+    }
+    var right = walk(1), left = walk(-1).reverse();
+    return left.concat([[0, y0]], right);
+  }
+  function crossesRiver(pts) {
+    for (var i = 0; i + 1 < pts.length; i++) for (var j = 0; j + 1 < river.length; j++)
+      if (segHit(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], river[j][0], river[j][1], river[j + 1][0], river[j + 1][1])) return true;
+    return false;
+  }
+  // A link between two stations: straight along the longer axis first, then one 45° reach.
+  function octPath(ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, adx = Math.abs(dx), ady = Math.abs(dy);
+    if (Math.min(adx, ady) < 2 || Math.abs(adx - ady) < 2) return [[ax, ay], [bx, by]];
+    return adx > ady ? [[ax, ay], [ax + (dx > 0 ? 1 : -1) * (adx - ady), ay], [bx, by]] : [[ax, ay], [ax, ay + (dy > 0 ? 1 : -1) * (ady - adx)], [bx, by]];
+  }
+  // Every pair of stations has one path, whichever line uses it and in whichever direction, so shared links run parallel.
+  function pairPath(a, b) {
+    var lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 64 + hi, p = pathCache[key];
+    if (!p) { var A = G.stations[lo], B = G.stations[hi], pts = octPath(A.x, A.y, B.x, B.y); p = pathCache[key] = { pts: pts, len: polyLen(pts), cross: crossesRiver(pts) }; }
+    return p;
+  }
+  function offsetPts(pts, o) {
+    if (!o) return pts;
+    var n = pts.length, nx = [], ny = [], out = [], i;
+    for (i = 0; i < n - 1; i++) { var dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1], l = Math.hypot(dx, dy) || 1; nx.push(-dy / l); ny.push(dx / l); }
+    out.push([pts[0][0] + nx[0] * o, pts[0][1] + ny[0] * o]);
+    for (i = 1; i < n - 1; i++) { var d = 1 + nx[i - 1] * nx[i] + ny[i - 1] * ny[i]; out.push([pts[i][0] + (nx[i - 1] + nx[i]) / d * o, pts[i][1] + (ny[i - 1] + ny[i]) / d * o]); }
+    out.push([pts[n - 1][0] + nx[n - 2] * o, pts[n - 1][1] + ny[n - 2] * o]);
+    return out;
+  }
+  // The point a fraction f of the way along a polyline: [x, y, angle, total length].
+  function along(pts, f) {
+    var tot = polyLen(pts), d = clamp(f, 0, 1) * tot, i, l;
+    for (i = 0; i + 1 < pts.length; i++) {
+      l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      if (d <= l || i === pts.length - 2) { var t = l ? Math.min(1, d / l) : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]), tot]; }
+      d -= l;
+    }
+    return [pts[0][0], pts[0][1], 0, tot];
+  }
+
+  /* ---------- View: the map zooms out gently as the city grows ---------- */
+  var canvas = $('map'), ctx = canvas.getContext('2d');
+  var view = { w: 300, h: 500, dpr: 1, s: 0.8, ox: 150, oy: 250, ts: 0.8, tox: 150, toy: 250, pt: 70, pb: 80, u: 1 }, frameNo = 0, lw = 6;
+  function playRect() { var x = 30, r = 50; return { x: x, y: view.pt, w: Math.max(80, view.w - x - r), h: Math.max(80, view.h - view.pt - view.pb) }; }
+  function extents(n) {
+    var p = playRect(), V = Math.min(VIEW_MAX, VIEW_MIN + Math.max(0, n - 3) * VIEW_GROW), a = clamp(Math.max(p.w, p.h) / Math.min(p.w, p.h), 1, 2);
+    return p.w <= p.h ? { w: V, h: V * a } : { w: V * a, h: V };
+  }
+  function aim(snap) {
+    var p = playRect(), e = extents(G.stations.length), mx = e.w / 2, my = e.h / 2;
+    G.stations.forEach(function (s) { mx = Math.max(mx, Math.abs(s.x) + 8); my = Math.max(my, Math.abs(s.y) + 8); });
+    view.ts = Math.min(p.w / (2 * mx), p.h / (2 * my)); view.tox = p.x + p.w / 2; view.toy = p.y + p.h / 2;
+    if (snap || reduce.matches) { view.s = view.ts; view.ox = view.tox; view.oy = view.toy; }
+  }
+  function layout() {
+    var r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
+    view.w = r.width; view.h = r.height; view.dpr = Math.min(3, window.devicePixelRatio || 1);
+    var w = Math.round(view.w * view.dpr), h = Math.round(view.h * view.dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    var dock = $('dock').getBoundingClientRect();
+    view.pt = $('hud').getBoundingClientRect().bottom - r.top + 34; view.pb = r.bottom - dock.top + 30;
+    document.documentElement.style.setProperty('--dock', Math.round(r.bottom - dock.top) + 'px');
+    if (G) aim(true);
+  }
+  function X(wx) { return view.ox + wx * view.s; }
+  function Y(wy) { return view.oy + wy * view.s; }
+
+  /* ---------- Colours, read from the tokens so the map follows light, dark and Jones's theme ---------- */
+  var pal = {};
+  function readPalette() {
+    var cs = getComputedStyle(document.documentElement), get = function (n) { return cs.getPropertyValue(n).trim(); };
+    pal = { bg: get('--bg'), water: get('--water'), station: get('--station'), ink: get('--ink'), muted: get('--muted'), border: get('--border'), accent: get('--accent'), warn: get('--warn'), danger: get('--danger'), lines: [] };
+    for (var i = 1; i <= MAX_LINES; i++) pal.lines.push(get('--line-' + i));
+  }
+
+  /* ---------- Sound and haptics ---------- */
+  // One audio context for the page, opened on the first tap and reused. A silent tone keeps the output open
+  // between sounds, a limiter keeps overlapping sounds from clipping, and it all rests while the page is hidden.
+  var audio = null, lastBoard = 0;
+  function wake(c) { try { var p = c.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function unlock() {
+    if (!set.sound) return;
+    if (!audio) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      try {
+        var c = new AC(), out = c.createGain(), lim = c.createDynamicsCompressor(), hold = c.createOscillator(), silent = c.createGain();
+        out.gain.value = 0.5; lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
+        out.connect(lim); lim.connect(c.destination); silent.gain.value = 0; hold.connect(silent); silent.connect(c.destination); hold.start();
+        audio = { ctx: c, out: out };
+      } catch (e) { return; }
+    }
+    if (audio.ctx.state !== 'running' && !document.hidden) wake(audio.ctx);
+  }
+  function tone(freq, len, vol, type, delay) {
+    if (!set.sound || !audio || audio.ctx.state !== 'running') return;
+    try {
+      var c = audio.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + 0.02 + (delay || 0);
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(audio.out); o.start(t); o.stop(t + len + 0.03);
+    } catch (e) {}
+  }
+  var NOTES = [392, 440, 523.25, 587.33, 659.25, 783.99, 880];
+  var sfx = {
+    board: function (sh) { var n = performance.now(); if (n - lastBoard < 70) return; lastBoard = n; tone(NOTES[sh % 7], 0.12, 0.07, 'sine'); },
+    deliver: function (sh) { tone(NOTES[sh % 7] * 2, 0.16, 0.06, 'triangle'); },
+    snap: function () { tone(330, 0.09, 0.11, 'triangle'); tone(495, 0.12, 0.06, 'sine', 0.05); },
+    undo: function () { tone(247, 0.11, 0.09, 'triangle'); },
+    grab: function () { tone(294, 0.06, 0.06, 'sine'); },
+    station: function () { tone(587.33, 0.25, 0.07, 'sine'); tone(880, 0.3, 0.05, 'sine', 0.09); },
+    week: function () { tone(523.25, 0.3, 0.08, 'sine'); tone(659.25, 0.3, 0.08, 'sine', 0.12); tone(783.99, 0.45, 0.08, 'sine', 0.24); },
+    warn: function () { tone(196, 0.35, 0.1, 'sine'); tone(185, 0.4, 0.08, 'sine', 0.25); },
+    over: function () { tone(392, 0.4, 0.1, 'sine'); tone(311.13, 0.45, 0.1, 'sine', 0.22); tone(233.08, 0.8, 0.1, 'sine', 0.46); }
+  };
+  function buzz(ms) { if (set.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+  document.addEventListener('visibilitychange', function () {
+    if (audio) {
+      var c = audio.ctx, t = c.currentTime; audio.out.gain.cancelScheduledValues(t); audio.out.gain.setTargetAtTime(document.hidden ? 0 : 0.5, t, 0.01);
+      if (document.hidden) setTimeout(function () { if (document.hidden) try { c.suspend(); } catch (e) {} }, 80); else wake(c);
+    }
+  });
+  // A touch may only unlock audio as the finger lifts, so listen for the end of a tap as well as its start.
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (n) { document.addEventListener(n, unlock, { passive: true }); });
+
+  /* ---------- Messages ---------- */
+  var note = $('note'), noteTimer = 0, tip = '';
+  function showNote(text) { if (!text) { note.classList.remove('on'); return; } note.textContent = text; note.classList.add('on'); }
+  function say(text, ms) { clearTimeout(noteTimer); showNote(text); noteTimer = setTimeout(function () { showNote(tip); }, ms || 3200); }
+  function setTip(text) { tip = text; if (!note.classList.contains('on') || !text) { clearTimeout(noteTimer); showNote(text); } }
+  var TIPS = ['Drag from one station to another to draw a line', 'Drag the bar at a line\'s end to reach another station', ''];
+  function tipStage(n) { if (set.tip >= n) return; set.tip = n; saveSet(); setTip(started && !G.over ? TIPS[n] || '' : ''); if (n === 2) say('Tap a line for trains, or a station for changes', 6000); }
+
+  /* ---------- The network ---------- */
+  function crossings(st) { var c = 0; for (var j = 0; j + 1 < st.length; j++) if (pairPath(st[j], st[j + 1]).cross) c++; return c; }
+  function tunnelsUsed(except) { var c = 0; G.lines.forEach(function (L) { if (L !== except) c += crossings(L.st); }); return c; }
+  function spare() {
+    var tr = 0, cars = 0, ic = 0;
+    G.lines.forEach(function (L) { tr += L.trains.length; L.trains.forEach(function (t) { cars += t.cars; }); });
+    G.stations.forEach(function (s) { ic += s.ic; });
+    return { lines: G.own.lines - G.lines.length, trains: G.own.trains - tr, cars: G.own.cars - cars, tunnels: G.own.tunnels - tunnelsUsed(null), inter: G.own.inter - ic };
+  }
+  function freeColour() { for (var c = 0; c < G.own.lines; c++) if (!G.lines.some(function (L) { return L.c === c; })) return c; return -1; }
+  function dirOf(dx, dy) { return ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8; }
+  function oriented(g) { return g.rev ? g.p.pts.slice().reverse() : g.p.pts; }
+
+  // Passengers ask one question: how many stops from here to the nearest station of my shape?
+  // A breadth-first search from every station of each shape answers it for the whole map.
+  function route() {
+    var n = G.stations.length, adj = [], i, sh;
+    for (i = 0; i < n; i++) adj.push([]);
+    G.lines.forEach(function (L) { for (var j = 0; j + 1 < L.st.length; j++) { adj[L.st[j]].push(L.st[j + 1]); adj[L.st[j + 1]].push(L.st[j]); } });
+    dist = [];
+    for (sh = 0; sh < SHAPE_NAMES.length; sh++) {
+      var d = [], q = [];
+      for (i = 0; i < n; i++) { d.push(G.stations[i].sh === sh ? 0 : 99); if (!d[i]) q.push(i); }
+      for (var h = 0; h < q.length; h++) { var u = q[h], a = adj[u]; for (i = 0; i < a.length; i++) if (d[a[i]] > d[u] + 1) { d[a[i]] = d[u] + 1; q.push(a[i]); } }
+      dist.push(d);
+    }
+  }
+  // Called after every change to the lines: link geometry, parallel offsets, end bars, routes.
+  function rebuild() {
+    var use = {}, occ = {};
+    function key(a, b) { return Math.min(a, b) * 64 + Math.max(a, b); }
+    function mark(s, dx, dy) { (occ[s] = occ[s] || [])[dirOf(dx, dy)] = true; }
+    G.lines.sort(function (a, b) { return a.c - b.c; });
+    G.lines.forEach(function (L) {
+      var n = L.st.length; L.loop = n > 3 && L.st[0] === L.st[n - 1];
+      for (var j = 0; j + 1 < n; j++) { var k = key(L.st[j], L.st[j + 1]); (use[k] = use[k] || []).push(L.c); }
+    });
+    G.lines.forEach(function (L) {
+      L.geo = [];
+      for (var j = 0; j + 1 < L.st.length; j++) {
+        var a = L.st[j], b = L.st[j + 1], p = pairPath(a, b), list = use[key(a, b)], g = { p: p, rev: a > b, oi: list.indexOf(L.c) - (list.length - 1) / 2, len: p.len, f: -1, sp: null };
+        L.geo.push(g);
+        var w = oriented(g), m = w.length; mark(a, w[1][0] - w[0][0], w[1][1] - w[0][1]); mark(b, w[m - 2][0] - w[m - 1][0], w[m - 2][1] - w[m - 1][1]);
+      }
+    });
+    // Each open line gets a bar past each end to drag from; it turns aside when that direction is taken.
+    handles = [];
+    G.lines.forEach(function (L) {
+      if (L.loop || L.st.length < 2) return;
+      [0, 1].forEach(function (end) {
+        var g = L.geo[end ? L.geo.length - 1 : 0], w = oriented(g), m = w.length, s = L.st[end ? L.st.length - 1 : 0];
+        var d0 = end ? dirOf(w[m - 1][0] - w[m - 2][0], w[m - 1][1] - w[m - 2][1]) : dirOf(w[0][0] - w[1][0], w[0][1] - w[1][1]), o = occ[s] = occ[s] || [], turn = [0, 1, -1, 2, -2, 3, -3, 4], d = d0;
+        for (var i = 0; i < 8; i++) { d = (d0 + turn[i] + 8) % 8; if (!o[d]) break; }
+        o[d] = true; handles.push({ line: L, end: end, s: s, dx: Math.cos(d * Math.PI / 4), dy: Math.sin(d * Math.PI / 4) });
+      });
+    });
+    route(); aim(false); renderDock(); renderPanel();
+  }
+  function newTrain(L) { var end = L.trains.length % 2 ? L.st.length - 1 : 0; return { k: end, d: end ? -1 : 1, p: 0, w: STOP_T, cars: 0, px: [] }; }
+  // Which way a train leaves the stop it stands at: it turns round at the end of a line and carries on round a loop.
+  function settle(L, tr) {
+    var n = L.st.length;
+    if (L.loop) { if (tr.k >= n - 1 && tr.d > 0) tr.k = 0; else if (tr.k <= 0 && tr.d < 0) tr.k = n - 1; }
+    else if (tr.k + tr.d < 0 || tr.k + tr.d > n - 1) tr.d = -tr.d;
+  }
+  function blocked() { if (drag) { if (drag.block !== drag.over) { say('No tunnel left to cross the river'); sfx.undo(); } drag.block = drag.over; } else say('No tunnel left to cross the river'); return false; }
+  // Change the stations of a line. Trains keep their place where their stretch of line survives, and wait at the nearest stop where it doesn't.
+  function edit(L, ns, shorter) {
+    if (tunnelsUsed(L) + crossings(ns) > G.own.tunnels) return blocked();
+    var old = L.st;
+    L.trains.forEach(function (tr) { tr.a = old[tr.k]; tr.b = tr.w > 0 || !tr.p ? -1 : old[tr.k + tr.d]; });
+    L.st = ns; L.loop = ns.length > 3 && ns[0] === ns[ns.length - 1];
+    L.trains.forEach(function (tr) {
+      var j, k;
+      if (tr.b >= 0) for (j = 0; j + 1 < ns.length; j++) {
+        if (ns[j] === tr.a && ns[j + 1] === tr.b) { tr.k = j; tr.d = 1; return; }
+        if (ns[j] === tr.b && ns[j + 1] === tr.a) { tr.k = j + 1; tr.d = -1; return; }
+      }
+      k = tr.b >= 0 ? ns.indexOf(tr.b) : -1; if (k < 0) k = ns.indexOf(tr.a); if (k < 0) k = 0;
+      tr.k = k; tr.p = 0; if (tr.w <= 0) tr.w = STOP_T; settle(L, tr);
+    });
+    rebuild(); if (shorter) sfx.undo(); else sfx.snap(); buzz(shorter ? 6 : 12); saveSoon(); return true;
+  }
+  function createLine(a, b, c) {
+    if (c < 0 || a === b) return null;
+    if (pairPath(a, b).cross && tunnelsUsed(null) + 1 > G.own.tunnels) { blocked(); return null; }
+    var L = { c: c, st: [a, b], trains: [], loop: false, geo: [] };
+    G.lines.push(L); if (spare().trains > 0) L.trains.push(newTrain(L));
+    rebuild(); sfx.snap(); buzz(12); saveSoon(); tipStage(1);
+    if (!L.trains.length) say('No spare train: this line waits for one');
+    return L;
+  }
+  function unload(L, tr) { var S = G.stations[L.st[clamp(tr.k, 0, L.st.length - 1)]]; tr.px.forEach(function (sh) { if (sh !== S.sh) S.px.push(sh); }); tr.px = []; }
+  function removeLine(L) {
+    var i = G.lines.indexOf(L); if (i < 0) return;
+    L.trains.forEach(function (tr) { unload(L, tr); }); L.trains = [];
+    G.lines.splice(i, 1); if (sel.line === L) sel.line = null;
+    rebuild(); sfx.undo(); saveSoon();
+  }
+  function addTrain(L) { if (spare().trains < 1) return false; var tr = newTrain(L); L.trains.push(tr); settle(L, tr); refresh(); sfx.snap(); return true; }
+  function takeTrain(L) { var tr = L.trains.pop(); if (!tr) return false; unload(L, tr); refresh(); sfx.undo(); return true; }
+  function addCar(L) { if (spare().cars < 1 || !L.trains.length) return false; L.trains.slice().sort(function (a, b) { return a.cars - b.cars; })[0].cars++; refresh(); sfx.snap(); return true; }
+  function removeStop(L, s) {
+    var st = L.st, ns;
+    if (L.loop) { var u = st.slice(0, -1), i = u.indexOf(s); ns = u.slice(i + 1).concat(u.slice(0, i)); }
+    else ns = st.filter(function (x) { return x !== s; });
+    if (ns.length < 2) { removeLine(L); return true; }
+    return edit(L, ns, true);
+  }
+  function refresh() { renderDock(); renderPanel(); saveSoon(); }
+
+  /* ---------- The city ---------- */
+  function nearLink(x, y, d) { for (var k in pathCache) if (ptPoly(x, y, pathCache[k].pts) < d) return true; return false; }
+  function pickShape() {
+    var n = G.stations.length, have = {};
+    G.stations.forEach(function (s) { have[s.sh] = (have[s.sh] || 0) + 1; });
+    if (n < 3) return n;
+    if (n >= 8 && rnd() < 0.24) for (var sh = 3; sh < SHAPE_NAMES.length; sh++) if (!have[sh]) return sh;
+    var r = rnd(); return r < 0.5 ? 0 : r < 0.8 ? 1 : 2;
+  }
+  function addStation() {
+    var n = G.stations.length; if (n >= MAX_STATIONS) return false;
+    var e = extents(n + 1), k = n < 3 ? 0.7 : 1, x, y, ok, i;
+    for (var tries = 0; tries < 240; tries++) {
+      x = Math.round((rnd() - 0.5) * e.w * k); y = Math.round((rnd() - 0.5) * e.h * k);
+      if (ptPoly(x, y, river) < RIVER_W / 2 + 36) continue;
+      for (ok = true, i = 0; i < n && ok; i++) if (Math.hypot(G.stations[i].x - x, G.stations[i].y - y) < MIN_DIST) ok = false;
+      if (!ok || (tries < 160 && nearLink(x, y, 38))) continue;
+      G.stations.push({ x: x, y: y, sh: pickShape(), ic: 0, ov: 0, px: [], nt: G.t + (n < 3 ? 2 + rnd() * 7 : paxGap() * (0.4 + rnd() * 0.6)), born: n < 3 ? 0 : performance.now() });
+      return true;
+    }
+    return false;
+  }
+  function newGame() {
+    var seed = (Math.random() * 0x7fffffff) | 0;
+    G = { v: 1, seed: seed, rs: (seed ^ 0x2545F491) | 0, t: 0, week: 1, score: 0, nextSt: FIRST_STATION, own: { lines: 3, trains: 3, cars: 0, tunnels: 3, inter: 0 }, pending: null, stations: [], lines: [], over: false, failed: -1 };
+    river = makeRiver(seed); pathCache = {}; sel = { line: null, station: -1 }; drag = null; fx = []; warned = false; acc = 0;
+    for (var i = 0; i < 3; i++) addStation();
+    rebuild(); aim(true); hud();
+  }
+
+  /* ---------- Simulation ---------- */
+  function spawnPax(S) {
+    if (S.px.length >= 30) return;
+    var others = G.stations.filter(function (t) { return t.sh !== S.sh; }); if (!others.length) return;
+    S.px.push(others[Math.floor(rnd() * others.length)].sh);
+  }
+  // One passenger gets off or on per beat. A rider gets off where they wanted to go, or where staying on
+  // would not bring them closer; a waiting passenger boards only a train whose next stop is closer.
+  function exchange(L, tr) {
+    var s = L.st[tr.k], S = G.stations[s], nx = L.st[tr.k + tr.d], i, sh;
+    for (i = 0; i < tr.px.length; i++) {
+      sh = tr.px[i];
+      if (sh === S.sh) { tr.px.splice(i, 1); G.score++; sfx.deliver(sh); if (!reduce.matches && fx.length < 24) fx.push({ s: s, t: performance.now() }); return true; }
+      if (dist[sh][s] < 99 && dist[sh][nx] >= dist[sh][s]) { tr.px.splice(i, 1); S.px.push(sh); return true; }
+    }
+    if (tr.px.length < CAP * (1 + tr.cars)) for (i = 0; i < S.px.length; i++) {
+      sh = S.px[i];
+      if (dist[sh][nx] < dist[sh][s]) { S.px.splice(i, 1); tr.px.push(sh); sfx.board(sh); return true; }
+    }
+    return false;
+  }
+  function moveTrain(L, tr, dt) {
+    if (tr.w > 0) {
+      tr.w -= dt; if (tr.w > 0) return;
+      if (exchange(L, tr)) { tr.w = LOAD_T; return; }
+      tr.w = 0;
+    }
+    var g = L.geo[tr.d > 0 ? tr.k : tr.k - 1]; if (!g) { settle(L, tr); return; }
+    tr.p += TRAIN_SPEED * Math.min(1, 0.3 + Math.min(tr.p, g.len - tr.p) / 40) * dt;   // ease out of and into each stop
+    if (tr.p >= g.len) { tr.k += tr.d; tr.p = 0; tr.w = STOP_T; settle(L, tr); }
+  }
+  function sim(dt) {
+    var i, j, S;
+    G.t += dt;
+    if (Math.floor(G.t / WEEK) + 1 > G.week) { G.week++; offerUpgrade(); return; }
+    if (G.t >= G.nextSt) {
+      G.nextSt = G.t + stationGap();
+      if (addStation()) { route(); aim(false); sfx.station(); saveSoon(); }
+    }
+    for (i = 0; i < G.stations.length; i++) { S = G.stations[i]; if (G.t >= S.nt) { spawnPax(S); S.nt = G.t + paxGap(); } }
+    for (i = 0; i < G.lines.length; i++) for (j = 0; j < G.lines[i].trains.length; j++) moveTrain(G.lines[i], G.lines[i].trains[j], dt);
+    for (i = 0; i < G.stations.length; i++) {
+      S = G.stations[i];
+      if (S.px.length > (S.ic ? CAP * 2 : CAP)) {
+        if (!S.ov && !warned) { warned = true; sfx.warn(); say('A station is overcrowded: send it more trains', 5000); }
+        S.ov += dt; if (S.ov >= OVER_LIMIT) return gameOver(i);
+      } else if (S.ov > 0) S.ov = Math.max(0, S.ov - dt * 1.5);
+    }
+  }
+  function offerUpgrade() {
+    var pool = ['train', 'train', 'train', 'car', 'car', 'car', 'tunnel', 'tunnel', 'inter'], a, b;
+    if (G.own.lines < MAX_LINES) pool.push('line', 'line', 'line');
+    a = pool[Math.floor(rnd() * pool.length)]; do { b = pool[Math.floor(rnd() * pool.length)]; } while (b === a);
+    G.pending = [a, b]; drag = null; save(); sfx.week(); showCard('choose');
+  }
+  function choose(i) {
+    var kind = G.pending && G.pending[i]; if (!kind) return;
+    if (kind === 'line') G.own.lines++; else if (kind === 'train') G.own.trains++; else if (kind === 'car') G.own.cars++; else if (kind === 'tunnel') G.own.tunnels += 2; else G.own.inter++;
+    G.pending = null; refresh(); save(); hideCard(); buzz(10);
+    say(kind === 'line' ? 'New line: drag between two stations to draw it' : kind === 'train' ? 'Tap a line to add the train' : kind === 'car' ? 'Tap a line to add the carriage' : kind === 'tunnel' ? 'Two more tunnels for river crossings' : 'Tap a station to make it an interchange', 5000);
+  }
+  function gameOver(i) {
+    G.over = true; G.failed = i; drag = null; sel = { line: null, station: -1 }; renderPanel(); setTip(''); showNote('');
+    clearTimeout(saveTimer); drop(KEY_GAME);
+    var isBest = G.score > best; if (isBest) { best = G.score; write(KEY_BEST, best); }
+    sfx.over(); buzz([30, 60, 30]);
+    clearTimeout(overTimer); overTimer = setTimeout(function () { showCard('over', isBest); }, reduce.matches ? 0 : 900);
+  }
+
+  /* ---------- Saving the game in progress ---------- */
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function pack() {
+    return { v: 1, seed: G.seed, rs: G.rs, t: r2(G.t), week: G.week, score: G.score, nextSt: r2(G.nextSt), own: G.own, pending: G.pending,
+      stations: G.stations.map(function (s) { return [s.x, s.y, s.sh, s.ic, r2(s.ov), r2(s.nt), s.px.join('')]; }),
+      lines: G.lines.map(function (L) { return [L.c, L.st, L.trains.map(function (t) { return [t.k, t.d, Math.round(t.p), r2(t.w), t.cars, t.px.join('')]; })]; }) };
+  }
+  function digits(s) { return String(s || '').split('').map(Number).filter(function (n) { return n >= 0 && n < SHAPE_NAMES.length; }); }
+  function unpack(d) {
+    if (!d || d.v !== 1 || !Array.isArray(d.stations) || d.stations.length < 3 || !Array.isArray(d.lines) || !d.own) return null;
+    var n = d.stations.length, own = d.own, g = { v: 1, seed: d.seed | 0, rs: d.rs | 0, t: +d.t || 0, week: Math.max(1, d.week | 0), score: Math.max(0, d.score | 0), nextSt: +d.nextSt || 0, pending: null, over: false, failed: -1,
+      own: { lines: clamp(own.lines | 0, 3, MAX_LINES), trains: Math.max(3, own.trains | 0), cars: Math.max(0, own.cars | 0), tunnels: Math.max(0, own.tunnels | 0), inter: Math.max(0, own.inter | 0) }, stations: [], lines: [] };
+    if (Array.isArray(d.pending) && UPGRADES[d.pending[0]] && UPGRADES[d.pending[1]]) g.pending = [d.pending[0], d.pending[1]];
+    for (var i = 0; i < n; i++) { var s = d.stations[i]; if (!Array.isArray(s) || !isFinite(s[0]) || !isFinite(s[1])) return null; g.stations.push({ x: +s[0], y: +s[1], sh: clamp(s[2] | 0, 0, SHAPE_NAMES.length - 1), ic: s[3] ? 1 : 0, ov: +s[4] || 0, nt: +s[5] || 0, px: digits(s[6]), born: 0 }); }
+    for (i = 0; i < d.lines.length; i++) {
+      var l = d.lines[i]; if (!Array.isArray(l) || !Array.isArray(l[1]) || l[1].length < 2 || !Array.isArray(l[2])) return null;
+      if (l[1].some(function (x) { return (x | 0) !== x || x < 0 || x >= n; })) return null;
+      var L = { c: clamp(l[0] | 0, 0, MAX_LINES - 1), st: l[1].slice(), trains: [], loop: l[1].length > 3 && l[1][0] === l[1][l[1].length - 1], geo: [] };
+      l[2].forEach(function (t) { if (Array.isArray(t)) { var tr = { k: clamp(t[0] | 0, 0, L.st.length - 1), d: t[1] < 0 ? -1 : 1, p: Math.max(0, +t[2] || 0), w: Math.max(0, +t[3] || 0), cars: Math.max(0, t[4] | 0), px: digits(t[5]) }; settle(L, tr); L.trains.push(tr); } });
+      g.lines.push(L);
+    }
+    return g;
+  }
+  function save() { clearTimeout(saveTimer); saveTimer = 0; if (started && G && !G.over) write(KEY_GAME, pack()); }
+  function saveSoon() { if (!saveTimer) saveTimer = setTimeout(save, 500); }
+  function load() {
+    var raw = read(KEY_GAME, null); if (!raw) return false;
+    var g = unpack(raw);
+    if (!g) { try { keepUnreadable(KEY_GAME, JSON.stringify(raw)); } catch (e) {} return false; }
+    G = g; river = makeRiver(G.seed); pathCache = {}; sel = { line: null, station: -1 }; fx = [];
+    G.lines.forEach(function (L) { L.trains.forEach(function (tr) { var link = pairPath(L.st[tr.d > 0 ? tr.k : tr.k - 1] | 0, L.st[tr.d > 0 ? tr.k + 1 : tr.k] | 0); if (tr.p >= link.len) tr.p = 0; }); });
+    rebuild(); aim(true); hud(); return true;
+  }
+
+  /* ---------- Drawing ---------- */
+  function shapePath(c, sh, x, y, r) {
+    var i, a;
+    c.beginPath();
+    if (sh === 0) c.arc(x, y, r, 0, Math.PI * 2);
+    else if (sh === 1) { c.moveTo(x, y - r * 1.15); c.lineTo(x + r * 1.1, y + r * 0.8); c.lineTo(x - r * 1.1, y + r * 0.8); }
+    else if (sh === 2) c.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+    else if (sh === 3) { c.moveTo(x, y - r * 1.25); c.lineTo(x + r * 1.25, y); c.lineTo(x, y + r * 1.25); c.lineTo(x - r * 1.25, y); }
+    else if (sh === 4) { var w = r * 0.42, l = r * 1.15; c.moveTo(x - w, y - l); c.lineTo(x + w, y - l); c.lineTo(x + w, y - w); c.lineTo(x + l, y - w); c.lineTo(x + l, y + w); c.lineTo(x + w, y + w); c.lineTo(x + w, y + l); c.lineTo(x - w, y + l); c.lineTo(x - w, y + w); c.lineTo(x - l, y + w); c.lineTo(x - l, y - w); c.lineTo(x - w, y - w); }
+    else if (sh === 5) for (i = 0; i < 10; i++) { a = -Math.PI / 2 + i * Math.PI / 5; var q = i % 2 ? r * 0.58 : r * 1.3; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    else for (i = 0; i < 5; i++) { a = -Math.PI / 2 + i * Math.PI * 2 / 5; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r * 1.15, y + Math.sin(a) * r * 1.15); }
+    c.closePath();
+  }
+  function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  // One link in screen pixels, moved sideways when other lines share it, pointing the way the line runs.
+  function linkPts(g) {
+    if (g.f === frameNo && g.sp) return g.sp;
+    var src = g.p.pts, pts = [], i; for (i = 0; i < src.length; i++) pts.push([X(src[i][0]), Y(src[i][1])]);
+    pts = offsetPts(pts, g.oi * (lw + 1.5)); if (g.rev) pts = pts.slice().reverse();
+    g.sp = pts; g.f = frameNo; return pts;
+  }
+  function trace(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); }
+  function riverStroke(c, alpha) {
+    c.beginPath(); c.moveTo(X(river[0][0]), Y(river[0][1])); for (var i = 1; i < river.length; i++) c.lineTo(X(river[i][0]), Y(river[i][1]));
+    c.globalAlpha = alpha; c.strokeStyle = pal.water; c.lineWidth = RIVER_W * view.s; c.lineJoin = 'round'; c.lineCap = 'butt'; c.stroke(); c.globalAlpha = 1;
+  }
+  function handleTip(h) { var S = G.stations[h.s], l = 27 * view.u; return [X(S.x) + h.dx * l, Y(S.y) + h.dy * l]; }
+  function drawTrainBody(c, P, ang, col, px, from) {
+    var u = view.u, tw = 24 * u, th = 13 * u, q, sh;
+    c.save(); c.translate(P[0], P[1]); c.rotate(ang);
+    roundRect(c, -tw / 2, -th / 2, tw, th, 3 * u); c.fillStyle = col; c.fill();
+    c.fillStyle = pal.bg;
+    for (q = 0; q < CAP; q++) { sh = px[from + q]; if (sh == null) break; shapePath(c, sh, ((q >> 1) - 1) * tw * 0.3, ((q & 1) - 0.5) * th * 0.46, 2.4 * u); c.fill(); }
+    c.restore();
+  }
+  function draw(now) {
+    frameNo++;
+    var c = ctx, u = view.u = clamp(Math.sqrt(view.s / 0.8), 0.8, 1.5), i, j, pts, P;
+    lw = 6 * u;
+    c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    c.fillStyle = pal.bg; c.fillRect(0, 0, view.w, view.h);
+    riverStroke(c, 1);
+
+    // Lines, with a soft halo under the selected one, and the bars at their ends.
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    G.lines.forEach(function (L) {
+      var col = pal.lines[L.c];
+      if (sel.line === L) { c.globalAlpha = 0.28; c.strokeStyle = col; c.lineWidth = lw + 10 * u; L.geo.forEach(function (g) { trace(c, linkPts(g)); c.stroke(); }); c.globalAlpha = 1; }
+      c.strokeStyle = col; c.lineWidth = lw;
+      L.geo.forEach(function (g) { trace(c, linkPts(g)); c.stroke(); });
+    });
+    handles.forEach(function (h) {
+      var S = G.stations[h.s], t = handleTip(h), b = 7.5 * u;
+      c.strokeStyle = pal.lines[h.line.c]; c.lineWidth = lw; c.beginPath(); c.moveTo(X(S.x), Y(S.y)); c.lineTo(t[0], t[1]); c.moveTo(t[0] - h.dy * b, t[1] + h.dx * b); c.lineTo(t[0] + h.dy * b, t[1] - h.dx * b); c.stroke();
+    });
+    // The water again, thinly, over the lines: a crossing reads as a tunnel under the river.
+    riverStroke(c, 0.62);
+
+    // The rubber band while a finger is drawing.
+    if (drag && drag.moved && (drag.mode === 'new' || drag.mode === 'end' || drag.mode === 'seg')) {
+      var wx = (drag.x - view.ox) / view.s, wy = (drag.y - view.oy) / view.s, from = [], colour = drag.mode === 'new' ? drag.c : drag.line.c;
+      if (drag.mode === 'new') from.push(drag.from);
+      else if (drag.mode === 'end') from.push(drag.end ? drag.line.st[drag.line.st.length - 1] : drag.line.st[0]);
+      else from.push(drag.line.st[drag.j], drag.line.st[drag.j + 1]);
+      c.globalAlpha = 0.6; c.strokeStyle = drag.block != null && drag.block === drag.over ? pal.danger : pal.lines[colour]; c.lineWidth = lw;
+      if (drag.block != null && drag.block === drag.over) c.setLineDash([lw, lw * 1.6]);
+      from.forEach(function (s) { var S = G.stations[s]; pts = octPath(S.x, S.y, wx, wy); c.beginPath(); c.moveTo(X(pts[0][0]), Y(pts[0][1])); for (j = 1; j < pts.length; j++) c.lineTo(X(pts[j][0]), Y(pts[j][1])); c.stroke(); });
+      c.setLineDash([]); c.globalAlpha = 1;
+    }
+
+    // Stations, their crowd, and the ring that fills while one is overcrowded.
+    for (i = 0; i < G.stations.length; i++) {
+      var S = G.stations[i], x = X(S.x), y = Y(S.y), r = 11 * u * (S.ic ? 1.3 : 1), cap = S.ic ? CAP * 2 : CAP, frac = S.ov / OVER_LIMIT;
+      if (S.born && !reduce.matches) { var age = (now - S.born) / 450; if (age < 1) r *= 1 + 0.9 * (1 - age) * (1 - age); else S.born = 0; }
+      if (frac > 0.5 && !reduce.matches && !G.over) r *= 1 + 0.06 * Math.sin(now / 140);
+      if (S.ov > 0) {
+        var rr = r + 8 * u;
+        c.lineCap = 'butt'; c.lineWidth = 4.5 * u; c.strokeStyle = pal.border; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = frac > 0.5 ? pal.danger : pal.warn; c.beginPath(); c.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, frac)); c.stroke();
+      }
+      if (sel.station === i || (drag && drag.moved && drag.over === i)) { c.lineWidth = 3; c.strokeStyle = pal.accent; c.beginPath(); c.arc(x, y, r + 14 * u, 0, Math.PI * 2); c.stroke(); }
+      if (G.failed === i) { c.fillStyle = pal.danger; c.globalAlpha = 0.25; c.beginPath(); c.arc(x, y, r + 22 * u, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
+      shapePath(c, S.sh, x, y, r); c.fillStyle = pal.station; c.fill(); c.lineJoin = 'round'; c.strokeStyle = pal.ink; c.lineWidth = (S.ic ? 4 : 3) * u; c.stroke();
+      if (S.ic) { shapePath(c, S.sh, x, y, r * 0.36); c.fillStyle = pal.ink; c.fill(); }
+      var pr = 3.6 * u, stepPx = pr * 2 + 2.4 * u, per = S.ic ? 6 : 4, n = Math.min(S.px.length, 18);
+      for (j = 0; j < n; j++) { shapePath(c, S.px[j], x + r + 6 * u + pr + (j % per) * stepPx, y - pr - 1 + Math.floor(j / per) * stepPx, pr); c.fillStyle = j >= cap ? pal.danger : pal.ink; c.fill(); }
+    }
+
+    // Trains and their carriages, each showing who is on board.
+    G.lines.forEach(function (L) {
+      L.trains.forEach(function (tr) {
+        var g = L.geo[tr.d > 0 ? tr.k : tr.k - 1]; if (!g) return;
+        var lp = linkPts(g), f = g.len ? tr.p / g.len : 0, turn = tr.d < 0 ? Math.PI : 0; if (tr.d < 0) f = 1 - f;
+        P = along(lp, f); drawTrainBody(c, P, P[2] + turn, pal.lines[L.c], tr.px, 0);
+        for (var k = 1; k <= tr.cars; k++) { var Q = along(lp, f - tr.d * k * 27 * u / (P[3] || 1)); drawTrainBody(c, Q, Q[2] + turn, pal.lines[L.c], tr.px, k * CAP); }
+      });
+    });
+
+    // A ring where someone has just arrived.
+    for (i = fx.length - 1; i >= 0; i--) {
+      var a = (now - fx[i].t) / 520, F = G.stations[fx[i].s]; if (a >= 1 || !F) { fx.splice(i, 1); continue; }
+      c.globalAlpha = 0.5 * (1 - a); c.strokeStyle = pal.ink; c.lineWidth = 2; c.beginPath(); c.arc(X(F.x), Y(F.y), (13 + 16 * a) * u, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+    }
+  }
+  function setText(id, text) { var el = $(id); if (el.textContent !== text) el.textContent = text; }
+  function hud() { setText('score', String(G.score)); setText('week', 'Week ' + G.week); setText('day', DAYS[Math.floor(G.t / DAY) % 7]); }
+
+  /* ---------- Dock and panel ---------- */
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function renderDock() {
+    var sw = $('swatches'), as = $('assets'), sp = spare(); sw.textContent = ''; as.textContent = '';
+    for (var c = 0; c < G.own.lines; c++) (function (c) {
+      var L = G.lines.filter(function (l) { return l.c === c; })[0], b = el('button', L ? 'used' : '');
+      b.type = 'button'; b.style.setProperty('--c', 'var(--line-' + (c + 1) + ')'); b.setAttribute('aria-pressed', String(!!L && sel.line === L));
+      b.setAttribute('aria-label', LINE_NAMES[c] + ' line, ' + (L ? 'in use' : 'free')); b.append(el('i'));
+      b.addEventListener('click', function () { if (L) select(sel.line === L ? null : L, -1); else { select(null, -1); say('Drag between two stations to draw the ' + LINE_NAMES[c].toLowerCase() + ' line'); } });
+      sw.append(b);
+    })(c);
+    [['train', sp.trains, 'spare train'], ['car', sp.cars, 'spare carriage'], ['tunnel', sp.tunnels, 'tunnel left'], ['inter', sp.inter, 'spare interchange']].forEach(function (a) {
+      var s = el('span', 'asset' + (a[1] > 0 ? '' : ' none')); s.setAttribute('role', 'img'); s.setAttribute('aria-label', plural(Math.max(0, a[1]), a[2]).replace('tunnel lefts', 'tunnels left'));
+      s.innerHTML = svg(a[0], 18); s.append(el('b', '', String(Math.max(0, a[1])))); as.append(s);
+    });
+  }
+  var panel = $('panel'), panelTimer = 0;
+  function pbtn(label, fn, opts) {
+    var b = el('button', 'btn' + (opts && opts.danger ? ' danger' : '') + (opts && opts.wide ? ' wide' : '')); b.type = 'button';
+    if (opts && opts.dot != null) { var i = el('i'); i.style.background = 'var(--line-' + (opts.dot + 1) + ')'; b.append(i); }
+    b.append(label); b.disabled = !!(opts && opts.off); b.addEventListener('click', fn); $('pBtns').append(b);
+  }
+  function renderPanel() {
+    if (sel.line && G.lines.indexOf(sel.line) < 0) sel.line = null;
+    if (sel.station >= G.stations.length) sel.station = -1;
+    var L = sel.line, sp = spare(), dot = $('pDot');
+    if (!L && sel.station < 0) {
+      if (!panel.hidden && !panel.classList.contains('closing')) { panel.classList.add('closing'); clearTimeout(panelTimer); panelTimer = setTimeout(function () { panel.hidden = true; panel.classList.remove('closing'); }, 160); }
+      return;
+    }
+    clearTimeout(panelTimer); panel.classList.remove('closing'); panel.hidden = false; $('pBtns').textContent = '';
+    if (L) {
+      var cars = 0; L.trains.forEach(function (t) { cars += t.cars; });
+      dot.hidden = false; dot.style.background = 'var(--line-' + (L.c + 1) + ')';
+      setText('pTitle', LINE_NAMES[L.c] + ' line' + (L.loop ? ' (loop)' : ''));
+      setText('pSub', plural(L.st.length - (L.loop ? 1 : 0), 'stop') + ' · ' + plural(L.trains.length, 'train') + (cars ? ' · ' + plural(cars, 'carriage') : ''));
+      pbtn('Add train (' + Math.max(0, sp.trains) + ')', function () { addTrain(L); }, { off: sp.trains < 1 });
+      pbtn('Add carriage (' + Math.max(0, sp.cars) + ')', function () { addCar(L); }, { off: sp.cars < 1 || !L.trains.length });
+      pbtn('Take a train off', function () { takeTrain(L); }, { off: !L.trains.length });
+      pbtn('Remove line', function () { removeLine(L); say(LINE_NAMES[L.c] + ' line removed: its trains are spare again'); }, { danger: true });
+    } else {
+      var s = sel.station, S = G.stations[s], on = G.lines.filter(function (l) { return l.st.indexOf(s) >= 0; });
+      dot.hidden = true;
+      setText('pTitle', SHAPE_NAMES[S.sh] + ' station' + (S.ic ? ' · interchange' : ''));
+      setText('pSub', on.length ? 'On ' + plural(on.length, 'line') + ', holds ' + (S.ic ? CAP * 2 : CAP) : 'Not on a line yet: drag from it to another station');
+      on.forEach(function (l) { pbtn('Off ' + LINE_NAMES[l.c].toLowerCase() + ' line', function () { removeStop(l, s); }, { dot: l.c, wide: on.length % 2 === 1 && l === on[on.length - 1] && S.ic }); });
+      if (!S.ic) pbtn('Make interchange (' + Math.max(0, sp.inter) + ')', function () { if (spare().inter > 0) { S.ic = 1; S.born = performance.now(); sfx.snap(); buzz(12); refresh(); } }, { off: sp.inter < 1, wide: on.length % 2 === 0 });
+    }
+  }
+  function select(L, s) { sel.line = L; sel.station = s; renderDock(); renderPanel(); }
+  $('pClose').addEventListener('click', function () { select(null, -1); });
+
+  /* ---------- Drawing lines with a finger ---------- */
+  function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function hitStation(p, rad) { var b = null; G.stations.forEach(function (S, i) { var d = Math.hypot(X(S.x) - p.x, Y(S.y) - p.y); if (d < rad && (!b || d < b.d)) b = { i: i, d: d }; }); return b; }
+  function hitHandle(p) { var b = null; handles.forEach(function (h) { var t = handleTip(h), d = Math.hypot(t[0] - p.x, t[1] - p.y); if (d < 22 && (!b || d < b.d)) b = { h: h, d: d }; }); return b; }
+  function hitLink(p) { var b = null; G.lines.forEach(function (L) { L.geo.forEach(function (g, j) { var d = ptPoly(p.x, p.y, linkPts(g)); if (d < 15 && (!b || d < b.d)) b = { line: L, j: j, d: d }; }); }); return b; }
+  function playing() { return started && !G.over && !G.pending && overlay.hidden; }
+  function snapTo(t) {
+    var L = drag.line, st, n, ns;
+    if (drag.mode === 'new') {
+      if (t === drag.from) return;
+      L = createLine(drag.from, t, drag.c); if (L) { drag.mode = 'end'; drag.line = L; drag.end = 1; }
+    } else if (drag.mode === 'end') {
+      st = L.st; n = st.length;
+      var term = drag.end ? st[n - 1] : st[0], prev = drag.end ? st[n - 2] : st[1], other = drag.end ? st[0] : st[n - 1];
+      if (t === term) return;
+      if (t === prev) {   // dragged back over the stop before: the line gives up its last stop
+        if (n === 2) { var c = L.c; removeLine(L); drag.mode = 'new'; drag.from = t; drag.c = c; }
+        else edit(L, drag.end ? st.slice(0, -1) : st.slice(1), true);
+      } else if (t === other) {
+        if (n >= 3 && edit(L, drag.end ? st.concat([t]) : [t].concat(st))) { drag.mode = 'done'; say('Loop closed: trains go round and round'); }
+      } else if (st.indexOf(t) < 0 && edit(L, drag.end ? st.concat([t]) : [t].concat(st))) tipStage(2);
+    } else if (drag.mode === 'seg') {
+      if (L.st.indexOf(t) >= 0 || G.lines.indexOf(L) < 0) return;
+      ns = L.st.slice(); ns.splice(drag.j + 1, 0, t); if (edit(L, ns)) { drag.mode = 'done'; tipStage(2); }
+    }
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (drag || !playing() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    var p = pos(e), h = hitHandle(p), s = hitStation(p, 28), l = hitLink(p);
+    // A station has a generous target, but a line passing close by can still be picked up beside it.
+    if (s && l && l.d < s.d - 14 && (s.d > 22 || (l.line.st[l.j] !== s.i && l.line.st[l.j + 1] !== s.i))) s = null;
+    drag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, mode: 'none', over: -1, block: null };
+    if (h && (!s || h.d <= s.d)) { drag.mode = 'end'; drag.line = h.h.line; drag.end = h.h.end; sfx.grab(); buzz(8); }
+    else if (s) { drag.mode = 'new'; drag.from = s.i; drag.tap = s.i; drag.c = freeColour(); }
+    else if (l) { drag.mode = 'seg'; drag.line = l.line; drag.j = l.j; drag.tapLine = l.line; }
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var p = pos(e), s; drag.x = p.x; drag.y = p.y;
+    if (!drag.moved) {
+      if (Math.hypot(p.x - drag.x0, p.y - drag.y0) < 8) return;
+      drag.moved = true;
+      if (drag.mode === 'new') {
+        if (drag.c < 0) {   // every line is in use: a line that ends here is extended instead
+          var mine = handles.filter(function (h) { return h.s === drag.from; })[0];
+          if (mine) { drag.mode = 'end'; drag.line = mine.line; drag.end = mine.end; }
+          else { drag.mode = 'none'; say('All your lines are in use. Drag the bar at a line\'s end to extend it.', 4200); }
+        }
+        if (drag.mode !== 'none') { sfx.grab(); buzz(8); }
+      } else if (drag.mode === 'seg') { sfx.grab(); buzz(8); }
+    }
+    s = hitStation(p, 26); drag.over = s ? s.i : -1;
+    if (!s) { drag.block = null; return; }
+    if (drag.mode !== 'none' && drag.mode !== 'done') snapTo(s.i);
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag; drag = null;
+    if (e.type === 'pointerup' && !d.moved) {
+      if (d.tap != null) select(null, sel.station === d.tap ? -1 : d.tap);
+      else if (d.tapLine && G.lines.indexOf(d.tapLine) >= 0) select(sel.line === d.tapLine ? null : d.tapLine, -1);
+      else select(null, -1);
+    }
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  /* ---------- Overlay card: start, pause, weekly choice, game over ---------- */
+  var overlay = $('overlay'), app = $('app'), overlayTimer = 0, cardKind = '', backTo = '';
+  function showCard(kind, flag) {
+    clearTimeout(overlayTimer); cardKind = kind;
+    var title = 'Subway builder', text = '', hint = '', main = 'Start', alt = '', help = false, switches = true, how = true, tally = 'Week ' + G.week + ' · ' + G.score + ' delivered';
+    if (kind === 'start') { text = 'Draw lines between stations and carry every passenger to a station of their shape.'; hint = 'Drag from station to station. A station that stays overcrowded ends the game.' + (best ? ' Best: ' + best + ' delivered.' : ''); }
+    else if (kind === 'pause') { title = 'Paused'; text = tally; hint = 'Your game is saved as you play.' + (best ? ' Best: ' + best + ' delivered.' : ''); main = 'Resume'; alt = 'New game'; }
+    else if (kind === 'confirm') { title = 'Start a new game?'; text = 'The game in progress ends at ' + G.score + ' delivered.'; main = 'Keep playing'; alt = 'New game'; switches = false; how = false; }
+    else if (kind === 'choose') { title = 'Week ' + G.week; text = 'A new week. Choose one upgrade.'; main = ''; switches = false; how = false; }
+    else if (kind === 'over') { title = 'Game over'; text = 'A station was overcrowded for too long.'; hint = G.score + ' delivered in ' + plural(G.week, 'week') + (flag ? ' · New best!' : best ? ' · Best ' + best : ''); main = 'Play again'; }
+    else if (kind === 'help') { title = 'How to play'; help = true; main = 'Back'; switches = false; how = false; }
+    setText('ovTitle', title); setText('ovText', text); $('ovText').hidden = !text; setText('ovHint', hint); $('ovHint').hidden = !hint;
+    $('ovHelp').hidden = !help; $('ovMain').hidden = !main; setText('ovMain', main); $('ovAlt').hidden = !alt; setText('ovAlt', alt);
+    $('ovAlt').className = 'btn' + (kind === 'confirm' ? ' danger fill' : ''); $('ovHow').hidden = !how; $('ovRow').hidden = !alt && !how; $('ovSwitches').hidden = !switches;
+    var ch = $('ovChoices'); ch.hidden = kind !== 'choose'; ch.textContent = '';
+    if (kind === 'choose') G.pending.forEach(function (k, i) {
+      var b = el('button', 'choice'); b.type = 'button'; b.innerHTML = svg(k, 30); b.append(el('b', '', UPGRADES[k][0]), el('small', '', UPGRADES[k][1]));
+      b.addEventListener('click', function () { choose(i); }); ch.append(b);
+    });
+    overlay.classList.remove('out'); overlay.classList.add('in'); overlay.hidden = false; app.inert = true;
+    try { (main ? $('ovMain') : ch.querySelector('button')).focus({ preventScroll: true }); } catch (e) {}
+  }
+  function hideCard() {
+    if (overlay.hidden) return;
+    clearTimeout(overlayTimer); app.inert = false; cardKind = '';
+    overlay.classList.remove('in'); overlay.classList.add('out');
+    overlayTimer = setTimeout(function () { overlay.hidden = true; overlay.classList.remove('out'); }, 160);
+  }
+  function begin(fresh) {
+    if (fresh) { clearTimeout(overTimer); drop(KEY_GAME); newGame(); }
+    started = true; setSpeed(1); hideCard(); save();
+    setTip(TIPS[set.tip] || ''); if (!fresh && G.pending) showCard('choose');
+  }
+  $('ovMain').addEventListener('click', function () {
+    if (cardKind === 'help') showCard(backTo);
+    else if (cardKind === 'start') begin(false);
+    else if (cardKind === 'over') begin(true);
+    else if (cardKind === 'confirm') showCard('pause');
+    else if (G.pending) showCard('choose'); else hideCard();
+  });
+  $('ovAlt').addEventListener('click', function () { if (cardKind === 'confirm') begin(true); else if (started && G.score > 0) showCard('confirm'); else begin(true); });
+  $('ovHow').addEventListener('click', function () { backTo = cardKind; showCard('help'); });
+  function openMenu() { if (!started || G.over || !overlay.hidden) return; drag = null; save(); showCard('pause'); }
+  $('menu').addEventListener('click', openMenu);
+  $('sound').checked = set.sound; $('haptic').checked = set.haptics; $('hapticRow').hidden = !navigator.vibrate;
+  $('sound').addEventListener('change', function () { set.sound = this.checked; saveSet(); if (set.sound) { unlock(); setTimeout(function () { sfx.snap(); }, 60); } });
+  $('haptic').addEventListener('change', function () { set.haptics = this.checked; saveSet(); buzz(12); });
+
+  /* ---------- Speed: pause, normal, fast. Lines can be drawn while paused. ---------- */
+  var speedBtns = Array.prototype.slice.call(document.querySelectorAll('.speed button'));
+  function setSpeed(v) { if (v) lastSpeed = v; speed = v; speedBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === v)); }); }
+  speedBtns.forEach(function (b) { b.addEventListener('click', function () { var v = Number(b.dataset.speed); setSpeed(v); if (!v) { save(); say('Paused: you can still draw lines'); } }); });
+  document.addEventListener('keydown', function (e) {
+    var onControl = e.target && e.target.closest && e.target.closest('button, input');
+    if (e.key === ' ' && !onControl && playing()) { e.preventDefault(); setSpeed(speed ? 0 : lastSpeed); }
+    else if ((e.key === 'f' || e.key === 'F') && playing()) setSpeed(speed === 3 ? 1 : 3);
+    else if (e.key === 'Escape') { if (cardKind === 'pause') hideCard(); else if (cardKind === 'help') showCard(backTo); else if (cardKind === 'confirm') showCard('pause'); else openMenu(); }
+  });
+
+  /* ---------- Loop: fixed steps, driven by animation frames, resting while the page is hidden ---------- */
+  var raf = 0, last = 0;
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    var dt = Math.min(0.1, (now - (last || now)) / 1000), n = 0; last = now;
+    if (playing() && speed) { acc += dt * speed; while (acc >= STEP && n++ < 24 && playing()) { acc -= STEP; sim(STEP); } if (n >= 24) acc = 0; hud(); }
+    var k = reduce.matches ? 1 : 1 - Math.exp(-dt * 2.2);
+    view.s += (view.ts - view.s) * k; view.ox += (view.tox - view.ox) * k; view.oy += (view.toy - view.oy) * k;
+    draw(now);
+  }
+  function run() { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; if (started && !G.over) { save(); if (overlay.hidden) openMenu(); } } else run();
+  });
+  window.addEventListener('pagehide', function () { if (saveTimer) save(); });
+  window.addEventListener('resize', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe($('dock'));
+
+  // The map is drawn from the colour tokens, so they are read again whenever the scheme or Jones's theme changes.
+  function retheme() { readPalette(); }
+  window.addEventListener('reliccolorschemechange', retheme);
+  window.addEventListener('jonesapplookchange', retheme);
+  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', retheme); else if (mq.addListener) mq.addListener(retheme); }
+  if (window.MutationObserver) new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-relic-color-scheme', 'data-jones-look', 'style'] });
+
+  // For automated play-testing only: lets a test step the simulation and read the network without touching the page's globals.
+  document.addEventListener('subway:debug', function (e) {
+    if (e.detail) e.detail.api = {
+      game: function () { return G; }, step: function (sec) { for (var n = Math.round(sec / STEP); n > 0 && !G.over && !G.pending; n--) sim(STEP); hud(); },
+      spare: spare, createLine: createLine, edit: edit, removeLine: removeLine, addTrain: addTrain, addCar: addCar, choose: choose, freeColour: freeColour,
+      crosses: function (a, b) { return pairPath(a, b).cross; }, handles: function () { return handles.map(function (h) { return { line: h.line, end: h.end, tip: handleTip(h) }; }); },
+      screen: function (i) { var r = canvas.getBoundingClientRect(), S = G.stations[i]; return [r.left + X(S.x), r.top + Y(S.y)]; }, dist: function () { return dist; },
+      snapView: function () { aim(true); }, limit: OVER_LIMIT, week: WEEK
+    };
+  });
+
+  /* ---------- Start ---------- */
+  readPalette(); layout(); app.inert = true;
+  if (load()) { started = true; showCard('pause'); }
+  else { newGame(); showCard('start'); }
+  layout(); run();
+})();
+</script>
+</body>
+</html>

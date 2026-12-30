@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Count the time since you quit, the money saved and each milestone, with a breathing timer for cravings.">
+<meta name="jones:icon" content="🌱">
+<meta name="jones:category" content="home">
+<title>Quit counter</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #eff5f3; --surface: #ffffff; --fg: #11201d; --muted: #536561; --border: #d0deda;
+    --accent: #0f766e; --on-accent: #ffffff; --danger: #c22727; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #0a1110; --surface: #131c1a; --fg: #e5f0ed; --muted: #92a6a1; --border: #24332f;
+      --accent: #5fd4c4; --on-accent: #04221e; --danger: #ff8a8a; --on-danger: #2b0808;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #0a1110; --surface: #131c1a; --fg: #e5f0ed; --muted: #92a6a1; --border: #24332f;
+    --accent: #5fd4c4; --on-accent: #04221e; --danger: #ff8a8a; --on-danger: #2b0808;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(96px, calc(env(safe-area-inset-bottom) + 96px)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+  button, input { font: inherit; color: var(--fg); }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+  #page { display: flex; flex-direction: column; gap: 12px; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .top h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.icon { flex: none; width: 44px; padding: 0; }
+  .btn.quiet { min-width: 44px; padding: 0 8px; border: 0; background: none; color: var(--muted); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn.wide { width: 100%; }
+  .btn.wide.primary { min-height: 48px; }
+  .btn.wide:active { transform: none; opacity: .8; }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px -8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 0; margin: 0; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 15px; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .chip.new { border-style: dashed; color: var(--muted); }
+  .chip svg.icon { width: 16px; height: 16px; }
+  .card .chip, dialog .chip { background: var(--bg); }
+  .card .chip[aria-pressed="true"], dialog .chip[aria-pressed="true"] { background: var(--accent); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+  /* The counter: days, hours and minutes as the page's key numbers. */
+  .hero { display: flex; flex-direction: column; gap: 10px; }
+  .clock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .clock div { padding: 12px 4px 10px; border-radius: 10px; background: var(--bg); text-align: center; }
+  .clock b { display: block; font: 700 38px/1.1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .clock span { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hero .hint b { font-weight: 400; color: var(--fg); font-variant-numeric: tabular-nums; }
+
+  .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+  .stat { display: flex; flex-direction: column; gap: 2px; padding: 14px; min-width: 0; }
+  .stat b { font: 700 24px/1.2 var(--heading-font); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .actions .hint { text-align: center; }
+
+  /* Next milestone: a ring from the last one to the next. */
+  .next { display: flex; align-items: center; gap: 16px; }
+  .ring { position: relative; flex: none; width: 88px; height: 88px; }
+  .ring svg { width: 88px; height: 88px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 8; stroke: var(--border); }
+  .ring circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset var(--dur-slow) var(--ease-move); }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 18px/1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .next div + div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .next h3 { font: 600 18px/1.25 var(--heading-font); }
+
+  /* Cravings: one bar per day or week. */
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: none; width: 148px; height: 36px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 13px/1.2 var(--font); transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 112px; border-bottom: 1px solid var(--border); }
+  .bars div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; height: 100%; }
+  .bars span { font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bars i { display: block; width: 100%; max-width: 28px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--accent); transform-origin: 50% 100%; animation: grow var(--dur-slow) var(--ease-out); }
+  .bars .none i { background: var(--border); }
+  .bars .before i { background: none; }
+  .axis { display: flex; justify-content: space-between; margin: 6px 0 10px; font-size: 12px; color: var(--muted); }
+
+  /* Milestones as a timeline. */
+  .ms { list-style: none; margin-top: 4px; }
+  .ms li { position: relative; display: flex; gap: 12px; padding: 10px 0; }
+  .ms li::before { content: ""; position: absolute; left: 10px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+  .ms li:first-child::before { top: 20px; }
+  .ms li:last-child::before { bottom: calc(100% - 20px); }
+  .ms li:only-child::before { display: none; }
+  .ms .dot { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); }
+  .ms .done .dot { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+  .ms .up .dot { border-color: var(--accent); }
+  .ms .dot svg { width: 14px; height: 14px; stroke-width: 2.5; }
+  .ms .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ms .line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .ms .line span { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ms .later { color: var(--muted); }
+  .tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .foot { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .more { margin: 2px 0 0 -8px; }
+
+  .fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; }
+  .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary span:first-child { flex: 1; }
+  .fold > summary span + span { font-weight: 400; letter-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border-top: 1.75px solid var(--muted); border-right: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur) var(--ease-out); }
+  .fold[open] > summary::after { transform: rotate(135deg); }
+  .fold[open] > ul { animation: fade var(--dur) var(--ease-out); }
+  .fold ul { list-style: none; }
+  .fold li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--border); }
+
+  /* The form: used on first run in the page, and in a sheet to add or edit a habit. */
+  form.habit { display: flex; flex-direction: column; gap: 14px; }
+  form.habit h2 { font: 600 18px/1.25 var(--heading-font); }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pair.narrow { grid-template-columns: 1fr 96px; }
+  input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; text-align: left; }
+  input::-webkit-date-and-time-value { text-align: left; }
+  .error { color: var(--danger); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* Dialogs sit in the middle of the part of the screen that is visible: the script keeps --vv-top, --vv-h and --kb
+     in step with visualViewport, so with the keyboard up they are centred above it and scroll inside. */
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--kb, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; overflow-y: auto; border-radius: var(--radius); animation: pop var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask form { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+  dialog.ask h2 { font: 600 18px/1.25 var(--heading-font); }
+  dialog.ask p { color: var(--muted); }
+  dialog .btn:not(.primary):not(.fill):not(.quiet) { background: var(--bg); }
+  .pick { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); text-align: left; transition: border-color var(--dur-fast) var(--ease-out); }
+  .pick::before { content: ""; box-sizing: border-box; flex: none; width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--muted); border-radius: 50%; }
+  .pick[aria-pressed="true"] { border-color: var(--accent); }
+  .pick[aria-pressed="true"]::before { border: 6px solid var(--accent); }
+  .pick span { display: flex; flex-direction: column; gap: 2px; }
+  .pick small { font-size: 13px; color: var(--muted); }
+
+  dialog.sheet { position: fixed; inset: auto 0 var(--kb, 0px) 0; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 32px); margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); transition: transform var(--dur) var(--ease-move); }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  dialog.sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  dialog.sheet.drag { transition: none; }
+  .sheet header { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 6px 6px 16px; touch-action: none; }
+  .sheet header::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--border); }
+  .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  .sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); }
+  .menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 2px; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; font-size: 16px; transition: opacity var(--dur-fast) var(--ease-out); }
+  .menu button:first-child { border-top: 0; }
+  .menu button:active { opacity: .6; }
+  .menu button.danger { color: var(--danger); }
+  .menu svg.icon { color: var(--muted); }
+  .menu .danger svg.icon { color: inherit; }
+  @media (min-width: 720px) {
+    dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: var(--radius); animation-name: pop; }
+    dialog.sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+    .sheet header { touch-action: auto; padding-top: 8px; }
+    .sheet header::before { display: none; }
+  }
+
+  /* The breathing timer fills the screen. */
+  dialog.breath { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; background: var(--bg); box-shadow: none; animation: fade var(--dur-slow) var(--ease-out); }
+  dialog.breath.closing { animation: fade-out var(--dur) var(--ease-in) forwards; }
+  dialog.breath[open] { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px; text-align: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
+  .breath h2 { font: 600 18px/1.25 var(--heading-font); }
+  .lungs { position: relative; display: grid; place-items: center; width: min(240px, 60vw); aspect-ratio: 1; }
+  .lungs i { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); opacity: .16; }
+  .lungs i + i { opacity: 1; transform: scale(.5); transition: transform 6s ease-in-out; }
+  .lungs.in i + i { transform: scale(.94); transition-duration: 4s; }
+  .lungs b { position: relative; color: var(--on-accent); font: 700 22px/1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .breath .phase { font: 600 22px/1.2 var(--heading-font); }
+  .breath .mid { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .breath .btn { min-width: 160px; }
+
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom) + var(--kb, 0px)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes grow { from { transform: scaleY(0); } }
+
+  /* Reduced motion keeps the change and drops the travel: the breathing circle fades between two strengths. */
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask, dialog.sheet, .toast { animation-name: fade !important; }
+    dialog.ask.closing, dialog.sheet.closing, .toast.closing { animation-name: fade-out !important; }
+    .bars i { animation: none; }
+    .btn:active { transform: none; }
+    .seg::before, .ring circle + circle, dialog.sheet, .fold > summary::after { transition: none !important; }
+    .lungs i + i, .lungs.in i + i { transform: scale(.8); transition: opacity 2s linear; opacity: .45; }
+    .lungs.in i + i { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Quit counter</h1>
+    <button type="button" class="btn icon" id="menuBtn" aria-label="Habit options" aria-haspopup="dialog" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01" stroke-width="3"/><path d="M12 12h.01" stroke-width="3"/><path d="M19 12h.01" stroke-width="3"/></svg></button>
+  </header>
+
+  <div class="chips" id="habits" role="group" aria-label="Habits" hidden></div>
+
+  <section class="card" id="setup" hidden>
+    <form class="habit" id="form" novalidate autocomplete="off">
+      <h2 id="formT">What are you quitting?</h2>
+      <div class="chips wrap" id="kinds" role="group" aria-label="Habit"></div>
+      <label class="field" id="nameField" hidden>What is it?<input id="fName" type="text" maxlength="24" placeholder="Energy drinks"></label>
+      <div class="pair">
+        <label class="field">Stopped on<input id="fDate" type="date"></label>
+        <label class="field">at<input id="fTime" type="time"></label>
+      </div>
+      <div class="pair narrow">
+        <label class="field">It used to cost, a day<input id="fCost" type="text" inputmode="decimal" maxlength="9" placeholder="0"></label>
+        <label class="field">Currency<input id="fCur" type="text" maxlength="3" placeholder="€"></label>
+      </div>
+      <div class="pair">
+        <label class="field">I used to have, a day<input id="fPer" type="text" inputmode="decimal" maxlength="6" placeholder="0"></label>
+        <label class="field">Counted in<input id="fUnit" type="text" maxlength="18" autocapitalize="none" placeholder="cups"></label>
+      </div>
+      <p class="error" id="formErr" role="alert" hidden></p>
+      <div class="row">
+        <button type="button" class="btn" id="formCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="formOk">Start counting</button>
+      </div>
+    </form>
+  </section>
+
+  <div id="page" hidden>
+    <section class="card hero" aria-labelledby="heroFor">
+      <h2 class="label" id="heroFor">Smoke-free for</h2>
+      <div class="clock" id="clock" role="timer">
+        <div><b id="cD">0</b><span id="cDl">days</span></div>
+        <div><b id="cH">0</b><span id="cHl">hours</span></div>
+        <div><b id="cM">0</b><span id="cMl">minutes</span></div>
+      </div>
+      <p class="hint"><span aria-hidden="true">and <b id="cS">0</b> seconds · </span><span id="since"></span></p>
+      <p class="hint" id="best"></p>
+    </section>
+
+    <div class="stats" id="stats">
+      <section class="card stat" id="moneyCard"><h2 class="label">Money saved</h2><b id="money">0</b><span class="hint" id="moneySub"></span></section>
+      <section class="card stat" id="unitCard"><h2 class="label" id="unitLabel">Not smoked</h2><b id="units">0</b><span class="hint" id="unitSub"></span></section>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn primary wide" id="crave">I have a craving</button>
+      <p class="hint">Three minutes of slow breathing, and the craving goes in your log.</p>
+      <button type="button" class="btn wide" id="slipBtn">I slipped</button>
+    </div>
+
+    <section class="card" aria-labelledby="nextL">
+      <h2 class="label" id="nextL">Next milestone</h2>
+      <div class="next">
+        <div class="ring"><svg viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="38"/><circle cx="44" cy="44" r="38" id="ringArc"/></svg><b id="ringPct">0%</b></div>
+        <div><h3 id="nextT"></h3><p class="hint" id="nextIn"></p><p class="hint" id="nextText"></p></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="chartL">
+      <div class="head">
+        <h2 class="label" id="chartL">Cravings</h2>
+        <div class="seg" id="span" role="group" aria-label="Chart range">
+          <button type="button" data-span="days" aria-pressed="true">14 days</button>
+          <button type="button" data-span="weeks" aria-pressed="false">12 weeks</button>
+        </div>
+      </div>
+      <div class="bars" id="bars" role="img"></div>
+      <div class="axis" id="axis" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p class="hint" id="chartSum"></p>
+    </section>
+
+    <section class="card" aria-labelledby="msL">
+      <h2 class="label" id="msL">Milestones</h2>
+      <ol class="ms" id="ms"></ol>
+      <button type="button" class="btn quiet more" id="msMore" aria-expanded="false">Show all</button>
+      <p class="hint foot" id="msNote"></p>
+    </section>
+
+    <details class="fold" id="slips" hidden>
+      <summary><span>Slips</span><span id="slipN"></span></summary>
+      <ul id="slipList"></ul>
+    </details>
+  </div>
+</main>
+
+<dialog class="sheet" id="formSheet" aria-labelledby="sheetT">
+  <header>
+    <h2 id="sheetT">Add a habit</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body" id="formSlot"></div>
+</dialog>
+
+<dialog class="sheet" id="menu" aria-labelledby="menuT">
+  <header>
+    <h2 id="menuT">Habit</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body menu">
+    <button type="button" id="mEdit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Edit this habit</button>
+    <button type="button" id="mDelete"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>Delete this habit</button>
+    <button type="button" id="mClear" class="danger"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 4.2L2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/></svg>Clear all data</button>
+  </div>
+</dialog>
+
+<dialog class="ask" id="slipDlg" aria-labelledby="slipT">
+  <form id="slipForm" novalidate autocomplete="off">
+    <h2 id="slipT">A slip, not the end</h2>
+    <p>It happens to most people who quit. The time you managed still counts. What would you like to do with the counter?</p>
+    <button type="button" class="pick" data-pick="keep" aria-pressed="true"><span>Keep the counter<small>Note the slip and carry on from where you are.</small></span></button>
+    <button type="button" class="pick" data-pick="restart" aria-pressed="false"><span>Restart the counter<small>Start again from now. Your longest streak is kept.</small></span></button>
+    <label class="field">Anything to remember? (optional)<input id="slipNote" type="text" maxlength="80" placeholder="A long day"></label>
+    <div class="row">
+      <button type="button" class="btn" id="slipCancel">Cancel</button>
+      <button type="submit" class="btn primary">Log the slip</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="breath" id="breath" aria-labelledby="breathT">
+  <div>
+    <h2 id="breathT">Breathe through it</h2>
+    <p class="hint" id="breathSub">Logged as a craving. Cravings usually ease within a few minutes.</p>
+  </div>
+  <div class="mid">
+    <div class="lungs" id="lungs"><i></i><i></i><b id="breathLeft" role="timer">3:00</b></div>
+    <p class="phase" id="phase" aria-live="polite">Breathe in</p>
+  </div>
+  <button type="button" class="btn" id="breathClose">Close</button>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  function el(tag, props, kids) { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach((k) => e.append(k)); return e; }
+  const SVG = 'http://www.w3.org/2000/svg';
+  function icon(paths) {
+    const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'icon');
+    paths.forEach((d) => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); }); return s;
+  }
+  const I = { check: ['M5 12.5l4.5 4.5L19 7.5'], plus: ['M12 5v14', 'M5 12h14'] };
+  const set = (node, text) => { text = String(text); if (node.textContent !== text) node.textContent = text; };
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
+
+  /* ---------- The visible part of the screen ---------- */
+  const vv = window.visualViewport;
+  function fit() {
+    if (!vv) return;
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    root.style.setProperty('--vv-top', top + 'px'); root.style.setProperty('--vv-h', h + 'px');
+    root.style.setProperty('--kb', Math.max(0, root.clientHeight - top - h) + 'px');
+    const open = document.querySelector('dialog[open]'), a = document.activeElement;
+    if (open && a && a !== open && open.contains(a) && a.tagName === 'INPUT') a.scrollIntoView({ block: 'nearest' });
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+
+  /* ---------- Dialogs, sheets, toast ---------- */
+  // Every dialog animates out before it closes; focus goes back to where it was unless something else opens next.
+  function openModal(d) {
+    d._from = document.activeElement; d.classList.remove('closing'); d.style.transform = ''; d.showModal(); fit();
+    d.tabIndex = -1; d.focus({ preventScroll: true });
+  }
+  function closeModal(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    let fin = () => {
+      fin = () => {}; d.removeEventListener('animationend', onEnd); d.classList.remove('closing'); d.style.transform = ''; d.close();
+      if (then) then(); else if (d._from && d._from.isConnected) d._from.focus();
+    };
+    const onEnd = (e) => { if (e.target === d) fin(); };
+    d.addEventListener('animationend', onEnd); setTimeout(() => fin(), 320);
+  }
+  document.querySelectorAll('dialog.sheet').forEach((d) => {
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeModal(d); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeModal(d); });
+    const head = d.querySelector('header'); let st = null; // drag the head down to close
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button') || matchMedia('(min-width: 720px)').matches) return;
+      st = { y: e.clientY, id: e.pointerId, dy: 0 }; try { head.setPointerCapture(e.pointerId); } catch (x) {} d.classList.add('drag');
+    });
+    head.addEventListener('pointermove', (e) => { if (!st || e.pointerId !== st.id) return; st.dy = Math.max(0, e.clientY - st.y); d.style.transform = 'translateY(' + st.dy + 'px)'; });
+    const end = (e) => { if (!st || e.pointerId !== st.id) return; const dy = st.dy; st = null; d.classList.remove('drag'); if (dy > 80 && e.type === 'pointerup') closeModal(d); else d.style.transform = ''; };
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  });
+  let askN = 0;
+  function confirmIn(o) {
+    return new Promise((done) => {
+      const d = el('dialog', { className: 'ask' }), f = el('form', { noValidate: true });
+      const h = el('h2', { textContent: o.title, id: 'ask' + (++askN) }); d.setAttribute('aria-labelledby', h.id);
+      const no = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' }), yes = el('button', { type: 'submit', className: 'btn danger fill', textContent: o.ok });
+      f.append(h, el('p', { textContent: o.text }), el('div', { className: 'row' }, [no, yes])); d.append(f);
+      const close = (val) => closeModal(d, () => { d.remove(); done(val); });
+      f.addEventListener('submit', (e) => { e.preventDefault(); close(true); });
+      no.addEventListener('click', () => close(false));
+      d.addEventListener('cancel', (e) => { e.preventDefault(); close(false); });
+      d.addEventListener('click', (e) => { if (e.target === d) close(false); });
+      document.body.append(d); d.showModal(); fit(); no.focus();
+    });
+  }
+  let toastTimer = 0;
+  function dropToast() {
+    const t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return;
+    t.classList.add('closing'); const fin = () => t.remove(); t.addEventListener('animationend', fin); setTimeout(fin, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    const t = el('div', { className: 'toast' }, [el('span', { textContent: text })]);
+    if (undo) { const b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', () => { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  /* ---------- Habits and their milestones ---------- */
+  const KINDS = {
+    smoking: { label: 'Smoking', free: 'Smoke-free', verb: 'Not smoked', unit: 'cigarettes', per: 20, cost: 8 },
+    alcohol: { label: 'Alcohol', free: 'Alcohol-free', verb: 'Not drunk', unit: 'drinks', per: 3, cost: 8 },
+    vaping: { label: 'Vaping', free: 'Vape-free', verb: 'Not vaped', unit: 'puffs', per: 200, cost: 4 },
+    sugar: { label: 'Sugar', free: 'Off sweets', verb: 'Not eaten', unit: 'sweet snacks', per: 2, cost: 3 },
+    social: { label: 'Social media', free: 'Off social media', verb: 'Not scrolled', unit: 'hours', per: 2, cost: 0 },
+    custom: { label: 'Something else', free: '', verb: 'Not had', unit: '', per: 1, cost: 0 }
+  };
+  const ROUND = [[DAY, '1 day'], [7 * DAY, '1 week'], [30 * DAY, '1 month'], [100 * DAY, '100 days'], [182 * DAY, '6 months'], [365 * DAY, '1 year'],
+    [500 * DAY, '500 days'], [730 * DAY, '2 years'], [1000 * DAY, '1000 days'], [1826 * DAY, '5 years']];
+  // What people typically notice, and roughly when. Bodies differ: none of this is a promise.
+  const TYPICAL = {
+    smoking: [[20 * MIN, '20 minutes', 'Pulse and blood pressure typically begin to settle.'],
+      [8 * HOUR, '8 hours', 'Carbon monoxide in the blood has typically fallen, and oxygen is recovering.'],
+      [2 * DAY, '2 days', 'Taste and smell often start to sharpen.'],
+      [3 * DAY, '3 days', 'Breathing often begins to feel a little easier.'],
+      [14 * DAY, '2 weeks', 'Circulation typically starts to improve around now.'],
+      [30 * DAY, '1 month', 'Many people find they cough less and have more energy.'],
+      [90 * DAY, '3 months', 'Coughing and wheezing have often eased.'],
+      [365 * DAY, '1 year', 'By now the body has typically had a year of recovery.']],
+    alcohol: [[DAY, '1 day', 'The last drink has typically left the body.'],
+      [7 * DAY, '1 week', 'Many people notice they sleep more soundly.'],
+      [14 * DAY, '2 weeks', 'Mornings often feel clearer.'],
+      [30 * DAY, '1 month', 'Many people report more energy and a steadier mood.'],
+      [90 * DAY, '3 months', 'For many people the new routine has started to feel normal.']],
+    vaping: [[DAY, '1 day', 'Most of the nicotine has typically left the body.'],
+      [3 * DAY, '3 days', 'Cravings are often at their strongest around now, and then ease.'],
+      [14 * DAY, '2 weeks', 'Many people find the cravings come less often.'],
+      [30 * DAY, '1 month', 'Many people notice they reach for it less out of habit.'],
+      [90 * DAY, '3 months', 'For many people the urge has faded into the background.']],
+    sugar: [[3 * DAY, '3 days', 'Cravings are often strongest in the first few days.'],
+      [7 * DAY, '1 week', 'Many people find the sweet cravings start to ease.'],
+      [14 * DAY, '2 weeks', 'Tastes often adjust: fruit can start to seem sweeter.'],
+      [30 * DAY, '1 month', 'Many people report steadier energy through the day.']],
+    social: [[DAY, '1 day', 'The reflex to check is often strongest on the first day.'],
+      [3 * DAY, '3 days', 'Many people notice they pick up the phone less.'],
+      [7 * DAY, '1 week', 'Many people find it easier to stay with one thing for longer.'],
+      [30 * DAY, '1 month', 'For many people the pull has largely faded.']]
+  };
+  const NOTE = {
+    smoking: 'Lines marked Typical are what many people notice around that time. Everyone is different, and none of this is medical advice.',
+    alcohol: 'Lines marked Typical are what many people notice around that time. Everyone is different, and none of this is medical advice. After heavy daily drinking, speak to a doctor before stopping suddenly.'
+  };
+  function milestonesFor(h) {
+    const by = {};
+    ROUND.forEach((r) => { by[r[0]] = { t: r[0], label: r[1], text: '' }; });
+    (TYPICAL[h.kind] || []).forEach((x) => { by[x[0]] = { t: x[0], label: x[1], text: x[2] }; });
+    return Object.keys(by).map((k) => by[k]).sort((a, b) => a.t - b.t);
+  }
+  const nameOf = (h) => h.kind === 'custom' ? h.name : KINDS[h.kind].label;
+  const freeOf = (h) => h.kind === 'custom' ? 'Without ' + h.name.charAt(0).toLowerCase() + h.name.slice(1) : KINDS[h.kind].free;
+
+  /* ---------- Saved data ---------- */
+  // One key per habit, the list of habits, and which one is open. Nothing is written until a habit is set up.
+  const K = { index: 'quit:index', habit: 'quit:habit:', ui: 'quit:ui' };
+  const MAX_HABITS = 8, MAX_LOG = 3000;
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  let habits = [], curId = '', span = 'days', showAll = false;
+  const cur = () => habits.find((h) => h.id === curId) || habits[0];
+  const num = (v, d) => { v = Number(v); return isFinite(v) && v >= 0 ? v : d; };
+  function cleanHabit(id, x) {
+    if (!x || !KINDS[x.kind] || !isFinite(Number(x.since))) return null;
+    return { id: String(id), kind: x.kind, name: typeof x.name === 'string' ? x.name.slice(0, 24) : '', since: Number(x.since), cost: num(x.cost, 0), cur: typeof x.cur === 'string' ? x.cur.slice(0, 3) : '€',
+      per: num(x.per, 0), unit: typeof x.unit === 'string' ? x.unit.slice(0, 18) : '', best: num(x.best, 0),
+      cravings: (Array.isArray(x.cravings) ? x.cravings : []).map(Number).filter(isFinite).slice(-MAX_LOG),
+      slips: (Array.isArray(x.slips) ? x.slips : []).filter((s) => s && isFinite(Number(s.at))).map((s) => ({ at: Number(s.at), restarted: s.restarted === true, note: typeof s.note === 'string' ? s.note.slice(0, 80) : '', ran: num(s.ran, 0) })).slice(-200) };
+  }
+  function load() {
+    const ids = read(K.index, null); habits = [];
+    if (Array.isArray(ids)) ids.forEach((id) => { const h = cleanHabit(id, read(K.habit + id, null)); if (h) habits.push(h); });
+    const u = read(K.ui, null) || {};
+    curId = habits.some((h) => h.id === u.habit) ? u.habit : habits.length ? habits[0].id : ''; span = u.span === 'weeks' ? 'weeks' : 'days';
+  }
+  function saveHabit(h) {
+    const o = clone(h); delete o.id; o.v = 1; write(K.habit + h.id, o); write(K.index, habits.map((x) => x.id)); queueWidget();
+  }
+  function saveUi() { write(K.ui, { habit: curId, span: span }); }
+
+  /* ---------- Words for times and amounts ---------- */
+  function ago(ms, parts) {
+    const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.floor(ms % HOUR / MIN), out = [];
+    if (d) out.push(plural(d, 'day')); if (h) out.push(h + ' h'); if (m && !d) out.push(m + ' min');
+    return out.length ? out.slice(0, parts || 2).join(' ') : 'under a minute';
+  }
+  function money(h, v) {
+    const n = v < 1000 ? v.toFixed(2) : Math.round(v).toLocaleString('en-GB');
+    return /^[a-z]{2,3}$/i.test(h.cur) ? n + ' ' + h.cur : h.cur + n;
+  }
+  // Whole numbers, except small daily amounts (two hours, two cans), which show one decimal while under ten.
+  function amount(h, v) { const r = Math.floor(v * 10) / 10; return h.per < 5 && r < 10 && r % 1 ? r.toFixed(1) : Math.floor(v).toLocaleString('en-GB'); }
+  function when(t, withTime) {
+    const d = new Date(t), o = { day: 'numeric', month: 'short' };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+    return d.toLocaleDateString('en-GB', o) + (withTime ? ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+
+  /* ---------- The page ---------- */
+  let stones = [], nextAt = -2, lastDay = -1;
+  function renderChips() {
+    const box = $('habits'); box.textContent = '';
+    habits.forEach((h) => {
+      const b = el('button', { type: 'button', className: 'chip', textContent: nameOf(h) }); b.setAttribute('aria-pressed', String(h.id === curId));
+      b.addEventListener('click', () => { if (h.id === curId) return; curId = h.id; saveUi(); showAll = false; render(); queueWidget(); });
+      box.append(b);
+    });
+    const add = el('button', { type: 'button', className: 'chip new' }, [icon(I.plus), 'Add habit']);
+    add.addEventListener('click', () => { if (habits.length >= MAX_HABITS) toast('This page keeps up to ' + MAX_HABITS + ' habits.'); else openForm('add'); });
+    box.append(add);
+  }
+  function render() {
+    const h = cur(), none = !h;
+    $('habits').hidden = $('menuBtn').hidden = $('page').hidden = none;
+    if (none) { if (!$('formSheet').open) { placeForm('first'); $('setup').hidden = false; } return; }
+    if ($('form').parentNode === $('setup')) $('setup').hidden = true;
+    renderChips();
+    const kind = KINDS[h.kind];
+    set($('heroFor'), freeOf(h) + ' for');
+    set($('since'), 'since ' + when(h.since, true));
+    $('moneyCard').hidden = !(h.cost > 0); $('unitCard').hidden = !(h.per > 0); $('stats').hidden = !(h.cost > 0) && !(h.per > 0);
+    set($('moneySub'), 'at ' + money(h, h.cost) + ' a day');
+    set($('unitLabel'), kind.verb); set($('unitSub'), (h.unit || 'times') + ', at ' + h.per + ' a day');
+    set($('msNote'), NOTE[h.kind] || (TYPICAL[h.kind] ? NOTE.smoking : 'Round numbers only for this one: every day counts the same.'));
+    stones = milestonesFor(h); nextAt = -2; lastDay = -1;
+    tick(); renderChart(); renderSlips();
+  }
+  // Runs every second: only the text that changed is touched.
+  function tick() {
+    const h = cur(); if (!h) return;
+    const now = Date.now(), ms = Math.max(0, now - h.since), d = Math.floor(ms / DAY), hr = Math.floor(ms % DAY / HOUR), mn = Math.floor(ms % HOUR / MIN);
+    set($('cD'), d); set($('cH'), hr); set($('cM'), mn); set($('cS'), Math.floor(ms % MIN / 1000));
+    set($('cDl'), d === 1 ? 'day' : 'days'); set($('cHl'), hr === 1 ? 'hour' : 'hours'); set($('cMl'), mn === 1 ? 'minute' : 'minutes');
+    $('clock').setAttribute('aria-label', plural(d, 'day') + ', ' + plural(hr, 'hour') + ' and ' + plural(mn, 'minute'));
+    set($('money'), money(h, h.cost * ms / DAY)); set($('units'), amount(h, h.per * ms / DAY));
+    const longest = Math.max(h.best, ms);
+    set($('best'), 'Longest streak: ' + ago(longest) + (h.best > 0 && ms >= h.best ? ', and still going' : ''));
+    const i = stones.findIndex((s) => s.t > ms);
+    if (i !== nextAt) { nextAt = i; renderMilestones(ms); }
+    const C = 2 * Math.PI * 38, arc = $('ringArc');
+    if (i < 0) {
+      set($('nextT'), 'Every milestone reached'); set($('nextIn'), 'Five years and counting.'); set($('nextText'), ''); set($('ringPct'), '100%');
+      arc.style.strokeDasharray = C; arc.style.strokeDashoffset = 0;
+    } else {
+      const s = stones[i], from = i ? stones[i - 1].t : 0, p = Math.max(0, Math.min(1, (ms - from) / (s.t - from)));
+      set($('nextT'), s.label); set($('nextIn'), 'in ' + ago(s.t - ms) + ' · ' + when(h.since + s.t, s.t < DAY));
+      set($('nextText'), s.text); set($('ringPct'), Math.floor(p * 100) + '%');
+      arc.style.strokeDasharray = C; arc.style.strokeDashoffset = C * (1 - p);
+    }
+    if (d !== lastDay) { if (lastDay >= 0) { renderChart(); queueWidget(); } lastDay = d; }
+  }
+  function renderMilestones(ms) {
+    const h = cur(), ol = $('ms'), i = nextAt < 0 ? stones.length : nextAt; ol.textContent = '';
+    // Folded, the list shows the last two reached and the next three.
+    const from = showAll ? 0 : Math.max(0, i - 2), to = showAll ? stones.length : Math.min(stones.length, Math.max(i + 3, from + 5));
+    stones.slice(from, to).forEach((s, n) => {
+      const at = from + n, done = at < i;
+      const li = el('li', { className: done ? 'done' : at === i ? 'up' : 'later' });
+      const line = el('div', { className: 'line' }, [el('b', { textContent: s.label }), el('span', { textContent: done ? when(h.since + s.t) : at === i ? 'in ' + ago(s.t - ms) : when(h.since + s.t) })]);
+      const body = el('div', { className: 'body' }, [line]);
+      if (s.text) body.append(el('p', { className: 'hint' }, [el('span', { className: 'tag', textContent: 'Typical' }), s.text]));
+      li.append(el('span', { className: 'dot' }, done ? [icon(I.check)] : []), body); ol.append(li);
+    });
+    const b = $('msMore'); b.hidden = stones.length <= 5; b.setAttribute('aria-expanded', String(showAll));
+    set(b, showAll ? 'Show fewer' : 'Show all ' + stones.length + ' milestones');
+  }
+  $('msMore').addEventListener('click', () => { showAll = !showAll; renderMilestones(Math.max(0, Date.now() - cur().since)); });
+
+  /* ---------- Cravings chart ---------- */
+  function dayStart(back) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); }
+  function renderChart() {
+    const h = cur(); if (!h) return;
+    const weeks = span === 'weeks', n = weeks ? 12 : 14, step = weeks ? 7 : 1, edges = [];
+    for (let i = 0; i <= n; i++) edges.push(dayStart((n - i) * step - 1));
+    const counts = new Array(n).fill(0); let first = Infinity;
+    h.cravings.forEach((sec) => { const t = sec * 1000; first = Math.min(first, t); for (let i = n - 1; i >= 0; i--) if (t >= edges[i]) { if (t < edges[i + 1]) counts[i]++; break; } });
+    const started = Math.min(h.since, first), max = Math.max(4, Math.max.apply(null, counts)), box = $('bars'); box.textContent = '';
+    counts.forEach((c, i) => {
+      const bar = el('i'); bar.style.height = c ? Math.max(6, Math.round(c / max * 84)) + 'px' : '2px';
+      box.append(el('div', { className: c ? '' : edges[i + 1] <= started ? 'before' : 'none' }, [el('span', { textContent: c || '' }), bar]));
+    });
+    const ax = $('axis').children;
+    set(ax[0], when(edges[0])); set(ax[1], when(edges[Math.floor(n / 2)])); set(ax[2], weeks ? 'This week' : 'Today');
+    const cut = dayStart(6), cut2 = dayStart(13), last = h.cravings.filter((s) => s * 1000 >= cut).length, prev = h.cravings.filter((s) => s * 1000 >= cut2 && s * 1000 < cut).length;
+    let sum;
+    if (!h.cravings.length) sum = 'No cravings logged yet. Tap “I have a craving” when one comes, and this chart shows them getting rarer.';
+    else if (started >= cut && !prev) sum = plural(last, 'craving') + ' in the last 7 days.';
+    else sum = last + ' in the last 7 days, ' + prev + ' in the 7 days before. ' + (last < prev ? 'They are getting rarer.' : last > prev ? 'More than the week before: that happens, and they still pass.' : 'About the same.');
+    set($('chartSum'), sum);
+    box.setAttribute('aria-label', 'Cravings per ' + (weeks ? 'week over 12 weeks' : 'day over 14 days') + ': ' + counts.join(', ') + '.');
+    $('span').style.setProperty('--i', weeks ? 1 : 0);
+    $('span').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.span === span)));
+  }
+  $('span').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.dataset.span === span) return; span = b.dataset.span; saveUi(); renderChart(); });
+
+  function renderSlips() {
+    const h = cur(), ul = $('slipList'); ul.textContent = ''; $('slips').hidden = !h.slips.length; set($('slipN'), h.slips.length);
+    h.slips.slice().reverse().forEach((s) => {
+      const li = el('li', {}, [el('span', { textContent: when(s.at, true) + ' · ' + (s.restarted ? 'counter restarted after ' + ago(s.ran) : 'counter kept') })]);
+      if (s.note) li.append(el('span', { className: 'hint', textContent: s.note }));
+      ul.append(li);
+    });
+  }
+
+  /* ---------- Setting up, adding and editing a habit ---------- */
+  let formMode = 'first', formKind = 'smoking', touched = {};
+  const F = { name: $('fName'), date: $('fDate'), time: $('fTime'), cost: $('fCost'), cur: $('fCur'), per: $('fPer'), unit: $('fUnit') };
+  Object.keys(KINDS).forEach((k) => {
+    const b = el('button', { type: 'button', className: 'chip', textContent: KINDS[k].label }); b.dataset.kind = k;
+    b.addEventListener('click', () => pickKind(k)); $('kinds').append(b);
+  });
+  ['cost', 'per', 'unit'].forEach((k) => F[k].addEventListener('input', () => { touched[k] = true; }));
+  $('form').addEventListener('input', () => { $('formErr').hidden = true; });
+  function pickKind(k) {
+    formKind = k; const kind = KINDS[k];
+    $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === k)));
+    $('nameField').hidden = k !== 'custom';
+    // The usual amounts for this habit, unless a field was already typed into.
+    if (!touched.cost) F.cost.value = kind.cost ? String(kind.cost) : '';
+    if (!touched.per) F.per.value = String(kind.per);
+    if (!touched.unit) F.unit.value = kind.unit;
+  }
+  function placeForm(mode) {
+    formMode = mode; touched = {}; $('formErr').hidden = true;
+    const h = mode === 'edit' ? cur() : null, at = new Date(h ? h.since : Date.now());
+    (mode === 'first' ? $('setup') : $('formSlot')).append($('form'));
+    $('formT').hidden = mode !== 'first'; $('formCancel').hidden = mode === 'first';
+    set($('sheetT'), mode === 'edit' ? 'Edit habit' : 'Add a habit'); set($('formOk'), mode === 'edit' ? 'Save' : 'Start counting');
+    F.date.value = at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate()); F.time.value = pad(at.getHours()) + ':' + pad(at.getMinutes());
+    F.name.value = h ? h.name : ''; F.cur.value = h ? h.cur : (habits[0] ? habits[0].cur : '€');
+    if (h) { touched = { cost: true, per: true, unit: true }; F.cost.value = h.cost ? String(h.cost) : ''; F.per.value = h.per ? String(h.per) : ''; F.unit.value = h.unit; }
+    pickKind(h ? h.kind : 'smoking');
+  }
+  function openForm(mode) { placeForm(mode); openModal($('formSheet')); }
+  function closeForm(then) {
+    // Back on the first-run card when there is still no habit.
+    closeModal($('formSheet'), () => { if (!habits.length) { placeForm('first'); $('setup').hidden = false; } if (then) then(); });
+  }
+  $('formCancel').addEventListener('click', () => closeForm());
+  $('formSheet').addEventListener('close', () => { if (!habits.length && $('form').parentNode !== $('setup')) { placeForm('first'); $('setup').hidden = false; } });
+  function fail(text, field) { set($('formErr'), text); $('formErr').hidden = false; field.focus(); }
+  const parse = (s) => { s = s.trim().replace(',', '.'); return s === '' ? 0 : /^\d*\.?\d+$/.test(s) ? Math.min(parseFloat(s), 99999) : NaN; };
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault(); $('formErr').hidden = true;
+    const name = F.name.value.replace(/\s+/g, ' ').trim(), since = new Date(F.date.value + 'T' + (F.time.value || '00:00')).getTime(), cost = parse(F.cost.value), per = parse(F.per.value);
+    if (formKind === 'custom' && !name) return fail('Give it a name first.', F.name);
+    if (!F.date.value || !isFinite(since)) return fail('Pick the day you stopped.', F.date);
+    if (since > Date.now() + MIN) return fail('That is in the future. Pick now or earlier.', F.time);
+    if (since < Date.now() - 80 * 365 * DAY) return fail('That is a very long time ago. Check the year.', F.date);
+    if (isNaN(cost)) return fail('The cost should be a number, like 8 or 7.50.', F.cost);
+    if (isNaN(per)) return fail('The daily amount should be a number.', F.per);
+    const edit = formMode === 'edit' ? cur() : null;
+    const h = edit || { id: uid(), cravings: [], slips: [], best: 0 };
+    Object.assign(h, { kind: formKind, name: formKind === 'custom' ? name : '', since: Math.min(since, Date.now()), cost: cost, cur: F.cur.value.trim() || '€', per: per, unit: F.unit.value.replace(/\s+/g, ' ').trim() });
+    if (!edit) { habits.push(h); curId = h.id; showAll = false; }
+    saveHabit(h); saveUi();
+    const done = () => { $('setup').hidden = true; render(); window.scrollTo(0, 0); if (edit) toast('Saved'); };
+    if ($('formSheet').open) closeModal($('formSheet'), done); else done();
+  });
+
+  /* ---------- A craving: three minutes of breathing, from the clock ---------- */
+  const BREATH = 3 * MIN, IN = 4000, CYCLE = 10000;
+  let breathEnd = 0, breathTimer = 0, breathLock = null, breathLog = null;
+  function breathTick() {
+    const left = breathEnd - Date.now(), lungs = $('lungs');
+    if (left <= 0) {
+      clearInterval(breathTimer); breathTimer = 0; lungs.classList.remove('in');
+      set($('breathLeft'), '0:00'); set($('phase'), 'Three minutes done'); set($('breathSub'), 'You stayed with it. However it feels now, that counts.');
+      set($('breathClose'), 'Done'); $('breathClose').classList.add('primary');
+      if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+      return;
+    }
+    const sec = Math.ceil(left / 1000), into = (BREATH - left) % CYCLE, breatheIn = into < IN;
+    set($('breathLeft'), Math.floor(sec / 60) + ':' + pad(sec % 60)); set($('phase'), breatheIn ? 'Breathe in' : 'Breathe out');
+    lungs.classList.toggle('in', breatheIn);
+  }
+  $('crave').addEventListener('click', () => {
+    const h = cur(); if (!h) return;
+    const sec = Math.floor(Date.now() / 1000); h.cravings.push(sec); if (h.cravings.length > MAX_LOG) h.cravings.shift(); saveHabit(h); breathLog = { h: h, sec: sec };
+    set($('breathSub'), 'Logged as a craving. Cravings usually ease within a few minutes.'); set($('breathClose'), 'Close'); $('breathClose').classList.remove('primary');
+    $('lungs').classList.remove('in'); breathEnd = Date.now() + BREATH; openModal($('breath')); breathTick();
+    clearInterval(breathTimer); breathTimer = setInterval(breathTick, 200);
+    // The screen stays on while the timer runs.
+    if ('wakeLock' in navigator) { try { Promise.resolve(navigator.wakeLock.request('screen')).then((l) => { if (breathTimer) breathLock = l; else Promise.resolve(l.release()).then(null, () => {}); }).then(null, () => {}); } catch (e) {} }
+  });
+  function closeBreath() {
+    clearInterval(breathTimer); breathTimer = 0;
+    if (breathLock) { const l = breathLock; breathLock = null; try { Promise.resolve(l.release()).then(null, () => {}); } catch (e) {} }
+    const log = breathLog; breathLog = null;
+    closeModal($('breath'), () => {
+      renderChart(); $('crave').focus({ preventScroll: true });
+      if (log) toast('Craving logged', () => { const i = log.h.cravings.lastIndexOf(log.sec); if (i < 0 || habits.indexOf(log.h) < 0) return; log.h.cravings.splice(i, 1); saveHabit(log.h); renderChart(); });
+    });
+  }
+  $('breathClose').addEventListener('click', closeBreath);
+  $('breath').addEventListener('cancel', (e) => { e.preventDefault(); closeBreath(); });
+
+  /* ---------- A slip ---------- */
+  let slipPick = 'keep';
+  function pickSlip(p) { slipPick = p; $('slipDlg').querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === p))); }
+  $('slipDlg').querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => pickSlip(b.dataset.pick)));
+  $('slipBtn').addEventListener('click', () => { pickSlip('keep'); $('slipNote').value = ''; openModal($('slipDlg')); });
+  $('slipCancel').addEventListener('click', () => closeModal($('slipDlg')));
+  $('slipDlg').addEventListener('cancel', (e) => { e.preventDefault(); closeModal($('slipDlg')); });
+  $('slipDlg').addEventListener('click', (e) => { if (e.target === $('slipDlg')) closeModal($('slipDlg')); });
+  $('slipForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const h = cur(), was = { since: h.since, best: h.best, slips: clone(h.slips) }, now = Date.now(), ran = Math.max(0, now - h.since), restart = slipPick === 'restart';
+    h.slips.push({ at: now, restarted: restart, note: $('slipNote').value.replace(/\s+/g, ' ').trim(), ran: ran });
+    if (restart) { h.best = Math.max(h.best, ran); h.since = now; }
+    saveHabit(h);
+    closeModal($('slipDlg'), () => {
+      render();
+      toast(restart ? 'Restarted. Longest streak: ' + ago(h.best) : 'Slip noted. The counter carries on.', () => { if (habits.indexOf(h) < 0) return; Object.assign(h, was); saveHabit(h); render(); });
+    });
+  });
+
+  /* ---------- Menu ---------- */
+  $('menuBtn').addEventListener('click', () => { set($('menuT'), nameOf(cur())); openModal($('menu')); });
+  const fromMenu = (act) => () => closeModal($('menu'), act);
+  $('mEdit').addEventListener('click', fromMenu(() => openForm('edit')));
+  $('mDelete').addEventListener('click', fromMenu(() => {
+    const h = cur(), at = habits.indexOf(h); if (at < 0) return;
+    habits.splice(at, 1); drop(K.habit + h.id); curId = habits.length ? habits[Math.max(0, at - 1)].id : '';
+    if (habits.length) { write(K.index, habits.map((x) => x.id)); saveUi(); } else { drop(K.index); drop(K.ui); }
+    render(); queueWidget();
+    toast('Deleted ' + nameOf(h), () => { if (habits.indexOf(h) >= 0) return; habits.splice(Math.min(at, habits.length), 0, h); curId = h.id; saveHabit(h); saveUi(); $('setup').hidden = true; render(); });
+  }));
+  $('mClear').addEventListener('click', fromMenu(() => {
+    const logs = habits.reduce((n, h) => n + h.cravings.length + h.slips.length, 0);
+    confirmIn({ title: 'Clear all data?', text: 'This removes ' + plural(habits.length, 'habit') + ' with ' + plural(logs, 'logged craving or slip', 'logged cravings and slips') + ', and the longest streaks.', ok: 'Clear all data' }).then((yes) => {
+      if (!yes) return;
+      habits.forEach((h) => drop(K.habit + h.id)); drop(K.index); drop(K.ui); load(); render(); queueWidget(); toast('All data cleared');
+    });
+  }));
+
+  /* ---------- Home Screen widget (Jones) ---------- */
+  // The days and the money saved for the habit in front. A timeline moves the numbers on at each new day for a week,
+  // so the widget stays right without the page being opened.
+  let widgetSent = '', widgetTimer = 0;
+  function widgetBlocks(h, t) {
+    const ms = Math.max(0, t - h.since), d = Math.floor(ms / DAY), free = freeOf(h), saved = h.cost > 0 ? money(h, Math.floor(h.cost * ms / DAY)).replace(/\.00\b/, '') : '';
+    const b = [], iso = new Date(h.since).toISOString();
+    if (d < 1) b.push({ type: 'timer', target: iso, mode: 'countup', size: 'lg', label: free.slice(0, 48), sizes: ['small'] });
+    else b.push({ type: 'text', text: String(d), style: 'display', sizes: ['small'] }, { type: 'text', text: (d === 1 ? 'day ' : 'days ') + free.toLowerCase(), style: 'caption', tone: 'muted', sizes: ['small'] });
+    if (saved) b.push({ type: 'text', text: saved + ' saved', style: 'caption', tone: 'accent', sizes: ['small'] });
+    const items = [{ label: d === 1 ? 'Day' : 'Days', value: String(d), icon: 'flame' }];
+    if (saved) items.push({ label: 'Saved', value: saved, icon: 'coin' });
+    if (h.per > 0) items.push({ label: KINDS[h.kind].verb, value: amount(h, h.per * ms / DAY) });
+    b.push({ type: 'text', text: free, style: 'title', sizes: ['medium', 'large'] }, { type: 'metrics', items: items.slice(0, 2), sizes: ['medium'] }, { type: 'metrics', items: items, sizes: ['large'] },
+      { type: 'timer', target: iso, mode: 'countup', label: 'since you stopped', sizes: ['large'] });
+    const all = milestonesFor(h), i = all.findIndex((s) => s.t > ms), next = all[i];
+    if (next) { const from = i ? all[i - 1].t : 0; b.push({ type: 'progress', value: Math.round((ms - from) / (next.t - from) * 100) / 100, label: 'Next: ' + next.label, sizes: ['large'] }); }
+    return b;
+  }
+  function publishWidget() {
+    clearTimeout(widgetTimer); widgetTimer = 0;
+    const w = window.jones && window.jones.widget; if (!w || typeof w.publish !== 'function') return;
+    try {
+      const h = cur(), now = Date.now(), spec = { version: 1, accent: '#0F766E', blocks: [] };
+      if (!h) spec.blocks.push({ type: 'text', text: 'Quit counter', style: 'title' }, { type: 'text', text: 'Open to start counting.', style: 'caption', tone: 'muted' });
+      else {
+        spec.blocks = widgetBlocks(h, now);
+        const others = habits.filter((x) => x !== h).slice(0, 4).map((x) => ({ label: freeOf(x).slice(0, 48), badge: Math.floor(Math.max(0, now - x.since) / DAY) + ' d' }));
+        if (others.length) spec.blocks.push({ type: 'list', items: others, sizes: ['large'] });
+        const d = Math.floor(Math.max(0, now - h.since) / DAY); spec.timeline = [];
+        for (let k = 1; k <= 7; k++) { const at = h.since + (d + k) * DAY; spec.timeline.push({ at: new Date(at).toISOString(), blocks: widgetBlocks(h, at + 1000) }); }
+        while (spec.timeline.length && JSON.stringify(spec).length > 7400) spec.timeline.pop();
+      }
+      const json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); w.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('quit:') !== 0) return; load(); render(); queueWidget(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (breathTimer) breathTick(); } else if (widgetTimer) publishWidget(); });
+
+  load(); render(); publishWidget();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

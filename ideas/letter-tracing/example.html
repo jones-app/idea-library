@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Trace capital letters stroke by stroke with a finger, earn stars and hear each letter's name.">
+<meta name="jones:icon" content="🔤">
+<meta name="jones:category" content="learning">
+<title>Letter tracing</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f1e8; --surface: #fffdf8; --fg: #2a2833; --muted: #686577; --border: #dbd5c5;
+    --accent: #1b7d76; --on-accent: #ffffff; --danger: #c22727; --on-danger: #ffffff;
+    /* The pale letter to trace over, the numbered start dot, and the stars. */
+    --guide: #e2dccb; --dot: #f4b223; --on-dot: #2a2110; --star: #e9a50a; --star-off: #d8d2c2;
+    --shadow: 0 8px 28px rgba(60, 50, 20, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: ui-rounded, "SF Pro Rounded", var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #14151b; --surface: #1f2129; --fg: #f1efe8; --muted: #a5a2b1; --border: #343640;
+      --accent: #6fd3c7; --on-accent: #06302c; --danger: #ff8a8a; --on-danger: #2b0808;
+      --guide: #31343f; --dot: #f6c04a; --on-dot: #2a2110; --star: #f6c04a; --star-off: #3b3e4a;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #14151b; --surface: #1f2129; --fg: #f1efe8; --muted: #a5a2b1; --border: #343640;
+    --accent: #6fd3c7; --on-accent: #06302c; --danger: #ff8a8a; --on-danger: #2b0808;
+    --guide: #31343f; --dot: #f6c04a; --on-dot: #2a2110; --star: #f6c04a; --star-off: #3b3e4a;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --guide: var(--j-hairline); --star-off: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; height: 100%; }
+  /* One screen, nothing to scroll: a small hand that slips must not move the page. */
+  body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font);
+    -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  h1, h2, p { margin: 0; }
+  button { font: inherit; color: var(--fg); cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 28px; height: 28px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .view { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 8px; animation: fade var(--dur) var(--ease-out);
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .bar { flex: none; display: flex; align-items: center; gap: 12px; }
+  .bar .gap { flex: 1; }
+  /* Big round picture buttons: nothing here needs reading. */
+  .round { flex: none; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--fg); transition: transform var(--dur-fast) var(--ease-out); }
+  .round:active:not(:disabled) { transform: scale(.92); }
+  .round.small { width: 44px; height: 44px; border-color: transparent; background: none; color: var(--muted); }
+  .round.small svg.icon { width: 22px; height: 22px; }
+  .round.go { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+  .round.calling { animation: call 1.4s var(--ease-move) infinite; }
+  .stars { display: flex; gap: 4px; }
+  .stars svg { width: 30px; height: 30px; fill: var(--star-off); transition: fill var(--dur) var(--ease-out); }
+  .stars svg.on { fill: var(--star); }
+  .stars svg.new { animation: star-in 500ms var(--ease-out); }
+
+  /* The tracing area is the only place that takes the finger for itself. */
+  .stagewrap { flex: 1; min-height: 0; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+  #stage { display: block; width: 100%; height: 100%; touch-action: none; }
+  #stage path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .guide { stroke: var(--guide); }
+  .ink { stroke: var(--accent); transition: opacity var(--dur-slow) var(--ease-out); }
+  .ink.away { opacity: 0; }
+  .trail { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: .1 5.5; opacity: .8; }
+  .arrow { fill: var(--muted); }
+  .num circle { fill: var(--dot); }
+  .num text { fill: var(--on-dot); font: 700 9px var(--heading-font); text-anchor: middle; dominant-baseline: central; }
+  .num.later circle { fill: var(--surface); stroke: var(--dot); stroke-width: 1.5; }
+  .num.later text { fill: var(--fg); font-size: 7px; }
+  .num.now { transform-box: fill-box; transform-origin: center; animation: pulse 1.6s var(--ease-move) infinite; }
+  .num.now.nudge { animation: nudge 600ms var(--ease-out); }
+  .demo { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  .inks { transform-box: fill-box; transform-origin: center; }
+  .won .inks { animation: cheer 700ms var(--ease-out); }
+  .burst polygon { fill: var(--star); transform-box: fill-box; transform-origin: center; opacity: 0; animation: fly 1000ms var(--ease-out) forwards; }
+
+  .word { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; height: 60px; visibility: hidden; }
+  .word.show { visibility: visible; animation: pop 400ms var(--ease-out); }
+  .word span:first-child { font-size: 44px; line-height: 1; }
+  .word span:last-child { font: 700 30px/1 var(--heading-font); letter-spacing: .01em; }
+  .word b { color: var(--accent); }
+  .ctl { flex: none; display: flex; align-items: center; justify-content: center; gap: 16px; }
+  .ctl .round { width: 68px; height: 68px; }
+  .side { flex: none; display: flex; flex-direction: column; gap: 8px; }
+
+  /* All letters */
+  .grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-content: start; padding: 2px 2px 12px; max-width: 520px; width: 100%; margin: 0 auto; }
+  .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 1; padding: 0; border: 2px solid var(--border); border-radius: 20px; background: var(--surface); transition: transform var(--dur-fast) var(--ease-out); }
+  .tile:active { transform: scale(.94); }
+  .tile b { font: 700 38px/1 var(--heading-font); }
+  .tile[aria-current="true"] { border-color: var(--accent); border-width: 3px; }
+  .tile .stars { gap: 1px; }
+  .tile .stars svg { width: 15px; height: 15px; }
+
+  /* Free drawing */
+  #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .swatches { flex: none; display: flex; justify-content: center; gap: 8px; }
+  .swatch { flex: 0 1 52px; min-width: 40px; aspect-ratio: 1; padding: 0; border: 3px solid var(--surface); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--border); transition: transform var(--dur-fast) var(--ease-out); }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--fg); transform: scale(.9); }
+
+  /* For grown-ups: text, switches and ordinary buttons. */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: 400 16px/1.2 var(--font); white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { min-width: 44px; padding: 0 8px; border: 0; background: none; color: var(--muted); }
+  .btn.quiet svg.icon { width: 20px; height: 20px; stroke-width: 1.75; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .hint { font-size: 13px; color: var(--muted); }
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); -webkit-user-select: text; user-select: text; }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  /* Dialogs sit in the middle of the visible part of the screen (the script keeps --vv-top, --vv-h and --kb in step). */
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--kb, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; overflow-y: auto; border-radius: var(--radius); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask form, dialog.ask > div { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+  dialog h2 { font: 600 18px/1.25 var(--heading-font); }
+  dialog.ask p { color: var(--muted); }
+  dialog.ask p b { color: var(--fg); font-weight: 600; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pad button { height: 52px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font: 600 20px/1 var(--font); font-variant-numeric: tabular-nums; }
+  .pad button:active { background: var(--border); }
+  .pips { display: flex; justify-content: center; gap: 10px; height: 14px; }
+  .pips i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
+  .pips i.on { background: var(--accent); border-color: var(--accent); }
+  .msg { min-height: 20px; font-size: 13px; color: var(--muted); text-align: center; }
+  dialog.sheet { position: fixed; inset: auto 0 var(--kb, 0px) 0; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 32px); margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  dialog.sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet > header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px 16px; }
+  .sheet > header h2 { flex: 1; min-width: 0; }
+  .sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); }
+  @media (min-width: 720px) {
+    dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: var(--radius); animation-name: pop-in; }
+    dialog.sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+  }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; }
+  .switch span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .switch small { font-size: 13px; color: var(--muted); }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+  .setrow { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); height: 44px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px/1.2 var(--font); }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; }
+  .foot p { flex: 1; min-width: 0; }
+
+  /* A phone on its side: the letter keeps the height, the buttons move beside it. */
+  @media (orientation: landscape) and (max-height: 540px) {
+    #vTrace, #vDraw { flex-direction: row; gap: 12px; }
+    #vTrace .bar, #vDraw .bar { flex-direction: column; }
+    .side { justify-content: center; width: 168px; }
+    .ctl { flex-wrap: wrap; gap: 12px; }
+    .swatches { flex-direction: column; }
+    .swatch { flex: 0 1 44px; min-width: 0; min-height: 36px; aspect-ratio: auto; width: 44px; }
+    .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: none; }
+  }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.7); } 60% { transform: scale(1.06); } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes pulse { 50% { transform: scale(1.18); } }
+  @keyframes nudge { 30% { transform: scale(1.6); } 60% { transform: scale(.95); } }
+  @keyframes call { 50% { transform: scale(1.1); } }
+  @keyframes cheer { 35% { transform: scale(1.07) rotate(-2deg); } 70% { transform: scale(.99) rotate(1deg); } }
+  @keyframes fly { 15% { opacity: 1; } to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(160deg) scale(1.3); } }
+  @keyframes star-in { from { transform: scale(.2) rotate(-40deg); } 60% { transform: scale(1.35); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .num.now, .round.calling, .won .inks, .stars svg.new { animation: none !important; }
+    .burst { display: none; }
+    .word.show, dialog.ask, dialog.sheet, .view { animation-name: fade !important; }
+    dialog.ask.closing, dialog.sheet.closing { animation-name: fade-out !important; }
+    .round:active:not(:disabled), .tile:active, .btn:active:not(:disabled) { transform: none; }
+    .seg::before, .switch i::after { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<h1 class="sr">Letter tracing</h1>
+
+<section class="view" id="vTrace" aria-label="Trace a letter">
+  <div class="bar">
+    <button type="button" class="round" id="gridBtn" aria-label="All letters"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+    <button type="button" class="round" id="drawBtn" aria-label="Free drawing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M14.5 6.5l3 3"/></svg></button>
+    <span class="gap"></span>
+    <div class="stars" id="stars" role="img" aria-label="No stars yet"></div>
+    <span class="gap"></span>
+    <button type="button" class="round small" id="lockBtn" aria-label="Settings for grown-ups" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  </div>
+  <div class="stagewrap"><svg id="stage" viewBox="-13 -15 126 130" role="img" aria-label="Letter A"></svg></div>
+  <div class="side">
+    <div class="word" id="word" role="status"><span id="wordPic" aria-hidden="true"></span><span id="wordText"></span></div>
+    <div class="ctl">
+      <button type="button" class="round" id="prevBtn" aria-label="Letter before"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="round" id="againBtn" aria-label="Show me again"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4.5V8h-3.5"/></svg></button>
+      <button type="button" class="round" id="sayBtn" aria-label="Say the letter"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3.5L12 18V6L7.5 10z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+      <button type="button" class="round go" id="nextBtn" aria-label="Next letter"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="vGrid" aria-label="All letters" hidden>
+  <div class="bar">
+    <button type="button" class="round" data-back aria-label="Back to tracing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="gap"></span>
+    <button type="button" class="round small" data-lock aria-label="Settings for grown-ups" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section class="view" id="vDraw" aria-label="Free drawing" hidden>
+  <div class="bar">
+    <button type="button" class="round" data-back aria-label="Back to tracing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="gap"></span>
+    <button type="button" class="round" id="undoBtn" aria-label="Take back the last line" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button type="button" class="round" id="wipeBtn" aria-label="Wipe the page clean" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M10 7V4.5h4V7"/><path d="M7 7l1 12.5h8L17 7"/></svg></button>
+  </div>
+  <div class="stagewrap"><canvas id="canvas" role="img" aria-label="Drawing page"></canvas></div>
+  <div class="swatches" id="swatches" role="group" aria-label="Colour"></div>
+</section>
+
+<dialog class="ask" id="gate" aria-labelledby="gateT">
+  <div>
+    <h2 id="gateT">For grown-ups</h2>
+    <p>Tap these numbers in order: <b id="gateAsk"></b></p>
+    <div class="pips" id="gatePips" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="pad" id="gatePad"></div>
+    <p class="msg" id="gateMsg" role="status"></p>
+    <div class="row"><button type="button" class="btn" data-close>Cancel</button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="setSheet" aria-labelledby="setT">
+  <header><h2 id="setT">Settings</h2><button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <button type="button" class="switch" id="sLeft" role="switch" aria-checked="false"><span>Left-handed<small>Bars and crossbars are traced from right to left.</small></span><i aria-hidden="true"></i></button>
+    <button type="button" class="switch" id="sSound" role="switch" aria-checked="true"><span>Sound<small id="soundNote">Chimes, and a voice that says the letter and its word.</small></span><i aria-hidden="true"></i></button>
+    <div class="setrow"><span id="gL">Guide thickness</span>
+      <div class="seg" id="sGuide" role="group" aria-labelledby="gL" style="--n:3"><button type="button" data-g="0">Thin</button><button type="button" data-g="1">Medium</button><button type="button" data-g="2">Thick</button></div>
+    </div>
+    <div class="foot"><p class="hint" id="starNote"></p><button type="button" class="btn danger" id="clearBtn">Clear stars</button></div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id), root = document.documentElement, NS = 'http://www.w3.org/2000/svg', noop = () => {};
+  const svg = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function settle(call, ok, bad) { try { Promise.resolve(call()).then(ok || noop, bad || noop).then(null, noop); } catch (e) { if (bad) bad(); } }
+
+  /* ---------- The letters ---------- */
+  // Each letter: its word, its picture, then one path per stroke in the order and direction it is written by hand
+  // (top to bottom, left to right, the tall line first). The box is 100 wide and 100 high, the top of the letter at
+  // y = 0 and the line it stands on at y = 100. Only M, L and C are used.
+  const ABC = {
+    A: ['Apple', '🍎', 'M50 0 L12 100', 'M50 0 L88 100', 'M26 64 L74 64'],
+    B: ['Ball', '⚽', 'M22 0 L22 100', 'M22 0 L44 0 C74 0 74 48 44 48 L22 48', 'M22 48 L48 48 C82 48 82 100 48 100 L22 100'],
+    C: ['Cat', '🐱', 'M84 22 C70 -6 14 -8 14 50 C14 108 70 106 84 78'],
+    D: ['Dog', '🐶', 'M22 0 L22 100', 'M22 0 L38 0 C100 0 100 100 38 100 L22 100'],
+    E: ['Egg', '🥚', 'M24 0 L24 100', 'M24 0 L80 0', 'M24 50 L70 50', 'M24 100 L80 100'],
+    F: ['Fish', '🐟', 'M24 0 L24 100', 'M24 0 L80 0', 'M24 50 L68 50'],
+    G: ['Grapes', '🍇', 'M84 22 C70 -6 14 -8 14 50 C14 106 68 110 86 82 L86 56 L54 56'],
+    H: ['Hat', '🎩', 'M20 0 L20 100', 'M80 0 L80 100', 'M20 50 L80 50'],
+    I: ['Ice cream', '🍦', 'M50 0 L50 100', 'M28 0 L72 0', 'M28 100 L72 100'],
+    J: ['Juice', '🧃', 'M64 0 L64 68 C64 110 18 110 16 70', 'M38 0 L90 0'],
+    K: ['Kite', '🪁', 'M22 0 L22 100', 'M78 0 L22 56', 'M38 40 L80 100'],
+    L: ['Lion', '🦁', 'M24 0 L24 100 L78 100'],
+    M: ['Moon', '🌙', 'M14 0 L14 100', 'M14 0 L50 76 L86 0 L86 100'],
+    N: ['Nose', '👃', 'M18 0 L18 100', 'M18 0 L82 100 L82 0'],
+    O: ['Orange', '🍊', 'M50 0 C2 0 2 100 50 100 C98 100 98 0 50 0'],
+    P: ['Pig', '🐷', 'M22 0 L22 100', 'M22 0 L46 0 C80 0 80 52 46 52 L22 52'],
+    Q: ['Queen', '👸', 'M50 0 C2 0 2 100 50 100 C98 100 98 0 50 0', 'M58 70 L90 104'],
+    R: ['Rabbit', '🐰', 'M22 0 L22 100', 'M22 0 L46 0 C80 0 80 52 46 52 L22 52', 'M44 52 L80 100'],
+    S: ['Sun', '🌞', 'M80 20 C70 -8 18 -6 18 26 C18 52 82 46 82 76 C82 108 26 106 16 80'],
+    T: ['Tree', '🌳', 'M50 0 L50 100', 'M14 0 L86 0'],
+    U: ['Umbrella', '☔', 'M18 0 L18 62 C18 112 82 112 82 62 L82 0'],
+    V: ['Violin', '🎻', 'M14 0 L50 100 L86 0'],
+    W: ['Whale', '🐳', 'M8 0 L30 100 L50 22 L70 100 L92 0'],
+    X: ['X-ray', '🩻', 'M18 0 L82 100', 'M82 0 L18 100'],
+    Y: ['Yarn', '🧶', 'M16 0 L50 50', 'M84 0 L50 50 L50 100'],
+    Z: ['Zebra', '🦓', 'M18 0 L82 0 L18 100 L82 100']
+  };
+  const ORDER = Object.keys(ABC);
+
+  // How forgiving the tracing is, in the letter's own units (the letter is 100 high, about 250 px on a phone).
+  const STEP = 2;    // distance between the points a stroke is checked at
+  const START = 20;  // how near the dot a finger has to land to pick the stroke up
+  const NEAR = 15;   // a finger this near the line moves the stroke along
+  const STRAY = 27;  // further away than this, the stroke gently starts again
+  const AHEAD = 22;  // how far ahead of the painted part the finger may be
+  const END = 5;     // this close to the end counts as finished
+  const GUIDE = [10, 14, 18];
+
+  /* ---------- Saved: stars per letter, settings, the letter last open ---------- */
+  const K = { stars: 'trace:stars', settings: 'trace:settings', at: 'trace:letter' };
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  let S = {}, stars = {}, ch = 'A';
+  function load() {
+    const s = read(K.settings, {}) || {};
+    S = { left: s.left === true, sound: s.sound !== false, guide: [0, 1, 2].indexOf(s.guide) >= 0 ? s.guide : 1 };
+    const st = read(K.stars, {}); stars = {};
+    if (st && typeof st === 'object') ORDER.forEach((c) => { const n = Math.floor(Number(st[c])); if (n > 0) stars[c] = Math.min(n, 999); });
+    const at = read(K.at, 'A'); ch = ABC[at] ? at : 'A';
+  }
+  const earned = (c) => Math.min(3, stars[c] || 0);
+
+  /* ---------- Geometry ---------- */
+  // A left hand pulls a bar from right to left, so the plain horizontal strokes turn round.
+  function forHand(d) { const m = /^M(\S+) (\S+) L(\S+) (\S+)$/.exec(d); return S.left && m && m[2] === m[4] ? 'M' + m[3] + ' ' + m[4] + ' L' + m[1] + ' ' + m[2] : d; }
+  // A stroke as points every STEP units along it, so "how far along" is simply a position in the list.
+  function flatten(d) {
+    const t = d.match(/[MLC]|-?[\d.]+/g), raw = []; let i = 0, x = 0, y = 0;
+    while (i < t.length) {
+      const c = t[i++];
+      if (c === 'C') {
+        const a = t.slice(i, i + 6).map(Number); i += 6;
+        for (let k = 1; k <= 40; k++) { const u = k / 40, v = 1 - u; raw.push([v * v * v * x + 3 * v * v * u * a[0] + 3 * v * u * u * a[2] + u * u * u * a[4], v * v * v * y + 3 * v * v * u * a[1] + 3 * v * u * u * a[3] + u * u * u * a[5]]); }
+        x = a[4]; y = a[5];
+      } else { x = Number(t[i++]); y = Number(t[i++]); raw.push([x, y]); }
+    }
+    const pts = [raw[0].slice()]; let need = STEP, len = 0;
+    for (let k = 1; k < raw.length; k++) {
+      let ax = raw[k - 1][0], ay = raw[k - 1][1]; const bx = raw[k][0], by = raw[k][1]; let seg = Math.hypot(bx - ax, by - ay);
+      while (seg >= need) { const f = need / seg; ax += (bx - ax) * f; ay += (by - ay) * f; pts.push([ax, ay]); seg -= need; len += need; need = STEP; }
+      need -= seg; len += seg;
+    }
+    if (STEP - need > 0.01) pts.push(raw[raw.length - 1].slice());
+    return { pts: pts, len: len };
+  }
+  const at = (s, l) => s.pts[Math.max(0, Math.min(s.pts.length - 1, Math.round(l / STEP)))];
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function heading(s, l) { const i = Math.max(1, Math.min(s.pts.length - 1, Math.round(l / STEP) + 1)), a = s.pts[i - 1], b = s.pts[i]; return Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; }
+  function starPoints(cx, cy, r) { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; p.push((cx + Math.cos(a) * q).toFixed(2) + ',' + (cy + Math.sin(a) * q).toFixed(2)); } return p.join(' '); }
+  function starIcon(on) { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('polygon', { points: starPoints(12, 12.6, 11) })); if (on) s.classList.add('on'); return s; }
+
+  /* ---------- The tracing stage ---------- */
+  const stage = $('stage');
+  let strokes = [], cur = 0, prog = 0, mode = 'trace', layer = {};
+  function build() {
+    stopDemo(); clearTimeout(cheerT); stage.textContent = ''; stage.classList.remove('won');
+    const w = GUIDE[S.guide];
+    layer = { guides: svg('g', {}), hint: svg('path', { class: 'trail' }), inks: svg('g', { class: 'inks' }), arrow: svg('polygon', { class: 'arrow', points: '-4,-4.6 4.5,0 -4,4.6' }), dots: svg('g', {}), demo: svg('circle', { class: 'demo', r: 7 }), burst: svg('g', { class: 'burst' }) };
+    strokes = ABC[ch].slice(2).map((d) => {
+      d = forHand(d);
+      const f = flatten(d), ink = svg('path', { class: 'ink', d: d, 'stroke-width': w * 0.72, pathLength: f.len.toFixed(2) });
+      const guide = svg('path', { class: 'guide', d: d, 'stroke-width': w, 'data-stroke': '' });
+      layer.guides.append(guide); layer.inks.append(ink);
+      return { d: d, pts: f.pts, len: f.len, ink: ink };
+    });
+    stage.append(layer.guides, layer.hint, layer.inks, layer.arrow, layer.dots, layer.demo, layer.burst);
+    layer.demo.style.display = 'none';
+    cur = 0; prog = 0; mode = 'trace'; armed = false; strokes.forEach((s) => paint(s, 0));
+    stage.setAttribute('aria-label', 'Letter ' + ch + ', ' + strokes.length + (strokes.length === 1 ? ' stroke' : ' strokes'));
+    stage.setAttribute('data-letter', ch); stage.setAttribute('data-done', 'false');
+    $('word').classList.remove('show'); $('nextBtn').classList.remove('calling');
+    $('wordPic').textContent = ABC[ch][1]; const wt = $('wordText'); wt.textContent = ''; wt.append(el('b', '', ABC[ch][0][0]), ABC[ch][0].slice(1));
+    marks(); paintStars(false);
+  }
+  function paint(s, l) {
+    s.ink.classList.remove('away');
+    if (l <= 0) { s.ink.style.display = 'none'; return; }
+    s.ink.style.display = ''; s.ink.setAttribute('stroke-dasharray', l >= s.len - 0.01 ? 'none' : l.toFixed(1) + ' ' + (s.len + 20).toFixed(1));
+  }
+  function numDot(p, n, cls, r) { const g = svg('g', { class: 'num ' + cls }), t = svg('text', { x: p[0], y: p[1] }); t.textContent = n; g.append(svg('circle', { cx: p[0], cy: p[1], r: r }), t); return g; }
+  // The start dot of the stroke to trace now, an arrow a little way along it, and small numbers on the ones to come.
+  function marks() {
+    layer.dots.textContent = '';
+    const s = strokes[cur], on = mode !== 'done' && !!s;
+    layer.hint.style.display = layer.arrow.style.display = on ? '' : 'none';
+    if (!on) return;
+    // Each later number sits at the start of its own stroke, moved along it a little where two strokes start together.
+    const now = at(s, prog), taken = [now];
+    for (let i = cur + 1; i < strokes.length; i++) {
+      let p = at(strokes[i], 0);
+      for (let l = 0; l <= Math.min(36, strokes[i].len - 6); l += 6) { p = at(strokes[i], l); if (taken.every((q, k) => far(p, q) >= (k ? 13 : 17))) break; }
+      taken.push(p); layer.dots.append(numDot(p, i + 1, 'later', 6));
+    }
+    layer.hint.setAttribute('d', s.d);
+    const a = Math.min(s.len - 6, prog + 24);
+    layer.arrow.setAttribute('transform', 'translate(' + at(s, a)[0].toFixed(1) + ' ' + at(s, a)[1].toFixed(1) + ') rotate(' + heading(s, a).toFixed(1) + ')');
+    layer.dots.append(numDot(now, cur + 1, 'now', 9));
+  }
+  function paintStars(fresh) {
+    const box = $('stars'), n = earned(ch); box.textContent = '';
+    for (let i = 0; i < 3; i++) { const s = starIcon(i < n); if (fresh && i === n - 1) s.classList.add('new'); box.append(s); }
+    box.setAttribute('aria-label', n ? n + (n === 1 ? ' star' : ' stars') + ' for ' + ch : 'No stars yet for ' + ch);
+  }
+
+  // The demonstration: a dot draws each stroke in turn, timed from the clock so it runs evenly.
+  let demoRaf = 0, demoT = 0;
+  function stopDemo() {
+    if (!demoRaf && !demoT) return;
+    cancelAnimationFrame(demoRaf); clearTimeout(demoT); demoRaf = 0; demoT = 0;
+    if (layer.demo) layer.demo.style.display = 'none';
+    if (mode === 'demo') { mode = 'trace'; strokes.forEach((s) => paint(s, 0)); marks(); }
+  }
+  function demo() {
+    stopDemo(); if (mode === 'done') return;
+    mode = 'demo'; cur = 0; prog = 0; strokes.forEach((s) => paint(s, 0)); marks();
+    const plan = []; let t = 500;
+    strokes.forEach((s) => { const dur = Math.max(650, s.len * 9); plan.push([t, dur]); t += dur + 380; });
+    const t0 = performance.now(), dot = layer.demo;
+    const frame = (now) => {
+      const e = now - t0; let busy = false;
+      strokes.forEach((s, i) => {
+        const u = Math.max(0, Math.min(1, (e - plan[i][0]) / plan[i][1])), l = s.len * (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
+        paint(s, l);
+        if (e >= plan[i][0] - 380 && u < 1) { busy = true; const p = at(s, l); dot.style.display = ''; dot.setAttribute('cx', p[0]); dot.setAttribute('cy', p[1]); }
+      });
+      if (busy || e < t) demoRaf = requestAnimationFrame(frame);
+      else { demoRaf = 0; dot.style.display = 'none'; demoT = setTimeout(() => { demoT = 1; stopDemo(); }, 500); }
+    };
+    demoRaf = requestAnimationFrame(frame);
+  }
+
+  /* ---------- Tracing with a finger ---------- */
+  let armed = false, down = false, strayed = false, chain = false, pid = -1, last = null, cheerT = 0;
+  function units(e) { const m = stage.getScreenCTM(); if (!m) return null; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [p.x, p.y]; }
+  function nudge() { const d = layer.dots.querySelector('.now'); if (!d) return; d.classList.remove('nudge'); void d.getBoundingClientRect(); d.classList.add('nudge'); setTimeout(() => d.classList.remove('nudge'), 620); }
+  // Pick the stroke up when the finger is on its dot (or on the end of what is already painted).
+  function pick(p, sliding) { const s = strokes[cur]; if (!s) return; if (far(p, at(s, prog)) <= (sliding ? START * 0.6 : START)) { armed = true; follow(p); } else if (!sliding) nudge(); }
+  function follow(p) {
+    const s = strokes[cur], i = Math.round(prog / STEP), lo = Math.max(0, i - 5), hi = Math.min(s.pts.length - 1, i + AHEAD / STEP);
+    let best = lo, bd = Infinity;
+    for (let k = lo; k <= hi; k++) { const d = far(p, s.pts[k]); if (d < bd) { bd = d; best = k; } }
+    if (bd > STRAY) { again(); return false; }
+    // Only forwards: a finger going back along the line, or jumping ahead, moves nothing.
+    if (bd <= NEAR && best > i) { prog = Math.min(s.len, best * STEP); paint(s, prog); }
+    if (prog >= s.len - END) { strokeDone(); return false; }
+    return true;
+  }
+  // Wandered off: no buzzer and no cross, the stroke just fades and its dot asks for another go.
+  function again() {
+    const s = strokes[cur]; armed = false; strayed = true; prog = 0;
+    s.ink.classList.add('away'); setTimeout(() => { if (s.ink.classList.contains('away')) paint(s, 0); }, 300);
+    marks(); nudge();
+  }
+  function strokeDone() {
+    const s = strokes[cur]; paint(s, s.len); chime(cur); armed = false; chain = true; cur++; prog = 0;
+    if (cur >= strokes.length) finish(); else marks();
+  }
+  function finish() {
+    mode = 'done'; stars[ch] = Math.min(999, (stars[ch] || 0) + 1); write(K.stars, stars);
+    stage.setAttribute('data-done', 'true'); marks(); paintStars(true); fanfare();
+    stage.classList.add('won');
+    if (!still.matches) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.3, r = 52 + (i % 3) * 8, st = svg('polygon', { points: starPoints(50, 50, 4 + (i % 3)) }); st.style.setProperty('--dx', (Math.cos(a) * r).toFixed(1) + 'px'); st.style.setProperty('--dy', (Math.sin(a) * r).toFixed(1) + 'px'); st.style.animationDelay = (i % 4) * 40 + 'ms'; layer.burst.append(st); }
+    cheerT = setTimeout(() => { layer.burst.textContent = ''; }, 1400);
+    $('word').classList.add('show'); $('nextBtn').classList.add('calling');
+    setTimeout(() => say(ch + '. ' + ch + ' is for ' + ABC[ch][0] + '.'), 350);
+  }
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || down) return; e.preventDefault();
+    if (mode === 'done') return; if (mode === 'demo') stopDemo();
+    const p = units(e); if (!p) return;
+    try { stage.setPointerCapture(e.pointerId); } catch (x) {}
+    down = true; pid = e.pointerId; strayed = false; chain = false; last = p; pick(p, false);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!down || e.pointerId !== pid || mode !== 'trace') return;
+    const p = units(e); if (!p) return;
+    // A fast finger leaves gaps between events: walk the gap in small steps so no part of the line is skipped.
+    const n = Math.max(1, Math.ceil(far(last, p) / 4)), from = last; last = p;
+    for (let k = 1; k <= n; k++) {
+      const q = [from[0] + (p[0] - from[0]) * k / n, from[1] + (p[1] - from[1]) * k / n];
+      if (armed) { if (!follow(q)) { if (mode !== 'trace' || strayed) break; } }
+      else if (chain && !strayed) pick(q, true); // carrying on into the next stroke without lifting, when it starts right here
+    }
+  });
+  const lift = (e) => { if (e.pointerId !== pid) return; down = false; armed = false; pid = -1; if (mode === 'trace') marks(); };
+  stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
+  stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /* ---------- Sound and voice ---------- */
+  let ctx = null, master = null;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  function audioOn() {
+    if (!AC || !S.sound) return;
+    if (!ctx) {
+      try {
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.4;
+        const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+        const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); // keeps the output awake
+      } catch (e) { ctx = null; }
+    }
+    if (ctx && ctx.state !== 'running' && !document.hidden) settle(() => ctx.resume());
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((type) => document.addEventListener(type, audioOn, true));
+  function note(freq, when, len) {
+    if (!ctx || ctx.state !== 'running' || !S.sound) return;
+    const t = ctx.currentTime + 0.02 + when, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.05); o.onended = () => { try { g.disconnect(); } catch (e) {} };
+  }
+  const SCALE = [523.25, 587.33, 659.25, 783.99, 880];
+  const chime = (i) => note(SCALE[i % SCALE.length], 0, 0.45);
+  const fanfare = () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(f, 0.12 + i * 0.11, 0.5));
+  const canSpeak = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+  function say(text) {
+    if (!S.sound || !canSpeak) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 0.8; u.pitch = 1.1; speechSynthesis.speak(u); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { try { if (canSpeak) speechSynthesis.cancel(); } catch (e) {} if (ctx && ctx.state === 'running') { const c = ctx; master.gain.setTargetAtTime(0, c.currentTime, 0.01); setTimeout(() => { if (document.hidden) settle(() => c.suspend()); }, 60); } }
+    else if (ctx) { master.gain.setTargetAtTime(0.4, ctx.currentTime, 0.02); if (ctx.state !== 'running') settle(() => ctx.resume()); }
+  });
+
+  /* ---------- Moving between letters and pages ---------- */
+  function open(c, show) { ch = c; write(K.at, ch); build(); if (show !== false && !still.matches) demo(); }
+  function step(d) { open(ORDER[(ORDER.indexOf(ch) + d + ORDER.length) % ORDER.length]); }
+  $('prevBtn').addEventListener('click', () => step(-1));
+  $('nextBtn').addEventListener('click', () => step(1));
+  $('againBtn').addEventListener('click', () => { build(); demo(); });
+  $('sayBtn').addEventListener('click', () => say(mode === 'done' ? ch + '. ' + ch + ' is for ' + ABC[ch][0] + '.' : ch));
+  const VIEWS = ['vTrace', 'vGrid', 'vDraw'];
+  function show(id) {
+    stopDemo(); VIEWS.forEach((v) => { $(v).hidden = v !== id; });
+    if (id === 'vGrid') { paintGrid(); const t = $('grid').querySelector('[aria-current="true"]'); if (t) t.scrollIntoView({ block: 'center' }); }
+    if (id === 'vDraw') sizeCanvas();
+    const b = $(id).querySelector('[data-back]'); if (b) b.focus({ preventScroll: true });
+  }
+  function paintGrid() {
+    const g = $('grid'); g.textContent = '';
+    ORDER.forEach((c) => {
+      const n = earned(c), b = el('button', 'tile'), st = el('span', 'stars');
+      b.type = 'button'; b.setAttribute('data-letter', c); b.setAttribute('aria-label', c + ', ' + (n ? n + (n === 1 ? ' star' : ' stars') : 'no stars yet'));
+      if (c === ch) b.setAttribute('aria-current', 'true');
+      for (let i = 0; i < 3; i++) st.append(starIcon(i < n));
+      b.append(el('b', '', c), st); g.append(b);
+    });
+  }
+  $('gridBtn').addEventListener('click', () => show('vGrid'));
+  $('drawBtn').addEventListener('click', () => show('vDraw'));
+  $('grid').addEventListener('click', (e) => { const b = e.target.closest('[data-letter]'); if (!b) return; show('vTrace'); open(b.getAttribute('data-letter')); $('gridBtn').focus({ preventScroll: true }); });
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { show('vTrace'); }));
+
+  /* ---------- Free drawing: kept while the page is open, not saved ---------- */
+  const cv = $('canvas'), pen = cv.getContext('2d'), COLOURS = ['#e5484d', '#f08c00', '#f2c200', '#2f9e44', '#1c7ed6', '#9c36b5'], NAMES = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple'];
+  let lines = [], wiped = null, colour = 4, drawing = null, dpr = 1;
+  function sizeCanvas() {
+    const r = cv.getBoundingClientRect(); if (!r.width) return;
+    dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); redraw();
+  }
+  function stroke(l, from) {
+    pen.strokeStyle = pen.fillStyle = COLOURS[l.c]; pen.lineWidth = 11 * dpr; pen.lineCap = pen.lineJoin = 'round';
+    if (l.p.length === 2) { pen.beginPath(); pen.arc(l.p[0] * dpr, l.p[1] * dpr, 5.5 * dpr, 0, Math.PI * 2); pen.fill(); return; }
+    pen.beginPath(); const s = Math.max(0, (from || 0) - 2); pen.moveTo(l.p[s] * dpr, l.p[s + 1] * dpr);
+    for (let i = s + 2; i < l.p.length; i += 2) pen.lineTo(l.p[i] * dpr, l.p[i + 1] * dpr);
+    pen.stroke();
+  }
+  function redraw() { pen.clearRect(0, 0, cv.width, cv.height); lines.forEach((l) => stroke(l)); $('undoBtn').disabled = !lines.length && !wiped; $('wipeBtn').disabled = !lines.length; cv.setAttribute('data-lines', lines.length); }
+  const spot = (e) => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10]; };
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || drawing) return; e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    drawing = { id: e.pointerId, l: { c: colour, p: spot(e) } }; lines.push(drawing.l); wiped = null;
+    if (lines.length > 400) { lines.shift(); redraw(); } else { stroke(drawing.l); $('undoBtn').disabled = $('wipeBtn').disabled = false; cv.setAttribute('data-lines', lines.length); }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    const l = drawing.l, p = spot(e); if (l.p.length > 4000 || (Math.abs(p[0] - l.p[l.p.length - 2]) < 1 && Math.abs(p[1] - l.p[l.p.length - 1]) < 1)) return;
+    l.p.push(p[0], p[1]); stroke(l, l.p.length - 2);
+  });
+  const penUp = (e) => { if (drawing && e.pointerId === drawing.id) drawing = null; };
+  cv.addEventListener('pointerup', penUp); cv.addEventListener('pointercancel', penUp);
+  $('undoBtn').addEventListener('click', () => { if (lines.length) lines.pop(); else if (wiped) { lines = wiped; wiped = null; } redraw(); });
+  $('wipeBtn').addEventListener('click', () => { if (lines.length) { wiped = lines; lines = []; redraw(); } }); // the arrow next to it brings the picture back
+  COLOURS.forEach((c, i) => { const b = el('button', 'swatch'); b.type = 'button'; b.style.setProperty('--c', c); b.setAttribute('aria-label', NAMES[i]); b.setAttribute('aria-pressed', String(i === colour)); b.setAttribute('data-c', i); $('swatches').append(b); });
+  $('swatches').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; colour = Number(b.getAttribute('data-c')); $('swatches').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+  let sizeT = 0;
+  addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (!$('vDraw').hidden) sizeCanvas(); }, 120); });
+
+  /* ---------- Dialogs ---------- */
+  const vv = window.visualViewport;
+  function fit() {
+    if (!vv) return; const top = Math.max(0, vv.offsetTop), hh = vv.height;
+    root.style.setProperty('--vv-top', top + 'px'); root.style.setProperty('--vv-h', hh + 'px'); root.style.setProperty('--kb', Math.max(0, root.clientHeight - top - hh) + 'px');
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  function openModal(d) { d._from = document.activeElement; d.classList.remove('closing'); d.showModal(); fit(); d.tabIndex = -1; d.focus({ preventScroll: true }); }
+  function closeModal(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    let fin = () => { fin = noop; d.removeEventListener('animationend', onEnd); d.classList.remove('closing'); d.close(); if (then) then(); else if (d._from && d._from.isConnected) d._from.focus({ preventScroll: true }); };
+    const onEnd = (e) => { if (e.target === d) fin(); };
+    d.addEventListener('animationend', onEnd); setTimeout(() => fin(), 320);
+  }
+  document.querySelectorAll('dialog').forEach((d) => {
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeModal(d); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeModal(d); });
+  });
+
+  // The gate: three numbers written as words. A child who cannot read yet does not get through by tapping about.
+  const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  let code = [], typed = [];
+  function newCode() { code = []; while (code.length < 3) { const n = 1 + Math.floor(Math.random() * 9); if (code.indexOf(n) < 0) code.push(n); } typed = []; $('gateAsk').textContent = code.map((n) => WORDS[n - 1]).join(', '); pips(); }
+  function pips() { $('gatePips').querySelectorAll('i').forEach((p, i) => p.classList.toggle('on', i < typed.length)); }
+  for (let n = 1; n <= 9; n++) { const b = el('button', '', String(n)); b.type = 'button'; b.setAttribute('data-n', n); $('gatePad').append(b); }
+  $('gatePad').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    typed.push(Number(b.getAttribute('data-n'))); pips(); $('gateMsg').textContent = '';
+    if (typed.length < 3) return;
+    if (typed.join() === code.join()) { const from = $('gate')._from; closeModal($('gate'), () => { paintSettings(); openModal($('setSheet')); $('setSheet')._from = from; }); }
+    else setTimeout(() => { newCode(); $('gateMsg').textContent = 'Not quite. Here are three new numbers.'; }, 250);
+  });
+  function askGate() { stopDemo(); newCode(); $('gateMsg').textContent = ''; openModal($('gate')); }
+  $('lockBtn').addEventListener('click', askGate);
+  document.querySelectorAll('[data-lock]').forEach((b) => b.addEventListener('click', askGate));
+
+  function paintSettings() {
+    $('sLeft').setAttribute('aria-checked', String(S.left)); $('sSound').setAttribute('aria-checked', String(S.sound));
+    $('sGuide').style.setProperty('--i', S.guide); $('sGuide').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === S.guide)));
+    $('soundNote').textContent = canSpeak ? 'Chimes, and a voice that says the letter and its word.' : 'Chimes. This browser has no voice to say the letters.';
+    const n = ORDER.filter((c) => stars[c]).length;
+    $('starNote').textContent = (n ? n + ' of 26 letters practised.' : 'No letters practised yet.') + ' Stars are kept on this device; drawings are not kept.';
+    $('clearBtn').disabled = !n; $('sayBtn').hidden = !S.sound;
+  }
+  function saveSettings() { write(K.settings, S); paintSettings(); const done = mode === 'done'; if (!done) build(); }
+  $('sLeft').addEventListener('click', () => { S.left = !S.left; saveSettings(); });
+  $('sSound').addEventListener('click', () => { S.sound = !S.sound; if (!S.sound) { try { if (canSpeak) speechSynthesis.cancel(); } catch (e) {} } saveSettings(); });
+  $('sGuide').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; S.guide = Number(b.getAttribute('data-g')); write(K.settings, S); paintSettings(); build(); });
+  $('clearBtn').addEventListener('click', () => {
+    const from = $('setSheet')._from;
+    closeModal($('setSheet'), () => {
+      const no = el('button', 'btn', 'Cancel'), yes = el('button', 'btn danger fill', 'Clear stars'), row = el('div', 'row'), f = el('form'), d = el('dialog', 'ask'), t = el('h2', '', 'Clear all stars?');
+      no.type = 'button'; yes.type = 'submit'; t.id = 'askT'; d.setAttribute('aria-labelledby', 'askT'); f.noValidate = true;
+      row.append(no, yes); f.append(t, el('p', '', 'Every letter goes back to no stars. This cannot be undone.'), row); d.append(f); document.body.append(d);
+      const close = (ok) => closeModal(d, () => { d.remove(); if (ok) { stars = {}; try { localStorage.removeItem(K.stars); } catch (e) {} build(); if (!$('vGrid').hidden) paintGrid(); } if (from && from.isConnected) from.focus({ preventScroll: true }); });
+      f.addEventListener('submit', (e) => { e.preventDefault(); close(true); }); no.addEventListener('click', () => close(false));
+      d.addEventListener('cancel', (e) => { e.preventDefault(); close(false); }); d.addEventListener('click', (e) => { if (e.target === d) close(false); });
+      d.showModal(); fit(); no.focus();
+    });
+  });
+
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('trace:') !== 0) return; if (document.querySelector('dialog[open]') || down) return; const was = ch; load(); ch = was; paintStars(false); if (!$('vGrid').hidden) paintGrid(); $('sayBtn').hidden = !S.sound; });
+
+  load(); $('sayBtn').hidden = !S.sound; build();
+  if (!still.matches) demo();
+})();
+</script>
+</body>
+</html>
