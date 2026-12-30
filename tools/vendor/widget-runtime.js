@@ -57,8 +57,401 @@ var JonesWidgetRuntime = (() => {
     resolveWidgetSetValue: () => resolveWidgetSetValue,
     unwrapWidgetJson: () => unwrapWidgetJson,
     validateWidgetJson: () => validateWidgetJson,
-    widgetTemplates: () => widgetTemplates
+    widgetTemplates: () => widgetTemplates,
+    withoutAuto: () => withoutAuto
   });
+
+  // src/lib/storageWidget.ts
+  var MAX_DEPTH = 4;
+  var MAX_LIST = 4;
+  var DAY_MS = 24 * 60 * 60 * 1e3;
+  var HORIZON_MS = 5 * 366 * DAY_MS;
+  var DAY = /^\d{4}-\d{2}-\d{2}$/;
+  var MONTH = /^\d{4}-\d{2}$/;
+  var ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
+  var SECRET = /pass(word|code|phrase)|secret|token|api.?key|credential|iban|\bpin\b/i;
+  var TITLE_KEYS = ["title", "name", "label", "task", "what", "item", "company", "n"];
+  var TEXT_KEYS = ["text", "t"];
+  var DONE_KEYS = ["done", "completed", "complete", "checked", "finished", "watched", "bought", "packed", "ok", "d"];
+  var DONE_AT_KEYS = ["doneAt", "completedAt", "finishedAt", "watchedAt", "finished"];
+  var DONE_STATUS = /^(done|completed?|finished|watched|read|bought|packed|closed)$/i;
+  var OPEN_STATUS = /^(to.?do|open|pending|planned|doing|in.progress|backlog|not.started|to.(read|watch|buy))$/i;
+  var DUE_KEYS = ["due", "dueDate", "deadline", "nextDate", "renew"];
+  var DATE_KEYS = ["date", "start", "when", "at"];
+  var GOAL_KEYS = [
+    [["saved", "current", "count", "progress", "value", "amount"], ["target", "goal"]],
+    [["read", "pagesRead", "currentPage"], ["pages", "totalPages"]],
+    [["printed"], ["qty"]]
+  ];
+  var WORKINGS = /^(index|order|ids?|seeds?|seeded|samples?|settings|undo|redo|history|moves|cells|grid|board|points|pts|strokes|circles|lines|colou?rs|palette|steps|tags|options|rounds|columns|layers|frames|stats?|meta|prefs|config|opts|ui|view)$/i;
+  var GENERIC = /^(items?|list|entries|entry|data|state|records?|rows?|all|r|i|log|docs?|day|week|month|night|current|saved|used|mine|custom)$/i;
+  var NOUNS = {
+    subs: "subscriptions",
+    meds: "medications",
+    favs: "favorites",
+    msg: "message",
+    proj: "project",
+    sub: "subscription",
+    med: "medication",
+    inv: "item",
+    doc: "document",
+    ch: "chapter",
+    q: "question",
+    ms: "milestone",
+    cat: "category",
+    pic: "picture",
+    img: "image"
+  };
+  var PICKED = {
+    favs: "Favorites",
+    favorites: "Favorites",
+    favourites: "Favorites",
+    bookmarks: "Bookmarks",
+    saved: "Saved",
+    watchlist: "Watchlist",
+    wishlist: "Wishlist",
+    watched: "Watched",
+    collected: "Collected",
+    unlocked: "Unlocked",
+    opened: "Opened",
+    shortlist: "Shortlist",
+    todos: "To-dos",
+    todo: "To-dos"
+  };
+  var NUMBERS = [
+    [["streak", "currentstreak"], "Streak", "flame"],
+    [["best", "bestscore", "highscore", "hiscore"], "Best", "trophy"],
+    [["score"], "Score", "star"],
+    [["level"], "Level", "flag"],
+    [["beststreak", "longeststreak", "maxstreak"], "Best streak", "trophy"],
+    [["balance"], "Balance", "coin"],
+    [["coins", "gold"], "Coins", "coin"],
+    [["points", "xp"], "Points", "star"],
+    [["wins", "won"], "Wins", "trophy"],
+    [["count", "tally", "total"], "Count", "plus"],
+    [["played", "plays", "games", "gamesplayed"], "Played", "play"]
+  ];
+  var isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+  var plain = (key) => key.toLowerCase().replace(/[^a-z]/g, "");
+  var pad = (n) => String(n).padStart(2, "0");
+  var dayKey = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  var startOfDay = (ms, offset = 0) => {
+    const d = new Date(ms);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
+  };
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var shortDate = (ms) => `${new Date(ms).getDate()} ${MONTHS[new Date(ms).getMonth()]}`;
+  var shortNumber = (n) => {
+    if (Math.abs(n) >= 1e6) return `${Math.round(n / 1e5) / 10}M`;
+    if (Math.abs(n) >= 1e4) return `${Math.round(n / 100) / 10}k`;
+    return String(Math.round(n * 10) / 10);
+  };
+  function words(name) {
+    const spaced = name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-\s]+/g, " ").trim().toLowerCase();
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  }
+  function plural(noun) {
+    if (/^person$/i.test(noun)) return "People";
+    if (/(s|(watch|wish|short)list|log|people|ing)$/i.test(noun)) return noun;
+    if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`;
+    return /(x|ch|sh)$/i.test(noun) ? `${noun}es` : `${noun}s`;
+  }
+  function titleOf(item) {
+    for (const key of TITLE_KEYS) {
+      const value = item[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    const text = doneOf(item) === null ? void 0 : TEXT_KEYS.map((key) => item[key]).find((v) => typeof v === "string" && v.trim());
+    return typeof text === "string" ? text.trim() : null;
+  }
+  function doneOf(item) {
+    for (const key of DONE_KEYS) if (typeof item[key] === "boolean") return item[key];
+    for (const key of DONE_AT_KEYS) {
+      if (key in item && (item[key] === null || typeof item[key] === "number" || typeof item[key] === "string")) {
+        return !!item[key];
+      }
+    }
+    if (typeof item.status === "string") {
+      if (DONE_STATUS.test(item.status)) return true;
+      if (OPEN_STATUS.test(item.status)) return false;
+    }
+    return null;
+  }
+  function toTime(value) {
+    if (typeof value === "number") return value > 1e12 && value < 1e14 ? value : null;
+    if (typeof value !== "string" || !ISO_DATE.test(value)) return null;
+    const ms = DAY.test(value) ? (/* @__PURE__ */ new Date(`${value}T00:00:00`)).getTime() : Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  function upcomingOf(item, now) {
+    for (const [keys, from] of [[DUE_KEYS, startOfDay(now)], [DATE_KEYS, now + 1]]) {
+      for (const key of keys) {
+        const at = toTime(item[key]);
+        if (at !== null && at >= from && at < now + HORIZON_MS) return at;
+      }
+    }
+    return null;
+  }
+  function recurringOf(item) {
+    const every = item.every;
+    if (typeof every !== "number" || every <= 0 || every > 366) return null;
+    const past = [item.last, item.lastDone, item.watered].flat().map(toTime).filter((n) => n !== null);
+    return past.length ? startOfDay(Math.max(...past), Math.round(every)) : null;
+  }
+  function goalOf(item) {
+    for (const [soFar, outOf] of GOAL_KEYS) {
+      const max = outOf.map((key) => item[key]).find((n) => typeof n === "number" && n > 0);
+      if (max === void 0) continue;
+      const value = soFar.map((key) => item[key]).find((n) => typeof n === "number" && n >= 0);
+      if (value !== void 0) return { value, max };
+      if (Array.isArray(item.log) && item.log.every((e) => Array.isArray(e) && typeof e[1] === "number")) {
+        return { value: Math.max(0, item.log.reduce((sum, e) => sum + e[1], 0)), max };
+      }
+    }
+    return null;
+  }
+  function keptDays(item) {
+    for (const key of ["days", "dates", "log", "history", "done"]) {
+      const value = item[key];
+      if (isRecord(value)) {
+        const keys = Object.keys(value);
+        if (keys.every((k) => DAY.test(k)) && (keys.length || key === "days")) return new Set(keys.filter((k) => !!value[k]));
+      }
+      if (Array.isArray(value) && value.length && value.every((d) => typeof d === "string" && DAY.test(d))) {
+        return new Set(value);
+      }
+    }
+    return null;
+  }
+  function streakOf(days, now) {
+    let offset = days.has(dayKey(now)) ? 0 : -1;
+    const first = offset;
+    while (days.has(dayKey(startOfDay(now, offset)))) offset -= 1;
+    return first - offset;
+  }
+  function alike(items) {
+    const first = new Set(Object.keys(items[0]));
+    if (first.size === 0) return false;
+    return items.every((item) => {
+      const keys = Object.keys(item);
+      const shared = keys.filter((key) => first.has(key)).length;
+      return shared / Math.max(1, (/* @__PURE__ */ new Set([...first, ...keys])).size) >= 0.4;
+    });
+  }
+  var isEntry = (item) => titleOf(item) !== null || TEXT_KEYS.some((key) => typeof item[key] === "string") || doneOf(item) !== null || toTime(item.date) !== null || toTime(item.at) !== null;
+  function parse(raw) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+  function collect(entries, now) {
+    const found = { collections: [], numbers: /* @__PURE__ */ new Map(), picked: /* @__PURE__ */ new Map(), days: /* @__PURE__ */ new Map(), active: /* @__PURE__ */ new Set() };
+    const today = dayKey(now);
+    const groups = /* @__PURE__ */ new Map();
+    const split = /* @__PURE__ */ new Map();
+    const nounFor = (path) => {
+      const known = (part) => /^[a-z][a-z _-]{2,}$/i.test(part) || part.toLowerCase() in NOUNS;
+      const named = [...path].reverse().find((part) => !GENERIC.test(part) && known(part));
+      return words(named ? NOUNS[named.toLowerCase()] ?? named : "items");
+    };
+    const addList = (path, items, owner, ids) => {
+      const name = path[path.length - 1];
+      if (WORKINGS.test(name) && !(name === "steps" && items.every((item) => doneOf(item) !== null))) return;
+      if (!items.length || !items.some(isEntry) || !alike(items)) return;
+      found.collections.push({
+        noun: nounFor(path),
+        items,
+        ids: ids ?? items.map((item) => typeof item.id === "string" ? item.id : ""),
+        ...owner ? { owner } : {}
+      });
+    };
+    const number = (path, value, depth) => {
+      const name = plain(path[path.length - 1]);
+      if (path.some((part) => /^(settings|config|prefs|opts|options)$/i.test(part))) return;
+      if (name === "level" && value <= 1) return;
+      if (/^(count|tally|total)$/.test(name) && depth > 0) return;
+      if (value > 0 && !found.numbers.has(name)) found.numbers.set(name, value);
+    };
+    const walk = (value, path, depth, owner) => {
+      const name = path[path.length - 1];
+      if (depth > MAX_DEPTH || SECRET.test(name)) return;
+      if (typeof value === "number" && Number.isFinite(value)) {
+        if (!owner) number(path, value, depth);
+      } else if (Array.isArray(value)) {
+        if (value.length && value.every(isRecord)) addList(path, value, owner);
+        else if (value.length && !owner && PICKED[plain(name)]) found.picked.set(plain(name), value.length);
+      } else if (isRecord(value)) {
+        const items = Object.values(value);
+        if (items.length > 1 && items.every(isRecord) && items.every((item) => isEntry(item))) {
+          addList(path, items, owner, Object.keys(value));
+        } else {
+          for (const [key, inner] of Object.entries(value)) walk(inner, [...path, key], depth + 1, owner);
+        }
+      }
+    };
+    for (const [key, raw] of Object.entries(entries)) {
+      if (/:(unreadable|backup)$/.test(key) || SECRET.test(key)) continue;
+      const path = key.split(/[:/.|]/).filter(Boolean);
+      if (!path.length) continue;
+      const last = path[path.length - 1];
+      const value = parse(raw);
+      if (/^(active|selected|current)$/i.test(last) && typeof value === "string") {
+        found.active.add(value);
+        continue;
+      }
+      if (DAY.test(last)) {
+        if (value && (typeof value !== "object" || Object.keys(value).length > 0)) {
+          const noun = path.slice(0, -1).join(":");
+          found.days.set(noun, (found.days.get(noun) ?? /* @__PURE__ */ new Set()).add(last));
+        }
+        if (last === today && isRecord(value)) walk(value, path, 1);
+        continue;
+      }
+      if (MONTH.test(last)) {
+        if (Array.isArray(value) && value.every(isRecord)) {
+          const prefix = path.slice(0, -1).join(":");
+          split.set(prefix, [...split.get(prefix) ?? [], ...value]);
+        }
+        continue;
+      }
+      if (isRecord(value) && path.length > 1) {
+        const prefix = path.slice(0, -1);
+        const group = groups.get(prefix.join(":")) ?? { ids: [], items: [], path: prefix };
+        group.ids.push(last);
+        group.items.push(value);
+        groups.set(prefix.join(":"), group);
+        continue;
+      }
+      walk(typeof value === "string" && /^\d+(\.\d+)?$/.test(value) ? Number(value) : value, path, 0);
+    }
+    for (const [prefix, items] of split) addList(prefix.split(":"), items);
+    for (const { ids, items, path } of groups.values()) {
+      if (items.some(isEntry) && alike(items) && (items.length > 1 || path.length > 1 && titleOf(items[0]) !== null)) {
+        addList(path, items, void 0, ids);
+        items.forEach((item, i) => {
+          for (const [key, inner] of Object.entries(item)) {
+            if (Array.isArray(inner)) walk(inner, [...path, key], 1, { id: ids[i], name: titleOf(item) });
+          }
+        });
+      } else {
+        items.forEach((item, i) => walk(item, [...path, ids[i]], 0));
+      }
+    }
+    return found;
+  }
+  function storageWidgetBlocks(entries, now = Date.now()) {
+    const found = collect(entries, now);
+    const metrics = [];
+    let progress = null;
+    let list = [];
+    let used = null;
+    const isActive = (id) => !!id && found.active.has(id);
+    const checklists = found.collections.map((c) => ({ c, done: c.items.filter((item) => doneOf(item)).length, of: c.items.filter((item) => doneOf(item) !== null).length })).filter(({ c, of }) => of >= Math.max(1, c.items.length / 2) && c.items.some(titleOf));
+    const checklist = checklists.find(({ c }) => c.owner && isActive(c.owner.id)) ?? checklists.find(({ done, of }) => done < of) ?? checklists[0];
+    const habits = found.collections.find((c) => c.items.every((item) => keptDays(item)));
+    const goals = found.collections.flatMap(
+      (c) => c.items.map((item, i) => ({ c, item, id: c.ids[i], goal: goalOf(item) })).filter((g) => g.goal && titleOf(g.item))
+    );
+    const goal = goals.find((g) => isActive(g.id)) ?? goals.find((g) => g.goal.value > 0 && g.goal.value < g.goal.max) ?? goals.find((g) => g.goal.value < g.goal.max);
+    if (habits) {
+      used = habits;
+      const today = dayKey(now);
+      const kept = habits.items.filter((item) => keptDays(item).has(today)).length;
+      progress = { type: "progress", value: kept, max: habits.items.length, label: `${kept} of ${habits.items.length} today` };
+      const streak = Math.max(...habits.items.map((item) => streakOf(keptDays(item), now)));
+      if (streak > 1) metrics.push({ label: "Streak", value: String(streak), icon: "flame", suffix: " days" });
+      list = habits.items.filter((item) => !keptDays(item).has(today) && titleOf(item)).map((item) => ({ label: titleOf(item) }));
+    } else if (goal) {
+      used = goal.c;
+      const { value, max } = goal.goal;
+      progress = {
+        type: "progress",
+        value: Math.min(value, max),
+        max,
+        label: `${titleOf(goal.item).slice(0, 28)} \xB7 ${shortNumber(value)} of ${shortNumber(max)}`
+      };
+    } else if (checklist) {
+      used = checklist.c;
+      const { done, of, c } = checklist;
+      const name = c.owner?.name ? `${c.owner.name.slice(0, 28)} \xB7 ` : "";
+      progress = { type: "progress", value: done, max: of, label: `${name}${done} of ${of} done` };
+      list = c.items.filter((item) => doneOf(item) === false && titleOf(item)).map((item) => ({ item, at: upcomingOf(item, now) })).sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0).map(({ item, at }) => ({ label: titleOf(item), ...at !== null ? { detail: shortDate(at) } : {} }));
+    }
+    const recurring = found.collections.flatMap((c) => c.items.map((item) => ({ c, item, at: recurringOf(item) }))).filter((r) => r.at !== null && titleOf(r.item) !== null);
+    if (recurring.length) {
+      const due = recurring.filter((r) => r.at <= now);
+      metrics.push({ label: "Due", value: String(due.length), icon: "bell", ...due.length ? { tone: "accent" } : {} });
+      if (!list.length) {
+        list = [...recurring].sort((a, b) => a.at - b.at).map((r) => ({ label: titleOf(r.item), detail: r.at <= now ? "Due" : shortDate(r.at) }));
+      }
+    }
+    const upcoming = found.collections.flatMap((c) => c.items.map((item) => ({ item, at: doneOf(item) ? null : upcomingOf(item, now) }))).filter((u) => u.at !== null && titleOf(u.item) !== null).sort((a, b) => a.at - b.at);
+    if (upcoming.length) {
+      metrics.push({ label: "Next", value: shortDate(upcoming[0].at), icon: "calendar" });
+      if (!list.length) list = upcoming.map(({ item, at }) => ({ label: titleOf(item), detail: shortDate(at) }));
+    }
+    for (const [names, label, icon] of NUMBERS) {
+      const name = names.find((n) => found.numbers.has(n));
+      if (name) metrics.push({ label, value: shortNumber(found.numbers.get(name)), icon });
+    }
+    for (const [name, label] of Object.entries(PICKED)) {
+      if (found.picked.has(name)) metrics.push({ label, value: shortNumber(found.picked.get(name)) });
+    }
+    const counters = found.collections.filter((c) => c !== used).flatMap((c) => c.items).filter((item) => titleOf(item) && typeof item.value === "number" && doneOf(item) === null);
+    for (const item of counters) metrics.push({ label: titleOf(item), value: shortNumber(item.value) });
+    const counted = /* @__PURE__ */ new Set();
+    const rest = found.collections.filter((c) => c !== used && !c.owner && !c.items.some((item) => counters.includes(item))).sort((a, b) => b.items.length - a.items.length);
+    for (const c of rest) {
+      const label = plural(c.noun);
+      if (counted.has(label)) continue;
+      counted.add(label);
+      metrics.push({ label, value: shortNumber(c.items.length) });
+    }
+    for (const days of [...found.days.values()].sort((a, b) => b.size - a.size).slice(0, 1)) {
+      const streak = streakOf(days, now);
+      if (streak > 1 && !metrics.some((m) => m.label === "Streak")) {
+        metrics.push({ label: "Streak", value: String(streak), icon: "flame", suffix: " days" });
+      }
+      metrics.push({ label: "Days logged", value: String(days.size), icon: "calendar" });
+    }
+    if (!list.length && !progress) {
+      const named = rest.find((c) => c.items.every((item) => titleOf(item)));
+      if (named) list = named.items.map((item) => ({ label: titleOf(item) }));
+    }
+    const blocks = [];
+    if (progress) blocks.push(progress);
+    if (metrics.length) {
+      const tight = progress !== null && list.length > 0;
+      if (!tight) blocks.push({ type: "metrics", items: metrics.slice(0, 2), sizes: ["small"] });
+      blocks.push({ type: "metrics", items: metrics.slice(0, 3), sizes: tight ? ["large"] : ["medium", "large"] });
+    }
+    if (list.length) {
+      blocks.push({ type: "list", items: list.slice(0, 2), sizes: ["small"] });
+      blocks.push({ type: "list", items: list.slice(0, 3), sizes: ["medium"] });
+      blocks.push({ type: "list", items: list.slice(0, MAX_LIST), sizes: ["large"] });
+    }
+    return blocks;
+  }
+  function storageWidgetTimeline(entries, now = Date.now()) {
+    const timeline = [];
+    let shown = JSON.stringify(storageWidgetBlocks(entries, now));
+    for (let day = 1; day <= 7; day += 1) {
+      const at = startOfDay(now, day);
+      const blocks = storageWidgetBlocks(entries, at);
+      const next = JSON.stringify(blocks);
+      if (next === shown || !blocks.length) continue;
+      shown = next;
+      timeline.push({ at: new Date(at).toISOString(), blocks });
+    }
+    return timeline;
+  }
+
+  // src/lib/relicWidget.ts
   var RELIC_WIDGET_VERSION = 1;
   var RELIC_WIDGET_MAX_BYTES = 8 * 1024;
   var RELIC_WIDGET_MAX_BLOCKS = 12;
@@ -727,6 +1120,7 @@ var JonesWidgetRuntime = (() => {
     let timeline = parseTimeline(obj.timeline);
     const refresh = parseRefresh(obj.refresh);
     const updatedAt = cleanIsoDate(obj.updatedAt) ?? void 0;
+    const auto = obj.auto === true;
     const build = () => ({
       version: RELIC_WIDGET_VERSION,
       ...accent ? { accent } : {},
@@ -734,7 +1128,8 @@ var JonesWidgetRuntime = (() => {
       blocks,
       ...timeline && timeline.length > 0 ? { timeline } : {},
       ...refresh ? { refresh } : {},
-      ...updatedAt ? { updatedAt } : {}
+      ...updatedAt ? { updatedAt } : {},
+      ...auto ? { auto } : {}
     });
     let spec = build();
     while (timeline && timeline.length > 0 && utf8Bytes(JSON.stringify(spec)) > RELIC_WIDGET_MAX_BYTES) {
@@ -746,6 +1141,11 @@ var JonesWidgetRuntime = (() => {
       spec = build();
     }
     return utf8Bytes(JSON.stringify(spec)) <= RELIC_WIDGET_MAX_BYTES ? spec : null;
+  }
+  function withoutAuto(spec) {
+    if (!spec?.auto) return spec;
+    const { auto: _auto, ...own } = spec;
+    return own;
   }
   function applyWidgetAction(spec, relicId, action, now = (/* @__PURE__ */ new Date()).toISOString()) {
     const nextState = { ...spec.state ?? {} };
@@ -825,7 +1225,7 @@ var JonesWidgetRuntime = (() => {
       if (!message || message.type !== MESSAGE_PUBLISH && message.type !== MESSAGE_CLEAR) return null;
       if (expectedSession !== void 0 && message.session !== expectedSession) return null;
       if (message.type === MESSAGE_CLEAR) return { kind: "clear" };
-      return { kind: "publish", spec: parseArtifactWidgetSpec(message.spec) };
+      return { kind: "publish", spec: withoutAuto(parseArtifactWidgetSpec(message.spec)) };
     } catch {
       return null;
     }
@@ -964,15 +1364,28 @@ var JonesWidgetRuntime = (() => {
     const match = html.match(/<script\b[^>]*\btype=["']application\/jones-widget\+json["'][^>]*>([\s\S]*?)<\/script>/i);
     if (!match) return null;
     try {
-      return parseArtifactWidgetSpec(JSON.parse(match[1]));
+      return withoutAuto(parseArtifactWidgetSpec(JSON.parse(match[1])));
     } catch {
       return null;
     }
   }
-  function defaultSummaryWidget(title, blurb, accent) {
+  function defaultSummaryWidget(title, blurb, accent, storage = {}, now = Date.now()) {
     const cleanTitle = cleanText(title, 40) ?? "Artifact";
     const cleanBlurb = cleanText(blurb ?? "", 80);
     const color = cleanColor(accent);
+    const updatedAt = new Date(now).toISOString();
+    const blocks = storageWidgetBlocks(storage, now);
+    if (blocks.length > 0) {
+      const spec = parseArtifactWidgetSpec({
+        ...color ? { accent: color } : {},
+        // No title of its own: every widget already carries the artifact's name on top.
+        blocks,
+        timeline: storageWidgetTimeline(storage, now),
+        updatedAt,
+        auto: true
+      });
+      if (spec) return spec;
+    }
     return {
       version: RELIC_WIDGET_VERSION,
       ...color ? { accent: color } : {},
@@ -980,7 +1393,8 @@ var JonesWidgetRuntime = (() => {
         { type: "text", text: cleanTitle, style: "title" },
         ...cleanBlurb ? [{ type: "text", text: cleanBlurb, style: "body", tone: "muted" }] : [{ type: "text", text: "Tap to open in Jones", style: "caption", tone: "muted" }]
       ],
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      updatedAt,
+      auto: true
     };
   }
   function validateWidgetJson(raw) {
@@ -992,7 +1406,7 @@ var JonesWidgetRuntime = (() => {
     } catch (e) {
       return { ok: false, error: `Invalid JSON: ${String(e?.message ?? "parse error")}` };
     }
-    const spec = parseArtifactWidgetSpec(parsed);
+    const spec = withoutAuto(parseArtifactWidgetSpec(parsed));
     if (!spec) {
       return { ok: false, error: "Needs at least one valid block (text, metrics, progress, timer, checklist, list, or actions)." };
     }
