@@ -432,12 +432,24 @@
     lastPlayed[kind] = now;
     try { VOICES[kind](a); } catch (e) { /* a sound never stops a toy */ }
   }
-  /* ---------- Haptics: a matching tap, where the device has a motor ---------- */
-  let lastBuzz = 0;
+  /* ---------- Haptics: a matching tap. navigator.vibrate where there is one (Jones plays it as haptic taps).
+     Safari on an iPhone has none, but gives the system's light tick when a switch control flips, so a hidden
+     one is flipped there instead: one strength only, and only where the browser allows it. ---------- */
+  const canVibrate = typeof navigator.vibrate === 'function';
+  const canTick = !canVibrate && navigator.maxTouchPoints > 0 && 'switch' in HTMLInputElement.prototype;
+  let lastBuzz = 0, ticker = null;
   function buzz(pattern) {
-    if (!settings.haptics || !gestured || !navigator.vibrate) return;
+    if (!settings.haptics || !gestured || !(canVibrate || canTick)) return;
     const now = performance.now(); if (now - lastBuzz < 24) return; lastBuzz = now;
-    try { navigator.vibrate(pattern); } catch (e) { /* no motor */ }
+    try {
+      if (canVibrate) { navigator.vibrate(pattern); return; }
+      if (!ticker) {
+        ticker = document.createElement('label'); ticker.style.display = 'none'; ticker.setAttribute('aria-hidden', 'true');
+        const box = document.createElement('input'); box.type = 'checkbox'; box.setAttribute('switch', ''); box.tabIndex = -1;
+        ticker.append(box); document.body.append(ticker);
+      }
+      ticker.click();
+    } catch (e) { /* no motor */ }
   }
   function bump(kind, n) { counts[kind] += n || 1; save('counts'); if (toys[current].count === kind) showCount(); }
 
@@ -480,7 +492,7 @@
     }
     function mark() { let all = true; for (let i = 0; i < N; i++) { const inn = x[i] < 0; cells[i].setAttribute('aria-pressed', String(inn)); if (!inn) all = false; } flipBtn.classList.toggle('primary', all); }
     function popped(i) {
-      play('pop', Math.floor(i / COLS)); buzz(12); bump('pops'); save('state');
+      play('pop', Math.floor(i / COLS)); buzz(18); bump('pops'); save('state');
       cells[i].setAttribute('aria-pressed', 'true');
       let all = true; for (let j = 0; j < N; j++) if (j !== i && x[j] > 0) { all = false; break; }
       flipBtn.classList.toggle('primary', all);
@@ -510,7 +522,7 @@
       }
       fingers.clear(); mark(); save('state');
       for (let n = 0; n < Math.min(back, 7); n++) setTimeout(() => play('unpop'), 15 + n * 22 + Math.random() * 12);
-      if (back) buzz([8, 30, 8]);
+      if (back) buzz([15, 40, 15]);
     }
     flipBtn.addEventListener('click', () => {
       if (flipping) return;
@@ -573,7 +585,7 @@
       const s = Math.floor(th / SECTOR);
       if (s !== sector) {
         sector = s; const v = clamp(Math.abs(speed) / 45, 0, 1);
-        if (v > 0.01) { play('spin', v); const now = performance.now(); if (now - lastHaptic > 70) { lastHaptic = now; buzz(v > 0.5 ? 4 : 2); } }
+        if (v > 0.01) { play('spin', v); const now = performance.now(); if (now - lastHaptic > 70) { lastHaptic = now; buzz(v > 0.5 ? 10 : 8); } }
       }
     }
     function angle(e) { const p = local(root, e, 165, 215); return [Math.atan2(p[1], p[0]), Math.hypot(p[0], p[1])]; }
@@ -581,7 +593,7 @@
       const a = angle(e); capture(root, e);
       if (a[1] < 38) { holding.add(e.pointerId); hub.classList.add('held'); return; } // steadying it by the hub
       if (a[1] > 175 || grab !== null) return;
-      grab = e.pointerId; grabOff = a[0] - th; om = 0; speed = 0; trk.reset(e.timeStamp, th); buzz(3); wake();
+      grab = e.pointerId; grabOff = a[0] - th; om = 0; speed = 0; trk.reset(e.timeStamp, th); buzz(8); wake();
     });
     root.addEventListener('pointermove', (e) => {
       if (e.pointerId !== grab) return;
@@ -658,8 +670,8 @@
           const y0 = s.y;
           s.v += (-SPRING * (s.y - top + PRELOAD) - (calm ? 80 : 30) * s.v + (held ? PUSH : 0)) * h;
           s.y += s.v * h;
-          if (y0 < SNAP_DOWN && s.y >= SNAP_DOWN) { s.on = !s.on; s.el.setAttribute('aria-checked', String(s.on)); play('down', s.i); buzz(10); bump('clicks'); save('state'); }
-          else if (y0 > SNAP_UP && s.y <= SNAP_UP) { play('up', s.i); buzz(6); bump('clicks'); }
+          if (y0 < SNAP_DOWN && s.y >= SNAP_DOWN) { s.on = !s.on; s.el.setAttribute('aria-checked', String(s.on)); play('down', s.i); buzz(20); bump('clicks'); save('state'); }
+          else if (y0 > SNAP_UP && s.y <= SNAP_UP) { play('up', s.i); buzz(12); bump('clicks'); }
           const stop = s.on ? LATCHED : 0;
           if (s.y >= 1) { s.y = 1; if (s.v > 20) play('thock', clamp(s.v / 60, 0.2, 1)); s.v = calm ? 0 : -s.v * 0.15; }
           else if (s.y <= stop && s.v <= 0) { // back against its stop: a small knock, a smaller bounce
@@ -694,7 +706,7 @@
       const n = clamp(Math.round(x / GAP_PX), 0, COUNT - 1);
       if (n === at && !force) return;
       marks[at].classList.remove('on'); at = n; marks[at].classList.add('on'); thumb.setAttribute('aria-valuenow', at + 1);
-      if (!force) { play('detent', clamp(0.55 + Math.abs(v) / 2500, 0, 1)); buzz(5); bump('ticks'); save('state'); }
+      if (!force) { play('detent', clamp(0.55 + Math.abs(v) / 2500, 0, 1)); buzz(10); bump('ticks'); save('state'); }
     }
     function follow(e) {
       const xf = clamp(local(root, e, X0 + 5, 0)[0] - off, 0, LEN);
@@ -717,7 +729,7 @@
     });
     function wall(edge) {
       const hit = Math.abs(v); x = edge;
-      if (hit > 60) { play('thud', clamp(hit / 2200, 0.15, 1)); buzz(clamp(Math.round(hit / 120), 5, 22)); if (!calm) sqV += Math.min(hit / 260, 9); }
+      if (hit > 60) { play('thud', clamp(hit / 2200, 0.15, 1)); buzz(clamp(Math.round(hit / 90), 10, 30)); if (!calm) sqV += Math.min(hit / 260, 9); }
       v = calm ? 0 : -v * 0.3;
     }
     function draw() {
@@ -763,7 +775,7 @@
     function hit(speed, axis) {
       if (speed < 45) return false;
       const v = clamp(speed / 1700, 0, 1);
-      play('knock', v); buzz(clamp(Math.round(4 + v * 20), 4, 24)); bump('knocks');
+      play('knock', v); buzz(clamp(Math.round(8 + v * 24), 8, 32)); bump('knocks');
       if (!calm) { if (axis === 'x') sx = Math.min(0.26, speed / 3200); else sy = Math.min(0.26, speed / 3200); }
       return true;
     }
@@ -778,7 +790,7 @@
       e.preventDefault(); capture(root, e);
       const p = local(root, e, FX + tx, FY + ty);
       if (ballGrab === null && Math.hypot(p[0] - x, p[1] - y) < R + 16) {
-        ballGrab = e.pointerId; ballOff = [p[0] - x, p[1] - y]; vx = vy = 0; trk.reset(e.timeStamp, x, y); buzz(3);
+        ballGrab = e.pointerId; ballOff = [p[0] - x, p[1] - y]; vx = vy = 0; trk.reset(e.timeStamp, x, y); buzz(8);
       } else if (trayGrab === null) {
         const q = local(root, e, 0, 0); trayGrab = e.pointerId; trayFrom = [q[0] - tx, q[1] - ty];
       }
@@ -918,7 +930,7 @@
       if (n === at && !force) return;
       marks[wrap(at)].classList.remove('on'); at = n; const shown = wrap(at);
       marks[shown].classList.add('on'); num.textContent = String(shown).padStart(2, '0'); top.setAttribute('aria-valuenow', shown);
-      if (!force) { play('dial'); buzz(3); bump('ticks'); save('state'); }
+      if (!force) { play('dial'); buzz(8); bump('ticks'); save('state'); }
     }
     function where(e) { const p = local(root, e, 165, 215); return [Math.atan2(p[1], p[0]), Math.hypot(p[0], p[1]), p]; }
     face.addEventListener('pointerdown', (e) => {
@@ -1025,7 +1037,7 @@
   const settingsDlg = $('settings'), confirmDlg = $('confirm');
   function showSettings() {
     $('mute').setAttribute('aria-checked', String(settings.sound)); $('optSound').setAttribute('aria-checked', String(settings.sound)); $('optHaptics').setAttribute('aria-checked', String(settings.haptics));
-    $('hapticNote').textContent = navigator.vibrate ? 'A short buzz with every pop and click.' : 'This device has no vibration to use.';
+    $('hapticNote').textContent = canVibrate ? 'A short buzz with every pop and click.' : canTick ? 'A light tick with pops and clicks, where this browser allows it.' : 'This device has no vibration to use.';
   }
   function showCounts() {
     const dl = $('countList'); dl.textContent = '';
@@ -1034,7 +1046,7 @@
   function setSound(on) { settings.sound = on; save('settings'); showSettings(); if (on) { audioOn(); setTimeout(() => play('dial'), 60); } }
   $('mute').addEventListener('click', () => setSound(!settings.sound));
   $('optSound').addEventListener('click', () => setSound(!settings.sound));
-  $('optHaptics').addEventListener('click', () => { settings.haptics = !settings.haptics; save('settings'); showSettings(); buzz(12); });
+  $('optHaptics').addEventListener('click', () => { settings.haptics = !settings.haptics; save('settings'); showSettings(); buzz(15); });
   function openDlg(d) { d._from = document.activeElement; d.classList.remove('closing'); d.showModal(); }
   function closeDlg(d, then) {
     if (!d.open || d.classList.contains('closing')) return;

@@ -215,9 +215,10 @@
 
   // --- drawing ---------------------------------------------------------------------------
   const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
-  let W = 0, H = 0, fit = 10, view = { s: 10, x: 0, y: 0 }, T = {}, queued = false, replay = null, keys = false, kc = 0;
+  let W = 0, H = 0, fit = 10, view = { s: 10, x: 0, y: 0 }, T = {}, queued = 0, replay = null, keys = false, kc = 0;
   function tokens() { const css = getComputedStyle(document.documentElement), v = (n, fb) => css.getPropertyValue(n).trim() || fb; T = { paper: v('--paper', '#fff'), hi: v('--hi', '#ccd'), num: v('--num', '#667'), numHi: v('--num-hi', '#000'), grid: v('--grid', '#dde'), accent: v('--accent', '#44b'), font: v('--font', 'sans-serif') }; }
   function clampView() {
+    if (!(view.s > 0) || !isFinite(view.x + view.y)) { view.s = fit; view.x = view.y = 0; } // never keep a broken view
     view.s = Math.max(fit, Math.min(Math.max(fit, MAX_CELL), view.s));
     const size = N * view.s;
     view.x = size <= W - EDGE * 2 ? (W - size) / 2 : Math.max(W - size - EDGE, Math.min(EDGE, view.x));
@@ -231,8 +232,9 @@
     fit = (Math.min(W, H) - EDGE * 2) / N; if (wasFit) view.s = fit;
     clampView(); draw();
   }
-  function zoomAt(cx, cy, f) { const s = Math.max(fit, Math.min(Math.max(fit, MAX_CELL), view.s * f)); view.x = cx - (cx - view.x) * s / view.s; view.y = cy - (cy - view.y) * s / view.s; view.s = s; clampView(); ask(); }
-  function ask() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } }
+  function zoomAt(cx, cy, f) { clampView(); const s = Math.max(fit, Math.min(Math.max(fit, MAX_CELL), view.s * (f > 0 ? f : 1))); view.x = cx - (cx - view.x) * s / view.s; view.y = cy - (cy - view.y) * s / view.s; view.s = s; clampView(); ask(); }
+  // A frame that never comes (the page was in the background) must not hold back every later redraw.
+  function ask() { const now = performance.now(); if (queued && now - queued < 400) return; queued = now || 1; requestAnimationFrame(() => { queued = 0; draw(); }); }
   function draw() {
     if (!cur || !W) return;
     const dpr = window.devicePixelRatio || 1, s = view.s; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -339,38 +341,64 @@
   const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function measure() { const a = Array.from(pts.values()); return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) }; }
   function sweep(ax, ay, bx, by) { const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (view.s / 2))); for (let k = 1; k <= steps; k++) put(cellAt(ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps), false, stroke.log); }
+  const begin = (id, q) => ({ id: id, x0: q.x0, y0: q.y0, x: q.x, y: q.y, t0: q.at, live: false, log: [] });
   cv.addEventListener('pointerdown', (e) => {
     if (replay) { stopReplay(); return; }
-    const p = local(e); keys = false; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {}
-    pts.set(e.pointerId, p);
+    const p = local(e), touch = e.pointerType === 'touch'; keys = false; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    // A mouse or a pen comes alone, and an id that is still listed never lifted: see letGo below.
+    if (touch) lift(e.pointerId, 'lost'); else letGo(() => true);
+    const q = { x: p.x, y: p.y, x0: p.x, y0: p.y, at: performance.now(), touch: touch }; pts.set(e.pointerId, q);
     if (pts.size === 1) {
       if (e.pointerType === 'mouse' && (e.button !== 0 || e.shiftKey)) grab = { id: e.pointerId, x: p.x, y: p.y };
-      else if (!done) stroke = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, t0: performance.now(), live: false, log: [] };
-    } else if (pts.size === 2) {
+      else if (!done) stroke = begin(e.pointerId, q);
+    } else {
       if (stroke) { if (performance.now() - stroke.t0 < 300) { revert(stroke.log); stroke = null; refresh(); } else { stroke = null; settle(); } }
       grab = null; pinch = measure(); ask();
     }
   });
   cv.addEventListener('pointermove', (e) => {
-    if (!pts.has(e.pointerId)) return; const p = local(e); pts.set(e.pointerId, p);
+    const q = pts.get(e.pointerId); if (!q) return; const p = local(e); q.x = p.x; q.y = p.y;
     if (pinch && pts.size >= 2) { const m = measure(); view.x += m.cx - pinch.cx; view.y += m.cy - pinch.cy; zoomAt(m.cx, m.cy, m.d / pinch.d); pinch = m; return; }
     if (grab && grab.id === e.pointerId) { view.x += p.x - grab.x; view.y += p.y - grab.y; grab.x = p.x; grab.y = p.y; clampView(); ask(); return; }
     if (!stroke || stroke.id !== e.pointerId) return;
     if (!stroke.live) { if (Math.hypot(p.x - stroke.x0, p.y - stroke.y0) < 6) return; stroke.live = true; put(cellAt(stroke.x0, stroke.y0), false, stroke.log); }
     sweep(stroke.x, stroke.y, p.x, p.y); stroke.x = p.x; stroke.y = p.y; ask();
   });
-  function lift(e, cancelled) {
-    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
-    if (pts.size < 2) pinch = null;
-    if (grab && grab.id === e.pointerId) grab = null;
-    if (!stroke || stroke.id !== e.pointerId) return;
+  // How a pointer ends: 'up' is a finger lifting, 'cancel' takes back what it coloured, 'lost' keeps a drag but
+  // colours no tap. The fingers that stay are measured afresh, so the picture does not jump when one of three lifts.
+  function lift(id, how) {
+    if (!pts.has(id)) return; pts.delete(id);
+    pinch = pts.size >= 2 ? measure() : null;
+    if (grab && grab.id === id) grab = null;
+    if (!stroke || stroke.id !== id) return;
     const s = stroke; stroke = null;
-    if (cancelled) { revert(s.log); refresh(); draw(); return; }
-    if (!s.live) put(cellAt(s.x0, s.y0), true, s.log);
+    if (how === 'cancel') { revert(s.log); refresh(); draw(); return; }
+    if (!s.live) { if (how !== 'up') return; put(cellAt(s.x0, s.y0), true, s.log); }
     fresh = false; settle();
   }
-  cv.addEventListener('pointerup', (e) => lift(e, false));
-  cv.addEventListener('pointercancel', (e) => lift(e, true));
+  // A lift that never reaches the page (a system gesture, a swipe from the screen edge, the app going to the
+  // background) must not leave a finger "down" for good: every later touch would count as a second finger, and
+  // nothing could be coloured or moved again. So a finger that cannot still be down is let go. Touch events list
+  // the fingers really on the glass: none after a lift means nothing is down, and one at a touchstart means only
+  // the finger landing now. Lifts are heard on the window, in case one is not sent to the canvas.
+  function letGo(stale) {
+    let cut = false; pts.forEach((q, id) => { if (stale(q)) { lift(id, 'lost'); cut = true; } });
+    if (!cut || pts.size !== 1 || stroke || done || replay) return;
+    const one = pts.entries().next().value; // the finger that landed just now colours after all
+    if (one[1].touch && performance.now() - one[1].at < 300) stroke = begin(one[0], one[1]);
+  }
+  function fingers(e) {
+    if (!e.touches) return; const n = e.touches.length, now = performance.now();
+    if (!n) setTimeout(() => letGo((q) => q.touch && q.at <= now), 0); // once this lift's own pointerup has been heard
+    else if (n === 1 && e.type === 'touchstart') { // only the newest finger can be real, and only if it landed just now
+      let last = null; pts.forEach((q) => { if (q.touch && (!last || q.at > last.at)) last = q; });
+      letGo((q) => q.touch && (q !== last || q.at < now - 120));
+    }
+  }
+  ['touchstart', 'touchend', 'touchcancel'].forEach((t) => window.addEventListener(t, fingers, { capture: true, passive: true }));
+  window.addEventListener('pointerup', (e) => lift(e.pointerId, 'up'), true);
+  window.addEventListener('pointercancel', (e) => lift(e.pointerId, 'cancel'), true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(() => true); });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0025))); }, { passive: false });
   $('zoomIn').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.6));
@@ -404,7 +432,7 @@
     $('count').textContent = finished + ' of ' + PICTURES.length + ' finished';
   }
   function open(p) {
-    stopReplay(); cur = p; const st = load(p); cells = st.cells; order = st.order; done = st.done; note = ''; kc = 0; fresh = !st.right;
+    stopReplay(); pts.clear(); stroke = pinch = grab = null; cur = p; const st = load(p); cells = st.cells; order = st.order; done = st.done; note = ''; kc = 0; fresh = !st.right;
     recount(); sel = Math.max(0, cur.cols.findIndex((c, k) => got[k] < cur.total[k]));
     buildPalette(); view.s = 0; refresh(); resize();
   }
@@ -412,7 +440,7 @@
     const p = PICTURES.find((q) => q.id === id);
     if (remember) write(KEY.open, p ? p.id : 'gallery');
     $('home').hidden = !!p; $('paint').hidden = !p; document.body.classList.toggle('painting', !!p);
-    if (p) open(p); else { stopReplay(); cur = null; gallery(); }
+    if (p) open(p); else { stopReplay(); pts.clear(); stroke = pinch = grab = null; cur = null; gallery(); }
     window.scrollTo(0, 0);
   }
   $('back').addEventListener('click', () => show('gallery', true));
