@@ -33,7 +33,7 @@ Speech recognition and orientation lock vary by device, so give them a fallback.
 
 Use window.localStorage.getItem, setItem, and removeItem for all durable user data, including drafts. Serialize structured values with JSON. Restore and validate existing data before rendering or writing defaults; persist edits promptly instead of waiting for unload. Handle unavailable storage and invalid or unknown data without silently deleting or overwriting it. Do not replace localStorage or call Jones's native bridge.
 
-Jones isolates localStorage per artifact, includes it in backups, and can sync it when the user enables Share & sync. In-memory state, sessionStorage, IndexedDB, cookies, and host APIs such as window.storage are outside Jones saved-data sync. Do not claim that saving locally enables cloud sync automatically or that a successful setItem confirms a cloud save.
+Jones isolates localStorage per artifact, includes it in backups, and can sync it when the user enables Cloud sync. In-memory state, sessionStorage, IndexedDB, cookies, and host APIs such as window.storage are outside Jones saved-data sync. Do not claim that saving locally enables cloud sync automatically or that a successful setItem confirms a cloud save.
 
 Use stable keys for independently editable records or settings, within the key budget. Jones merges changes to different keys; competing edits to the same key require user resolution. A JSON object or array in one key is opaque and is not merged internally. Balance this against the 250-key limit; do not create an unbounded key per item. Use stable record IDs and avoid rewriting unchanged keys on startup. Remove only keys owned by the artifact, not localStorage.clear().
 
@@ -210,12 +210,12 @@ Interactive taps on the Home Screen mutate state/checklist locally while Jones i
 
 When the user asks you to push updated HTML directly to a shared Jones artifact without replacing it manually in the app, preserve the existing title and saved localStorage data, and never print, log, or commit any token or any link with a `#` part:
 
-1. **Public link** (`https://<origin>/v/<name>` + 64-hex API token from Share & sync → Public link → Copy API token):
+1. **Public link** (`https://<origin>/v/<name>` + 64-hex API token from Cloud sync → Public link → Copy API token):
    - Parse `<origin>` and `<name>` from the URL (strip trailing slashes/query strings). If given a custom domain without `/v/<name>`, ask for the `/v/<name>` name.
    - Send `PATCH <origin>/v2/public/<name>` with headers `Authorization: Bearer <token>` and `Content-Type: application/json`, and JSON body `{ "html": "<full UTF-8 HTML>" }` (omit `title` and `data` so existing values stay intact; optionally include `title` if requested).
    - Expect `200` with `{ name, updatedAt }`.
 
-2. **Update link** for an encrypted shared artifact (`https://<origin>/update#room=<room>&key=<token>&uk=<key>` from Share & sync → Copy update link):
+2. **Update link** for an encrypted shared artifact (`https://<origin>/update#room=<room>&key=<token>&uk=<key>` from Cloud sync → Copy update link):
    - Save the script below as `jones-update.mjs` outside any repository, then run `node jones-update.mjs artifact.html` (Node 20+) with the full link in the environment variable `JONES_UPDATE_LINK`. It encrypts the file locally and uploads it.
    - Expect `200` with `{ documentRevision }`. `401` means the link was turned off or replaced: ask for a new one. Paired phones offer the new version as an opt-in update.
    - The link only uploads HTML. It cannot read the artifact or its saved data, or change the title.
@@ -244,10 +244,10 @@ console.log(response.status, await response.text());
 if (!response.ok) process.exitCode = 1;
 ```
 
-Never use a recovery or invitation link (`/join#…`) for this: it can decrypt the artifact and its saved data, and a recovery link also manages the share. If you are given one, don't use it. Ask for an update link and suggest **More → Replace recovery link** in Share & sync.
+Never use a recovery or invitation link (`/join#…`) for this: it can decrypt the artifact and its saved data, and a recovery link also manages the share. If you are given one, don't use it. Ask for an update link and suggest **More → Replace recovery link** in Cloud sync.
 
 Limits: 20 MiB HTML, 800 B title, 512 KiB saved data. Full API docs and CI examples: https://github.com/dnnsmnstrr/Jones/blob/main/docs/artifact-sync.md#updating-shared-html-via-the-api
 
 ## Handoff
 
-Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Share & sync.
+Return the complete HTML file and a short explanation of saved data, any migration, and essential online dependencies. Explain how to import it into Jones via Add artifact (paste HTML or choose the .html file). If you published the artifact and were given its https link, also give the person [Add to Jones](https://jones.expo.app/add#<that link>), which opens it in Jones from their phone; never guess that link. For an existing artifact, preserve its saved data when replacing the document; advise backing up before incompatible migrations. Sharing must be enabled separately in Cloud sync.

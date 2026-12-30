@@ -387,6 +387,10 @@ Widgets that display live external data (weather, exchange rates, public APIs) c
 
 `ArtifactWidget` supports `accessoryCircular`, `accessoryRectangular`, and `accessoryInline` (showing the artifact's glyph + primary headline, metric, or title above the clock) automatically from the same spec.
 
+### Summary widgets
+
+An artifact without a widget of its own can still have one: **Publish summary widget** in Field Notes builds it from the artifact's saved `localStorage` data (`src/lib/storageWidget.ts`). It recognises lists and one-key-per-record data (`app:task:1`), `done` flags, `due` and other dates, `every` + `last` routines, `target` goals, habits kept by day, and numbers such as `best`, `score` and `streak`. Note text and anything that looks like a credential is left out. The widget is marked `auto` and is rewritten as the data changes, until the artifact publishes its own or someone saves an edit. With nothing recognised it shows the title and description.
+
 ## 10. Testing Widgets Locally
 
 1. **Browser Widget Emulator:** Run `npm run examples:review -- --examples` (or `npm run examples:review` for the current review queue) and press **`w`** (or click **Widget**) to inspect any artifact's live widget across **Small / Medium / Large** sizes, test interactive taps & `onAction` round-trips, and edit the JSON live.
