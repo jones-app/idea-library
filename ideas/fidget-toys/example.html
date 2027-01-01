@@ -433,23 +433,28 @@
     try { VOICES[kind](a); } catch (e) { /* a sound never stops a toy */ }
   }
   /* ---------- Haptics: a matching tap. navigator.vibrate where there is one (Jones plays it as haptic taps).
-     Safari on an iPhone has none, but gives the system's light tick when a switch control flips, so a hidden
-     one is flipped there instead: one strength only, and only where the browser allows it. ---------- */
-  const canVibrate = typeof navigator.vibrate === 'function';
-  const canTick = !canVibrate && navigator.maxTouchPoints > 0 && 'switch' in HTMLInputElement.prototype;
+     It is looked for at every tap, not once at the start: on an iPhone it is Jones that adds it, and that may
+     happen after this script has run. Where there is none, or it turns the call down, a hidden switch control
+     is flipped instead, because an iPhone gives the system's light tick for that: one strength only, and only
+     where the browser allows it. ---------- */
+  const canVibrate = () => typeof navigator.vibrate === 'function';
+  const canTick = navigator.maxTouchPoints > 0 && 'switch' in HTMLInputElement.prototype;
   let lastBuzz = 0, ticker = null;
+  function tick() {
+    if (!ticker) {
+      ticker = document.createElement('label'); ticker.style.display = 'none'; ticker.setAttribute('aria-hidden', 'true');
+      const box = document.createElement('input'); box.type = 'checkbox'; box.setAttribute('switch', ''); box.tabIndex = -1;
+      ticker.append(box); document.body.append(ticker);
+    }
+    ticker.click();
+  }
   function buzz(pattern) {
-    if (!settings.haptics || !gestured || !(canVibrate || canTick)) return;
+    if (!settings.haptics || !gestured) return;
     const now = performance.now(); if (now - lastBuzz < 24) return; lastBuzz = now;
-    try {
-      if (canVibrate) { navigator.vibrate(pattern); return; }
-      if (!ticker) {
-        ticker = document.createElement('label'); ticker.style.display = 'none'; ticker.setAttribute('aria-hidden', 'true');
-        const box = document.createElement('input'); box.type = 'checkbox'; box.setAttribute('switch', ''); box.tabIndex = -1;
-        ticker.append(box); document.body.append(ticker);
-      }
-      ticker.click();
-    } catch (e) { /* no motor */ }
+    let felt = false;
+    // Always a list of pulses, the one form every version of vibrate takes.
+    try { if (canVibrate()) felt = navigator.vibrate(Array.isArray(pattern) ? pattern : [pattern]) !== false; } catch (e) { /* the tick may still work */ }
+    if (!felt && canTick) { try { tick(); } catch (e) { /* no motor */ } }
   }
   function bump(kind, n) { counts[kind] += n || 1; save('counts'); if (toys[current].count === kind) showCount(); }
 
@@ -1037,7 +1042,7 @@
   const settingsDlg = $('settings'), confirmDlg = $('confirm');
   function showSettings() {
     $('mute').setAttribute('aria-checked', String(settings.sound)); $('optSound').setAttribute('aria-checked', String(settings.sound)); $('optHaptics').setAttribute('aria-checked', String(settings.haptics));
-    $('hapticNote').textContent = canVibrate ? 'A short buzz with every pop and click.' : canTick ? 'A light tick with pops and clicks, where this browser allows it.' : 'This device has no vibration to use.';
+    $('hapticNote').textContent = canVibrate() ? 'A short buzz with every pop and click.' : canTick ? 'A light tick with pops and clicks, where this browser allows it.' : 'This device has no vibration to use.';
   }
   function showCounts() {
     const dl = $('countList'); dl.textContent = '';
@@ -1058,7 +1063,7 @@
     d.addEventListener('cancel', (e) => { e.preventDefault(); closeDlg(d); });
     d.addEventListener('click', (e) => { if (e.target === d) closeDlg(d); }); // a tap on the backdrop
   });
-  $('more').addEventListener('click', () => { showCounts(); openDlg(settingsDlg); });
+  $('more').addEventListener('click', () => { showSettings(); showCounts(); openDlg(settingsDlg); });
   $('settingsClose').addEventListener('click', () => closeDlg(settingsDlg));
   $('settingsDone').addEventListener('click', () => closeDlg(settingsDlg));
   $('resetBtn').addEventListener('click', () => closeDlg(settingsDlg, () => { openDlg(confirmDlg); $('confirmNo').focus(); }));
