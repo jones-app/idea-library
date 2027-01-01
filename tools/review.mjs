@@ -146,8 +146,9 @@ async function storageScript(id) {
     }
   };
 })();`;
+  // In the app, which brings its own bridge, a copy saved from here must leave it alone.
   // Escaped so a stored "</script>" cannot end the tag early.
-  return `<script>${(bridge + storageShim).replace(/<\/(script)/gi, '<\\/$1')}</script>`;
+  return `<script>if (!window.ReactNativeWebView) {\n${(bridge + storageShim).replace(/<\/(script)/gi, '<\\/$1')}\n}</script>`;
 }
 
 /** The example's HTML exactly as its file has it: what "Copy HTML" copies. */
