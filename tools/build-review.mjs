@@ -17,7 +17,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { examplePage, prompts, state } from './review.mjs';
+import { examplePage, exampleSource, prompts, state } from './review.mjs';
 import { proposals } from './proposals.mjs';
 import { REPO } from './manifest.mjs';
 
@@ -38,7 +38,10 @@ writeFileSync(join(OUT, 'state.json'), JSON.stringify(s));
 
 const ids = new Set(s.examples.map((e) => e.id));
 writeFileSync(join(OUT, 'prompts.json'), JSON.stringify(Object.fromEntries(Object.entries(prompts()).filter(([id]) => ids.has(id)))));
-for (const id of ids) writeFileSync(join(OUT, 'examples', `${id}.html`), await examplePage(id));
+for (const id of ids) {
+  writeFileSync(join(OUT, 'examples', `${id}.html`), await examplePage(id));
+  writeFileSync(join(OUT, 'examples', `${id}.txt`), await exampleSource(id)); // for Copy HTML
+}
 
 const html = readFileSync(join(here, 'review.html'), 'utf8')
   .replace('<title>Example review</title>', '<title>Jones examples · review</title>\n<meta name="robots" content="noindex">')

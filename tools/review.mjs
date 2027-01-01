@@ -36,6 +36,11 @@
  * from scratch, or saves and restores named snapshots of it, kept in the same
  * browser under `review:snapshots:<id>`.
  *
+ * "Copy HTML" (on a phone, in the bar at the bottom) copies the example's own
+ * file, ready to add to Jones. Don't copy the source of the page shown at
+ * /examples/<id>.html: it starts with that shim and stand-ins for the app.
+ * The file itself is at /examples/<id>.txt.
+ *
  * "Pick element" in the review lets you touch or click a part of the example
  * and writes a reference to it into the note ([el: <selector> “<text>”]), so
  * the feedback run knows what "this" is (see the example-feedback skill).
@@ -145,11 +150,16 @@ async function storageScript(id) {
   return `<script>${(bridge + storageShim).replace(/<\/(script)/gi, '<\\/$1')}</script>`;
 }
 
-/** The example's HTML with the storage script ahead of everything else. */
-export async function examplePage(id) {
+/** The example's HTML exactly as its file has it: what "Copy HTML" copies. */
+export async function exampleSource(id) {
   // A proposal opened straight after the server started may still be on its way from GitHub.
   const proposed = await proposalLater(id);
-  const html = proposed ? proposed.html : readFileSync(reviewFile(id), 'utf8');
+  return proposed ? proposed.html : readFileSync(reviewFile(id), 'utf8');
+}
+
+/** The example's HTML with the storage script ahead of everything else. */
+export async function examplePage(id) {
+  const html = await exampleSource(id);
   const script = await storageScript(id);
   const head = /<head[^>]*>/i.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
@@ -350,16 +360,16 @@ const server = createServer(async (req, res) => {
       const id = url.searchParams.get('id') ?? '';
       return id in fullPrompts ? send(res, 200, { prompt: fullPrompts[id] }) : send(res, 404, { error: 'No prompt for that example.' });
     }
-    const page = /^\/examples\/([a-z0-9-]+)\.html$/.exec(url.pathname);
+    const page = /^\/examples\/([a-z0-9-]+)\.(html|txt)$/.exec(url.pathname);
     if (req.method === 'GET' && page) {
       let html;
       try {
-        html = await examplePage(page[1]);
+        html = await (page[2] === 'txt' ? exampleSource : examplePage)(page[1]);
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
         return send(res, 404, { error: 'No such example.' });
       }
-      return send(res, 200, html, 'text/html; charset=utf-8');
+      return send(res, 200, html, page[2] === 'txt' ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8');
     }
     const preview = /^\/examples\/previews\/([a-z0-9-]+)\.webp$/.exec(url.pathname);
     if (req.method === 'GET' && preview) {

@@ -91,6 +91,10 @@ linking to its pull request. Try them there on any device, then approve or
 comment on GitHub. It is rebuilt on every merge and whenever such a pull
 request opens, changes or closes.
 
+**Copy HTML** on the review page copies an example's original file, ready to
+add to Jones. (The page it shows has extra scripts for reviewing, so don't copy
+its source.)
+
 On the review page you can mark an example good, acceptable or needs work,
 with a note. Those verdicts are written to `examples.json`. The maintainer's
 "good" on an example's current version is what the website shows as
