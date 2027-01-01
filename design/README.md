@@ -17,7 +17,8 @@ Where the two overlap, the skill wins.
   the duration and easing tokens, and one transition per change.
 - **[style-guide.html](style-guide.html)**: all of it as a page to try, with
   theme controls, a live sample of every component, and a prompt to copy
-  that applies the guide to an existing artifact.
+  that applies the guide to an existing artifact. **Inspect** in the preview
+  shows the size, spacing, radius, text and colours of whatever you tap.
 
 ## Principles
 
