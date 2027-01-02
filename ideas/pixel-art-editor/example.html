@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Draw 16×16 sprites with a 16-colour palette, animate a few frames and export sharp PNGs.">
+<meta name="jones:icon" content="👾">
+<meta name="jones:category" content="design">
+<title>Pixel art editor</title>
+<style>
+  /* A workbench: the sprite and its palette carry the colour, the tools around them stay neutral with one blue accent. */
+  :root { color-scheme: light dark;
+    --bg: #f2f4f7; --surface: #ffffff; --fg: #171a21; --muted: #5a6170; --border: #d9dde5; --accent: #1763c2; --on-accent: #ffffff;
+    --danger: #b3261e; --on-danger: #ffffff; --chk-a: #f3f4f7; --chk-b: #dfe2e9; --grid: rgba(20, 24, 34, .28); --ring: rgba(120, 124, 140, .45);
+    --shadow: 0 12px 32px rgba(16, 22, 36, .2); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0c0e12; --surface: #15181e; --fg: #e8ebf1; --muted: #9aa2b1; --border: #2a2f3a; --accent: #6cb6ff; --on-accent: #06213d;
+      --danger: #ff8f85; --on-danger: #2a0906; --chk-a: #2a2e38; --chk-b: #1e2129; --grid: rgba(235, 240, 255, .3); --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0c0e12; --surface: #15181e; --fg: #e8ebf1; --muted: #9aa2b1; --border: #2a2f3a; --accent: #6cb6ff; --on-accent: #06213d;
+    --danger: #ff8f85; --on-danger: #2a0906; --chk-a: #2a2e38; --chk-b: #1e2129; --grid: rgba(235, 240, 255, .3); --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --border: var(--j-hairline); --accent: var(--j-brass); --on-accent: var(--j-on-brass);
+    --danger: var(--j-oxide); --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius); }
+  :root, ::backdrop { --scrim: rgba(8, 10, 16, .55); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
+  [hidden] { display: none !important; }
+  *, *::before, *::after { box-sizing: border-box; }
+  * { -webkit-tap-highlight-color: transparent; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); overscroll-behavior: none;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  /* While a sprite is open the page is exactly one screen tall, so nothing scrolls under the pencil. */
+  body.editing { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  main { width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; animation: fade var(--dur) var(--ease-out); }
+  #home { gap: 12px; }
+  #edit { flex: 1 1 auto; min-height: 0; }
+  h1 { margin: 0; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+  h2 { margin: 0 0 12px; font: 600 18px/1.2 var(--heading-font); }
+  h3 { margin: 16px 0 8px; color: var(--muted); font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .muted { margin: 0; color: var(--muted); font-size: 13px; }
+  button { font: inherit; color: var(--fg); cursor: pointer; margin: 0; }
+  svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; white-space: nowrap;
+    transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger-fill { border-color: transparent; background: var(--danger); color: var(--on-danger); }
+  .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-weight: 600; }
+  .quiet:disabled { opacity: .35; cursor: default; }
+  #back { margin-left: -8px; }
+
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .head span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bar { display: flex; align-items: center; margin-bottom: -4px; }
+  .bar .grow { flex: 1; }
+
+  /* The drawing surface: one canvas that zooms and pans inside its frame. Only the canvas takes over touch. */
+  .stage { position: relative; flex: 1 1 0; min-height: 200px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; border-radius: inherit; }
+  #cv:focus-visible { outline-offset: -3px; }
+
+  .tools { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .tool { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 44px; min-width: 44px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+  .tool:active { transform: scale(.94); }
+  .tool[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tool:disabled { opacity: .45; cursor: default; }
+  .opts { display: flex; align-items: center; gap: 6px; }
+  .recent { display: flex; gap: 2px; margin-left: auto; }
+  .chip { width: 32px; height: 44px; padding: 8px 2px; border: 0; background: none; }
+  .chip i { display: block; height: 28px; border-radius: 8px; background: var(--c); box-shadow: inset 0 0 0 1px var(--ring); }
+  .chip:disabled { cursor: default; }
+  .chip:disabled i { background: none; box-shadow: none; border: 1px dashed var(--border); }
+  /* The colour field lies invisibly over its button, so a tap opens the system colour picker. */
+  .tool input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+  .tool:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tool .dot { position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2.5px var(--ring); }
+
+  #palette { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px 4px; padding: 2px 0; }
+  .pc { display: flex; align-items: center; justify-content: center; height: 38px; padding: 0; border: 0; border-radius: 8px; background: var(--c); box-shadow: inset 0 0 0 1px var(--ring); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .pc[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); transform: scale(.9); }
+  .pc[aria-pressed="true"]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--on); }
+
+  /* Frames: play, speed, the preview at three times and at actual size, then one thumbnail per frame. */
+  .frames { display: flex; align-items: center; gap: 6px; }
+  .speed { width: 50px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pv { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 3px 6px 3px 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .pv span { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; line-height: 1; }
+  canvas.px { display: block; image-rendering: crisp-edges; image-rendering: pixelated; background: repeating-conic-gradient(var(--chk-a) 0 25%, var(--chk-b) 0 50%) 0 0 / 50% 50%; }
+  #pv3 { width: 48px; height: 48px; border-radius: 6px; }
+  #pv1 { width: 16px; height: 16px; }
+  .strip { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 4px 4px 8px; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  .fr { flex: none; width: 44px; height: 44px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .fr canvas { width: 100%; height: 100%; border-radius: 6px; }
+  .fr[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+  /* The gallery of sprites. */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; transition: transform var(--dur-fast) var(--ease-out); }
+  .tile:active { transform: scale(.97); }
+  .tile canvas { width: 100%; aspect-ratio: 1; border-radius: 8px; }
+  .tile b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .tile small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .tag { padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-style: normal; }
+  .empty { padding: 24px 16px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  @media (min-width: 500px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+  dialog.ask { width: min(360px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog .btn { background: var(--bg); }
+  dialog .btn.primary { background: var(--accent); }
+  dialog .btn.danger-fill { background: var(--danger); }
+  dialog p { margin: 0 0 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+  .field input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; }
+  .field + .muted { margin-top: 6px; }
+  .seg { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-height: 38px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 600; transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  #moreMsg { min-height: 18px; margin: 8px 0 0; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask { animation-name: fade; }
+    dialog.ask.closing { animation-name: fade-out; }
+    .seg::before { transition: none; }
+    .btn:active:not(:disabled), .tile:active, .tool:active, .pc[aria-pressed="true"] { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main id="home" hidden>
+  <div class="head"><h1>Pixel art</h1><span id="count"></span></div>
+  <div class="row2">
+    <button type="button" class="btn primary" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New sprite</button>
+    <button type="button" class="btn" id="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19h14"/></svg>Import image</button>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden aria-label="Image to import">
+  <p class="muted" id="homeMsg" role="status"></p>
+  <div class="tiles" id="tiles"></div>
+  <p class="muted">A sprite is 16 × 16 pixels with up to 8 frames. Importing fits a small image onto that grid and matches it to the 16 colours.</p>
+</main>
+<main id="edit" hidden>
+  <h1 class="vh" id="title">Sprite</h1>
+  <div class="bar">
+    <button type="button" class="quiet" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Sprites</button>
+    <span class="grow"></span>
+    <button type="button" class="quiet" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button type="button" class="quiet" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button type="button" class="quiet" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></svg></button>
+    <button type="button" class="quiet" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></svg></button>
+    <button type="button" class="quiet" id="moreBtn" aria-label="Name, export and more" title="Name, export and more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.010M12 12h.010M19 12h.010" stroke-width="3"/></svg></button>
+  </div>
+  <div class="stage" id="stage"><canvas id="cv" tabindex="0" aria-label="Drawing canvas, 16 by 16 pixels"></canvas></div>
+  <div class="tools" id="tools" role="group" aria-label="Tools">
+    <button type="button" class="tool" data-tool="pencil" aria-label="Pencil" title="Pencil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m13.500 7 3.500 3.500"/></svg></button>
+    <button type="button" class="tool" data-tool="eraser" aria-label="Eraser" title="Eraser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19 4.500 14.500a1.500 1.500 0 0 1 0-2l8-8a1.500 1.500 0 0 1 2 0l5 5a1.500 1.500 0 0 1 0 2L12 19z"/><path d="m8.500 8.500 7 7M9 19h11"/></svg></button>
+    <button type="button" class="tool" data-tool="fill" aria-label="Fill" title="Fill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 13 8-8 7 7-7 7a1.500 1.500 0 0 1-2 0l-6-6z"/><path d="M10 3l3 3M4.500 13h14"/><path d="M20.500 17.500c0 1-.700 2-1.500 2s-1.500-1-1.500-2 1.500-3 1.500-3 1.500 2 1.500 3z"/></svg></button>
+    <button type="button" class="tool" data-tool="line" aria-label="Line" title="Line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.500"/><circle cx="19" cy="5" r="1.500"/></svg></button>
+    <button type="button" class="tool" data-tool="rect" aria-label="Rectangle" title="Rectangle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+    <button type="button" class="tool" data-tool="picker" aria-label="Colour picker" title="Colour picker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 7 4 4M11.500 8.500 4 16v4h4l7.500-7.500"/><path d="m14 6 2.500-2.500a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L18 10"/></svg></button>
+    <button type="button" class="tool" data-tool="select" aria-label="Select and move" title="Select and move"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="1" stroke-dasharray="3 3"/><path d="m13 13 7 2.500-3 1.500-1.500 3z"/></svg></button>
+  </div>
+  <div class="opts">
+    <button type="button" class="tool" id="mh" aria-pressed="false" aria-label="Mirror left and right" title="Mirror left and right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2 3"/><path d="M8.500 8v8L4 12zM15.500 8v8l4.500-4z"/></svg></button>
+    <button type="button" class="tool" id="mv" aria-pressed="false" aria-label="Mirror top and bottom" title="Mirror top and bottom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" stroke-dasharray="2 3"/><path d="M8 8.500h8L12 4zM8 15.500h8L12 20z"/></svg></button>
+    <button type="button" class="tool" id="onion" aria-pressed="false" aria-label="Onion skin: show the frame before" title="Onion skin"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="1.500"/><path d="M15 6V5.500A1.500 1.500 0 0 0 13.500 4h-8A1.500 1.500 0 0 0 4 5.500v8A1.500 1.500 0 0 0 5.500 15H6" stroke-dasharray="2.500 2.500"/></svg></button>
+    <div class="recent" id="recent" role="group" aria-label="Recent colours"></div>
+    <label class="tool" id="editWrap" title="Change the selected colour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span class="dot"></span><input type="color" id="editCol" aria-label="Change the selected colour"></label>
+  </div>
+  <div id="palette" role="group" aria-label="Palette"></div>
+  <div class="frames">
+    <button type="button" class="tool" id="play" aria-pressed="false" aria-label="Play the frames in a loop" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg></button>
+    <button type="button" class="tool speed" id="speed" title="Speed of the preview">4 fps</button>
+    <div class="pv"><canvas class="px" id="pv3" width="16" height="16" role="img" aria-label="Preview at three times the size"></canvas><span><canvas class="px" id="pv1" width="16" height="16" role="img" aria-label="Preview at actual size"></canvas>1×</span></div>
+    <div class="strip" id="strip" role="group" aria-label="Frames"></div>
+    <button type="button" class="tool" id="addFrame" aria-label="Add a frame: a copy of this one" title="Add a frame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+</main>
+<dialog class="ask" id="more" aria-labelledby="moreTitle">
+  <div id="moreBody">
+    <h2 id="moreTitle">Sprite</h2>
+    <label class="field">Name<input type="text" id="name" maxlength="24" autocomplete="off" enterkeyhint="done"></label>
+    <p class="muted" id="sampleNote" hidden>This is a sample sprite. Change it or delete it whenever you like.</p>
+    <h3>Export</h3>
+    <div class="seg" id="scale" role="group" aria-label="Scale">
+      <button type="button" data-k="8">8×</button><button type="button" data-k="16">16×</button><button type="button" data-k="32">32×</button>
+    </div>
+    <div class="row2"><button type="button" class="btn primary" id="savePng">Save PNG</button><button type="button" class="btn" id="saveSheet">Save sprite sheet</button></div>
+    <p class="muted" id="moreMsg" role="status"></p>
+    <h3 id="frameHead">Frame</h3>
+    <div class="row2"><button type="button" class="btn" id="clearFrame">Clear frame</button><button type="button" class="btn" id="delFrame">Delete frame</button></div>
+    <h3>Sprite</h3>
+    <div class="row2"><button type="button" class="btn" id="resetPal">Reset palette</button><button type="button" class="btn danger" id="delSprite">Delete sprite</button></div>
+    <div class="end"><button type="button" class="btn" id="moreDone">Done</button></div>
+  </div>
+  <div id="moreAsk" hidden>
+    <p id="askText"></p>
+    <div class="end"><button type="button" class="btn" id="askNo">Cancel</button><button type="button" class="btn danger-fill" id="askYes">Delete</button></div>
+  </div>
+</dialog>
+<script>
+(() => {
+  'use strict';
+  const N = 16, SIZE = N * N, MAX_FRAMES = 8, MAX_SPRITES = 24, MAX_CELL = 64, EDGE = 6, SPEEDS = [2, 4, 8, 12], SCALES = [8, 16, 32];
+  // The classic 16 colours of small-console pixel art. Every sprite starts with them and may change them.
+  const BASE = ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa'];
+  // The sample sprite: a small knight. One character per pixel: "." is see-through, 0 to f are palette colours.
+  const KNIGHT = ['.......88.......', '......8888......', '.....000000...7.', '....06666660..6.', '....06777660..6.', '....06000060..6.', '....06666660..6.', '....05666650.999',
+    '.00000000000.64.', '0cccc0666660660.', '0c77c0699660....', '0c7cc0666660....', '0cccc0566650....', '.0cc00660660....', '..00.0550550....', '.....0000000....'];
+  const BLANK = '.'.repeat(SIZE);
+  const $ = (id) => document.getElementById(id);
+  const KEY = { index: 'pixel-art-editor:index', sprite: (id) => 'pixel-art-editor:s:' + id, ui: 'pixel-art-editor:ui' };
+  function read(k, fb) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? fb : v; } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { if (localStorage.getItem(k) != null) localStorage.removeItem(k); } catch (e) {} }
+  const dec = (s) => { const a = new Int8Array(SIZE); for (let i = 0; i < SIZE; i++) { const ch = s.charCodeAt(i); a[i] = ch === 46 ? -1 : ch < 58 ? ch - 48 : ch - 87; } return a; };
+  const enc = (a) => { let s = ''; for (let i = 0; i < SIZE; i++) s += a[i] < 0 ? '.' : a[i].toString(16); return s; };
+  const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
+  const lum = (hex) => { const c = rgb(hex); return (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000; };
+
+  // --- sprites: one saved key each, pixels as one string of palette indexes per frame ----------
+  const SAMPLE = 'sample-knight';
+  function sample() { return { id: SAMPLE, name: 'Knight', sample: true, pal: BASE.slice(), fps: 4, frames: [KNIGHT.join(''), [BLANK.slice(0, N)].concat(KNIGHT.slice(0, 13), KNIGHT.slice(14)).join('')] }; }
+  function loadSprite(id) {
+    const s = read(KEY.sprite(id), null);
+    if (!s || typeof s !== 'object') return id === SAMPLE ? sample() : null;
+    const frames = Array.isArray(s.frames) ? s.frames.filter((f) => typeof f === 'string' && /^[.0-9a-f]{256}$/.test(f)).slice(0, MAX_FRAMES) : [];
+    const pal = Array.isArray(s.pal) && s.pal.length === 16 && s.pal.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? s.pal.map((c) => c.toLowerCase()) : BASE.slice();
+    return { id: id, name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 24) : 'Untitled', sample: !!s.sample, pal: pal, fps: SPEEDS.includes(s.fps) ? s.fps : 4, frames: frames.length ? frames : [BLANK] };
+  }
+  let sprites = [], ui = {};
+  function loadAll() {
+    const ix = read(KEY.index, null);
+    sprites = ix && Array.isArray(ix.ids) ? ix.ids.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i).slice(0, MAX_SPRITES).map(loadSprite).filter(Boolean) : [sample()];
+    const u = read(KEY.ui, null) || {};
+    ui = { open: typeof u.open === 'string' ? u.open : '', tool: ['pencil', 'eraser', 'fill', 'line', 'rect', 'picker', 'select'].includes(u.tool) ? u.tool : 'pencil', mh: !!u.mh, mv: !!u.mv, onion: !!u.onion,
+      col: u.col >= 0 && u.col < 16 ? Math.floor(u.col) : 8, recent: Array.isArray(u.recent) ? u.recent.filter((c) => Number.isInteger(c) && c >= 0 && c < 16).slice(0, 4) : [], scale: SCALES.includes(u.scale) ? u.scale : 16 };
+  }
+  const saveUi = () => write(KEY.ui, ui);
+  const saveIndex = () => write(KEY.index, { v: 1, ids: sprites.map((s) => s.id) });
+  function persist(sp) { const o = { v: 1, name: sp.name, pal: sp.pal, fps: sp.fps, frames: sp.frames }; if (sp.sample) o.sample = true; write(KEY.sprite(sp.id), o); saveIndex(); }
+  const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // --- the sprite being edited ---------------------------------------------------------------
+  // buf is the open frame (-1 is see-through). A selection that has been picked up floats above it in sel.pix
+  // until it is put down; what is saved and exported is always the two together.
+  let cur = null, fi = 0, buf = null, sel = null, undo = [], redo = [], g = null, playing = false, pf = 0, timer = 0;
+  const snap = () => ({ frames: cur.frames.slice(), fi: fi, pal: cur.pal.slice() });
+  function pushUndo(s) { undo.push(s); if (undo.length > 100) undo.shift(); redo = []; }
+  function stamp(t) { for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) { const v = sel.pix[y * sel.w + x], px = sel.x + x, py = sel.y + y; if (v >= 0 && px >= 0 && py >= 0 && px < N && py < N) t[py * N + px] = v; } }
+  function composite() { if (!sel || !sel.pix) return enc(buf); const t = buf.slice(); stamp(t); return enc(t); }
+  function commit() { cur.frames[fi] = composite(); persist(cur); refreshFrames(); refreshBar(); }
+  function lift(before) {
+    pushUndo(before); sel.pix = new Int8Array(sel.w * sel.h);
+    for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) { const i = (sel.y + y) * N + sel.x + x; sel.pix[y * sel.w + x] = buf[i]; buf[i] = -1; }
+  }
+  function putDown() {
+    if (!sel || !sel.pix) return; stamp(buf);
+    const x0 = Math.max(0, sel.x), y0 = Math.max(0, sel.y), x1 = Math.min(N, sel.x + sel.w), y1 = Math.min(N, sel.y + sel.h);
+    sel = x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0, pix: null } : null; commit();
+  }
+  function restore(s) { cur.frames = s.frames.slice(); cur.pal = s.pal.slice(); fi = Math.min(s.fi, cur.frames.length - 1); buf = dec(cur.frames[fi]); sel = null; persist(cur); refreshAll(); }
+  function step(from, to) { if (!from.length || g) return; const now = snap(); sel = null; const s = from.pop(); to.push(now); restore(s); }
+  function goFrame(i) { putDown(); sel = null; fi = i; buf = dec(cur.frames[fi]); refreshFrames(); draw(); }
+
+  // --- pixels ------------------------------------------------------------------------------------
+  const inside = (c) => c.x >= 0 && c.y >= 0 && c.x < N && c.y < N;
+  const clampC = (c) => ({ x: Math.max(0, Math.min(N - 1, c.x)), y: Math.max(0, Math.min(N - 1, c.y)) });
+  function mirrors(x, y) { const out = [[x, y]]; if (ui.mh) out.push([N - 1 - x, y]); if (ui.mv) out.push([x, N - 1 - y]); if (ui.mh && ui.mv) out.push([N - 1 - x, N - 1 - y]); return out; }
+  function plot(x, y, c) { mirrors(x, y).forEach((m) => { if (m[0] >= 0 && m[1] >= 0 && m[0] < N && m[1] < N) buf[m[1] * N + m[0]] = c; }); }
+  function lineCells(a, b) { const out = []; let x = a.x, y = a.y; const dx = Math.abs(b.x - x), dy = -Math.abs(b.y - y), sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1; let err = dx + dy; for (let k = 0; k < 200; k++) { out.push({ x: x, y: y }); if (x === b.x && y === b.y) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x += sx; } if (e2 <= dx) { err += dx; y += sy; } } return out; }
+  function rectCells(a, b) { const out = [], x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y); for (let x = x0; x <= x1; x++) { out.push({ x: x, y: y0 }); if (y1 > y0) out.push({ x: x, y: y1 }); } for (let y = y0 + 1; y < y1; y++) { out.push({ x: x0, y: y }); if (x1 > x0) out.push({ x: x1, y: y }); } return out; }
+  function flood(x, y, c) { const t = buf[y * N + x]; if (t === c) return; const todo = [y * N + x]; while (todo.length) { const i = todo.pop(); if (buf[i] !== t) continue; buf[i] = c; const px = i % N; if (px > 0) todo.push(i - 1); if (px < N - 1) todo.push(i + 1); if (i >= N) todo.push(i - N); if (i < SIZE - N) todo.push(i + N); } }
+  const differs = (a, b) => { for (let i = 0; i < SIZE; i++) if (a[i] !== b[i]) return true; return false; };
+  function used() { ui.recent = [ui.col].concat(ui.recent.filter((c) => c !== ui.col)).slice(0, 4); saveUi(); refreshColours(); }
+
+  // --- drawing the canvas ----------------------------------------------------------------------
+  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+  let W = 0, H = 0, fit = 10, view = { s: 0, x: 0, y: 0 }, T = {}, queued = false, keys = false, kc = { x: 0, y: 0 };
+  function tokens() { const css = getComputedStyle(document.documentElement), v = (n, fb) => css.getPropertyValue(n).trim() || fb; T = { a: v('--chk-a', '#eee'), b: v('--chk-b', '#ddd'), grid: v('--grid', 'rgba(0,0,0,.3)'), accent: v('--accent', '#26c'), border: v('--border', '#ccc') }; }
+  const maxCell = () => Math.max(fit, MAX_CELL);
+  function clampView() {
+    view.s = Math.max(fit, Math.min(maxCell(), view.s)); const size = N * view.s;
+    view.x = size <= W - EDGE * 2 ? (W - size) / 2 : Math.max(W - size - EDGE, Math.min(EDGE, view.x));
+    view.y = size <= H - EDGE * 2 ? (H - size) / 2 : Math.max(H - size - EDGE, Math.min(EDGE, view.y));
+    $('zoomOut').disabled = view.s <= fit + .01; $('zoomIn').disabled = view.s >= maxCell() - .01;
+  }
+  function resize() {
+    const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const wasFit = view.s <= fit + .01, dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    fit = (Math.min(W, H) - EDGE * 2) / N; if (wasFit) view.s = fit; clampView(); draw();
+  }
+  function zoomAt(cx, cy, f) { const s = Math.max(fit, Math.min(maxCell(), view.s * f)); view.x = cx - (cx - view.x) * s / view.s; view.y = cy - (cy - view.y) * s / view.s; view.s = s; clampView(); later(); }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } }
+  function draw() {
+    if (!cur || !W) return;
+    const dpr = window.devicePixelRatio || 1, s = view.s; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const ex = (k) => Math.round((view.x + k * s) * dpr) / dpr, ey = (k) => Math.round((view.y + k * s) * dpr) / dpr;
+    const cell = (x, y, colour, alpha) => { if (x < 0 || y < 0 || x >= N || y >= N) return; ctx.globalAlpha = alpha; ctx.fillStyle = colour; ctx.fillRect(ex(x), ey(y), ex(x + 1) - ex(x), ey(y + 1) - ey(y)); ctx.globalAlpha = 1; };
+    const n = cur.frames.length, ghost = ui.onion && n > 1 ? cur.frames[(fi + n - 1) % n] : null;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x; cell(x, y, (x + y) % 2 ? T.a : T.b, 1);
+      if (ghost && ghost[i] !== '.') cell(x, y, cur.pal[parseInt(ghost[i], 16)], .3);
+      if (buf[i] >= 0) cell(x, y, cur.pal[buf[i]], 1);
+    }
+    if (sel && sel.pix) for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) { const v = sel.pix[y * sel.w + x]; if (v >= 0) cell(sel.x + x, sel.y + y, cur.pal[v], 1); }
+    if (g && g.shape) g.shape.forEach((c) => mirrors(c.x, c.y).forEach((m) => cell(m[0], m[1], cur.pal[ui.col], 1)));
+    // The pixel grid appears once the picture is zoomed in.
+    if (s >= fit * 1.25) { ctx.fillStyle = T.grid; for (let k = 1; k < N; k++) { ctx.fillRect(ex(k), ey(0), 1 / dpr, N * s); ctx.fillRect(ex(0), ey(k), N * s, 1 / dpr); } }
+    ctx.strokeStyle = T.border; ctx.lineWidth = 1; ctx.strokeRect(ex(0) - .5, ey(0) - .5, ex(N) - ex(0) + 1, ey(N) - ey(0) + 1);
+    ctx.strokeStyle = T.accent; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+    if (ui.mh) { ctx.beginPath(); ctx.moveTo(ex(N / 2), ey(0)); ctx.lineTo(ex(N / 2), ey(N)); ctx.stroke(); }
+    if (ui.mv) { ctx.beginPath(); ctx.moveTo(ex(0), ey(N / 2)); ctx.lineTo(ex(N), ey(N / 2)); ctx.stroke(); }
+    if (sel) { // the selection: a dashed frame that reads on any colour
+      const x = ex(sel.x) + .5, y = ey(sel.y) + .5, w = sel.w * s - 1, h = sel.h * s - 1; ctx.lineWidth = 2;
+      ctx.setLineDash([]); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x, y, w, h); ctx.setLineDash([5, 5]); ctx.strokeStyle = '#111111'; ctx.strokeRect(x, y, w, h);
+    }
+    ctx.setLineDash([]);
+    if (keys) { ctx.strokeStyle = T.accent; ctx.lineWidth = 2; ctx.strokeRect(ex(kc.x) + 1, ey(kc.y) + 1, s - 2, s - 2); }
+  }
+  function paintTo(c, frame, pal) {
+    const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data;
+    for (let i = 0; i < SIZE; i++) if (frame[i] !== '.') { const v = rgb(pal[parseInt(frame[i], 16)]); d[i * 4] = v[0]; d[i * 4 + 1] = v[1]; d[i * 4 + 2] = v[2]; d[i * 4 + 3] = 255; }
+    x.putImageData(im, 0, 0);
+  }
+  function thumb(frame, pal) { const c = document.createElement('canvas'); c.width = N; c.height = N; c.className = 'px'; c.setAttribute('aria-hidden', 'true'); paintTo(c, frame, pal); return c; }
+
+  // --- the controls around the canvas -----------------------------------------------------------
+  function refreshBar() { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; }
+  function refreshTools() {
+    document.querySelectorAll('#tools .tool').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === ui.tool)));
+    $('mh').setAttribute('aria-pressed', String(ui.mh)); $('mv').setAttribute('aria-pressed', String(ui.mv)); $('onion').setAttribute('aria-pressed', String(ui.onion));
+  }
+  function refreshColours() {
+    const box = $('palette');
+    if (box.children.length !== 16) { box.textContent = ''; for (let k = 0; k < 16; k++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pc'; b.addEventListener('click', () => pick(k)); box.append(b); } }
+    Array.from(box.children).forEach((b, k) => { b.style.setProperty('--c', cur.pal[k]); b.style.setProperty('--on', lum(cur.pal[k]) > 140 ? '#111111' : '#ffffff'); b.setAttribute('aria-pressed', String(k === ui.col)); b.setAttribute('aria-label', 'Colour ' + (k + 1) + ', ' + cur.pal[k]); });
+    const rec = $('recent'); rec.textContent = '';
+    for (let k = 0; k < 4; k++) { const c = ui.recent[k], b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.append(document.createElement('i')); if (c == null) { b.disabled = true; b.setAttribute('aria-label', 'No recent colour yet'); } else { b.style.setProperty('--c', cur.pal[c]); b.setAttribute('aria-label', 'Recent colour ' + (c + 1)); b.addEventListener('click', () => pick(c)); } rec.append(b); }
+    $('editWrap').style.setProperty('--c', cur.pal[ui.col]); $('editCol').value = cur.pal[ui.col];
+  }
+  function pick(k) { ui.col = k; if (ui.tool === 'eraser' || ui.tool === 'picker') ui.tool = 'pencil'; saveUi(); refreshTools(); refreshColours(); }
+  function showPreview() { const n = cur.frames.length, k = playing ? pf % n : fi, f = k === fi ? composite() : cur.frames[k]; paintTo($('pv3'), f, cur.pal); paintTo($('pv1'), f, cur.pal); }
+  function refreshFrames() {
+    const box = $('strip'), n = cur.frames.length; box.textContent = '';
+    cur.frames.forEach((f, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'fr'; b.setAttribute('aria-pressed', String(i === fi)); b.setAttribute('aria-label', 'Frame ' + (i + 1) + ' of ' + n); b.append(thumb(i === fi ? composite() : f, cur.pal)); b.addEventListener('click', () => { if (i !== fi) goFrame(i); }); box.append(b); });
+    const on = box.children[fi]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    $('addFrame').disabled = n >= MAX_FRAMES; $('play').disabled = n < 2; $('speed').textContent = cur.fps + ' fps'; $('speed').setAttribute('aria-label', 'Speed: ' + cur.fps + ' frames a second. Tap to change.');
+    if (n < 2 && playing) setPlaying(false); showPreview();
+  }
+  function setPlaying(on) {
+    playing = !!on && cur && cur.frames.length > 1; clearInterval(timer);
+    if (playing) { pf = fi; timer = setInterval(() => { pf = (pf + 1) % cur.frames.length; showPreview(); }, 1000 / cur.fps); }
+    const b = $('play'); b.setAttribute('aria-pressed', String(playing)); b.setAttribute('aria-label', playing ? 'Pause the preview' : 'Play the frames in a loop');
+    b.firstElementChild.innerHTML = playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M8 5.500v13l11-6.500z"/>';
+    if (cur) showPreview();
+  }
+  function refreshAll() { $('title').textContent = cur.name; refreshBar(); refreshTools(); refreshColours(); refreshFrames(); draw(); }
+
+  // --- touch: one finger draws, two fingers zoom and move ---------------------------------------
+  // A stroke shows at once but only counts when the finger lifts. If a second finger lands while it is still
+  // young, it is taken back and the two fingers move the canvas instead.
+  const pts = new Map(); let pinch = null, grab = null;
+  const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const cellOf = (p) => ({ x: Math.floor((p.x - view.x) / view.s), y: Math.floor((p.y - view.y) / view.s) });
+  function measure() { const a = Array.from(pts.values()); return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) }; }
+  const ink = () => (g.tool === 'eraser' ? -1 : ui.col);
+  function begin(id, c) {
+    g = { id: id, t0: performance.now(), tool: ui.tool, c0: c, last: c, n: 1, snap: snap(), before: null, shape: null, mode: '' };
+    if (g.tool === 'pencil' || g.tool === 'eraser') { g.before = buf.slice(); plot(c.x, c.y, ink()); }
+    else if (g.tool === 'line' || g.tool === 'rect') g.shape = [clampC(c)];
+    else if (g.tool === 'select') {
+      if (sel && c.x >= sel.x && c.y >= sel.y && c.x < sel.x + sel.w && c.y < sel.y + sel.h) { g.mode = 'move'; g.ox = sel.x; g.oy = sel.y; }
+      else { putDown(); sel = null; g.mode = 'new'; g.snap = snap(); }
+    }
+    later();
+  }
+  function move(c) {
+    if (c.x === g.last.x && c.y === g.last.y) return; g.n++;
+    if (g.before) lineCells(g.last, c).forEach((q) => plot(q.x, q.y, ink()));
+    else if (g.tool === 'line') g.shape = lineCells(clampC(g.c0), clampC(c));
+    else if (g.tool === 'rect') g.shape = rectCells(clampC(g.c0), clampC(c));
+    else if (g.mode === 'new') { const a = clampC(g.c0), b = clampC(c); sel = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1, pix: null }; }
+    else if (g.mode === 'move') { if (!sel.pix) lift(g.snap); sel.x = g.ox + c.x - g.c0.x; sel.y = g.oy + c.y - g.c0.y; }
+    g.last = c; later();
+  }
+  function finish() {
+    const q = g; g = null; if (!q) return; const before = q.before || buf.slice(), c = q.c0;
+    if (q.tool === 'fill' && inside(c)) mirrors(c.x, c.y).forEach((m) => flood(m[0], m[1], ui.col));
+    else if (q.shape) { g = q; q.shape.forEach((m) => plot(m.x, m.y, ui.col)); g = null; }
+    else if (q.tool === 'picker' && inside(c)) { const v = buf[c.y * N + c.x]; if (v >= 0) ui.col = v; ui.tool = v >= 0 ? 'pencil' : 'eraser'; saveUi(); refreshTools(); refreshColours(); }
+    else if (q.mode === 'new') { if (q.n < 2) sel = null; }
+    else if (q.mode === 'move' && sel.pix) commit();
+    if (q.tool !== 'select' && differs(before, buf)) { pushUndo(q.snap); commit(); if (q.tool !== 'eraser') used(); }
+    draw();
+  }
+  function cancel() {
+    const q = g; g = null; if (!q) return;
+    if (q.before) buf = q.before;
+    if (q.mode === 'new') sel = null; else if (q.mode === 'move') { sel.x = q.ox; sel.y = q.oy; }
+    draw();
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    const p = local(e); keys = false; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    pts.set(e.pointerId, p);
+    if (pts.size === 1) { if (e.pointerType === 'mouse' && (e.button !== 0 || e.shiftKey)) grab = { id: e.pointerId, x: p.x, y: p.y }; else begin(e.pointerId, cellOf(p)); }
+    else if (pts.size === 2) { if (g) { if (performance.now() - g.t0 < 300 || g.n < 3) cancel(); else finish(); } grab = null; pinch = measure(); later(); }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return; const p = local(e); pts.set(e.pointerId, p);
+    if (pinch && pts.size >= 2) { const m = measure(); view.x += m.cx - pinch.cx; view.y += m.cy - pinch.cy; zoomAt(m.cx, m.cy, m.d / pinch.d); pinch = m; return; }
+    if (grab && grab.id === e.pointerId) { view.x += p.x - grab.x; view.y += p.y - grab.y; grab.x = p.x; grab.y = p.y; clampView(); later(); return; }
+    if (g && g.id === e.pointerId) move(cellOf(p));
+  });
+  function lifted(e, cancelled) {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null; if (grab && grab.id === e.pointerId) grab = null;
+    if (g && g.id === e.pointerId) { if (cancelled) cancel(); else finish(); }
+  }
+  cv.addEventListener('pointerup', (e) => lifted(e, false));
+  cv.addEventListener('pointercancel', (e) => lifted(e, true));
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0025))); }, { passive: false });
+  $('zoomIn').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.5));
+  $('zoomOut').addEventListener('click', () => zoomAt(W / 2, H / 2, 1 / 1.5));
+  // Keyboard: arrows move a cursor, Space uses the tool on that pixel, plus and minus zoom.
+  cv.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (d) { e.preventDefault(); keys = true; kc = clampC({ x: kc.x + d[0], y: kc.y + d[1] }); draw(); }
+    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); keys = true; if (g) return; begin(-1, { x: kc.x, y: kc.y }); finish(); }
+    else if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.5); else if (e.key === '-') zoomAt(W / 2, H / 2, 1 / 1.5);
+  });
+  cv.addEventListener('blur', () => { if (keys) { keys = false; draw(); } });
+  document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && cur && !$('more').open) { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); } });
+
+  $('undo').addEventListener('click', () => step(undo, redo));
+  $('redo').addEventListener('click', () => step(redo, undo));
+  $('tools').addEventListener('click', (e) => { const b = e.target.closest('.tool'); if (!b) return; if (ui.tool === 'select' && b.dataset.tool !== 'select') { putDown(); sel = null; } ui.tool = b.dataset.tool; saveUi(); refreshTools(); draw(); });
+  [['mh', 'mh'], ['mv', 'mv'], ['onion', 'onion']].forEach((p) => $(p[0]).addEventListener('click', () => { ui[p[1]] = !ui[p[1]]; saveUi(); refreshTools(); draw(); }));
+  // Changing a palette colour recolours every pixel that uses it, in every frame.
+  let editing = false;
+  $('editCol').addEventListener('input', (e) => { const v = e.target.value.toLowerCase(); if (!/^#[0-9a-f]{6}$/.test(v) || v === cur.pal[ui.col]) return; if (!editing) { pushUndo(snap()); editing = true; } cur.pal[ui.col] = v; refreshColours(); refreshFrames(); refreshBar(); draw(); });
+  $('editCol').addEventListener('change', () => { if (editing) { editing = false; persist(cur); } });
+  $('play').addEventListener('click', () => setPlaying(!playing));
+  $('speed').addEventListener('click', () => { cur.fps = SPEEDS[(SPEEDS.indexOf(cur.fps) + 1) % SPEEDS.length]; persist(cur); refreshFrames(); if (playing) setPlaying(true); });
+  $('addFrame').addEventListener('click', () => { if (cur.frames.length >= MAX_FRAMES) return; putDown(); sel = null; pushUndo(snap()); cur.frames.splice(fi + 1, 0, cur.frames[fi]); fi++; buf = dec(cur.frames[fi]); commit(); draw(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
+
+  // --- name, export, frame and sprite actions, in one dialog ------------------------------------
+  const dlg = $('more');
+  function fitViewport() {
+    const vv = window.visualViewport, st = document.documentElement.style;
+    if (!vv || !dlg.open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach((p) => st.removeProperty(p)); return; }
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px'); st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+  function refreshMore() {
+    const n = cur.frames.length, k = ui.scale;
+    $('sampleNote').hidden = !cur.sample; $('frameHead').textContent = 'Frame ' + (fi + 1) + ' of ' + n;
+    Array.from($('scale').children).forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.k === k))); $('scale').style.setProperty('--i', SCALES.indexOf(k));
+    $('saveSheet').disabled = n < 2; $('delFrame').disabled = n < 2;
+    $('moreMsg').textContent = 'A frame is ' + N * k + ' × ' + N * k + ' px' + (n > 1 ? ', the sheet of ' + n + ' frames ' + N * k * n + ' × ' + N * k + ' px.' : '.');
+  }
+  function openMore() { putDown(); $('name').value = cur.name; $('moreBody').hidden = false; $('moreAsk').hidden = true; refreshMore(); dlg.classList.remove('closing'); dlg.showModal(); fitViewport(); $('moreDone').focus(); }
+  function closeMore(then) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    dlg.classList.add('closing'); let over = false;
+    const fin = () => { if (over) return; over = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); if (then) then(); else $('moreBtn').focus(); };
+    dlg.addEventListener('animationend', (e) => { if (e.target === dlg) fin(); }, { once: true }); setTimeout(fin, 220);
+  }
+  $('moreBtn').addEventListener('click', openMore);
+  $('moreDone').addEventListener('click', () => closeMore());
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeMore(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeMore(); });
+  $('name').addEventListener('input', () => { cur.name = $('name').value.trim().slice(0, 24) || 'Untitled'; $('title').textContent = cur.name; });
+  $('name').addEventListener('change', () => persist(cur));
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('name').blur(); } });
+  $('scale').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; ui.scale = +b.dataset.k; saveUi(); refreshMore(); });
+  // Export: every pixel becomes a square of whole pixels, so the picture stays sharp at any scale.
+  function exportPng(sheet) {
+    const k = ui.scale, frames = sheet ? cur.frames.map((f, i) => (i === fi ? composite() : f)) : [composite()], c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = N * k * frames.length; c.height = N * k;
+    frames.forEach((f, n) => { for (let i = 0; i < SIZE; i++) if (f[i] !== '.') { x.fillStyle = cur.pal[parseInt(f[i], 16)]; x.fillRect((n * N + i % N) * k, Math.floor(i / N) * k, k, k); } });
+    const name = (cur.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sprite') + (sheet ? '-sheet' : cur.frames.length > 1 ? '-frame-' + (fi + 1) : '') + '-' + k + 'x.png';
+    c.toBlob((blob) => {
+      if (!blob) { $('moreMsg').textContent = 'The picture could not be made. Try a smaller scale.'; return; }
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+      $('moreMsg').textContent = 'Saved ' + name + ' (' + c.width + ' × ' + c.height + ' px).';
+    }, 'image/png');
+  }
+  $('savePng').addEventListener('click', () => exportPng(false));
+  $('saveSheet').addEventListener('click', () => exportPng(true));
+  $('clearFrame').addEventListener('click', () => { sel = null; if (buf.some((v) => v >= 0)) { pushUndo(snap()); buf.fill(-1); commit(); draw(); } closeMore(); });
+  $('delFrame').addEventListener('click', () => { if (cur.frames.length < 2) return; sel = null; pushUndo(snap()); cur.frames.splice(fi, 1); fi = Math.min(fi, cur.frames.length - 1); buf = dec(cur.frames[fi]); commit(); draw(); closeMore(); });
+  $('resetPal').addEventListener('click', () => { if (cur.pal.join() !== BASE.join()) { pushUndo(snap()); cur.pal = BASE.slice(); persist(cur); refreshAll(); } closeMore(); });
+  $('delSprite').addEventListener('click', () => { $('askText').textContent = 'Delete “' + cur.name + '”' + (cur.frames.length > 1 ? ' and its ' + cur.frames.length + ' frames' : '') + '? This cannot be undone.'; $('moreBody').hidden = true; $('moreAsk').hidden = false; $('askNo').focus(); });
+  $('askNo').addEventListener('click', () => { $('moreAsk').hidden = true; $('moreBody').hidden = false; $('delSprite').focus(); });
+  $('askYes').addEventListener('click', () => closeMore(() => { const id = cur.id; sprites = sprites.filter((s) => s.id !== id); drop(KEY.sprite(id)); saveIndex(); show('gallery', true); }));
+
+  // --- the gallery, new sprites and importing ------------------------------------------------------
+  function gallery() {
+    const box = $('tiles'); box.textContent = ''; box.className = sprites.length ? 'tiles' : 'empty muted';
+    if (!sprites.length) box.textContent = 'No sprites yet. Start a new one, or import a small image to edit.';
+    sprites.forEach((sp) => {
+      const b = document.createElement('button'), name = document.createElement('b'), small = document.createElement('small'), n = sp.frames.length; b.type = 'button'; b.className = 'tile';
+      name.textContent = sp.name; small.textContent = n + (n === 1 ? ' frame' : ' frames'); if (sp.sample) { const t = document.createElement('em'); t.className = 'tag'; t.textContent = 'Sample'; small.append(t); }
+      b.setAttribute('aria-label', sp.name + (sp.sample ? ', sample' : '') + ', ' + n + (n === 1 ? ' frame' : ' frames')); b.append(thumb(sp.frames[0], sp.pal), name, small); b.addEventListener('click', () => show(sp.id, true)); box.append(b);
+    });
+    $('count').textContent = sprites.length + (sprites.length === 1 ? ' sprite' : ' sprites');
+  }
+  function addSprite(sp) {
+    if (sprites.length >= MAX_SPRITES) { $('homeMsg').textContent = MAX_SPRITES + ' sprites is the limit. Delete one to make room.'; return; }
+    sprites.push(sp); persist(sp); $('homeMsg').textContent = ''; show(sp.id, true);
+  }
+  $('new').addEventListener('click', () => { let k = sprites.length + 1; while (sprites.some((s) => s.name === 'Sprite ' + k)) k++; addSprite({ id: newId(), name: 'Sprite ' + k, sample: false, pal: BASE.slice(), fps: 4, frames: [BLANK] }); });
+  $('import').addEventListener('click', () => { $('file').value = ''; $('file').click(); });
+  // Import: the image is fitted onto the 16 × 16 grid and each pixel takes the nearest of the 16 colours.
+  $('file').addEventListener('change', () => {
+    const file = $('file').files && $('file').files[0]; if (!file) return;
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); $('homeMsg').textContent = 'That file could not be read as an image.'; };
+    img.onload = () => {
+      const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = N; c.height = N;
+      const k = Math.min(N / w, N / h), dw = Math.max(1, Math.round(w * k)), dh = Math.max(1, Math.round(h * k));
+      x.imageSmoothingEnabled = w > 64 || h > 64; x.imageSmoothingQuality = 'high'; x.drawImage(img, Math.floor((N - dw) / 2), Math.floor((N - dh) / 2), dw, dh); URL.revokeObjectURL(url);
+      const d = x.getImageData(0, 0, N, N).data, base = BASE.map(rgb); let frame = '';
+      for (let i = 0; i < SIZE; i++) {
+        if (d[i * 4 + 3] < 128) { frame += '.'; continue; } let best = 0, far = Infinity;
+        base.forEach((b, n) => { const dr = d[i * 4] - b[0], dg = d[i * 4 + 1] - b[1], db = d[i * 4 + 2] - b[2], dist = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dist < far) { far = dist; best = n; } });
+        frame += best.toString(16);
+      }
+      addSprite({ id: newId(), name: (file.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w -]+/g, ' ').trim().slice(0, 24) || 'Imported', sample: false, pal: BASE.slice(), fps: 4, frames: [frame] });
+    };
+    img.src = url;
+  });
+
+  function open(sp) { cur = sp; fi = 0; buf = dec(sp.frames[0]); sel = null; undo = []; redo = []; g = null; kc = { x: 0, y: 0 }; view.s = 0; refreshAll(); resize(); }
+  // Which screen is open is saved once the person has chosen one; a first visit starts on the sample sprite.
+  function show(id, remember) {
+    if (cur) { putDown(); setPlaying(false); }
+    const sp = sprites.find((s) => s.id === id);
+    if (remember) { ui.open = sp ? sp.id : 'gallery'; saveUi(); }
+    $('home').hidden = !!sp; $('edit').hidden = !sp; document.body.classList.toggle('editing', !!sp);
+    if (sp) open(sp); else { cur = null; gallery(); }
+    window.scrollTo(0, 0);
+  }
+  $('back').addEventListener('click', () => show('gallery', true));
+
+  // --- following the theme, the window and other devices ------------------------------------------
+  const retheme = () => { tokens(); draw(); };
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  window.addEventListener('reliccolorschemechange', retheme); window.addEventListener('jonesapplookchange', retheme);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else window.addEventListener('resize', resize);
+  window.addEventListener('storage', (e) => {
+    if (g || dlg.open || (e.key && e.key.indexOf('pixel-art-editor:') !== 0) || e.key === KEY.ui) return;
+    const id = cur && cur.id, tool = ui.tool; loadAll(); ui.tool = tool; const sp = sprites.find((s) => s.id === id);
+    if (sp) { const at = Math.min(fi, sp.frames.length - 1); open(sp); if (at) goFrame(at); } else show('gallery', false);
+  });
+  tokens(); loadAll();
+  show(sprites.some((s) => s.id === ui.open) ? ui.open : ui.open === 'gallery' || !sprites.length ? 'gallery' : sprites[0].id, false);
+})();
+</script>
+</body>
+</html>

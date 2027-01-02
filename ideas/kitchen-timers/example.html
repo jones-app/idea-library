@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Run several named kitchen timers at once, with presets, a keypad and an egg calculator.">
+<meta name="jones:icon" content="🍳">
+<meta name="jones:category" content="home">
+<title>Kitchen timers</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f2ec; --surface: #ffffff; --fg: #201812; --muted: #6a5d53; --border: #e2d7cc;
+    --accent: #b4410e; --on-accent: #ffffff; --danger: #c22727; --on-danger: #ffffff;
+    /* One colour per timer, so several can be told apart at a glance (the name always says which is which). */
+    --timer-1: #c7361f; --timer-2: #b26a00; --timer-3: #2f7d32; --timer-4: #0b7a83; --timer-5: #2c5fc4; --timer-6: #8b3f9e;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #120e0b; --surface: #1d1713; --fg: #f3ebe4; --muted: #ab9d92; --border: #382d25;
+      --accent: #ff9a5c; --on-accent: #2a1203; --danger: #ff8a8a; --on-danger: #2b0808;
+      --timer-1: #ff8a75; --timer-2: #f0b34a; --timer-3: #7fd183; --timer-4: #5fd0d8; --timer-5: #8fb2ff; --timer-6: #d69be6;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #120e0b; --surface: #1d1713; --fg: #f3ebe4; --muted: #ab9d92; --border: #382d25;
+    --accent: #ff9a5c; --on-accent: #2a1203; --danger: #ff8a8a; --on-danger: #2b0808;
+    --timer-1: #ff8a75; --timer-2: #f0b34a; --timer-3: #7fd183; --timer-4: #5fd0d8; --timer-5: #8fb2ff; --timer-6: #d69be6;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(96px, calc(env(safe-area-inset-bottom) + 96px)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, h3, p { margin: 0; padding: 0; }
+  button, input { font: inherit; color: var(--fg); }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .top h1 { font: 700 22px/1.2 var(--heading-font); min-height: 44px; display: flex; align-items: center; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { min-width: 44px; padding: 0 8px; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn.wide { width: 100%; }
+  .btn.wide.primary { min-height: 48px; }
+  .btn.wide:active:not(:disabled) { transform: none; opacity: .8; }
+
+  /* Running timers: a colour, a name and a countdown that reads from across the kitchen. */
+  #timers { display: flex; flex-direction: column; gap: 12px; }
+  .timer { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 14px 24px; }
+  .timer::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--c); }
+  .timer > * { position: relative; z-index: 1; }
+  .timer.new { animation: rise var(--dur-slow) var(--ease-out); }
+  .timer .thead { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .timer h3 { flex: 1; min-width: 0; font: 600 18px/1.25 var(--heading-font); overflow-wrap: anywhere; }
+  .timer .time { font: 700 56px/1.05 var(--heading-font); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .timer.paused .time { color: var(--muted); }
+  .bar { height: 6px; margin: 10px 4px 0 0; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: var(--c); transform-origin: 0 50%; transition: transform 260ms linear; }
+  .tfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 4px 0 0; }
+  .tfoot .hint { min-width: 0; font-variant-numeric: tabular-nums; }
+  .acts { flex: none; display: flex; gap: 8px; }
+  .timer.ring { border-color: var(--c); }
+  .timer.ring::after, .timer.over::after { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .14; pointer-events: none; }
+  .timer.ring::after { animation: pulse 800ms var(--ease-move) infinite alternate; }
+  .timer.ring .bar, .timer.over .bar { display: none; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 16px; }
+  .empty b { display: block; margin-bottom: 2px; color: var(--fg); font: 600 18px/1.25 var(--heading-font); }
+  /* An alarm takes the whole foot: when it finished, then two wide buttons. */
+  .timer.ring .tfoot, .timer.over .tfoot { flex-wrap: wrap; margin-right: 4px; }
+  .timer.ring .tfoot .hint, .timer.over .tfoot .hint { flex: 1 0 100%; }
+  .timer.ring .acts, .timer.over .acts { flex: 1; }
+  .timer.ring .acts .btn, .timer.over .acts .btn { flex: 1; min-height: 48px; }
+  /* Floats over the page like a toast, so the tap that dismisses it does not move what is being tapped. */
+  #soundHint { pointer-events: none; }
+
+  .start { display: flex; flex-direction: column; gap: 12px; }
+  .presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .preset { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 60px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); text-align: left; transition: transform var(--dur-fast) var(--ease-out); }
+  .preset:active { transform: scale(.97); }
+  .preset span { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .preset small { padding-left: 16px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px -8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--fg); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip small { font-size: 13px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pair .btn { padding: 0 8px; }
+
+  /* A switch: the whole row is the button. */
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: none; text-align: left; }
+  .switch span { flex: 1; min-width: 0; }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+  .switch small { display: block; font-size: 13px; color: var(--muted); }
+  .switch[aria-disabled="true"] { cursor: default; }
+  .switch[aria-disabled="true"] i { opacity: .45; }
+
+  .fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; }
+  .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .fold > summary::-webkit-details-marker { display: none; }
+  .fold > summary span { flex: 1; }
+  .fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border-top: 1.75px solid var(--muted); border-right: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform var(--dur) var(--ease-out); }
+  .fold[open] > summary::after { transform: rotate(135deg); }
+  .fold[open] > div { animation: fade var(--dur) var(--ease-out); }
+  .fold > div { display: flex; flex-direction: column; padding-bottom: 12px; }
+  .fold .switch { border-top: 1px solid var(--border); }
+  .fold .hint { padding: 8px 0 12px; border-top: 1px solid var(--border); }
+  .fold .row { justify-content: flex-start; }
+
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  input[type="text"] { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
+
+  /* Dialogs sit in the middle of the part of the screen that is visible: the script keeps --vv-top, --vv-h and --kb
+     in step with visualViewport, so with the keyboard up they are centred above it. Sheets rest on the keyboard. */
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--kb, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; overflow-y: auto; border-radius: var(--radius); animation: pop var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask form { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+  dialog.ask h2 { font: 600 18px/1.25 var(--heading-font); }
+  dialog.ask p { color: var(--muted); }
+  dialog .btn:not(.primary):not(.fill):not(.quiet) { background: var(--bg); }
+  dialog.sheet { position: fixed; inset: auto 0 var(--kb, 0px) 0; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 32px); margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); transition: transform var(--dur) var(--ease-move); }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  dialog.sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  dialog.sheet.drag { transition: none; }
+  .sheet header { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 6px 6px 16px; touch-action: none; }
+  .sheet header::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--border); }
+  .sheet header h2 { flex: 1; min-width: 0; font: 600 18px/1.25 var(--heading-font); }
+  .sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); }
+  @media (min-width: 720px) {
+    dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: var(--radius); animation-name: pop; }
+    dialog.sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+    .sheet header { touch-action: auto; padding-top: 8px; }
+    .sheet header::before { display: none; }
+  }
+
+  /* Keypad */
+  .readout { text-align: center; font: 700 44px/1.1 var(--heading-font); font-variant-numeric: tabular-nums; }
+  .readout.zero { color: var(--muted); }
+  .readout + .hint { margin-top: -10px; text-align: center; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .keys button { height: 52px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font: 600 22px/1 var(--heading-font); font-variant-numeric: tabular-nums; transition: transform var(--dur-fast) var(--ease-out); }
+  .keys button:active { transform: scale(.96); }
+  .keys button svg.icon { width: 24px; height: 24px; }
+  .swatches { display: flex; justify-content: space-between; gap: 4px; }
+  .swatches button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
+  .swatches i { display: block; width: 28px; height: 28px; border-radius: 50%; background: var(--c); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .swatches [aria-pressed="true"] i { transform: scale(.82); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--fg); }
+
+  /* Egg calculator */
+  .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); height: 44px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--accent); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 15px/1.2 var(--font); transition: color var(--dur-fast) var(--ease-out); }
+  .seg button[aria-pressed="true"] { color: var(--on-accent); }
+  .eggout { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; border-radius: 10px; background: var(--bg); text-align: center; }
+  .eggout b { font: 700 40px/1.1 var(--heading-font); font-variant-numeric: tabular-nums; }
+
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom) + var(--kb, 0px)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 6px 16px; border-radius: 22px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; }
+  .toast button { flex: none; min-height: 44px; margin: -6px -10px -6px 0; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes pulse { from { opacity: .08; } to { opacity: .24; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask, dialog.sheet, .toast, .timer.new { animation-name: fade !important; }
+    dialog.ask.closing, dialog.sheet.closing, .toast.closing { animation-name: fade-out !important; }
+    .timer.ring::after { animation: none; opacity: .2; }
+    .btn:active:not(:disabled), .preset:active, .keys button:active { transform: none; }
+    .bar i, .seg::before, .switch i::after, .swatches i, dialog.sheet, .fold > summary::after { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><h1>Kitchen timers</h1></header>
+
+  <section id="timers" aria-label="Timers"></section>
+  <p class="card empty" id="empty"><b>No timers running</b>Tap a preset below, or set any time.</p>
+
+  <section class="card start" aria-labelledby="presetL">
+    <h2 class="label" id="presetL">Presets</h2>
+    <div class="presets" id="presets"></div>
+    <h2 class="label" id="recentL" hidden>Recently used</h2>
+    <div class="chips" id="recent" role="group" aria-labelledby="recentL" hidden></div>
+    <div class="pair">
+      <button type="button" class="btn" id="keypadBtn" aria-haspopup="dialog">Set a time</button>
+      <button type="button" class="btn" id="eggBtn" aria-haspopup="dialog">Egg calculator</button>
+    </div>
+  </section>
+
+  <details class="fold" id="settings">
+    <summary><span>Alarm settings</span></summary>
+    <div>
+      <button type="button" class="switch" id="sSound" role="switch" aria-checked="true"><span>Alarm sound</span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sSpeak" role="switch" aria-checked="true"><span>Say which timer is done</span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sVibrate" role="switch" aria-checked="true"><span>Vibrate</span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sAwake" role="switch" aria-checked="true"><span>Keep the screen awake</span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sRemind" role="switch" aria-checked="false"><span>Notify me when a timer ends<small id="remindHint">Also when this page is closed.</small></span><i aria-hidden="true"></i></button>
+      <p class="hint">An alarm rings until you dismiss it, for up to ten minutes. Each timer colour has its own tune. The screen is only kept awake while a timer runs.</p>
+      <div class="row">
+        <button type="button" class="btn" id="testBtn">Play the alarm once</button>
+        <button type="button" class="btn danger" id="clearBtn">Clear all data</button>
+      </div>
+    </div>
+  </details>
+</main>
+
+<dialog class="sheet" id="keypad" aria-labelledby="keypadT">
+  <header>
+    <h2 id="keypadT">Set a time</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body">
+    <div class="readout zero" id="readout" role="status" aria-label="0 minutes 0 seconds">00:00</div>
+    <p class="hint" id="readoutHint">Minutes and seconds. Keep typing for hours.</p>
+    <div class="keys" id="keys">
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <button type="button" data-k="00">00</button><button type="button" data-k="0">0</button>
+      <button type="button" data-k="back" aria-label="Delete the last digit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12 9.5l5 5"/><path d="M17 9.5l-5 5"/></svg></button>
+    </div>
+    <label class="field">Name (optional)<input id="kName" type="text" maxlength="24" placeholder="Timer" autocomplete="off" enterkeyhint="done"></label>
+    <div class="swatches" id="swatches" role="group" aria-label="Colour"></div>
+    <button type="button" class="btn primary wide" id="kStart" disabled>Start timer</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="eggSheet" aria-labelledby="eggT">
+  <header>
+    <h2 id="eggT">Egg calculator</h2>
+    <button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </header>
+  <div class="body">
+    <div class="field"><span id="eSizeL">Size</span>
+      <div class="seg" id="eSize" role="group" aria-labelledby="eSizeL" style="--n: 4">
+        <button type="button" data-v="S">S</button><button type="button" data-v="M">M</button><button type="button" data-v="L">L</button><button type="button" data-v="XL">XL</button>
+      </div>
+    </div>
+    <div class="field"><span id="eFromL">Straight from</span>
+      <div class="seg" id="eFrom" role="group" aria-labelledby="eFromL" style="--n: 2">
+        <button type="button" data-v="fridge">The fridge</button><button type="button" data-v="room">Room temperature</button>
+      </div>
+    </div>
+    <div class="field"><span id="eDoneL">How you like it</span>
+      <div class="seg" id="eDone" role="group" aria-labelledby="eDoneL" style="--n: 3">
+        <button type="button" data-v="soft">Soft</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="hard">Hard</button>
+      </div>
+    </div>
+    <div class="eggout" role="status"><b id="eTime">4:55</b><span class="hint" id="eSum"></span></div>
+    <p class="hint">Start it when the egg goes into water that is already boiling. The time comes from the usual heat-flow formula: it grows with the egg’s weight and with how far the yolk has to warm up. High in the mountains water boils cooler, so add a little.</p>
+    <button type="button" class="btn primary wide" id="eStart">Start timer</button>
+  </div>
+</dialog>
+
+<div class="sr" id="live" role="alert"></div>
+<div class="toasts"><p class="toast" id="soundHint" hidden>Tap anywhere once so the alarm can sound.</p></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  function el(tag, props, kids) { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach((k) => e.append(k)); return e; }
+  const set = (node, text) => { text = String(text); if (node.textContent !== text) node.textContent = text; };
+  const noop = () => {};
+  // Runs a call that may return a promise or a plain value; a refusal or an error never surfaces.
+  function settle(call, ok, bad) { try { Promise.resolve(call()).then(ok || noop, bad || noop).then(null, noop); } catch (e) { if (bad) bad(); } }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COLOURS = ['Red', 'Amber', 'Green', 'Teal', 'Blue', 'Plum'];
+  const tint = (i) => 'var(--timer-' + (i + 1) + ')';
+
+  /* ---------- The visible part of the screen ---------- */
+  const vv = window.visualViewport;
+  function fit() {
+    if (!vv) return;
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    root.style.setProperty('--vv-top', top + 'px'); root.style.setProperty('--vv-h', h + 'px');
+    root.style.setProperty('--kb', Math.max(0, root.clientHeight - top - h) + 'px');
+    const open = document.querySelector('dialog[open]'), a = document.activeElement;
+    if (open && a && a !== open && open.contains(a) && a.tagName === 'INPUT') a.scrollIntoView({ block: 'nearest' });
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+
+  /* ---------- Sheets, the one dialog, toast ---------- */
+  function openModal(d) {
+    d._from = document.activeElement; d.classList.remove('closing'); d.style.transform = ''; d.showModal(); fit();
+    d.tabIndex = -1; d.focus({ preventScroll: true });
+  }
+  function closeModal(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    let fin = () => {
+      fin = noop; d.removeEventListener('animationend', onEnd); d.classList.remove('closing'); d.style.transform = ''; d.close();
+      if (then) then(); else if (d._from && d._from.isConnected) d._from.focus({ preventScroll: true });
+    };
+    const onEnd = (e) => { if (e.target === d) fin(); };
+    d.addEventListener('animationend', onEnd); setTimeout(() => fin(), 320);
+  }
+  document.querySelectorAll('dialog.sheet').forEach((d) => {
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeModal(d); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeModal(d); });
+    const head = d.querySelector('header'); let st = null; // drag the head down to close
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button') || matchMedia('(min-width: 720px)').matches) return;
+      st = { y: e.clientY, id: e.pointerId, dy: 0 }; try { head.setPointerCapture(e.pointerId); } catch (x) {} d.classList.add('drag');
+    });
+    head.addEventListener('pointermove', (e) => { if (!st || e.pointerId !== st.id) return; st.dy = Math.max(0, e.clientY - st.y); d.style.transform = 'translateY(' + st.dy + 'px)'; });
+    const end = (e) => { if (!st || e.pointerId !== st.id) return; const dy = st.dy; st = null; d.classList.remove('drag'); if (dy > 80 && e.type === 'pointerup') closeModal(d); else d.style.transform = ''; };
+    head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  });
+  function confirmIn(o) {
+    return new Promise((done) => {
+      const d = el('dialog', { className: 'ask' }), f = el('form', { noValidate: true }), h = el('h2', { textContent: o.title, id: 'askT' });
+      d.setAttribute('aria-labelledby', 'askT');
+      const no = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' }), yes = el('button', { type: 'submit', className: 'btn danger fill', textContent: o.ok });
+      f.append(h, el('p', { textContent: o.text }), el('div', { className: 'row' }, [no, yes])); d.append(f);
+      const from = document.activeElement;
+      const close = (val) => closeModal(d, () => { d.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); done(val); });
+      f.addEventListener('submit', (e) => { e.preventDefault(); close(true); });
+      no.addEventListener('click', () => close(false));
+      d.addEventListener('cancel', (e) => { e.preventDefault(); close(false); });
+      d.addEventListener('click', (e) => { if (e.target === d) close(false); });
+      document.body.append(d); d.showModal(); fit(); no.focus();
+    });
+  }
+  let toastTimer = 0;
+  function dropToast() {
+    const t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return;
+    t.classList.add('closing'); const fin = () => t.remove(); t.addEventListener('animationend', fin); setTimeout(fin, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    const t = el('div', { className: 'toast' }, [el('span', { textContent: text })]);
+    if (undo) { const b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', () => { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  /* ---------- Saved data ---------- */
+  // Four small keys. Nothing is written until a timer is started or a setting is changed.
+  const K = { timers: 'ktimers:timers', recent: 'ktimers:recent', settings: 'ktimers:settings', egg: 'ktimers:egg' };
+  const MAX_TIMERS = 12, MAX_RECENT = 6, MAX_MS = 24 * 3600 * 1000 - 1000, RING_MS = 10 * 60 * 1000;
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  // A running timer keeps the moment it ends; a paused one keeps what is left. The countdown is always worked out
+  // from the clock, so it is still right after the page has been closed, reloaded or asleep.
+  let timers = [], recent = [], settings = {}, egg = {};
+  const okMs = (v) => isFinite(v) && v > 0 && v <= MAX_MS + 1000;
+  const okColor = (c) => c >= 0 && c < 6 && c % 1 === 0;
+  const okName = (n) => typeof n === 'string' && n.trim() ? n.trim().slice(0, 24) : 'Timer';
+  function load() {
+    const t = read(K.timers, []), r = read(K.recent, []), s = read(K.settings, {}) || {}, e = read(K.egg, {}) || {};
+    timers = (Array.isArray(t) ? t : []).filter((x) => x && okMs(Number(x.dur)) && (x.state === 'pause' ? okMs(Number(x.left)) : isFinite(Number(x.endAt)))).slice(0, MAX_TIMERS)
+      .map((x) => ({ id: String(x.id || uid()), name: okName(x.name), color: okColor(x.color) ? x.color : 0, dur: Number(x.dur), state: x.state === 'pause' ? 'pause' : 'run', endAt: Number(x.endAt) || 0, left: Number(x.left) || 0 }));
+    recent = (Array.isArray(r) ? r : []).filter((x) => x && okMs(Number(x.ms))).slice(0, MAX_RECENT).map((x) => ({ name: okName(x.name), ms: Number(x.ms), color: okColor(x.color) ? x.color : 0 }));
+    settings = { sound: s.sound !== false, speak: s.speak !== false, vibrate: s.vibrate !== false, awake: s.awake !== false, remind: s.remind === true };
+    egg = { size: EGG.size[e.size] ? e.size : 'M', from: EGG.from[e.from] != null ? e.from : 'fridge', done: EGG.done[e.done] ? e.done : 'soft' };
+  }
+  function saveTimers() {
+    write(K.timers, timers.map((t) => t.state === 'pause' ? { id: t.id, name: t.name, color: t.color, dur: t.dur, state: 'pause', left: t.left } : { id: t.id, name: t.name, color: t.color, dur: t.dur, state: 'run', endAt: t.endAt }));
+    syncReminders(); syncAwake(); queueWidget();
+  }
+
+  /* ---------- Times ---------- */
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  function hms(sec) { const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s); }
+  const fmt = (ms) => hms(Math.ceil(ms / 1000 - 0.001)); // what is left: rounds up, so 0:00 shows only at the end
+  const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  function spoken(ms) {
+    const sec = Math.round(ms / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60, out = [];
+    if (h) out.push(h + (h === 1 ? ' hour' : ' hours')); if (m) out.push(m + (m === 1 ? ' minute' : ' minutes')); if (s || !out.length) out.push(s + (s === 1 ? ' second' : ' seconds'));
+    return out.join(' ');
+  }
+  const isDone = (t, now) => t.state === 'run' && t.endAt <= now;
+  const leftOf = (t, now) => t.state === 'pause' ? t.left : Math.max(0, t.endAt - now);
+  const isRinging = (t, now) => isDone(t, now) && now - t.endAt < RING_MS;
+
+  /* ---------- The egg formula ---------- */
+  // Time for the yolk to reach a temperature in boiling water (the heat-flow model usually quoted for this):
+  //   t = M^(2/3) · c · ρ^(1/3) / (K · π² · (4π/3)^(2/3)) · ln(0.76 · (T_egg − T_water) / (T_yolk − T_water))
+  // with M in grams, ρ = 1.038 g/cm³, c = 3.7 J/(g·K), K = 0.0054 W/(cm·K), and the answer in seconds.
+  const EGG = { size: { S: 50, M: 58, L: 68, XL: 76 }, from: { fridge: 5, room: 20 }, done: { soft: 65, medium: 72, hard: 82 }, water: 100 };
+  function eggMs(size, from, done) {
+    const M = EGG.size[size], T0 = EGG.from[from], Ty = EGG.done[done], Tw = EGG.water;
+    const sec = Math.pow(M, 2 / 3) * 3.7 * Math.pow(1.038, 1 / 3) / (0.0054 * Math.PI * Math.PI * Math.pow(4 * Math.PI / 3, 2 / 3)) * Math.log(0.76 * (T0 - Tw) / (Ty - Tw));
+    return Math.round(sec / 5) * 5 * 1000; // to the nearest five seconds
+  }
+  const EGG_NAME = { soft: 'Soft egg', medium: 'Medium egg', hard: 'Hard egg' }, EGG_COLOR = { soft: 1, medium: 5, hard: 0 };
+
+  /* ---------- Sound: one audio context, made in the first tap ---------- */
+  let ctx = null, master = null, gestured = false, voices = [];
+  const AC = window.AudioContext || window.webkitAudioContext;
+  function audioOn() {
+    gestured = true; $('soundHint').hidden = true;
+    if (!AC) return;
+    if (!ctx) {
+      try {
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.5;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -6; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.25;
+        master.connect(comp); comp.connect(ctx.destination);
+        // A silent oscillator keeps the output awake between beeps, so the speaker does not click.
+        const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start();
+      } catch (e) { ctx = null; }
+    }
+    if (ctx && ctx.state !== 'running' && !document.hidden) settle(() => ctx.resume());
+  }
+  // Which event counts as "a tap" for sound differs between browsers (a finger going down, or lifting), so listen to both.
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((type) => document.addEventListener(type, audioOn, true));
+  const audioReady = () => !!ctx && ctx.state === 'running';
+  // Each timer colour has its own three-note tune, played twice per ring.
+  const TUNES = [[988, 988, 988], [784, 988, 1175], [1175, 988, 784], [880, 1175, 880], [1047, 784, 1047], [784, 784, 1175]];
+  function playTune(color) {
+    if (!audioReady()) return;
+    const t0 = ctx.currentTime + 0.02;
+    [0, 0.72].forEach((rep) => TUNES[color].forEach((f, i) => {
+      const t = t0 + rep + i * 0.19, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.012); g.gain.setValueAtTime(0.7, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2);
+      const v = { o: o, g: g, end: t + 0.2 }; voices.push(v); o.onended = () => { const at = voices.indexOf(v); if (at >= 0) voices.splice(at, 1); try { g.disconnect(); } catch (e) {} };
+    }));
+  }
+  function hushTune() {
+    if (!ctx) return; const t = ctx.currentTime;
+    voices.forEach((v) => { try { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.012); v.o.stop(t + 0.08); } catch (e) {} });
+  }
+  const canSpeak = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+  function say(text) { if (!canSpeak) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; speechSynthesis.speak(u); } catch (e) {} }
+  function buzz(pattern) { if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+
+  // The alarm: every 1.6 seconds the tune and a vibration, and the name said aloud every 15 seconds, until dismissed.
+  let ringOn = false, nextRing = 0, nextSay = 0;
+  function ring(now) {
+    const due = timers.filter((t) => isRinging(t, now)).sort((a, b) => a.endAt - b.endAt);
+    if (!due.length) { if (ringOn) stopRing(); return; }
+    if (!ringOn) { ringOn = true; nextRing = 0; nextSay = now + 1700; }
+    if (now >= nextRing) { nextRing = now + 1600; if (settings.sound) playTune(due[0].color); if (settings.vibrate) buzz([300, 120, 300]); }
+    if (now >= nextSay) { nextSay = now + 15000; if (settings.speak) say(due.map((t) => t.name + ' is done.').join(' ')); }
+  }
+  function stopRing() { ringOn = false; hushTune(); buzz(0); if (canSpeak) { try { speechSynthesis.cancel(); } catch (e) {} } }
+
+  /* ---------- Screen awake while a timer runs ---------- */
+  let lock = null, lockAsked = false;
+  function syncAwake() {
+    const now = Date.now(), want = settings.awake && !document.hidden && timers.some((t) => t.state === 'run' && (t.endAt > now || isRinging(t, now)));
+    if (want && !lock && !lockAsked && 'wakeLock' in navigator) {
+      lockAsked = true;
+      settle(() => navigator.wakeLock.request('screen'), (l) => {
+        lockAsked = false; lock = l;
+        l.addEventListener('release', () => { if (lock === l) lock = null; });
+        syncAwake();
+      }, () => { lockAsked = false; });
+    } else if (!want && lock) { const l = lock; lock = null; settle(() => l.release()); }
+  }
+
+  /* ---------- Reminder with the page closed (Jones) ---------- */
+  // Opt-in: asked by the tap on the switch. One notification per running timer at its end time; pausing, removing
+  // or dismissing a timer takes its notification back, and +1 minute moves it.
+  const notifier = window.jones && window.jones.notify && typeof window.jones.notify.schedule === 'function' ? window.jones.notify : null;
+  let sent = {};
+  function syncReminders() {
+    if (!notifier) return;
+    const now = Date.now(), want = {};
+    if (settings.remind) timers.forEach((t) => { if (t.state === 'run' && t.endAt - now > 2000) want['kt-' + t.id] = t; });
+    Object.keys(sent).forEach((id) => { if (!want[id]) { if (sent[id] > now) settle(() => notifier.cancel(id)); delete sent[id]; } });
+    Object.keys(want).forEach((id) => {
+      const t = want[id]; if (sent[id] === t.endAt) return;
+      sent[id] = t.endAt;
+      settle(() => notifier.schedule({ id: id, title: (t.name + ' is done').slice(0, 80), body: 'Your ' + spoken(t.dur) + ' timer has finished.', at: new Date(t.endAt).toISOString() }));
+    });
+  }
+  // Without Jones the row stays, switched off, and says in a word why.
+  function showRemind() {
+    $('sRemind').setAttribute('aria-checked', String(!!notifier && settings.remind));
+    if (!notifier) { $('sRemind').setAttribute('aria-disabled', 'true'); set($('remindHint'), 'Needs the Jones app.'); }
+  }
+  $('sRemind').addEventListener('click', () => {
+    if (!notifier) return;
+    if (settings.remind) { settings.remind = false; sent = {}; write(K.settings, settings); settle(() => notifier.cancelAll()); showRemind(); return; }
+    const refused = () => toast('Notifications are off for this app. Allow them in your phone’s settings.');
+    settle(() => typeof notifier.permission === 'function' ? notifier.permission() : 'granted', (p) => {
+      if (!(p === true || p === 'granted' || (p && (p.granted === true || p.status === 'granted')))) { refused(); return; }
+      settings.remind = true; write(K.settings, settings); showRemind(); syncReminders();
+    }, refused);
+  });
+
+  /* ---------- Timers ---------- */
+  let cards = {}, shape = '', fresh = '';
+  const rank = (t, now) => isDone(t, now) ? 0 : t.state === 'run' ? 1 : 2;
+  function ordered(now) {
+    return timers.map((t, i) => ({ t: t, i: i, r: rank(t, now) })).sort((a, b) => a.r - b.r || (a.r === 2 ? a.i - b.i : a.t.endAt - b.t.endAt)).map((x) => x.t);
+  }
+  function btn(text, cls, act, id) { const b = el('button', { type: 'button', className: 'btn' + (cls ? ' ' + cls : ''), textContent: text }); b.dataset.act = act; b.dataset.id = id; return b; }
+  function render() {
+    const now = Date.now(), list = ordered(now), sig = list.map((t) => t.id + (isDone(t, now) ? (isRinging(t, now) ? 'r' : 'o') : t.state === 'run' ? 'g' : 'p') + t.name + t.color).join('|');
+    $('empty').hidden = timers.length > 0;
+    if (sig !== shape) {
+      shape = sig;
+      const a = document.activeElement, keep = a && a.dataset && a.dataset.act && $('timers').contains(a) ? [a.dataset.act, a.dataset.id] : null;
+      const box = $('timers'); box.textContent = ''; cards = {};
+      list.forEach((t) => {
+        const done = isDone(t, now), ringing = isRinging(t, now);
+        const card = el('article', { className: 'timer' + (ringing ? ' ring' : done ? ' over' : t.state === 'pause' ? ' paused' : '') + (t.id === fresh ? ' new' : '') }); card.style.setProperty('--c', tint(t.color)); card.dataset.id = t.id;
+        const head = el('div', { className: 'thead' }, [el('h3', { textContent: done ? t.name + ' is done' : t.name })]);
+        if (!done) { const x = btn('', 'quiet', 'remove', t.id); x.setAttribute('aria-label', 'Remove ' + t.name); x.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>'; head.append(x); }
+        const time = el('div', { className: 'time' }); time.setAttribute('role', 'timer');
+        const fill = el('i'), hint = el('span', { className: 'hint' });
+        const acts = el('div', { className: 'acts' }, [btn(done ? '+1 minute' : '+1 min', '', 'plus', t.id), done ? btn('Dismiss', 'primary', 'dismiss', t.id) : btn(t.state === 'pause' ? 'Resume' : 'Pause', '', 'pause', t.id)]);
+        card.append(head, time, el('div', { className: 'bar' }, [fill]), el('div', { className: 'tfoot' }, [hint, acts])); box.append(card);
+        cards[t.id] = { time: time, fill: fill, hint: hint, el: card };
+      });
+      fresh = '';
+      if (keep) { const b = box.querySelector('[data-act="' + keep[0] + '"][data-id="' + keep[1] + '"]') || box.querySelector('[data-id="' + keep[1] + '"]'); if (b) b.focus({ preventScroll: true }); }
+    }
+    paint(now);
+  }
+  function paint(now) {
+    timers.forEach((t) => {
+      const c = cards[t.id]; if (!c) return;
+      const done = isDone(t, now), left = leftOf(t, now);
+      set(c.time, done ? '0:00' : fmt(left)); c.time.setAttribute('aria-label', done ? t.name + ' is done' : spoken(Math.ceil(left / 1000) * 1000) + ' left on ' + t.name);
+      c.fill.style.transform = 'scaleX(' + (done ? 0 : Math.min(1, left / t.dur)).toFixed(4) + ')';
+      set(c.hint, done ? (isRinging(t, now) ? 'Finished ' + hms(Math.floor((now - t.endAt) / 1000)) + ' ago' : 'Finished at ' + clock(t.endAt)) : t.state === 'pause' ? 'Paused' : 'Ends at ' + clock(t.endAt));
+    });
+    $('soundHint').hidden = !(AC && settings.sound && !gestured && timers.some((t) => t.state === 'run' && (t.endAt > now || isRinging(t, now))));
+  }
+  // Four times a second: repaint the countdowns, and notice a timer that has just ended.
+  let rung = {};
+  function tick() {
+    const now = Date.now(); let ended = false;
+    timers.forEach((t) => { if (isRinging(t, now) && !rung[t.id]) { rung[t.id] = true; ended = true; set($('live'), ''); set($('live'), t.name + ' is done'); } });
+    if (ended) { render(); syncAwake(); queueWidget(); window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); }
+    else if (ordered(now).some((t, i) => !cards[t.id] || $('timers').children[i] !== cards[t.id].el) || timers.some((t) => isDone(t, now) && !isRinging(t, now) && cards[t.id] && cards[t.id].el.classList.contains('ring'))) { render(); syncAwake(); }
+    else paint(now);
+    ring(now);
+  }
+  function freeName(name) { let n = 1, out = name; while (timers.some((t) => t.name === out)) out = name.slice(0, 21) + ' ' + (++n); return out; }
+  function nextColor() { for (let c = 0; c < 6; c++) if (!timers.some((t) => t.color === c)) return c; return timers.length % 6; }
+  function addTimer(name, ms, color, remember) {
+    if (timers.length >= MAX_TIMERS) { toast('That is ' + MAX_TIMERS + ' timers already. Remove one first.'); return false; }
+    const t = { id: uid(), name: freeName(okName(name)), color: color, dur: ms, state: 'run', endAt: Date.now() + ms, left: 0 };
+    timers.push(t); fresh = t.id;
+    if (remember) {
+      recent = recent.filter((r) => !(r.name === okName(name) && r.ms === ms)); recent.unshift({ name: okName(name), ms: ms, color: color }); recent = recent.slice(0, MAX_RECENT);
+      write(K.recent, recent); renderStart();
+    }
+    saveTimers(); render();
+    const card = cards[t.id]; if (card) card.el.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    return true;
+  }
+  $('timers').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const t = timers.find((x) => x.id === b.dataset.id), now = Date.now(); if (!t) return;
+    const act = b.dataset.act;
+    if (act === 'pause') {
+      if (t.state === 'run') { t.left = Math.max(1000, t.endAt - now); t.state = 'pause'; } else { t.endAt = now + t.left; t.state = 'run'; }
+    } else if (act === 'plus') {
+      if (t.state === 'pause') { t.left += 60000; t.dur += 60000; }
+      else if (t.endAt <= now) { t.endAt = now + 60000; t.dur = 60000; delete rung[t.id]; }
+      else { t.endAt += 60000; t.dur += 60000; }
+      if (leftOf(t, now) > MAX_MS) { if (t.state === 'pause') t.left = MAX_MS; else t.endAt = now + MAX_MS; }
+    } else if (act === 'dismiss' || act === 'remove') {
+      const at = timers.indexOf(t); timers.splice(at, 1); delete rung[t.id];
+      if (act === 'remove') toast('Removed ' + t.name, () => { if (timers.indexOf(t) >= 0 || timers.length >= MAX_TIMERS) return; timers.splice(Math.min(at, timers.length), 0, t); saveTimers(); render(); ring(Date.now()); });
+    }
+    saveTimers(); render(); ring(Date.now());
+  });
+
+  /* ---------- Starting one: presets, recently used ---------- */
+  const PRESETS = [{ name: 'Soft egg', egg: 'soft', color: 1 }, { name: 'Hard egg', egg: 'hard', color: 0 }, { name: 'Pasta', ms: 10 * 60000, color: 4 },
+    { name: 'Rice', ms: 12 * 60000, color: 3 }, { name: 'Tea', ms: 3 * 60000, color: 2 }, { name: 'Pizza', ms: 12 * 60000, color: 5 }];
+  const presetMs = (p) => p.egg ? eggMs(egg.size, egg.from, p.egg) : p.ms;
+  function renderStart() {
+    const box = $('presets'); box.textContent = '';
+    PRESETS.forEach((p) => {
+      const ms = presetMs(p), dot = el('i', { className: 'dot' }); dot.style.setProperty('--c', tint(p.color));
+      const b = el('button', { type: 'button', className: 'preset' }, [el('span', {}, [dot, p.name]), el('small', { textContent: fmt(ms) })]);
+      b.setAttribute('aria-label', 'Start ' + p.name + ', ' + spoken(ms));
+      b.addEventListener('click', () => addTimer(p.name, ms, p.color, false)); box.append(b);
+    });
+    const rec = $('recent'); rec.textContent = ''; rec.hidden = $('recentL').hidden = !recent.length;
+    recent.forEach((r) => {
+      const dot = el('i', { className: 'dot' }); dot.style.setProperty('--c', tint(r.color));
+      const b = el('button', { type: 'button', className: 'chip' }, [dot, r.name, el('small', { textContent: fmt(r.ms) })]);
+      b.setAttribute('aria-label', 'Start ' + r.name + ', ' + spoken(r.ms));
+      b.addEventListener('click', () => addTimer(r.name, r.ms, r.color, true)); rec.append(b);
+    });
+  }
+
+  /* ---------- Keypad: any time ---------- */
+  // Digits fill in from the right, like a microwave: 1 3 0 is 1:30, and a fifth digit starts the hours.
+  let digits = '', padColor = 0;
+  function padMs() { const d = digits.padStart(6, '0'); return (Number(d.slice(0, 2)) * 3600 + Number(d.slice(2, 4)) * 60 + Number(d.slice(4))) * 1000; }
+  function showPad() {
+    const d = digits.padStart(digits.length > 4 ? 6 : 4, '0'), ms = padMs();
+    set($('readout'), d.length > 4 ? Number(d.slice(0, 2)) + ':' + d.slice(2, 4) + ':' + d.slice(4) : d.slice(0, 2) + ':' + d.slice(2));
+    $('readout').classList.toggle('zero', !digits); $('readout').setAttribute('aria-label', spoken(ms));
+    const over = ms > MAX_MS; $('kStart').disabled = !ms || over;
+    set($('readoutHint'), over ? 'A timer can run for up to 24 hours.' : 'Minutes and seconds. Keep typing for hours.');
+    set($('kStart'), ms && !over ? 'Start ' + fmt(ms) + ' timer' : 'Start timer');
+    $('swatches').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === padColor)));
+  }
+  function key(k) {
+    if (k === 'back') digits = digits.slice(0, -1);
+    else if ((digits + k).length <= 6) digits = (digits + k).replace(/^0+/, '');
+    showPad();
+  }
+  COLOURS.forEach((name, i) => {
+    const sw = el('i'); sw.style.setProperty('--c', tint(i));
+    const b = el('button', { type: 'button' }, [sw]); b.setAttribute('aria-label', name); b.addEventListener('click', () => { padColor = i; showPad(); }); $('swatches').append(b);
+  });
+  $('keys').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) key(b.dataset.k); });
+  $('keypad').addEventListener('keydown', (e) => {
+    if (e.target === $('kName')) { if (e.key === 'Enter') { e.preventDefault(); $('kName').blur(); } return; }
+    if (/^\d$/.test(e.key)) { e.preventDefault(); key(e.key); } else if (e.key === 'Backspace') { e.preventDefault(); key('back'); }
+    else if (e.key === 'Enter' && !e.target.closest('button') && !$('kStart').disabled) { e.preventDefault(); $('kStart').click(); }
+  });
+  $('keypadBtn').addEventListener('click', () => { digits = ''; $('kName').value = ''; padColor = nextColor(); showPad(); openModal($('keypad')); });
+  $('kStart').addEventListener('click', () => {
+    const ms = padMs(); if (!ms || ms > MAX_MS) return;
+    const name = $('kName').value.replace(/\s+/g, ' ').trim();
+    closeModal($('keypad'), () => addTimer(name || 'Timer', ms, padColor, true));
+  });
+
+  /* ---------- Egg calculator ---------- */
+  function showEgg() {
+    [['eSize', 'size'], ['eFrom', 'from'], ['eDone', 'done']].forEach((p) => {
+      const seg = $(p[0]), bs = Array.from(seg.querySelectorAll('button'));
+      bs.forEach((b, i) => { const on = b.dataset.v === egg[p[1]]; b.setAttribute('aria-pressed', String(on)); if (on) seg.style.setProperty('--i', i); });
+    });
+    const ms = eggMs(egg.size, egg.from, egg.done);
+    set($('eTime'), fmt(ms)); set($('eStart'), 'Start ' + fmt(ms) + ' timer');
+    set($('eSum'), egg.done.charAt(0).toUpperCase() + egg.done.slice(1) + ', size ' + egg.size + ' (about ' + EGG.size[egg.size] + ' g), from ' + (egg.from === 'fridge' ? 'the fridge' : 'room temperature'));
+  }
+  [['eSize', 'size'], ['eFrom', 'from'], ['eDone', 'done']].forEach((p) => $(p[0]).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || egg[p[1]] === b.dataset.v) return;
+    egg[p[1]] = b.dataset.v; write(K.egg, egg); showEgg(); renderStart();
+  }));
+  $('eggBtn').addEventListener('click', () => { showEgg(); openModal($('eggSheet')); });
+  $('eStart').addEventListener('click', () => {
+    const ms = eggMs(egg.size, egg.from, egg.done), name = EGG_NAME[egg.done], color = EGG_COLOR[egg.done];
+    // A time that is already a preset does not also go under Recently used.
+    const preset = PRESETS.some((p) => p.name === name && presetMs(p) === ms);
+    closeModal($('eggSheet'), () => addTimer(name, ms, color, !preset));
+  });
+
+  /* ---------- Alarm settings ---------- */
+  const SWITCHES = { sSound: 'sound', sSpeak: 'speak', sVibrate: 'vibrate', sAwake: 'awake' };
+  function showSettings() {
+    Object.keys(SWITCHES).forEach((id) => $(id).setAttribute('aria-checked', String(settings[SWITCHES[id]])));
+    $('sSpeak').hidden = !canSpeak; $('sVibrate').hidden = !navigator.vibrate; $('sAwake').hidden = !('wakeLock' in navigator); $('sSound').hidden = $('testBtn').hidden = !AC;
+    showRemind();
+  }
+  Object.keys(SWITCHES).forEach((id) => $(id).addEventListener('click', () => {
+    const k = SWITCHES[id]; settings[k] = !settings[k]; write(K.settings, settings); showSettings(); syncAwake();
+    if (ringOn && !settings[k]) { if (k === 'sound') hushTune(); if (k === 'vibrate') buzz(0); if (k === 'speak' && canSpeak) { try { speechSynthesis.cancel(); } catch (e) {} } }
+  }));
+  $('testBtn').addEventListener('click', () => {
+    // The context may still be starting in this very tap.
+    if (audioReady()) playTune(0); else if (ctx) settle(() => ctx.resume(), () => playTune(0));
+    if (settings.vibrate) buzz([300, 120, 300]);
+  });
+  $('clearBtn').addEventListener('click', () => {
+    confirmIn({ title: 'Clear all data?', text: 'This removes ' + (timers.length ? timers.length + (timers.length === 1 ? ' timer' : ' timers') + ', ' : '') + 'your recently used timers, the egg calculator’s choices and the alarm settings.', ok: 'Clear all data' }).then((yes) => {
+      if (!yes) return;
+      if (notifier) settle(() => notifier.cancelAll());
+      sent = {}; rung = {}; Object.keys(K).forEach((k) => drop(K[k])); load(); stopRing(); shape = null;
+      showSettings(); renderStart(); render(); syncAwake(); queueWidget(); toast('All data cleared');
+    });
+  });
+
+  /* ---------- Home Screen widget (Jones) ---------- */
+  // Small shows the next timer to finish and how many others there are. Medium has room for three lines, or two and
+  // a row of start buttons. Large takes six lines with the start buttons below them. A timeline entry at each end
+  // time swaps a finished timer for "is done", so the widget stays right while the page is closed.
+  let widgetSent = '', widgetTimer = 0, lastTap = '';
+  const QUICK = [5, 10, 15], SMALL = ['small'], WIDE = ['medium', 'large'], LARGE = ['large'];
+  const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trim() + '…' : s;
+  function brief(ms) { // "45 min" or "1 h 30 min"; to the second only when there are seconds
+    const sec = Math.round(ms / 1000), m = sec / 60;
+    return sec % 60 ? fmt(ms) : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+  }
+  // The start buttons: the two timers used most recently, then three round times. Two short labels share a row; a
+  // longer name gets a row of its own so that it fits. A button on the Home Screen cannot run a timer by itself
+  // (nothing would be saved and nothing would ring), so each one opens this page, which starts the timer at once:
+  // see onWidget.
+  function startRows(most) {
+    if (timers.length >= MAX_TIMERS) return [];
+    const go = (id, label) => ({ id: id, label: cut(label, 24), icon: 'play', op: 'open' }), row = (items) => ({ type: 'actions', items: items }), mine = [];
+    recent.forEach((r, i) => {
+      if (mine.length < 2 && !(r.name === 'Timer' && QUICK.indexOf(r.ms / 60000) >= 0)) mine.push(go('start-' + Math.round(r.ms / 1000) + '-' + i, brief(r.ms) + (r.name === 'Timer' ? '' : ' · ' + r.name)));
+    });
+    const rows = mine.length === 2 && mine.every((x) => x.label.length <= 15) ? [row(mine)] : mine.slice(0, most).map((x) => row([x]));
+    rows.push(row(QUICK.map((m) => go('start-' + m * 60, m + ' min'))));
+    return rows;
+  }
+  function widgetBlocks(at) {
+    const run = timers.filter((t) => t.state === 'run' && t.endAt > at).sort((a, b) => a.endAt - b.endAt), over = timers.filter((t) => isDone(t, at)).sort((a, b) => a.endAt - b.endAt), paused = timers.filter((t) => t.state === 'pause');
+    const b = [], head = over.length ? 1 : 0, left = run.length + paused.length;
+    const text = (s, style, tone, sizes, align) => ({ type: 'text', text: s, style: style, tone: tone, sizes: sizes, align: align });
+    // One line for every size, or a shorter one for Small, so a long name cannot push the time out of it.
+    const pair = (narrow, wide, style, tone) => narrow === wide ? b.push(text(wide, style, tone)) : b.push(text(narrow, style, tone, SMALL), text(wide, style, tone, WIDE));
+    const timer = (t, size, sizes, bare) => ({ type: 'timer', target: new Date(t.endAt).toISOString(), mode: 'countdown', size: size, label: bare ? undefined : t.name, sizes: sizes });
+    const row = (t) => t.state === 'pause' ? { label: t.name, detail: 'Paused', badge: fmt(t.left) } : { label: t.name, detail: 'Ends at ' + clock(t.endAt) };
+    // What has finished comes first.
+    let narrow = '';
+    if (head) {
+      const one = over.length === 1, names = over.map((t) => t.name), both = names.join(' and ');
+      const wide = one ? both + ' is done' : (over.length === 2 && both.length <= 24 ? both : over.length + ' timers') + ' are done';
+      narrow = one ? cut(both, 16) + ' is done' : over.length + ' timers done';
+      pair(narrow, wide, 'title', 'accent');
+      if (!left) b.push(text(one ? 'Finished at ' + clock(over[0].endAt) : cut(names.join(', '), 48), 'caption', 'muted', one || narrow === wide ? undefined : SMALL));
+    }
+    // Small: one big countdown (or the time a paused timer holds), then the count of the others at the bottom edge.
+    // A timer that is the only thing to show is as big on Medium and Large. Ten hours or more is too wide for Small
+    // at that size, so it is set smaller there and its name moves to the bottom line.
+    const alone = run.length === 1 && !head && !paused.length, held = !run.length && !head && paused.length ? 1 : 0, more = left - 1;
+    const first = run[0], long = !!first && first.endAt - at >= 36e6, others = more > 0 ? '+' + more + ' more' : '';
+    if (long) { b.push(timer(first, 'md', SMALL, true)); if (alone) b.push(timer(first, 'lg', WIDE)); }
+    else if (first) b.push(timer(first, 'lg', alone ? undefined : SMALL));
+    else if (paused.length) {
+      b.push(text(fmt(paused[0].left), 'hero', undefined, held ? undefined : SMALL));
+      if (held) pair(cut(paused[0].name, 12) + ' · paused', paused[0].name + ' · paused', 'caption', 'muted'); else b.push(text(cut(paused[0].name, 12) + ' · paused', 'caption', 'muted', SMALL));
+    }
+    const note = long ? cut(first.name, others ? 10 : 18) + (others && ' · ' + others) : others ? (!head || (first && narrow.length <= 14) ? others : '') : alone ? 'Ends at ' + clock(first.endAt) : '';
+    if (note) b.push(text(note, 'caption', 'muted', SMALL, 'bottom'));
+    // Medium and Large: live countdowns first, then rows for what is paused (and, on Large, for a fifth timer on).
+    const mTimers = Math.min(run.length, 3 - head), mRows = Math.min(paused.length - held, 3 - head - mTimers - held), lTimers = Math.min(run.length, 4);
+    if (!alone) run.slice(0, lTimers).forEach((t, i) => b.push(timer(t, 'md', i < mTimers ? WIDE : LARGE)));
+    const rest = run.slice(4).concat(paused.slice(held)).slice(0, 6 - head - lTimers - held).map(row), same = run.length <= 4 && rest.length === mRows;
+    if (rest.length) b.push({ type: 'list', items: rest, sizes: same ? WIDE : LARGE });
+    if (mRows && !same) b.push({ type: 'list', items: paused.slice(held, held + mRows).map(row), sizes: ['medium'] });
+    if (!head && !left) b.push(text('No timers running', 'title'), text('Tap to start one.', 'caption', 'muted', SMALL), text('Tap a time to start it.', 'caption', 'muted', WIDE));
+    // The start buttons sit at the bottom edge. Medium shows one row of them, and only beside one or two lines;
+    // Large has a second recently used timer while four lines or fewer are taken.
+    startRows(head + held + lTimers + rest.length > 4 ? 1 : 2).forEach((r, i) => { r.sizes = i || head + held + left > 2 ? LARGE : WIDE; if (!i) r.align = 'bottom'; b.push(r); });
+    return b;
+  }
+  function publishWidget() {
+    clearTimeout(widgetTimer); widgetTimer = 0;
+    const w = window.jones && window.jones.widget; if (!w || typeof w.publish !== 'function') return;
+    try {
+      const now = Date.now(), spec = { version: 1, accent: '#B4410E', blocks: widgetBlocks(now) };
+      const ends = timers.filter((t) => t.state === 'run' && t.endAt > now + 1000).map((t) => t.endAt).sort((a, b) => a - b);
+      if (ends.length) spec.timeline = ends.map((at) => ({ at: new Date(at).toISOString(), blocks: widgetBlocks(at) }));
+      // Jones takes 8 KB: the last end times go first, and the page publishes again whenever it is opened.
+      while (spec.timeline && spec.timeline.length > 1 && new TextEncoder().encode(JSON.stringify(spec)).length > 7400) spec.timeline.pop();
+      const json = JSON.stringify(spec); if (json === widgetSent) return;
+      widgetSent = json; spec.updatedAt = new Date().toISOString(); w.publish(spec);
+    } catch (e) { /* the widget never gets in the page's way */ }
+  }
+  function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+  // A start button was tapped on the Home Screen. Jones opens the page and hands the tap over as soon as the page
+  // listens, also when the page had been closed, so this is registered last, once everything is loaded.
+  function onWidget(ev) {
+    const m = ev && ev.op === 'open' && /^start-(\d+)(?:-(\d+))?$/.exec(String(ev.actionId)); if (!m) return;
+    const ms = m[1] * 1000, tap = ev.actionId + '|' + ev.at;
+    // Not the same tap twice, and not one from long ago: a timer that starts by surprise is worse than none.
+    if (!okMs(ms) || tap === lastTap || Date.now() - Date.parse(ev.at) > 120000) return;
+    lastTap = tap;
+    const hit = (x) => !!x && Math.round(x.ms / 1000) * 1000 === ms, r = m[2] == null ? null : hit(recent[m[2]]) ? recent[m[2]] : recent.find(hit);
+    if (r) addTimer(r.name, r.ms, r.color, true); else addTimer('Timer', ms, nextColor(), false);
+  }
+
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('ktimers:') !== 0) return; load(); shape = null; showSettings(); renderStart(); render(); syncAwake(); queueWidget(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (widgetTimer) publishWidget();
+      // Fade out and rest the audio while hidden; it comes back on return, or with the next tap.
+      if (ctx && ctx.state === 'running') { const c = ctx, t = c.currentTime; master.gain.setTargetAtTime(0, t, 0.01); setTimeout(() => { if (document.hidden) settle(() => c.suspend()); }, 60); }
+      return;
+    }
+    if (ctx) { master.gain.setTargetAtTime(0.5, ctx.currentTime, 0.02); if (ctx.state !== 'running') settle(() => ctx.resume(), () => { if (ctx.state !== 'running') gestured = false; }, () => { gestured = false; }); }
+    tick(); syncAwake();
+  });
+
+  load(); showSettings(); renderStart(); render(); syncReminders(); syncAwake(); publishWidget();
+  setInterval(tick, 250);
+  try { if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(onWidget); } catch (e) {}
+})();
+</script>
+</body>
+</html>

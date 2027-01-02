@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A bubble level for flat surfaces and edges, with calibration, hold and a zero you can set.">
+<meta name="jones:icon" content="📏">
+<meta name="jones:category" content="tools">
+<title>Spirit level</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f5ef; --surface: #ffffff; --fg: #1b2118; --muted: #5a6355; --border: #d8dfd1;
+    --accent: #1c7c43; --on-accent: #ffffff; --danger: #b3261e;
+    /* The vial: its liquid, the lines printed on the glass, and the housing around it. */
+    --liquid: #e3d34c; --liquid-hi: #f6ee9a; --liquid-lo: #b7a425; --ink: rgba(40, 36, 0, .55); --bezel: #e9ede4;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #10140f; --surface: #1a2018; --fg: #ecf1e6; --muted: #a1ab99; --border: #2d3629;
+      --accent: #62d48a; --on-accent: #0b2414; --danger: #ff8a80;
+      --liquid: #b9aa2e; --liquid-hi: #ddd36a; --liquid-lo: #7d7214; --ink: rgba(20, 18, 0, .62); --bezel: #262e22;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #10140f; --surface: #1a2018; --fg: #ecf1e6; --muted: #a1ab99; --border: #2d3629;
+    --accent: #62d48a; --on-accent: #0b2414; --danger: #ff8a80;
+    --liquid: #b9aa2e; --liquid-hi: #ddd36a; --liquid-lo: #7d7214; --ink: rgba(20, 18, 0, .62); --bezel: #262e22;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+  }
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font);
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .page { max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 700 24px/1.2 var(--heading-font); }
+  button { font: inherit; color: var(--fg); cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hint { font-size: 14px; color: var(--muted); }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 6px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .row { display: flex; gap: 8px; }
+  .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; min-height: 48px; }
+  .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.plain { flex: none; }
+
+  /* The instrument: drawn 300 by 300, scaled to the card, and turned a quarter when the phone is on its long edge. */
+  .box { position: relative; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; }
+  .inst { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px; transform: rotate(var(--rot, 0deg)) scale(var(--k, 1)); }
+  .inst.ready { transition: transform var(--dur-slow) var(--ease-move); }
+  .vial { position: absolute; overflow: hidden; background: radial-gradient(ellipse at 34% 24%, var(--liquid-hi), var(--liquid) 52%, var(--liquid-lo));
+    box-shadow: inset 0 7px 14px rgba(0, 0, 0, .3), inset 0 -3px 6px rgba(255, 255, 255, .28); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease-out), visibility 0s var(--dur); }
+  .inst[data-mode="flat"] .bull, .inst[data-mode="edge"] .tube { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .house { position: absolute; background: var(--bezel); box-shadow: inset 0 0 0 1px var(--border), 0 6px 16px rgba(0, 0, 0, .12); opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+  .inst[data-mode="flat"] .house.hb, .inst[data-mode="edge"] .house.ht { opacity: 1; }
+  .house.hb { left: 40px; top: 2px; width: 220px; height: 220px; border-radius: 50%; }
+  .house.ht { left: 6px; top: 67px; width: 288px; height: 90px; border-radius: 45px; }
+  .bull { left: 48px; top: 10px; width: 204px; height: 204px; border-radius: 50%; }
+  .tube { left: 16px; top: 79px; width: 268px; height: 66px; border-radius: 33px; }
+  .vial i { position: absolute; pointer-events: none; }
+  .ring { left: 50%; top: 50%; border: 1.5px solid var(--ink); border-radius: 50%; }
+  .ring.r1 { width: 60px; height: 60px; margin: -30px; }
+  .ring.r2 { width: 132px; height: 132px; margin: -66px; opacity: .55; }
+  .cross { left: 0; top: 0; width: 100%; height: 100%; opacity: .4;
+    background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 1.5px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 1.5px no-repeat; }
+  .line { top: 0; width: 2px; height: 100%; margin-left: -1px; background: var(--ink); }
+  .line.l1 { left: calc(50% - 37px); } .line.l2 { left: calc(50% + 37px); }
+  .bubble { left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; will-change: transform;
+    background: radial-gradient(ellipse at 36% 28%, rgba(255, 255, 255, .95), rgba(255, 255, 255, .42) 38%, rgba(255, 255, 255, .16) 70%);
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75), inset 0 -4px 7px rgba(0, 0, 0, .14), 0 2px 5px rgba(0, 0, 0, .22); transition: background-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out); }
+  .tube .bubble { width: 64px; height: 46px; margin: -23px -32px; border-radius: 23px; }
+  .inst.level .bubble { background-color: var(--accent); box-shadow: 0 0 0 2.5px var(--accent), 0 0 18px var(--accent), inset 0 -4px 7px rgba(0, 0, 0, .14); }
+  .glass { left: 0; top: 0; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(165deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 38%); }
+  .inst.demo .vial { touch-action: none; cursor: grab; }
+  .read { position: absolute; left: 0; right: 0; top: 222px; text-align: center; }
+  #angle { font: 700 56px/1 var(--heading-font); font-variant-numeric: tabular-nums; letter-spacing: -.01em; transition: color var(--dur) var(--ease-out); }
+  .inst.level #angle { color: var(--accent); }
+  #sub { margin-top: 4px; font-size: 13px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tag { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 999px; background: var(--fg); color: var(--bg); font: 600 12px/1.5 var(--font); letter-spacing: .04em; text-transform: uppercase; }
+
+  .notice h2 { font: 600 16px/1.3 var(--heading-font); margin-bottom: 2px; }
+  .notice .btn.primary { width: 100%; margin-top: 12px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 12px; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+  .seg button { min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 15px/1.2 var(--font); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+  .cal p + .row { margin-top: 12px; }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; }
+  .switch span { flex: 1; min-width: 0; }
+  .switch small { display: block; font-size: 13px; color: var(--muted); }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+
+  dialog.ask { width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 18px; overflow: auto; color: var(--fg); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog.ask h2 { font: 600 18px/1.3 var(--heading-font); }
+  dialog.ask .step { margin: 2px 0 10px; }
+  dialog.ask .err { margin-top: 10px; color: var(--danger); font-size: 14px; }
+  dialog.ask .live { margin-top: 10px; font-variant-numeric: tabular-nums; }
+  dialog.ask .row { justify-content: flex-end; margin-top: 16px; }
+  dialog.ask .btn { flex: none; min-height: 44px; }
+  dialog.ask .btn:not(.primary) { background: var(--bg); }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .inst.ready { transition: none; }
+    .btn:active { transform: none; }
+    .switch i::after { transition: none; }
+    dialog.ask { animation-name: fade; }
+    dialog.ask.closing { animation-name: fade-out; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Spirit level</h1>
+    <p class="hint" id="status">Lying flat</p>
+  </header>
+
+  <main>
+    <section class="card box" id="box" aria-label="Level">
+      <div class="inst" id="inst" data-mode="flat">
+        <i class="house hb"></i><i class="house ht"></i>
+        <div class="vial bull" id="bull"><i class="cross"></i><i class="ring r2"></i><i class="ring r1"></i><i class="bubble" id="bubF"></i><i class="glass"></i></div>
+        <div class="vial tube" id="tube"><i class="line l1"></i><i class="line l2"></i><i class="bubble" id="bubE"></i><i class="glass"></i></div>
+        <div class="read"><p id="angle">0.0°</p><p id="sub">&nbsp;</p></div>
+      </div>
+      <span class="tag" id="demoTag" hidden>Demo</span>
+    </section>
+  </main>
+
+  <section class="card notice" id="notice" hidden>
+    <h2 id="noticeTitle"></h2>
+    <p class="hint" id="noticeText"></p>
+    <button type="button" class="btn primary" id="askBtn">Use motion sensors</button>
+    <div class="seg" role="group" aria-label="Demo position">
+      <button type="button" id="demoFlat" aria-pressed="true">Lying flat</button>
+      <button type="button" id="demoEdge" aria-pressed="false">On its edge</button>
+    </div>
+  </section>
+
+  <div class="row">
+    <button type="button" class="btn" id="holdBtn" aria-pressed="false">Hold</button>
+    <button type="button" class="btn" id="zeroBtn" aria-pressed="false">Set zero here</button>
+  </div>
+
+  <section>
+    <h2 class="label">Calibration</h2>
+    <div class="card cal">
+      <p class="hint" id="calText"></p>
+      <div class="row"><button type="button" class="btn" id="calBtn">Calibrate</button><button type="button" class="btn plain" id="calClear" hidden>Remove</button></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="label">When it is level</h2>
+    <div class="card">
+      <button type="button" class="switch" id="toneSw" role="switch" aria-checked="false"><span>Play a tone<small>The bubble turns green and the phone gives a short tap either way.</small></span><i></i></button>
+    </div>
+  </section>
+</div>
+
+<dialog class="ask" id="calDlg" aria-labelledby="calTitle">
+  <h2 id="calTitle">Calibrate</h2>
+  <p class="hint step" id="calStep">Step 1 of 2</p>
+  <p id="calMsg"></p>
+  <p class="hint live" id="calLive"></p>
+  <p class="err" id="calErr" role="alert" hidden></p>
+  <div class="row"><button type="button" class="btn" id="calCancel">Cancel</button><button type="button" class="btn primary" id="calGo">Record</button></div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const DEG = 180 / Math.PI;
+  const TOLERANCE = 0.3;            // degrees either side of level that count as level
+  const FULL = 10, CURVE = 0.65;    // the bubble reaches the rim at 10 degrees; the curve spreads out the last degree
+  const REACH = { flat: 71, edge: 94 }; // how far the bubble can travel from the middle, in the drawing's units
+
+  /* ---------- Saved: the tone switch, the calibration, and the zero for each position ---------- */
+  const KEY = { settings: 'level:settings', cal: 'level:cal', zero: 'level:zero' };
+  const unreadable = {};
+  function read(key) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); if (raw == null) return null; const v = JSON.parse(raw); if (v && typeof v === 'object') return v; } catch (e) { /* kept below */ }
+    if (raw != null) unreadable[key] = raw;
+    return null;
+  }
+  function write(key, value) {
+    try {
+      if (unreadable[key] != null) { if (localStorage.getItem(key + ':unreadable') == null) localStorage.setItem(key + ':unreadable', unreadable[key]); delete unreadable[key]; }
+      if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage is full or off: the level still works */ }
+  }
+  const num = (v, lim) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
+  let tone = false, cal = null, zero = { flat: null, edge: null };
+  function load() {
+    const s = read(KEY.settings); tone = !!(s && s.tone === true);
+    const c = read(KEY.cal); cal = c && num(c.x, 0.2) && num(c.y, 0.2) ? { x: c.x, y: c.y, at: num(c.at, 1e16) ? c.at : 0 } : null;
+    const z = read(KEY.zero) || {};
+    zero = { flat: Array.isArray(z.flat) && num(z.flat[0], 90) && num(z.flat[1], 90) ? [z.flat[0], z.flat[1]] : null, edge: num(z.edge, 45) ? z.edge : null };
+  }
+  load();
+
+  /* ---------- Readings ----------
+     Every source is turned into one thing: the direction of "up" as the phone sees it, with x to the right of the
+     screen, y to its top and z out of the glass. Lying flat, up is (0, 0, 1); standing upright it is (0, 1, 0). */
+  const up = { x: 0, y: 0, z: 1 };     // smoothed, for the display
+  const slow = { x: 0, y: 0, z: 1 };   // smoothed much harder, for calibration
+  let live = false, source = '', lastAt = 0, lastOrientation = -1e9, noSensor = false;
+  function screenTurn() {
+    const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : +window.orientation || 0;
+    return a / DEG;
+  }
+  function feed(x, y, z, from) {
+    const len = Math.hypot(x, y, z); if (!(len > 1e-6)) return;
+    x /= len; y /= len; z /= len;
+    const o = screenTurn(); if (o) { const c = Math.cos(o), s = Math.sin(o), rx = x * c - y * s; y = x * s + y * c; x = rx; } // the page itself was rotated
+    const now = performance.now();
+    if (!live) {
+      live = true; source = from; lastAt = now;
+      up.x = slow.x = x; up.y = slow.y = y; up.z = slow.z = z;
+      mode = Math.abs(z) > 0.71 ? 'flat' : 'edge';
+      showSource();
+    } else {
+      const dt = clamp((now - lastAt) / 1000, 0.001, 0.25); lastAt = now;
+      // Like liquid: small shivers are averaged over about a tenth of a second, a real movement is followed at once.
+      const jump = Math.hypot(x - up.x, y - up.y, z - up.z);
+      const a = 1 - Math.exp(-dt / (0.12 - 0.09 * clamp((jump - 0.004) / 0.03, 0, 1)));
+      up.x += (x - up.x) * a; up.y += (y - up.y) * a; up.z += (z - up.z) * a;
+      const b = 1 - Math.exp(-dt / 0.35);
+      slow.x += (x - slow.x) * b; slow.y += (y - slow.y) * b; slow.z += (z - slow.z) * b;
+    }
+    changed();
+  }
+  function onOrientation(e) {
+    // A browser with no sensor sends one empty reading.
+    if (e.beta == null || e.gamma == null) { if (!live && !noSensor) { noSensor = true; showSource(); } return; }
+    const b = e.beta / DEG, g = e.gamma / DEG;
+    lastOrientation = performance.now();
+    feed(-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g), 'orientation');
+  }
+  const APPLE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function onMotion(e) {
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x == null || a.y == null || a.z == null) return;
+    if (performance.now() - lastOrientation < 1000) return; // orientation readings are steadier; motion fills in when they are missing
+    const s = APPLE ? -1 : 1; // iOS reports the pull of gravity, others the push of the table against it
+    feed(s * a.x, s * a.y, s * a.z, 'motion');
+  }
+  addEventListener('deviceorientation', onOrientation);
+  addEventListener('devicemotion', onMotion);
+
+  // Jones's own accelerometer, for when the browser gives nothing. It is only started from a tap.
+  let stopNative = null, nativeRun = 0, nativeWanted = false;
+  function nativeOff() { nativeRun++; if (stopNative) { const s = stopNative; stopNative = null; try { s(); } catch (e) { /* already stopped */ } } }
+  function nativeOn(onFail) {
+    const js = window.jones && window.jones.sensors;
+    if (!js) { if (onFail) onFail(); return; }
+    nativeOff();
+    const run = nativeRun, fail = () => { if (run === nativeRun) { nativeOff(); if (onFail) onFail(); } };
+    try {
+      Promise.resolve(js.available()).then((kinds) => {
+        if (run !== nativeRun) return;
+        if (!kinds || typeof kinds.indexOf !== 'function' || kinds.indexOf('accelerometer') < 0) return fail();
+        nativeWanted = true;
+        const r = js.subscribe('accelerometer', (v) => {
+          if (run !== nativeRun || !v) return;
+          let a = v.values || v.data || v.acceleration || v; if (a.length) a = { x: a[0], y: a[1], z: a[2] };
+          if (performance.now() - lastOrientation < 1000) return;
+          const s = window.jones.platform === 'android' ? 1 : -1;
+          feed(s * a.x, s * a.y, s * a.z, 'native');
+        }, { intervalMs: 50, onError: fail });
+        Promise.resolve(r).then((stop) => { if (typeof stop !== 'function') return; if (run === nativeRun) stopNative = stop; else try { stop(); } catch (e) { /* stopped */ } }, fail);
+      }, fail);
+    } catch (e) { fail(); }
+  }
+  let asking = false, refused = false, gaveUp = false;
+  function ask() {
+    // iOS only hands out motion readings after a question, and only asks from inside a tap.
+    const jobs = [];
+    [window.DeviceOrientationEvent, window.DeviceMotionEvent].forEach((D) => {
+      if (!D || typeof D.requestPermission !== 'function') return;
+      try { jobs.push(Promise.resolve(D.requestPermission()).catch(() => 'denied')); } catch (e) { jobs.push(Promise.resolve('denied')); }
+    });
+    asking = true; refused = false; showSource();
+    Promise.all(jobs).then((answers) => {
+      const granted = answers.indexOf('granted') >= 0;
+      // Give the browser a moment to start sending; if nothing comes, try Jones's sensor; if that fails too, say so.
+      setTimeout(() => {
+        if (live) { asking = false; return showSource(); }
+        nativeOn(() => { asking = false; refused = jobs.length > 0 && !granted; gaveUp = !refused; showSource(); });
+        setTimeout(() => { if (asking && !live) { asking = false; gaveUp = true; showSource(); } }, 2500);
+      }, granted ? 900 : 0);
+    });
+  }
+
+  /* ---------- From "up" to an angle ---------- */
+  let mode = 'flat', demoMode = 'flat';
+  const demo = { flat: [1.9, -1.2], edge: 2.6 }; // where the demo bubble starts, in degrees
+  function compute() {
+    let x, y, z;
+    if (live) {
+      // Calibration is the sensor's own error along the screen's two axes; take it off before anything else.
+      x = up.x - (cal ? cal.x : 0); y = up.y - (cal ? cal.y : 0); z = up.z;
+      const len = Math.hypot(x, y, z) || 1; x /= len; y /= len; z /= len;
+      // Mostly on its back or face: flat. Mostly standing: on edge. The gap between the two limits stops it flickering.
+      const az = Math.abs(z);
+      if (mode === 'flat' ? az < 0.62 : az > 0.8) mode = mode === 'flat' ? 'edge' : 'flat';
+    } else {
+      mode = demoMode;
+      if (mode === 'flat') { x = Math.sin(demo.flat[0] / DEG); y = Math.sin(demo.flat[1] / DEG); z = Math.sqrt(Math.max(0, 1 - x * x - y * y)); }
+      else { x = Math.sin(demo.edge / DEG); y = Math.cos(demo.edge / DEG); z = 0; }
+    }
+    if (mode === 'flat') {
+      const ax = Math.asin(clamp(x, -1, 1)) * DEG - (zero.flat ? zero.flat[0] : 0), ay = Math.asin(clamp(y, -1, 1)) * DEG - (zero.flat ? zero.flat[1] : 0);
+      return { mode, q: 0, ax, ay, dev: 0, val: Math.hypot(ax, ay) };
+    }
+    // On edge only the turn about the screen matters. The nearest quarter turn says which edge is down.
+    const th = Math.atan2(x, y) * DEG - (zero.edge || 0), q = Math.round(th / 90);
+    return { mode, q: ((q % 4) + 4) % 4, ax: 0, ay: 0, dev: th - 90 * q, val: Math.abs(th - 90 * q) };
+  }
+  const spread = (deg) => Math.pow(clamp(deg / FULL, 0, 1), CURVE);
+  const unspread = (part) => FULL * Math.pow(clamp(part, 0, 1), 1 / CURVE);
+  // The bubble floats to the high side.
+  function bubbleAt(c) {
+    if (c.mode === 'flat') { const k = c.val > 1e-9 ? spread(c.val) * REACH.flat / c.val : 0; return [c.ax * k, -c.ay * k]; }
+    return [Math.sign(c.dev) * spread(c.val) * REACH.edge, 0];
+  }
+
+  /* ---------- Drawing ---------- */
+  const inst = $('inst'), bubF = $('bubF'), bubE = $('bubE'), box = $('box');
+  const rmq = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let held = null, level = false, shownQ = 0, turn = 0, dragging = null;
+  let bx = 0, by = 0, vx = 0, vy = 0, running = false, prev = 0, textTimer = 0, first = true;
+  const current = () => held || compute();
+  function changed() {
+    if (!textTimer) textTimer = setTimeout(() => { textTimer = 0; render(); }, 100); // ten times a second is plenty for a number
+    if (!running && !document.hidden) { running = true; prev = performance.now(); requestAnimationFrame(frame); }
+  }
+  function frame(now) {
+    const t = bubbleAt(current());
+    let dt = clamp((now - prev) / 1000, 0, 0.05); prev = now;
+    if (dragging || (rmq && rmq.matches) || first) { bx = t[0]; by = t[1]; vx = vy = 0; first = false; }
+    else {
+      // The bubble itself is a damped spring behind the reading: it glides in and settles, like a bubble in liquid.
+      while (dt > 0) { const h = Math.min(dt, 1 / 240); dt -= h; vx += (324 * (t[0] - bx) - 29 * vx) * h; vy += (324 * (t[1] - by) - 29 * vy) * h; bx += vx * h; by += vy * h; }
+    }
+    const moving = Math.abs(t[0] - bx) + Math.abs(t[1] - by) > 0.03 || Math.abs(vx) + Math.abs(vy) > 0.5;
+    if (!moving) { bx = t[0]; by = t[1]; vx = vy = 0; }
+    bubF.style.transform = 'translate(' + bx.toFixed(2) + 'px,' + by.toFixed(2) + 'px)';
+    bubE.style.transform = 'translate(' + bx.toFixed(2) + 'px,0)';
+    if ((moving || dragging || now - lastAt < 250) && !document.hidden) requestAnimationFrame(frame); else running = false;
+  }
+  const one = (v) => { const s = Math.abs(v).toFixed(1); return s; };
+  function render() {
+    const c = current();
+    inst.dataset.mode = c.mode;
+    if (c.q !== shownQ) { let d = c.q - shownQ; if (d === 3) d = -1; else if (d === -3) d = 1; turn += d * 90; shownQ = c.q; inst.style.setProperty('--rot', turn + 'deg'); }
+    $('angle').textContent = one(c.val) + '°';
+    const shown = Math.round(c.val * 10) / 10;
+    const was = level; level = was ? c.val < TOLERANCE + 0.08 : shown <= TOLERANCE;
+    inst.classList.toggle('level', level); inst.dataset.level = level ? '1' : '0';
+    if (level && !was && !held) signal();
+    let sub;
+    if (level) sub = 'Level';
+    else if (c.mode === 'flat') sub = 'Side to side ' + one(c.ax) + '° · top to bottom ' + one(c.ay) + '°';
+    else sub = (c.dev > 0 ? 'Right' : 'Left') + ' side is higher';
+    $('sub').textContent = sub;
+    const where = c.mode === 'flat' ? 'Lying flat' : 'On its edge, ' + (c.q % 2 ? 'landscape' : 'portrait');
+    const rel = c.mode === 'flat' ? zero.flat : zero.edge != null;
+    $('status').textContent = (live ? '' : 'Demo · ') + where + (rel ? ' · measured from your zero' : '') + (held ? ' · held' : '');
+    $('zeroBtn').textContent = rel ? 'Clear zero' : 'Set zero here'; $('zeroBtn').setAttribute('aria-pressed', String(!!rel));
+    $('holdBtn').textContent = held ? 'Release' : 'Hold'; $('holdBtn').setAttribute('aria-pressed', String(!!held));
+    if ($('calDlg').open) $('calLive').textContent = live ? 'Reading now: ' + (Math.acos(clamp(Math.abs(slow.z), 0, 1)) * DEG).toFixed(1) + '° from flat' : '';
+  }
+  function fit() { const w = box.clientWidth; if (w) inst.style.setProperty('--k', (w / 300).toFixed(4)); }
+  addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(box);
+
+  /* ---------- The signal when it comes level: a tap, and a tone for those who want one ---------- */
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx = null, master = null, gestured = false;
+  function audioOn() {
+    gestured = true; wakeOn();
+    if (!AC || !tone) return;
+    if (!ctx) {
+      try {
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.5;
+        const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+        const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); // keeps the output awake
+      } catch (e) { ctx = null; }
+    }
+    if (ctx && ctx.state !== 'running' && !document.hidden) { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* next touch tries again */ } }
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((type) => document.addEventListener(type, audioOn, true));
+  function note(freq, at, dur, vol) {
+    const t = ctx.currentTime + 0.02 + at, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02); o.onended = () => { try { g.disconnect(); } catch (e) { /* gone */ } };
+  }
+  function signal() {
+    if (gestured && navigator.vibrate) { try { navigator.vibrate(18); } catch (e) { /* no motor */ } }
+    if (tone && ctx && ctx.state === 'running') { try { note(880, 0, 0.12, 0.5); note(1318.5, 0.09, 0.22, 0.5); } catch (e) { /* silent */ } }
+  }
+
+  /* ---------- Keeping the screen awake while the level is open ---------- */
+  let lock = null;
+  function wakeOn() {
+    if (!navigator.wakeLock || lock || document.hidden) return;
+    try { navigator.wakeLock.request('screen').then((l) => { lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); }, () => {}); } catch (e) { /* not allowed here */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      nativeOff();
+      if (ctx && ctx.state === 'running') { const c = ctx; master.gain.setTargetAtTime(0, c.currentTime, 0.01); setTimeout(() => { if (document.hidden) { try { const p = c.suspend(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* stays */ } } }, 60); }
+      return;
+    }
+    if (ctx) master.gain.setTargetAtTime(0.5, ctx.currentTime, 0.02);
+    wakeOn(); if (nativeWanted) nativeOn(); changed();
+  });
+
+  /* ---------- Sensor or demo: what the page says about where its readings come from ---------- */
+  function showSource() {
+    const D = window.DeviceOrientationEvent;
+    const canAsk = (!!(D && typeof D.requestPermission === 'function') && !noSensor) || !!(window.jones && window.jones.sensors);
+    inst.classList.toggle('demo', !live); $('demoTag').hidden = live; $('notice').hidden = live;
+    $('calBtn').disabled = !live;
+    if (!live) {
+      const kind = asking ? 'wait' : refused ? 'refused' : canAsk && !gaveUp ? 'ask' : 'none';
+      $('noticeTitle').textContent = { wait: 'Waiting for the sensor', refused: 'Motion access was refused', ask: 'Motion sensors are off', none: 'No motion sensor here' }[kind];
+      $('noticeText').textContent = {
+        wait: 'Answer the question on screen to let the level read the tilt of the phone.',
+        refused: 'Without it the level cannot read the tilt. Close this page, open it again and allow motion access. Until then this is a demo: drag the bubble.',
+        ask: 'The level reads the tilt of the phone, and has to ask first. Until you allow it this is a demo: drag the bubble.',
+        none: 'This device or browser gives no tilt readings, so this is a demo. Drag the bubble to see how the level behaves.'
+      }[kind];
+      $('askBtn').hidden = kind !== 'ask' && kind !== 'refused';
+      $('askBtn').textContent = kind === 'refused' ? 'Ask again' : 'Use motion sensors';
+    }
+    showCal(); changed();
+  }
+  $('askBtn').addEventListener('click', ask);
+  function setDemo(m) { demoMode = m; $('demoFlat').setAttribute('aria-pressed', String(m === 'flat')); $('demoEdge').setAttribute('aria-pressed', String(m === 'edge')); held = null; changed(); render(); }
+  $('demoFlat').addEventListener('click', () => setDemo('flat'));
+  $('demoEdge').addEventListener('click', () => setDemo('edge'));
+
+  // The demo bubble goes where the finger puts it.
+  function dragTo(e) {
+    const r = inst.getBoundingClientRect(), k = r.width / 300 || 1;
+    const x = (e.clientX - (r.left + r.width / 2)) / k - dragging.ox, y = (e.clientY - (r.top + r.height * (112 / 300))) / k - dragging.oy;
+    if (demoMode === 'flat') {
+      const d = Math.hypot(x, y) || 1e-9, deg = unspread(Math.min(d, REACH.flat) / REACH.flat);
+      demo.flat = [deg * x / d + (zero.flat ? zero.flat[0] : 0), -deg * y / d + (zero.flat ? zero.flat[1] : 0)];
+    } else demo.edge = Math.sign(x) * unspread(Math.min(Math.abs(x), REACH.edge) / REACH.edge) + (zero.edge || 0);
+    changed();
+  }
+  inst.addEventListener('pointerdown', (e) => {
+    if (live || dragging || !e.target.closest('.vial')) return;
+    e.preventDefault(); try { inst.setPointerCapture(e.pointerId); } catch (x) { /* older WebViews */ }
+    held = null;
+    const r = inst.getBoundingClientRect(), k = r.width / 300 || 1;
+    const x = (e.clientX - (r.left + r.width / 2)) / k, y = (e.clientY - (r.top + r.height * (112 / 300))) / k;
+    const near = Math.hypot(x - bx, y - (demoMode === 'flat' ? by : 0)) < 34; // picked up by the bubble, it does not jump
+    dragging = { id: e.pointerId, ox: near ? x - bx : 0, oy: near && demoMode === 'flat' ? y - by : 0 };
+    dragTo(e);
+  });
+  inst.addEventListener('pointermove', (e) => { if (dragging && e.pointerId === dragging.id) dragTo(e); });
+  const drop = (e) => { if (dragging && e.pointerId === dragging.id) { dragging = null; changed(); } };
+  inst.addEventListener('pointerup', drop); inst.addEventListener('pointercancel', drop);
+
+  /* ---------- Hold, zero, tone ---------- */
+  $('holdBtn').addEventListener('click', () => { held = held ? null : compute(); render(); changed(); });
+  $('zeroBtn').addEventListener('click', () => {
+    held = null;
+    const c = compute();
+    if (c.mode === 'flat') zero.flat = zero.flat ? null : [c.ax, c.ay];
+    else zero.edge = zero.edge != null ? null : c.dev;
+    write(KEY.zero, zero.flat || zero.edge != null ? zero : null);
+    render(); changed();
+  });
+  function showTone() { $('toneSw').setAttribute('aria-checked', String(tone)); }
+  $('toneSw').addEventListener('click', () => {
+    tone = !tone; write(KEY.settings, { tone }); showTone();
+    if (tone) { audioOn(); setTimeout(() => { if (ctx && ctx.state === 'running') { try { note(880, 0, 0.12, 0.5); note(1318.5, 0.09, 0.22, 0.5); } catch (e) { /* silent */ } } }, 80); }
+  });
+
+  /* ---------- Calibration: once flat, once more turned half round, and the sensor's own lean is what the two share ---------- */
+  const dlg = $('calDlg');
+  let firstShot = null;
+  function showCal() {
+    const day = cal && cal.at ? new Date(cal.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '';
+    $('calText').textContent = cal ? 'Calibrated' + (day ? ' on ' + day : '') + '. Readings are corrected for this phone and its case.'
+      : live ? 'Not calibrated yet. A flat table and ten seconds make the readings exact for this phone and its case.'
+        : 'Calibration needs the motion sensor, so it is not available in the demo.';
+    $('calClear').hidden = !cal;
+  }
+  function calStep() {
+    $('calStep').textContent = firstShot ? 'Step 2 of 2' : 'Step 1 of 2';
+    $('calMsg').textContent = firstShot ? 'Now turn the phone half a turn on the same spot, so its top points the other way. Leave it still and record again.'
+      : 'Lay the phone flat on a table with the screen up, and leave it still for a moment.';
+    $('calErr').hidden = true;
+  }
+  function closeDlg() {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    dlg.classList.add('closing');
+    let done = false; const fin = () => { if (done) return; done = true; dlg.classList.remove('closing'); dlg.close(); $('calBtn').focus(); };
+    dlg.addEventListener('animationend', fin, { once: true }); setTimeout(fin, 260);
+  }
+  $('calBtn').addEventListener('click', () => { firstShot = null; calStep(); dlg.classList.remove('closing'); dlg.showModal(); render(); });
+  $('calCancel').addEventListener('click', closeDlg);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDlg(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+  const calFail = (msg) => { $('calErr').textContent = msg; $('calErr').hidden = false; };
+  $('calGo').addEventListener('click', () => {
+    if (!live) return calFail('There are no sensor readings to record.');
+    if (slow.z < 0.9) return calFail('The phone is not lying flat with its screen up yet.');
+    if (!firstShot) { firstShot = [slow.x, slow.y]; return calStep(); }
+    // Turned half round, the table's slope reads the other way but the sensor's error stays: the mean of the two is that error.
+    const x = (firstShot[0] + slow.x) / 2, y = (firstShot[1] + slow.y) / 2;
+    if (Math.hypot(x, y) > 0.1) { firstShot = null; calStep(); return calFail('Those two readings do not fit a half turn on one surface. Start again from step 1.'); }
+    cal = { x, y, at: Date.now() }; write(KEY.cal, cal);
+    showCal(); render(); changed(); closeDlg();
+  });
+  $('calClear').addEventListener('click', () => { cal = null; write(KEY.cal, null); showCal(); render(); changed(); });
+
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('level:') !== 0) return; load(); showTone(); showCal(); render(); changed(); });
+
+  fit(); showTone(); showCal(); render(); changed(); wakeOn();
+  requestAnimationFrame(() => inst.classList.add('ready'));
+  // Readings that flow without asking arrive within a moment. If none have, say what the page is showing instead.
+  setTimeout(showSource, 400);
+})();
+</script>
+</body>
+</html>

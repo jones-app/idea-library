@@ -306,22 +306,25 @@
       var done = svc[s[0]], since = done != null ? last.odo - done : null, frac = since == null ? 0 : since / s[1], n = since == null ? '' : Math.round(dist(Math.abs(s[1] - since))).toLocaleString() + ' ' + du, sn = since == null ? '' : shortDist(s[1] - since);
       return { name: s[0], left: since == null ? Infinity : s[1] - since, frac: frac, n: n, sn: sn, lead: s[0] + (frac >= 1 ? ' overdue by' : frac >= .9 ? ' due soon in' : ' in'), words: since == null ? 'Not logged' : frac >= 1 ? 'Overdue by ' + n : (frac >= .9 ? 'Due soon · in ' : 'in ') + n };
     }).sort(function (x, y) { return x.left === y.left ? 0 : x.left < y.left ? -1 : 1; }), next = rows[0].n ? rows[0] : null, b;
-    if (!next) b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
-      { type: 'text', sizes: ['small'], text: 'No service logged', style: 'caption', tone: 'muted', align: 'bottom' },
+    // Small stacks the two figures, one to a row: side by side, an amount like $132.18 is wider than half the widget.
+    b = [{ type: 'metrics', sizes: ['small'], items: [avg] }, { type: 'metrics', sizes: ['small'], items: [mon] }];
+    if (!next) b.push({ type: 'text', sizes: ['small'], text: 'No service logged', style: 'caption', tone: 'muted', align: 'bottom' },
       { type: 'text', sizes: ['medium', 'large'], text: 'No service logged', style: 'title' },
-      { type: 'text', sizes: ['large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' },
-      { type: 'metrics', sizes: ['medium'], items: [avg, mon] }];
+      { type: 'text', sizes: ['large'], text: 'Open and tap “Done today” after a service', style: 'caption', tone: 'muted' });
     else {
       // Overdue is said in words as well as in the danger tone.
-      var tone = next.frac >= 1 ? 'danger' : 'primary';
-      b = [{ type: 'metrics', sizes: ['small'], items: [avg, mon] },
-        { type: 'text', sizes: ['small'], text: next.lead + ' ' + next.sn, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted', align: 'bottom' },
-        { type: 'text', sizes: ['large'], text: next.lead, style: 'caption', tone: next.frac >= 1 ? 'danger' : 'muted' },
-        { type: 'text', sizes: ['large'], text: next.n, style: 'display', tone: tone },
-        { type: 'metrics', sizes: ['medium'], items: [{ label: next.lead, value: next.sn, tone: next.frac >= 1 ? 'danger' : 'accent' }, avg, mon] },
-        { type: 'list', sizes: ['large'], items: rows.slice(1).map(function (r) { return { label: r.name, detail: r.words }; }) }];
+      var due = next.frac >= 1;
+      // Medium gives the service a line of its own. As a third figure its label ran to two lines, which put its number lower than the other two.
+      b.push({ type: 'text', sizes: ['small'], text: next.lead + ' ' + next.sn, style: 'caption', tone: due ? 'danger' : 'muted', align: 'bottom' },
+        { type: 'text', sizes: ['medium'], text: next.lead + ' ' + next.sn, style: 'title', tone: due ? 'danger' : 'primary' },
+        { type: 'text', sizes: ['large'], text: next.lead, style: 'caption', tone: due ? 'danger' : 'muted' },
+        { type: 'text', sizes: ['large'], text: next.n, style: 'display', tone: due ? 'danger' : 'primary' },
+        { type: 'list', sizes: ['large'], items: rows.slice(1).map(function (r) { return { label: r.name, detail: r.words }; }) });
     }
-    b.push({ type: 'metrics', sizes: ['large'], items: [avg, per, mon] }, add);
+    // Three figures in a row leave each a third of the width: a label short enough for one line, so the numbers line up, and a long amount without its cents.
+    var tight = money(month).length > 7 ? money(Math.round(month)).replace(/[.,]00(?=\D*$)/, '') : money(month);
+    b.push({ type: 'metrics', sizes: ['medium'], items: [avg, mon] },
+      { type: 'metrics', sizes: ['large'], items: [{ label: 'avg ' + (us ? 'mpg' : 'L/100 km'), value: avg.value }, per, { label: mon.label, value: tight }] }, add);
     return b;
   }
   function publishWidget() {

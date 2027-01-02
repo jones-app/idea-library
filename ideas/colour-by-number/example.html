@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Eight pixel pictures to colour by number, with zoom, progress per colour and a replay at the end.">
+<meta name="jones:icon" content="🎨">
+<meta name="jones:category" content="games">
+<title>Colour by number</title>
+<style>
+  /* The pictures bring the colour, so the page around them stays neutral with one indigo accent. */
+  :root { color-scheme: light dark;
+    --bg: #f3f3f8; --surface: #ffffff; --fg: #191a23; --muted: #5d6072; --border: #dcdde8; --accent: #4b45b5; --on-accent: #ffffff;
+    --danger: #b3261e; --on-danger: #ffffff; --paper: #ffffff; --hi: #c3c8dc; --num: #6b6f82; --num-hi: #14151d; --grid: #e1e3ec; --track: #e3e4ee;
+    --shadow: 0 12px 32px rgba(20, 20, 40, .2); --radius: 16px; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) { --bg: #0d0e13; --surface: #16171f; --fg: #e9e9f2; --muted: #9c9fb3; --border: #2a2c3a; --accent: #a9a5f6; --on-accent: #15133a;
+      --danger: #ff8f85; --on-danger: #2a0906; --paper: #1b1d27; --hi: #4a4f6c; --num: #9195aa; --num-hi: #ffffff; --grid: #2b2e3c; --track: #2a2c3a; --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  }
+  :root[data-relic-color-scheme="dark"] { --bg: #0d0e13; --surface: #16171f; --fg: #e9e9f2; --muted: #9c9fb3; --border: #2a2c3a; --accent: #a9a5f6; --on-accent: #15133a;
+    --danger: #ff8f85; --on-danger: #2a0906; --paper: #1b1d27; --hi: #4a4f6c; --num: #9195aa; --num-hi: #ffffff; --grid: #2b2e3c; --track: #2a2c3a; --shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+  :root[data-jones-look] { --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust); --border: var(--j-hairline); --accent: var(--j-brass); --on-accent: var(--j-on-brass);
+    --danger: var(--j-oxide); --track: var(--j-hairline); --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius); }
+  :root, ::backdrop { --scrim: rgba(10, 10, 20, .55); --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1); }
+  [hidden] { display: none !important; }
+  *, *::before, *::after { box-sizing: border-box; }
+  * { -webkit-tap-highlight-color: transparent; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font); overscroll-behavior: none;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  /* While a picture is open the page is exactly one screen tall, so nothing scrolls under the brush. */
+  body.painting { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  main { width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; animation: fade var(--dur) var(--ease-out); }
+  #paint { flex: 1 1 auto; min-height: 0; }
+  h1 { margin: 0; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+  .muted { margin: 0; color: var(--muted); font-size: 13px; }
+  button { font: inherit; color: var(--fg); cursor: pointer; margin: 0; }
+  svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600; white-space: nowrap;
+    transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+  .btn.danger-fill { border-color: transparent; background: var(--danger); color: var(--on-danger); }
+  .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-weight: 600; }
+  .quiet:disabled { opacity: .4; cursor: default; }
+  #back { margin-left: -8px; }
+
+  .bar { display: flex; align-items: center; gap: 4px; margin-bottom: -8px; }
+  .bar .grow { flex: 1; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .head span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meter { display: block; height: 4px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform var(--dur) var(--ease-out); }
+  .head + .meter { margin-top: -4px; }
+
+  /* The picture: one canvas that zooms and pans inside its frame. Only the canvas takes over touch. */
+  .stage { position: relative; flex: 1 1 0; min-height: 220px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; border-radius: inherit; }
+  #cv:focus-visible { outline-offset: -3px; }
+  .status { margin: -2px 0; min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.35; }
+
+  /* The palette along the bottom: number, what is left, and a bar per colour. */
+  #palette { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 8px 6px; }
+  .sw { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 4px; border: 0; border-radius: 12px; background: none; font-variant-numeric: tabular-nums; }
+  .sw b { display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 10px; background: var(--c); color: var(--on); font-size: 16px; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(128, 128, 140, .35);
+    transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+  .sw b svg { stroke-width: 2.5; }
+  .sw small { color: var(--muted); font-size: 12px; line-height: 1.2; text-align: center; white-space: nowrap; }
+  .sw[aria-pressed="true"] b { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); transform: scale(.94); }
+  .sw[aria-pressed="true"] small { color: var(--fg); font-weight: 600; }
+  .sw.full b { opacity: .55; }
+  .sw:active b { transform: scale(.9); }
+
+  #finished { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); animation: fade var(--dur) var(--ease-out); }
+  #finished h2 { margin: 0; font: 600 18px/1.2 var(--heading-font); }
+  #finished .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+
+  /* The gallery. A picture not yet coloured shows as a faint grey sketch. */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; transition: transform var(--dur-fast) var(--ease-out); }
+  .tile:active { transform: scale(.97); }
+  .tile canvas { width: 100%; aspect-ratio: 1; border-radius: 8px; image-rendering: crisp-edges; image-rendering: pixelated; background: var(--paper); box-shadow: inset 0 0 0 1px var(--border); }
+  .tile .name { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; }
+  .tile .name svg { color: var(--accent); stroke-width: 2.5; }
+  .tile small { color: var(--muted); font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  @media (min-width: 500px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+  dialog.ask { width: min(340px, calc(100vw - 32px)); top: var(--vv-top, 0px); bottom: var(--vv-bottom, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); overflow: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: var(--shadow); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  dialog p { margin: 0 0 18px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    dialog.ask { animation-name: fade; }
+    dialog.ask.closing { animation-name: fade-out; }
+    .meter i { transition: none; }
+    .btn:active, .tile:active, .sw:active b, .sw[aria-pressed="true"] b { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main id="home" hidden>
+  <div class="head"><h1>Colour by number</h1><span id="count"></span></div>
+  <div class="tiles" id="tiles"></div>
+  <p class="muted">Open a picture, pick a colour, then tap or drag over the cells that carry its number. Pinch to zoom in, and move the picture with two fingers.</p>
+</main>
+<main id="paint" hidden>
+  <div class="bar">
+    <button type="button" class="quiet" id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Pictures</button>
+    <span class="grow"></span>
+    <button type="button" class="quiet" id="clear" aria-label="Start this picture again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button type="button" class="quiet" id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/></svg></button>
+    <button type="button" class="quiet" id="zoomIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></svg></button>
+  </div>
+  <div class="head"><h1 id="title">Picture</h1><span id="pct"></span></div>
+  <span class="meter" id="all"><i></i></span>
+  <div class="stage" id="stage"><canvas id="cv" tabindex="0" aria-label="Picture"></canvas></div>
+  <p class="status" id="status" role="status"></p>
+  <div id="palette" role="group" aria-label="Colours"></div>
+  <div id="finished" hidden>
+    <h2 id="finName"></h2>
+    <p class="muted" id="finText"></p>
+    <div class="row"><button type="button" class="btn" id="replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z"/></svg>Replay</button><button type="button" class="btn primary" id="next">Next picture</button></div>
+  </div>
+</main>
+<dialog class="ask" id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div class="row"><button type="button" class="btn" id="askNo">Cancel</button><button type="button" class="btn danger-fill" id="askYes">Start again</button></div>
+</dialog>
+<script>
+(() => {
+  'use strict';
+  // Each picture is 24 rows of 24 letters; a letter is a key of its palette. The order of the palette is the
+  // order of the numbers: the first colour is number 1.
+  const PICTURES = /*PICTURES*/[
+    { id: 'fox', name: 'Fox', pal: { a: '#bfe6d3', o: '#f08a2c', d: '#c9601a', n: '#4a2c1c', w: '#fff6e6', k: '#2a2326' }, rows: [
+      'aaaaaaaaaaaaaaaaaaaaaaaa', 'aadaaaaaaaaaaaaaaaaaadaa', 'aaddaaaaaaaaaaaaaaaaddaa', 'aadddaaaaaaaaaaaaaadddaa', 'aadnddaaaaaaaaaaaaddndaa', 'aadnnnddaaaaaaaaddnnndaa',
+      'aadddddddddddddddddnddaa', 'aaddddddddddddddddddddaa', 'aadoooooooooooooooooodaa', 'aaooooooooooooooooooooaa', 'aooooookkooooookkooooooa', 'awoooookkooooookkooooowa',
+      'aawwwoooooooooooooowwwaa', 'aaawwwwwoooooooowwwwwaaa', 'aaaawwwwwoooooowwwwwaaaa', 'aaaaawwwwwoooowwwwwaaaaa', 'aaaaaawwwwoooowwwwaaaaaa', 'aaaaaaawwwoooowwwaaaaaaa',
+      'aaaaaaawwwwoowwwwaaaaaaa', 'aaaaaaaawwwoowwwaaaaaaaa', 'aaaaaaaaawkkkkwaaaaaaaaa', 'aaaaaaaaaawkkwaaaaaaaaaa', 'aaaaaaaaaaawwaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa'] },
+    { id: 'ladybird', name: 'Ladybird', pal: { a: '#eaf5d8', g: '#7cc36a', h: '#4f9a4d', r: '#e23d3d', d: '#a82230', k: '#27222b', w: '#ffffff' }, rows: [
+      'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaakaaaaaakaaaaaaaa', 'aaaaaaaggkgghhkhhaaaaaaa', 'aaaaaggggggkkhhhhhhaaaaa', 'aaaagggggkkkkkkhhhhhaaaa', 'aaagggggkwwkkwwkhhhhhaaa',
+      'aaggggggkkrrrrkkhhhhhhaa', 'aagkggggrrrkkrrrhhhhkhaa', 'agggkgrrrrrkkrrrrrhkhhha', 'agggggrrrrrkkrrrrrhhhhha', 'aggggrrkkrrkkrrkkrrhhhha', 'gggggrrkkrrkkrrkkrrhhhhh',
+      'ggggrrrrrrrkkrrrrrrrhhhh', 'ggkkrrrrrrrkkrrrrrrrkkhh', 'agggdrkkrrrkkrrrkkrdhhha', 'aggggkkkkrrkkrrkkkkhhhha', 'aggggrkkrrrkkrrrkkrhhhha', 'aagggdrrrrrkkrrrrrdhhhaa',
+      'aaggggdrkkrkkrkkrdhhhhaa', 'aaagkggdkkrkkrkkdhhkhaaa', 'aaakgggggddkkddhhhhhkaaa', 'aaaaaggggggghhhhhhhaaaaa', 'aaaaaaaggggghhhhhaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa'] },
+    { id: 'goldfish', name: 'Goldfish', pal: { a: '#9fd8ef', b: '#d6f1fb', o: '#f6892a', y: '#fcc74a', t: '#d9541e', w: '#ffffff', k: '#22252e', g: '#3f9d5a', s: '#e9d39a' }, rows: [
+      'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaabaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaabbaa', 'aabbaaaaaaaataaaaaaabbaa', 'aabbaaaaaaatttaaaaaaaaaa', 'aaaaaaaaaattttaaaaaaaata',
+      'aaaaaaaoooooottaaaaaatta', 'abaaooooooooooooaaaattaa', 'aaaooooooooooooooaatttaa', 'aaoowwwooooooooooottttaa', 'aaookkwooooooooooottttaa', 'aaoowwwyyytttyooootttaaa',
+      'aaooyyyyyytttyyooottttaa', 'aattyyyyyytyyyyyoottttaa', 'aagoyyyyyyyyyyyooaatttaa', 'agaaoyyyyyyyyyooaaaattaa', 'agaaaaaoyyyootaaaaaaatta', 'aagaaaaaaatttaaaaaaagata',
+      'aagaaaagaattaaaaaaaagaaa', 'agaaaagaaaaaaaaaaaaaagaa', 'agassagaasaaaaassaaaagaa', 'ssssssssssssssssssssssss', 'ssssssssssssssssssssssss', 'ssssssssssssssssssssssss'] },
+    { id: 'sunflower', name: 'Sunflower', pal: { a: '#bfe3f7', e: '#8fce6e', g: '#3f9648', l: '#5fb357', y: '#fbd034', p: '#f3a31c', n: '#8a5527', m: '#5a3414' }, rows: [
+      'aaaaaaaaaaappaaaaaaaaaaa', 'aaaaaaaayyppppyyaaaaaaaa', 'aaaaaaayyyyppyyyyaaaaaaa', 'aaaaaapyyyyppyyyypaaaaaa', 'aaaaappyyynnnnyyyppaaaaa', 'aaaaapppynnnnnnypppaaaaa',
+      'aaaaayypnnnmmnmnpyyaaaaa', 'aaaayyyynmmmmmnnyyyyaaaa', 'aaaayyyynnmmmmnnyyyyaaaa', 'aaaayyyynmmmmmnnyyyyaaaa', 'aaaaayypnnnmmnnmpyyaaaaa', 'aaaaapppynmnnmnypppaaaaa',
+      'aaaaappyyynnnnyyyppaaaaa', 'aaaaaapyyyyppyyyypaaaaaa', 'aaaaaaayyyyppyyyyaaaaaaa', 'aaaaaaaayyppppyyaaaaaaaa', 'aaaaalllllappaaaaaaaaaaa', 'aaaalllllllggaaaaaaaaaaa',
+      'aaaalllllgggglllllllaaaa', 'aaaaaaaaaaagggglllllaaaa', 'aaaaaaaaaaaggalllllaaaaa', 'eeeeeeeeeeeggeeeeeeeeeee', 'eeeeeeeeeeeggeeeeeeeeeee', 'eeeeeeeeeeeeeeeeeeeeeeee'] },
+    { id: 'cactus', name: 'Cactus', pal: { a: '#fbe9cf', t: '#b98a5a', p: '#d9713c', q: '#b3542a', g: '#4faf5f', h: '#2f8448', c: '#fdf3b4', f: '#f06aa0' }, rows: [
+      'aaaaaaaaaaafaaaaaaaaaaaa', 'aaaaaaaaaaaffaaaaaaaaaaa', 'aaaaaaaaaaffffaaaaaaaaaa', 'aaaaaaaaaaghggaaaaffaaaa', 'aaaaaaaaagghcghaaaggaaaa', 'aaaaaaaaagchgghaaaghaaaa',
+      'aaaaggaaagghgchaaachaaaa', 'aaaaggaaagghgghaaaghaaaa', 'aaaacgaaagchgghgcgghaaaa', 'aaaaggaaagghcghhhhhhaaaa', 'aaaaggcgggghgghaaaaaaaaa', 'aaaahhhhhcghgchaaaaaaaaa',
+      'aaaaaaaaagghgghaaaaaaaaa', 'aaaaaaaaagchgghaaaaaaaaa', 'aaaaaaqqqqqqqqqqqqaaaaaa', 'aaaaaaqqqqqqqqqqqqaaaaaa', 'aaaaaaappppppppqqaaaaaaa', 'aaaaaaappppppppqqaaaaaaa',
+      'aaaaaaappppppppqqaaaaaaa', 'aaaaaaappppppppqqaaaaaaa', 'aaaaaaaapppppppqaaaaaaaa', 'ttttttttpppppppqtttttttt', 'tttttttttttttttttttttttt', 'tttttttttttttttttttttttt'] },
+    { id: 'strawberry', name: 'Strawberry', pal: { a: '#fde6ea', r: '#e8323c', d: '#b01e30', h: '#ff8a8e', y: '#ffd95a', g: '#55b04e', e: '#2f7d3a' }, rows: [
+      'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaeeaaaaaaaaaaa', 'aaaaaagaaaaeeaaaagaaaaaa', 'aaaaaagggageegagggaaaaaa', 'aaaaaagggggeegggggaaaaaa',
+      'aaaaaggggeggggeggggaaaaa', 'aaaarrgegggeegggegrraaaa', 'aaarrrggrrrggrrrggrrraaa', 'aarrrrhhrrrrrrrrrrrrrraa', 'aarrrhhrrrrrrrrrrrrrrraa', 'arrrrhrrryrrryrrryrrrrda',
+      'aarrrrrrrrrrrrrrrrrrrdaa', 'aarrrrryrrrrrrrrrrryddaa', 'aaarrrrrrrryrrryrrrddaaa', 'aaaarrrrrrrrrrrrrrddaaaa', 'aaaaarrrryrrrrrrrydaaaaa', 'aaaaaarrrrrrryrrddaaaaaa',
+      'aaaaaaarrrrrrrrddaaaaaaa', 'aaaaaaaarrryrrddaaaaaaaa', 'aaaaaaaaarrrrdyaaaaaaaaa', 'aaaaaaaaaarrddaaaaaaaaaa', 'aaaaaaaaaaadyaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa'] },
+    { id: 'watermelon', name: 'Watermelon', pal: { a: '#fdf4c9', g: '#2f8a45', l: '#8fd47a', w: '#f7fbe6', r: '#f0475a', p: '#ff8791', k: '#2b2226' }, rows: [
+      'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'gglwppppppppppppppppwlgg', 'gglwppppppppppppppppwlgg', 'gglwrrrrrrrprrrrpprrwlgg',
+      'aglwrrpprrrrrrrrrrrrwlga', 'aglwrrrrrrrrrrrrrrrrwlga', 'aglwrrrrkrrrkrrrkrrrwlga', 'aglwrrrrrrrrrrrrrrrrwlga', 'agglwrrrrrrrrrrrrrrwlgga', 'agglwrrrrrkrrrkrrrrwlgga',
+      'aaglwrrkrrrrrrrrrkrwlgaa', 'aagllwrrrrrrrrrrrrwllgaa', 'aaaglwrrrrrrkrrrrrwlgaaa', 'aaagllwrrkrrrrrkrwllgaaa', 'aaagglwrrrrrrrrrrwlggaaa', 'aaaagglwrrrrkrrrwlggaaaa',
+      'aaaaagllwwrrrrwwllgaaaaa', 'aaaaaggllwwwwwwllggaaaaa', 'aaaaaagggllllllgggaaaaaa', 'aaaaaaaagggllgggaaaaaaaa', 'aaaaaaaaaggggggaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa'] },
+    { id: 'cupcake', name: 'Cupcake', pal: { a: '#ece4fb', b: '#5aa7e0', c: '#3477b8', p: '#ff9ec4', q: '#e0649a', r: '#d92c3f', w: '#ffffff', y: '#ffd84d', t: '#35b8a6' }, rows: [
+      'aaaaaaaaaaarrttaaaaaaaaa', 'aaaaaaaaaarwrraaaaaaaaaa', 'aaaaaaaaaarrrraaaaaaaaaa', 'aaaaaaaapprrrrppaaaaaaaa', 'aaaaaaappppptppppaaaaaaa', 'aaaaaaappypppppppaaaaaaa',
+      'aaaaaaaqppptppypqaaaaaaa', 'aaaaapppqqppppqqpppaaaaa', 'aaaaappypppqqpppyppaaaaa', 'aaaaapppptppyppppppaaaaa', 'aaaapqppppppppptppqpaaaa', 'aaappppqqqqqqqqqqpyppaaa',
+      'aapppyptppypptppppppppaa', 'aaappppppppppppyptpppaaa', 'aaaaqqppppppppppppqqaaaa', 'aaaaabbqqqqqqqqqqbbaaaaa', 'aaaaabbcbbcbbcbbcbbaaaaa', 'aaaaabbcbbcbbcbbcbbaaaaa',
+      'aaaaabbcbbcbbcbbcbbaaaaa', 'aaaaabbcbbcbbcbbcbbaaaaa', 'aaaaaabcbbcbbcbbcbaaaaaa', 'aaaaaabcbbcbbcbbcbaaaaaa', 'aaaaaabcbbcbbcbbcbaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaa'] }
+  ]/*END*/;
+  const N = 24, SIZE = N * N, MAX_CELL = 44, EDGE = 6;
+  const $ = (id) => document.getElementById(id);
+  const KEY = { pic: (id) => 'colour-by-number:p:' + id, open: 'colour-by-number:open' };
+  function read(k, fb) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? fb : v; } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return fb; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { if (localStorage.getItem(k) != null) localStorage.removeItem(k); } catch (e) {} }
+  const lum = (hex) => { const v = parseInt(hex.slice(1), 16); return ((v >> 16) * 299 + ((v >> 8) & 255) * 587 + (v & 255) * 114) / 1000; };
+
+  PICTURES.forEach((p) => {
+    const keys = Object.keys(p.pal), all = p.rows.join('');
+    p.cols = keys.map((k) => p.pal[k]); p.need = new Uint8Array(SIZE); p.total = p.cols.map(() => 0);
+    for (let i = 0; i < SIZE; i++) { p.need[i] = keys.indexOf(all[i]); p.total[p.need[i]]++; }
+  });
+
+  // --- saved progress: one key per picture -------------------------------------------
+  // cells: one character per cell, "." for blank or the index of the colour put there (right or wrong).
+  // order: the cells in the order they were coloured correctly, two base-36 digits each, for the replay.
+  function load(p) {
+    const s = read(KEY.pic(p.id), null), cells = new Int8Array(SIZE).fill(-1), order = [], seen = new Uint8Array(SIZE);
+    if (s && typeof s.cells === 'string' && s.cells.length === SIZE) for (let i = 0; i < SIZE; i++) { const v = s.cells.charCodeAt(i) - 48; if (v >= 0 && v < p.cols.length) cells[i] = v; }
+    const ok = (i) => i >= 0 && i < SIZE && !seen[i] && cells[i] === p.need[i];
+    if (s && typeof s.order === 'string') for (let k = 0; k + 1 < s.order.length; k += 2) { const i = parseInt(s.order.slice(k, k + 2), 36); if (ok(i)) { seen[i] = 1; order.push(i); } }
+    for (let i = 0; i < SIZE; i++) if (ok(i)) order.push(i);
+    return { cells: cells, order: order, right: order.length, done: order.length === SIZE };
+  }
+  let cur = null, cells = null, order = [], done = false, sel = 0, got = [], note = '', fresh = false;
+  function save() {
+    let s = ''; for (let i = 0; i < SIZE; i++) s += cells[i] < 0 ? '.' : cells[i];
+    if (!/[^.]/.test(s)) drop(KEY.pic(cur.id)); else write(KEY.pic(cur.id), { v: 1, cells: s, order: order.map((i) => (i < 36 ? '0' : '') + i.toString(36)).join(''), done: done });
+  }
+  function recount() { got = cur.cols.map(() => 0); let wrong = 0; for (let i = 0; i < SIZE; i++) if (cells[i] === cur.need[i]) got[cells[i]]++; else if (cells[i] >= 0) wrong++; return wrong; }
+
+  // --- drawing ---------------------------------------------------------------------------
+  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+  let W = 0, H = 0, fit = 10, view = { s: 10, x: 0, y: 0 }, T = {}, queued = 0, replay = null, keys = false, kc = 0;
+  function tokens() { const css = getComputedStyle(document.documentElement), v = (n, fb) => css.getPropertyValue(n).trim() || fb; T = { paper: v('--paper', '#fff'), hi: v('--hi', '#ccd'), num: v('--num', '#667'), numHi: v('--num-hi', '#000'), grid: v('--grid', '#dde'), accent: v('--accent', '#44b'), font: v('--font', 'sans-serif') }; }
+  function clampView() {
+    if (!(view.s > 0) || !isFinite(view.x + view.y)) { view.s = fit; view.x = view.y = 0; } // never keep a broken view
+    view.s = Math.max(fit, Math.min(Math.max(fit, MAX_CELL), view.s));
+    const size = N * view.s;
+    view.x = size <= W - EDGE * 2 ? (W - size) / 2 : Math.max(W - size - EDGE, Math.min(EDGE, view.x));
+    view.y = size <= H - EDGE * 2 ? (H - size) / 2 : Math.max(H - size - EDGE, Math.min(EDGE, view.y));
+    $('zoomOut').disabled = view.s <= fit + .01; $('zoomIn').disabled = view.s >= Math.max(fit, MAX_CELL) - .01;
+  }
+  function resize() {
+    const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const wasFit = view.s <= fit + .01, dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    fit = (Math.min(W, H) - EDGE * 2) / N; if (wasFit) view.s = fit;
+    clampView(); draw();
+  }
+  function zoomAt(cx, cy, f) { clampView(); const s = Math.max(fit, Math.min(Math.max(fit, MAX_CELL), view.s * (f > 0 ? f : 1))); view.x = cx - (cx - view.x) * s / view.s; view.y = cy - (cy - view.y) * s / view.s; view.s = s; clampView(); ask(); }
+  // A frame that never comes (the page was in the background) must not hold back every later redraw.
+  function ask() { const now = performance.now(); if (queued && now - queued < 400) return; queued = now || 1; requestAnimationFrame(() => { queued = 0; draw(); }); }
+  function draw() {
+    if (!cur || !W) return;
+    const dpr = window.devicePixelRatio || 1, s = view.s; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const edge = (k, o) => Math.round((o + k * s) * dpr) / dpr;
+    const x0 = Math.max(0, Math.floor(-view.x / s)), x1 = Math.min(N - 1, Math.floor((W - view.x) / s)), y0 = Math.max(0, Math.floor(-view.y / s)), y1 = Math.min(N - 1, Math.floor((H - view.y) / s));
+    const shown = replay ? replay.shown : null, plain = done || !!replay, lines = !plain && s >= 7, gap = lines ? 1 : 0, numbers = !plain && s >= 9;
+    ctx.fillStyle = lines ? T.grid : T.paper; ctx.fillRect(edge(0, view.x) - gap, edge(0, view.y) - gap, N * s + gap, N * s + gap);
+    const fs = Math.max(6, Math.min(16, s * .52)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * N + x, need = cur.need[i], has = cells[i], px = edge(x, view.x), py = edge(y, view.y), w = edge(x + 1, view.x) - px, h = edge(y + 1, view.y) - py;
+      if (shown ? shown[i] : has === need) { ctx.fillStyle = cur.cols[need]; ctx.fillRect(px, py, w, h); continue; }
+      if (plain) { ctx.fillStyle = T.paper; ctx.fillRect(px, py, w, h); continue; }
+      const hot = need === sel;
+      ctx.fillStyle = hot ? T.hi : T.paper; ctx.fillRect(px, py, w - gap, h - gap);
+      if (has >= 0) { ctx.globalAlpha = .38; ctx.fillStyle = cur.cols[has]; ctx.fillRect(px, py, w - gap, h - gap); ctx.globalAlpha = 1; }
+      if (numbers) { ctx.font = (hot ? '700 ' : '500 ') + fs + 'px ' + T.font; ctx.fillStyle = hot ? T.numHi : T.num; ctx.fillText(need + 1, px + (w - gap) / 2, py + (h - gap) / 2 + .5); }
+    }
+    if (keys && !plain) { ctx.strokeStyle = T.accent; ctx.lineWidth = 2; ctx.strokeRect(edge(kc % N, view.x) + 1, edge(Math.floor(kc / N), view.y) + 1, s - 3, s - 3); }
+  }
+  function thumb(c, p, st) {
+    const g = c.getContext('2d'); g.clearRect(0, 0, N, N);
+    for (let i = 0; i < SIZE; i++) {
+      const on = st.cells[i] === p.need[i], l = Math.round(lum(p.cols[p.need[i]]));
+      g.globalAlpha = on ? 1 : .3; g.fillStyle = on ? p.cols[p.need[i]] : 'rgb(' + l + ',' + l + ',' + l + ')'; g.fillRect(i % N, Math.floor(i / N), 1, 1);
+    }
+  }
+
+  // --- the palette and the progress around the picture -----------------------------------
+  const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  function buildPalette() {
+    const box = $('palette'), n = cur.cols.length; box.textContent = ''; box.style.setProperty('--cols', n <= 6 ? n : Math.ceil(n / 2));
+    cur.cols.forEach((c, k) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.setProperty('--c', c); b.style.setProperty('--on', lum(c) > 150 ? '#16171f' : '#ffffff');
+      b.innerHTML = '<b></b><small></small><span class="meter"><i></i></span>';
+      b.addEventListener('click', () => { sel = k; note = ''; refresh(); draw(); }); box.append(b);
+    });
+  }
+  function refresh() {
+    const wrong = recount(), right = order.length, pct = Math.floor(right / SIZE * 100);
+    $('title').textContent = cur.name; $('pct').textContent = done ? 'Finished' : pct + '% coloured'; $('all').style.setProperty('--p', right / SIZE);
+    cv.setAttribute('aria-label', cur.name + ', ' + (done ? 'finished' : pct + '% coloured'));
+    $('palette').hidden = done; $('finished').hidden = !done; $('clear').hidden = !right && !wrong;
+    Array.from($('palette').children).forEach((b, k) => {
+      const left = cur.total[k] - got[k], full = !left;
+      b.classList.toggle('full', full); b.setAttribute('aria-pressed', String(k === sel));
+      b.setAttribute('aria-label', 'Colour ' + (k + 1) + ', ' + (full ? 'finished' : left + ' of ' + cur.total[k] + ' cells left'));
+      const chip = b.firstChild; if (full) { if (!chip.firstElementChild) chip.innerHTML = TICK; } else chip.textContent = k + 1;
+      b.children[1].textContent = full ? 'Done' : left + ' left'; b.children[2].style.setProperty('--p', got[k] / cur.total[k]);
+    });
+    let text = note;
+    if (done) text = '';
+    else if (!text && fresh && !right && !wrong) text = 'Tap or drag over the highlighted cells to give them colour ' + (sel + 1) + '. Pinch to zoom; move the picture with two fingers.';
+    else if (!text) { const left = cur.total[sel] - got[sel]; text = (left ? 'Colour ' + (sel + 1) + ': ' + left + (left === 1 ? ' cell' : ' cells') + ' left' : 'Colour ' + (sel + 1) + ' is finished') + (wrong ? ' · ' + wrong + ' wrong ' + (wrong === 1 ? 'cell' : 'cells') : ''); }
+    $('status').textContent = text;
+    if (done) {
+      const left = PICTURES.filter((p) => p !== cur && !load(p).done).length;
+      $('finName').textContent = cur.name + ' is finished';
+      $('finText').textContent = left ? left + ' of ' + PICTURES.length + ' pictures still to colour.' : 'That was the last one: all ' + PICTURES.length + ' pictures are coloured.';
+      $('next').textContent = left ? 'Next picture' : 'All pictures';
+    }
+  }
+
+  // --- colouring ---------------------------------------------------------------------------
+  // A tap puts the selected colour on a cell, right or wrong; a wrong one stays as a faint tint with its number
+  // until the right colour goes on (or the same tap takes it off again). A drag only colours cells that want the
+  // selected colour, so a sweep across the picture never leaves mistakes. Right cells are fixed.
+  function cellAt(x, y) { const cx = Math.floor((x - view.x) / view.s), cy = Math.floor((y - view.y) / view.s); return cx < 0 || cy < 0 || cx >= N || cy >= N ? -1 : cy * N + cx; }
+  function put(i, tap, log) {
+    if (i < 0 || done) return; const need = cur.need[i], has = cells[i];
+    if (has === need) return;
+    if (need === sel) { log.push([i, has]); cells[i] = sel; order.push(i); got[sel]++; note = ''; }
+    else if (tap) { log.push([i, has]); cells[i] = has === sel ? -1 : sel; note = has === sel ? '' : 'That cell needs colour ' + (need + 1) + '.'; }
+  }
+  function revert(log) { for (let k = log.length - 1; k >= 0; k--) { const i = log[k][0]; if (cells[i] === cur.need[i]) { const at = order.lastIndexOf(i); if (at >= 0) order.splice(at, 1); } cells[i] = log[k][1]; } }
+  function settle() {
+    save();
+    if (order.length === SIZE) { finish(); return; }
+    recount(); if (got[sel] === cur.total[sel]) { for (let k = 1; k <= cur.cols.length; k++) { const c = (sel + k) % cur.cols.length; if (got[c] < cur.total[c]) { sel = c; break; } } }
+    refresh(); draw();
+  }
+  function finish() {
+    done = true; note = ''; save(); refresh(); view.s = fit; clampView(); draw();
+    if (navigator.vibrate) { try { navigator.vibrate([12, 60, 24]); } catch (e) {} }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+  }
+  // The replay paints the cells again in the order they were coloured.
+  function play() {
+    stopReplay(); if (!done) return;
+    const t0 = performance.now(), total = 4500; replay = { shown: new Uint8Array(SIZE), n: 0, raf: 0 };
+    const step = (now) => {
+      if (!replay) return; const upTo = Math.min(SIZE, Math.floor((now - t0) / total * SIZE));
+      while (replay.n < upTo) replay.shown[order[replay.n++]] = 1;
+      if (replay.n >= SIZE) { replay = null; draw(); return; }
+      draw(); replay.raf = requestAnimationFrame(step);
+    };
+    replay.raf = requestAnimationFrame(step);
+  }
+  function stopReplay() { if (replay) { cancelAnimationFrame(replay.raf); replay = null; draw(); } }
+
+  // --- touch: one finger colours, two fingers zoom and move --------------------------------
+  // A finger that has just landed does nothing yet: it colours when it lifts (a tap) or once it has moved a little
+  // (a drag). If a second finger lands first, or straight after, nothing is coloured and the two move the picture.
+  const pts = new Map(); let stroke = null, pinch = null, grab = null;
+  const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function measure() { const a = Array.from(pts.values()); return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) }; }
+  function sweep(ax, ay, bx, by) { const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (view.s / 2))); for (let k = 1; k <= steps; k++) put(cellAt(ax + (bx - ax) * k / steps, ay + (by - ay) * k / steps), false, stroke.log); }
+  const begin = (id, q) => ({ id: id, x0: q.x0, y0: q.y0, x: q.x, y: q.y, t0: q.at, live: false, log: [] });
+  cv.addEventListener('pointerdown', (e) => {
+    if (replay) { stopReplay(); return; }
+    const p = local(e), touch = e.pointerType === 'touch'; keys = false; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    // A mouse or a pen comes alone, and an id that is still listed never lifted: see letGo below.
+    if (touch) lift(e.pointerId, 'lost'); else letGo(() => true);
+    const q = { x: p.x, y: p.y, x0: p.x, y0: p.y, at: performance.now(), touch: touch }; pts.set(e.pointerId, q);
+    if (pts.size === 1) {
+      if (e.pointerType === 'mouse' && (e.button !== 0 || e.shiftKey)) grab = { id: e.pointerId, x: p.x, y: p.y };
+      else if (!done) stroke = begin(e.pointerId, q);
+    } else {
+      if (stroke) { if (performance.now() - stroke.t0 < 300) { revert(stroke.log); stroke = null; refresh(); } else { stroke = null; settle(); } }
+      grab = null; pinch = measure(); ask();
+    }
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const q = pts.get(e.pointerId); if (!q) return; const p = local(e); q.x = p.x; q.y = p.y;
+    if (pinch && pts.size >= 2) { const m = measure(); view.x += m.cx - pinch.cx; view.y += m.cy - pinch.cy; zoomAt(m.cx, m.cy, m.d / pinch.d); pinch = m; return; }
+    if (grab && grab.id === e.pointerId) { view.x += p.x - grab.x; view.y += p.y - grab.y; grab.x = p.x; grab.y = p.y; clampView(); ask(); return; }
+    if (!stroke || stroke.id !== e.pointerId) return;
+    if (!stroke.live) { if (Math.hypot(p.x - stroke.x0, p.y - stroke.y0) < 6) return; stroke.live = true; put(cellAt(stroke.x0, stroke.y0), false, stroke.log); }
+    sweep(stroke.x, stroke.y, p.x, p.y); stroke.x = p.x; stroke.y = p.y; ask();
+  });
+  // How a pointer ends: 'up' is a finger lifting, 'cancel' takes back what it coloured, 'lost' keeps a drag but
+  // colours no tap. The fingers that stay are measured afresh, so the picture does not jump when one of three lifts.
+  function lift(id, how) {
+    if (!pts.has(id)) return; pts.delete(id);
+    pinch = pts.size >= 2 ? measure() : null;
+    if (grab && grab.id === id) grab = null;
+    if (!stroke || stroke.id !== id) return;
+    const s = stroke; stroke = null;
+    if (how === 'cancel') { revert(s.log); refresh(); draw(); return; }
+    if (!s.live) { if (how !== 'up') return; put(cellAt(s.x0, s.y0), true, s.log); }
+    fresh = false; settle();
+  }
+  // A lift that never reaches the page (a system gesture, a swipe from the screen edge, the app going to the
+  // background) must not leave a finger "down" for good: every later touch would count as a second finger, and
+  // nothing could be coloured or moved again. So a finger that cannot still be down is let go. Touch events list
+  // the fingers really on the glass: none after a lift means nothing is down, and one at a touchstart means only
+  // the finger landing now. Lifts are heard on the window, in case one is not sent to the canvas.
+  function letGo(stale) {
+    let cut = false; pts.forEach((q, id) => { if (stale(q)) { lift(id, 'lost'); cut = true; } });
+    if (!cut || pts.size !== 1 || stroke || done || replay) return;
+    const one = pts.entries().next().value; // the finger that landed just now colours after all
+    if (one[1].touch && performance.now() - one[1].at < 300) stroke = begin(one[0], one[1]);
+  }
+  function fingers(e) {
+    if (!e.touches) return; const n = e.touches.length, now = performance.now();
+    if (!n) setTimeout(() => letGo((q) => q.touch && q.at <= now), 0); // once this lift's own pointerup has been heard
+    else if (n === 1 && e.type === 'touchstart') { // only the newest finger can be real, and only if it landed just now
+      let last = null; pts.forEach((q) => { if (q.touch && (!last || q.at > last.at)) last = q; });
+      letGo((q) => q.touch && (q !== last || q.at < now - 120));
+    }
+  }
+  ['touchstart', 'touchend', 'touchcancel'].forEach((t) => window.addEventListener(t, fingers, { capture: true, passive: true }));
+  window.addEventListener('pointerup', (e) => lift(e.pointerId, 'up'), true);
+  window.addEventListener('pointercancel', (e) => lift(e.pointerId, 'cancel'), true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(() => true); });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0025))); }, { passive: false });
+  $('zoomIn').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.6));
+  $('zoomOut').addEventListener('click', () => zoomAt(W / 2, H / 2, 1 / 1.6));
+  // Keyboard: arrows move a cursor, Space colours, plus and minus zoom, the number keys pick a colour.
+  cv.addEventListener('keydown', (e) => {
+    if (!cur) return; const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[e.key];
+    if (step) {
+      const to = kc + step; if (to >= 0 && to < SIZE && (Math.abs(step) > 1 || Math.floor(to / N) === Math.floor(kc / N))) kc = to; keys = true; e.preventDefault();
+      const x = view.x + (kc % N) * view.s, y = view.y + Math.floor(kc / N) * view.s;
+      view.x += x < 0 ? -x + EDGE : x + view.s > W ? W - x - view.s - EDGE : 0; view.y += y < 0 ? -y + EDGE : y + view.s > H ? H - y - view.s - EDGE : 0; clampView(); draw();
+    } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (done) return; keys = true; put(kc, true, []); fresh = false; settle(); }
+    else if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.6); else if (e.key === '-') zoomAt(W / 2, H / 2, 1 / 1.6);
+    else if (/^[0-9]$/.test(e.key) && !done) { const k = e.key === '0' ? 9 : +e.key - 1; if (k < cur.cols.length) { sel = k; note = ''; refresh(); draw(); } }
+  });
+  cv.addEventListener('blur', () => { if (keys) { keys = false; draw(); } });
+
+  // --- the gallery and moving between screens ---------------------------------------------
+  function gallery() {
+    const box = $('tiles'); box.textContent = ''; let finished = 0;
+    PICTURES.forEach((p) => {
+      const st = load(p), pct = Math.floor(st.right / SIZE * 100), b = document.createElement('button'); b.type = 'button'; b.className = 'tile'; if (st.done) finished++;
+      const c = document.createElement('canvas'); c.width = N; c.height = N; c.setAttribute('aria-hidden', 'true'); thumb(c, p, st);
+      const name = document.createElement('span'), small = document.createElement('small'), bar = document.createElement('span');
+      name.className = 'name'; name.textContent = p.name; if (st.done) name.insertAdjacentHTML('beforeend', TICK);
+      small.textContent = st.done ? 'Finished' : st.right ? pct + '% coloured' : p.cols.length + ' colours';
+      bar.className = 'meter'; bar.innerHTML = '<i></i>'; bar.style.setProperty('--p', st.right / SIZE);
+      b.setAttribute('aria-label', p.name + ', ' + (st.done ? 'finished' : st.right ? pct + '% coloured' : 'not started'));
+      b.append(c, name, small, bar); b.addEventListener('click', () => show(p.id, true)); box.append(b);
+    });
+    $('count').textContent = finished + ' of ' + PICTURES.length + ' finished';
+  }
+  function open(p) {
+    stopReplay(); pts.clear(); stroke = pinch = grab = null; cur = p; const st = load(p); cells = st.cells; order = st.order; done = st.done; note = ''; kc = 0; fresh = !st.right;
+    recount(); sel = Math.max(0, cur.cols.findIndex((c, k) => got[k] < cur.total[k]));
+    buildPalette(); view.s = 0; refresh(); resize();
+  }
+  function show(id, remember) {
+    const p = PICTURES.find((q) => q.id === id);
+    if (remember) write(KEY.open, p ? p.id : 'gallery');
+    $('home').hidden = !!p; $('paint').hidden = !p; document.body.classList.toggle('painting', !!p);
+    if (p) open(p); else { stopReplay(); pts.clear(); stroke = pinch = grab = null; cur = null; gallery(); }
+    window.scrollTo(0, 0);
+  }
+  $('back').addEventListener('click', () => show('gallery', true));
+  $('replay').addEventListener('click', play);
+  $('next').addEventListener('click', () => {
+    const at = PICTURES.indexOf(cur), p = PICTURES.slice(at + 1).concat(PICTURES.slice(0, at)).find((q) => !load(q).done);
+    show(p ? p.id : 'gallery', true);
+  });
+
+  // --- starting a picture again asks first, in the page -------------------------------------
+  const dlg = $('ask');
+  function fitViewport() {
+    const vv = window.visualViewport, st = document.documentElement.style;
+    if (!vv || !dlg.open) { ['--vv-top', '--vv-bottom', '--vv-h'].forEach((p) => st.removeProperty(p)); return; }
+    const top = Math.max(0, vv.offsetTop), h = vv.height;
+    st.setProperty('--vv-top', top + 'px'); st.setProperty('--vv-h', h + 'px'); st.setProperty('--vv-bottom', Math.max(0, document.documentElement.clientHeight - top - h) + 'px');
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
+  function closeAsk(then) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    dlg.classList.add('closing'); let over = false;
+    const fin = () => { if (over) return; over = true; dlg.classList.remove('closing'); dlg.close(); fitViewport(); if (then) then(); else $('clear').focus(); };
+    dlg.addEventListener('animationend', (e) => { if (e.target === dlg) fin(); }, { once: true }); setTimeout(fin, 220);
+  }
+  $('clear').addEventListener('click', () => {
+    stopReplay(); $('askText').textContent = 'Start “' + cur.name + '” again? Everything you have coloured in it will be cleared.';
+    dlg.classList.remove('closing'); dlg.showModal(); fitViewport(); $('askNo').focus();
+  });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeAsk(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeAsk(); });
+  $('askNo').addEventListener('click', () => closeAsk());
+  $('askYes').addEventListener('click', () => closeAsk(() => { drop(KEY.pic(cur.id)); open(cur); cv.focus({ preventScroll: true }); }));
+
+  // --- following the theme, the window and other devices ------------------------------------
+  function retheme() { tokens(); if (cur) draw(); else gallery(); }
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+  window.addEventListener('reliccolorschemechange', retheme); window.addEventListener('jonesapplookchange', retheme);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else window.addEventListener('resize', resize);
+  window.addEventListener('storage', (e) => {
+    if (stroke || (e.key && e.key.indexOf('colour-by-number:') !== 0)) return;
+    if (!cur) gallery(); else if (!e.key || e.key === KEY.pic(cur.id)) { const s = sel; open(cur); if (!done && got[s] < cur.total[s]) { sel = s; refresh(); draw(); } }
+  });
+  tokens();
+  const first = read(KEY.open, null);
+  show(PICTURES.some((p) => p.id === first) ? first : 'gallery', false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Keep your scripts and read them full-screen as they scroll at your speaking pace.">
+<meta name="jones:icon" content="🎬">
+<meta name="jones:category" content="tools">
+<title>Teleprompter</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f4ee; --surface: #ffffff; --fg: #1d1a15; --muted: #675f52; --border: #e2dbcd;
+    --accent: #a8510a; --on-accent: #ffffff; --danger: #b3261e; --on-danger: #ffffff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+    /* The reading view is white on black in both themes: that is what a prompter is read from. */
+    --read-bg: #000000; --read-fg: #ffffff; --read-dim: #a9a9a9; --read-bar: #111111; --read-line: #2c2c2c; --read-veil: rgba(0, 0, 0, .86); --read-mark: #ffc34d; --read-on-mark: #241700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #100e0b; --surface: #1b1814; --fg: #f1ece2; --muted: #a79e8e; --border: #322c23;
+      --accent: #f2b441; --on-accent: #2a1c02; --danger: #ff8a80; --on-danger: #2b0806;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #100e0b; --surface: #1b1814; --fg: #f1ece2; --muted: #a79e8e; --border: #322c23;
+    --accent: #f2b441; --on-accent: #2a1c02; --danger: #ff8a80; --on-danger: #2b0806;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline); --danger: var(--j-oxide);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(96px, calc(env(safe-area-inset-bottom) + 96px)) max(16px, env(safe-area-inset-left)); }
+  body.reading { overflow: hidden; }
+  main { max-width: 560px; margin: 0 auto; }
+  .screen { display: flex; flex-direction: column; gap: 12px; animation: fade var(--dur) var(--ease-out); }
+  h1, h2, h3, p, ul { margin: 0; padding: 0; }
+  button, input, textarea { font: inherit; color: var(--fg); }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+  .top { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .top h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); overflow-wrap: anywhere; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { padding: 0 8px; border-color: transparent; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.wide { width: 100%; }
+  .btn.wide.primary { min-height: 48px; }
+  .btn.wide:active { transform: none; opacity: .8; }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .card .btn:not(.primary):not(.quiet) { background: var(--bg); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+  /* The scripts: tap one to edit it, or start it from its button. */
+  .scripts { list-style: none; padding: 0 16px; }
+  .scripts li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+  .scripts li:first-child { border-top: 0; }
+  .scripts li.enter { animation: row-in var(--dur) var(--ease-out); }
+  .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; min-height: 56px; justify-content: center; padding: 4px 0; border: 0; border-radius: 10px; background: none; text-align: left; transition: opacity var(--dur-fast) var(--ease-out); }
+  .open:active { opacity: .6; }
+  .open b { font-weight: 600; overflow-wrap: anywhere; }
+  .open span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 400; color: var(--muted); vertical-align: 1px; }
+  .scripts .btn { flex: none; padding: 0 14px 0 10px; }
+  .scripts .btn svg.icon { fill: currentColor; stroke: none; width: 18px; height: 18px; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; }
+  .empty .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+
+  /* Reading settings: a row per setting, the stepper at its end. */
+  .set { display: flex; flex-direction: column; padding: 14px 16px 6px; }
+  .set .row { display: flex; align-items: center; gap: 12px; min-height: 56px; border-top: 1px solid var(--border); }
+  .set .label + .row { border-top: 0; }
+  .set .row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .set small { font-size: 13px; color: var(--muted); }
+  .stepper { flex: none; display: flex; align-items: center; gap: 4px; }
+  .stepper output { min-width: 76px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .stepper button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); transition: transform var(--dur-fast) var(--ease-out); }
+  .stepper button:active { transform: scale(.94); }
+  .stepper button:disabled { opacity: .4; pointer-events: none; }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; }
+  .switch > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur-fast) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+
+  /* Writing a script. */
+  .back { align-self: flex-start; margin-left: -8px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
+  input, textarea { width: 100%; min-width: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.5 var(--font); }
+  input { height: 44px; }
+  textarea { display: block; height: clamp(220px, 46vh, 520px); padding: 10px 12px; resize: none; }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+  .meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 19px; }
+  .error { color: var(--danger); font-size: 13px; }
+  .pair { display: flex; gap: 8px; }
+  .pair .btn { flex: 1; }
+
+  .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+  .toast { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0 16px; border-radius: 999px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: var(--shadow); pointer-events: auto; animation: toast-in var(--dur) var(--ease-out); }
+  .toast.closing { animation: toast-out 150ms var(--ease-in) forwards; }
+  .toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toast button { flex: none; min-height: 44px; margin-right: -10px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: inherit; font: 700 13px/1.2 var(--font); }
+  .toast button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+
+  /* ---------- The reading view ----------
+     It covers the screen. --st/--sr/--sb/--sl are the safe areas at the view's own top, right, bottom and left, which
+     differ once it is turned on its side. */
+  .reader { position: fixed; inset: 0; z-index: 20; background: var(--read-bg); color: var(--read-fg); overflow: hidden; animation: fade var(--dur) var(--ease-out);
+    --st: env(safe-area-inset-top); --sr: env(safe-area-inset-right); --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); --barh: 52px;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  /* Landscape on an upright phone: the whole view is turned a quarter, so its top runs down the right edge. */
+  .reader.rot { inset: 0 auto auto 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg);
+    --st: env(safe-area-inset-right); --sr: env(safe-area-inset-bottom); --sb: env(safe-area-inset-left); --sl: env(safe-area-inset-top); }
+  .view { position: absolute; left: 0; right: 0; top: calc(var(--barh) + var(--st)); bottom: calc(var(--barh) + var(--sb)); overflow: hidden; touch-action: none; cursor: pointer; }
+  .wide .view { bottom: 0; }
+  .flip { position: absolute; inset: 0; }
+  .mirror .flip { transform: scaleX(-1); }
+  .roll { position: absolute; top: 0; left: 0; right: 0; padding: 0 calc(var(--m, 6) * 1% + var(--sr)) 0 calc(var(--m, 6) * 1% + var(--sl)); font: 600 calc(var(--fs, 40) * 1px) / var(--lh, 1.4) var(--font); white-space: pre-wrap; overflow-wrap: break-word; will-change: transform; }
+  /* The guide: a faint line across, and a marker in each margin so it never strikes through a word it cannot be seen behind. */
+  .guide { position: absolute; left: 0; right: 0; top: 0; height: 0; border-top: 1px solid var(--read-line); pointer-events: none; }
+  .guide::before, .guide::after { content: ""; position: absolute; top: -8px; border: 7px solid transparent; }
+  .guide::before { left: var(--sl); border-left: 9px solid var(--read-mark); }
+  .guide::after { right: var(--sr); border-right: 9px solid var(--read-mark); }
+  .count { position: absolute; inset: 0; background: var(--read-veil); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; pointer-events: none; }
+  .count b { font: 700 120px/1 var(--heading-font); font-variant-numeric: tabular-nums; color: var(--read-mark); }
+  .count span { max-width: 300px; font-size: 14px; line-height: 1.4; color: var(--read-dim); }
+  .end { position: absolute; left: 50%; bottom: 12%; width: min(300px, calc(100% - 32px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--read-line); border-radius: var(--radius); background: var(--read-bar); text-align: center; animation: fade var(--dur) var(--ease-out); cursor: default; }
+  .end b { font: 600 18px/1.25 var(--heading-font); }
+  .end div { display: flex; gap: 8px; }
+  .end button { flex: 1; min-height: 44px; padding: 0 8px; border: 1px solid var(--read-line); border-radius: 10px; background: none; color: var(--read-fg); font-size: 16px; }
+  .end button.go { border-color: transparent; background: var(--read-mark); color: var(--read-on-mark); font-weight: 600; }
+
+  /* Controls sit in two bars outside the text: one above it, one below. On a wide view both share the top edge. */
+  .bar { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; background: var(--read-bar); padding-left: max(6px, var(--sl)); padding-right: max(6px, var(--sr)); }
+  .bar.one { top: 0; height: calc(var(--barh) + var(--st)); padding-top: var(--st); border-bottom: 1px solid var(--read-line); }
+  .bar.two { bottom: 0; height: calc(var(--barh) + var(--sb)); padding-bottom: var(--sb); border-top: 1px solid var(--read-line); justify-content: center; gap: 10px; }
+  .wide .bar.two { left: auto; top: 0; bottom: auto; height: calc(var(--barh) + var(--st)); padding-top: var(--st); padding-bottom: 0; border-top: 0; background: none; }
+  .bar button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--read-fg); font: 600 16px/1 var(--font); transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+  .bar button:active { transform: scale(.94); }
+  .bar button:disabled { opacity: .35; pointer-events: none; }
+  .bar button:focus-visible { outline-color: var(--read-mark); outline-offset: -2px; }
+  .bar button[aria-pressed="true"] { background: var(--read-mark); color: var(--read-on-mark); }
+  .bar .info { flex: 1; min-width: 0; padding: 0 4px; font-size: 15px; color: var(--read-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .bar .info b { color: var(--read-fg); font-weight: 600; }
+  .grp { display: flex; align-items: center; border: 1px solid var(--read-line); border-radius: 12px; }
+  .grp output { min-width: 42px; text-align: center; font-size: 15px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .grp output small { display: block; font-size: 12px; font-weight: 400; color: var(--read-dim); }
+  /* Play and pause is the control reached for in mid-sentence: filled in the marker colour and wider than the rest. */
+  #rPlay { width: 64px; margin: 0 4px; border-radius: 999px; background: var(--read-mark); color: var(--read-on-mark); }
+  #rPlay:focus-visible { outline-offset: 2px; }
+  #rPlay .icon { width: 24px; height: 24px; fill: currentColor; stroke: none; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+  @keyframes fade-out { to { opacity: 0; } }
+
+  /* Reduced motion: the text still has to move to be read, so it steps a line at a time instead of gliding. */
+  @media (prefers-reduced-motion: reduce) {
+    .toast, .scripts li.enter { animation-name: fade !important; }
+    .toast.closing { animation-name: fade-out !important; }
+    .btn:active, .stepper button:active, .bar button:active { transform: none; }
+    .switch i::after { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main id="main">
+  <div class="screen" id="home">
+    <header class="top">
+      <h1>Teleprompter</h1>
+      <button type="button" class="btn" id="newBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>New script</button>
+    </header>
+
+    <ul class="card scripts" id="list" hidden></ul>
+    <div class="empty" id="empty" hidden>
+      <p>No scripts yet</p>
+      <p class="hint">Paste or type what you want to say, then read it as it scrolls past at your pace.</p>
+      <div class="acts">
+        <button type="button" class="btn primary" id="emptyNew">Write a script</button>
+        <button type="button" class="btn" id="sampleBtn">Add a sample script</button>
+      </div>
+    </div>
+
+    <section class="card set" aria-labelledby="setL">
+      <h2 class="label" id="setL">Reading</h2>
+      <div class="row"><span>Speed<small id="speedHint">Words per minute</small></span>
+        <div class="stepper" role="group" aria-label="Speed"><button type="button" data-step="wpm" data-dir="-1" aria-label="Slower"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><output id="oWpm"></output><button type="button" data-step="wpm" data-dir="1" aria-label="Faster"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button></div></div>
+      <div class="row"><span>Text size</span>
+        <div class="stepper" role="group" aria-label="Text size"><button type="button" data-step="size" data-dir="-1" aria-label="Smaller text"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><output id="oSize"></output><button type="button" data-step="size" data-dir="1" aria-label="Larger text"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button></div></div>
+      <div class="row"><span>Line spacing</span>
+        <div class="stepper" role="group" aria-label="Line spacing"><button type="button" data-step="line" data-dir="-1" aria-label="Tighter lines"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><output id="oLine"></output><button type="button" data-step="line" data-dir="1" aria-label="Looser lines"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button></div></div>
+      <div class="row"><span>Side margins</span>
+        <div class="stepper" role="group" aria-label="Side margins"><button type="button" data-step="margin" data-dir="-1" aria-label="Narrower margins"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><output id="oMargin"></output><button type="button" data-step="margin" data-dir="1" aria-label="Wider margins"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button></div></div>
+      <button type="button" class="switch" id="sMirror" role="switch" aria-checked="false"><span>Mirrored<small>Flips the text for a prompter glass</small></span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sLand" role="switch" aria-checked="false"><span>Landscape<small>Turns the reading view on its side</small></span><i aria-hidden="true"></i></button>
+    </section>
+    <p class="hint">Scripts are saved on this device as you type. While one scrolls: tap to pause, drag to move the text, tap the left or right edge to slow down or speed up.</p>
+  </div>
+
+  <div class="screen" id="edit" hidden>
+    <button type="button" class="btn quiet back" id="backBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Scripts</button>
+    <label class="field">Title<input id="fTitle" type="text" maxlength="60" autocomplete="off" enterkeyhint="next" placeholder="Opening remarks"></label>
+    <label class="field">Script<textarea id="fText" maxlength="60000" autocomplete="off" autocapitalize="sentences" placeholder="Paste or type what you want to say."></textarea></label>
+    <p class="meta" id="meta"></p>
+    <p class="error" id="editErr" role="alert" hidden>Write or paste the script first.</p>
+    <button type="button" class="btn primary wide" id="startBtn">Start reading</button>
+    <div class="pair">
+      <button type="button" class="btn" id="topBtn" hidden>Forget where I stopped</button>
+      <button type="button" class="btn danger" id="delBtn" hidden>Delete script</button>
+    </div>
+  </div>
+</main>
+
+<div class="reader" id="reader" role="dialog" aria-modal="true" aria-label="Reading view" data-state="pause" hidden>
+  <div class="view" id="view">
+    <div class="flip"><div class="roll" id="roll"></div></div>
+    <div class="guide" id="guide" aria-hidden="true"></div>
+    <div class="count" id="count" hidden><b id="countN">3</b><span>Tap to pause. Drag to move the text. Tap the left or right edge to slow down or speed up.</span></div>
+    <div class="end" id="end" hidden>
+      <b>End of the script</b>
+      <div><button type="button" id="endTop">Back to the top</button><button type="button" class="go" id="endClose">Done</button></div>
+    </div>
+  </div>
+  <div class="bar one">
+    <button type="button" id="rClose" aria-label="Close the reading view"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+    <button type="button" id="rPlay" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="rPlayIcon" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <p class="info" id="rInfo" role="timer" aria-live="off"><b id="rLeft">0:00</b> <span id="rState">left</span></p>
+  </div>
+  <div class="bar two">
+    <div class="grp" role="group" aria-label="Speed">
+      <button type="button" id="rSlow" aria-label="Slower"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <output id="rWpm" aria-live="polite">140<small>wpm</small></output>
+      <button type="button" id="rFast" aria-label="Faster"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+    </div>
+    <div class="grp" role="group" aria-label="Text size">
+      <button type="button" id="rSmall" aria-label="Smaller text"><span aria-hidden="true" style="font-size:13px">A</span></button>
+      <button type="button" id="rBig" aria-label="Larger text"><span aria-hidden="true" style="font-size:21px">A</span></button>
+    </div>
+    <button type="button" id="rMirror" aria-pressed="false" aria-label="Mirrored"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5z"/><path d="M16 7l5 5-5 5z"/></svg></button>
+    <button type="button" id="rTop" aria-label="Back to the top"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14"/><path d="M12 20V9"/><path d="M7 14l5-5 5 5"/></svg></button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  function el(tag, props, kids) { const e = document.createElement(tag); Object.assign(e, props || {}); (kids || []).forEach((k) => e.append(k)); return e; }
+  const set = (node, text) => { text = String(text); if (node.textContent !== text) node.textContent = text; };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+
+  /* ---------- Saved data ----------
+     One key per script, the order of the scripts, the reading settings, and where each script was stopped (kept apart
+     from the text, because it is written often). Nothing is written until the person does something. */
+  const K = { index: 'prompter:index', script: 'prompter:script:', settings: 'prompter:settings', pos: 'prompter:pos' };
+  const MAX_SCRIPTS = 60, MAX_TEXT = 60000;
+  function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { keepUnreadable(k, raw); return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  const STEPS = {
+    wpm: { min: 60, max: 300, step: 5, def: 140, show: (v) => v + ' wpm' },
+    size: { min: 24, max: 96, step: 4, def: 40, show: (v) => v + ' px' },
+    line: { min: 1.1, max: 2.2, step: 0.1, def: 1.4, show: (v) => v.toFixed(1) },
+    margin: { min: 0, max: 30, step: 2, def: 6, show: (v) => v + '%' }
+  };
+  let scripts = [], S = {}, pos = {};
+  function fitStep(key, v) { const d = STEPS[key]; v = Number(v); if (!isFinite(v)) return d.def; return clamp(Math.round(Math.round(v / d.step) * d.step * 10) / 10, d.min, d.max); }
+  function load() {
+    const ids = read(K.index, null); scripts = [];
+    if (Array.isArray(ids)) ids.forEach((id) => {
+      const x = read(K.script + id, null);
+      if (x && typeof x.text === 'string') scripts.push({ id: String(id), title: typeof x.title === 'string' ? x.title.slice(0, 60) : '', text: x.text.slice(0, MAX_TEXT), sample: x.sample === true });
+    });
+    const s = read(K.settings, null) || {};
+    S = { wpm: fitStep('wpm', s.wpm), size: fitStep('size', s.size), line: fitStep('line', s.line), margin: fitStep('margin', s.margin), mirror: s.mirror === true, land: s.land === true };
+    const p = read(K.pos, null); pos = {};
+    if (p && typeof p === 'object') scripts.forEach((sc) => { const v = Number(p[sc.id]); if (v > 0 && v < 1) pos[sc.id] = v; });
+  }
+  function saveScript(sc) {
+    const o = { v: 1, title: sc.title, text: sc.text }; if (sc.sample) o.sample = true;
+    write(K.script + sc.id, o); write(K.index, scripts.map((x) => x.id));
+  }
+  function saveSettings() { write(K.settings, { v: 1, wpm: S.wpm, size: S.size, line: S.line, margin: S.margin, mirror: S.mirror, land: S.land }); }
+  function savePosMap() { if (Object.keys(pos).length) write(K.pos, pos); else drop(K.pos); }
+
+  /* ---------- Words and reading time ---------- */
+  const countWords = (text) => { const m = text.match(/\S+/g); return m ? m.length : 0; };
+  const readSeconds = (words, wpm) => words / wpm * 60;
+  function longTime(sec) {
+    sec = Math.round(sec); if (sec < 60) return sec + ' s';
+    const m = Math.floor(sec / 60), s = sec % 60; return m + ' min' + (s ? ' ' + s + ' s' : '');
+  }
+  const clock = (sec) => { sec = Math.max(0, Math.ceil(sec - 1e-6)); return Math.floor(sec / 60) + ':' + pad(sec % 60); };
+  const titleOf = (sc) => sc.title.trim() || 'Untitled script';
+  function metaOf(sc) {
+    const w = countWords(sc.text); if (!w) return 'No text yet';
+    return w + (w === 1 ? ' word' : ' words') + ' · about ' + longTime(readSeconds(w, S.wpm));
+  }
+
+  /* ---------- Toast ---------- */
+  let toastTimer = 0;
+  function dropToast() {
+    const t = $('toasts').firstElementChild; if (!t || t.classList.contains('closing')) return;
+    t.classList.add('closing'); const fin = () => t.remove(); t.addEventListener('animationend', fin); setTimeout(fin, 300);
+  }
+  function toast(text, undo) {
+    clearTimeout(toastTimer); $('toasts').textContent = '';
+    const t = el('div', { className: 'toast' }, [el('span', { textContent: text })]);
+    if (undo) { const b = el('button', { type: 'button', textContent: 'Undo' }); b.addEventListener('click', () => { clearTimeout(toastTimer); dropToast(); undo(); }); t.append(b); }
+    $('toasts').append(t); toastTimer = setTimeout(dropToast, undo ? 7000 : 4000);
+  }
+
+  /* ---------- The list ---------- */
+  const SVG = 'http://www.w3.org/2000/svg';
+  function playIcon() {
+    const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'icon');
+    const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', 'M8 5.5v13l11-6.5z'); s.append(p); return s;
+  }
+  function renderList(enterId) {
+    const ul = $('list'); ul.textContent = '';
+    $('empty').hidden = scripts.length > 0; ul.hidden = !scripts.length;
+    scripts.forEach((sc) => {
+      const name = el('b', { textContent: titleOf(sc) }); if (sc.sample) name.append(el('span', { className: 'tag', textContent: 'Sample' }));
+      const p = pos[sc.id], w = countWords(sc.text);
+      const kids = [name, el('span', { textContent: metaOf(sc) })];
+      if (p && w) kids.push(el('span', { textContent: 'Stopped at ' + Math.round(p * 100) + '% · ' + clock((1 - p) * readSeconds(w, S.wpm)) + ' left' }));
+      const open = el('button', { type: 'button', className: 'open' }, kids); open.setAttribute('aria-label', 'Edit ' + titleOf(sc));
+      open.addEventListener('click', () => openEdit(sc.id));
+      const go = el('button', { type: 'button', className: 'btn' }, [playIcon(), p && w ? 'Resume' : 'Start']); go.setAttribute('aria-label', (p && w ? 'Resume ' : 'Start ') + titleOf(sc));
+      go.disabled = !w; go.addEventListener('click', () => openReader(sc.id, go));
+      const li = el('li', { className: sc.id === enterId ? 'enter' : '' }, [open, go]); li.dataset.id = sc.id; ul.append(li);
+    });
+  }
+  function renderSettings() {
+    [['wpm', 'oWpm'], ['size', 'oSize'], ['line', 'oLine'], ['margin', 'oMargin']].forEach((p) => set($(p[1]), STEPS[p[0]].show(S[p[0]])));
+    document.querySelectorAll('[data-step]').forEach((b) => { const d = STEPS[b.dataset.step]; b.disabled = Number(b.dataset.dir) < 0 ? S[b.dataset.step] <= d.min : S[b.dataset.step] >= d.max; });
+    $('sMirror').setAttribute('aria-checked', String(S.mirror)); $('sLand').setAttribute('aria-checked', String(S.land));
+  }
+
+  // A stepper button steps once on a tap and keeps stepping while it is held.
+  function hold(b, fn) {
+    let wait = 0, rep = 0, fired = false;
+    const stop = () => { clearTimeout(wait); clearInterval(rep); wait = rep = 0; };
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; fired = false; stop(); wait = setTimeout(() => { fired = true; fn(); rep = setInterval(() => { if (b.disabled) stop(); else fn(); }, 90); }, 420); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => b.addEventListener(n, stop));
+    b.addEventListener('click', () => { if (fired) { fired = false; return; } fn(); });
+  }
+  // Every change to a setting goes through here, from the page or from the reading view.
+  function change(key, value) {
+    if (S[key] === value) return false;
+    readerSync(); S[key] = value; saveSettings(); renderSettings();
+    if (!$('reader').hidden) readerLayout(); else if (key === 'wpm') { renderList(); if (!$('edit').hidden) renderMeta(); }
+    return true;
+  }
+  const bump = (key, dir) => change(key, fitStep(key, S[key] + dir * STEPS[key].step));
+  document.querySelectorAll('[data-step]').forEach((b) => hold(b, () => bump(b.dataset.step, Number(b.dataset.dir))));
+  $('sMirror').addEventListener('click', () => change('mirror', !S.mirror));
+  $('sLand').addEventListener('click', () => change('land', !S.land));
+
+  /* ---------- Writing a script ---------- */
+  let cur = null, saveTimer = 0, homeScroll = 0;
+  function show(screen) {
+    $('home').hidden = screen !== 'home'; $('edit').hidden = screen !== 'edit';
+  }
+  function renderMeta() {
+    if (!cur) return;
+    set($('meta'), metaOf(cur) + (countWords(cur.text) ? ' at ' + S.wpm + ' wpm' : ''));
+    const saved = scripts.indexOf(cur) >= 0;
+    $('delBtn').hidden = !saved; $('topBtn').hidden = !(saved && pos[cur.id]);
+    set($('startBtn'), pos[cur.id] && countWords(cur.text) ? 'Resume reading at ' + Math.round(pos[cur.id] * 100) + '%' : 'Start reading');
+  }
+  function openEdit(id) {
+    const sc = id ? scripts.find((x) => x.id === id) : null;
+    if (!sc && scripts.length >= MAX_SCRIPTS) { toast('This page keeps up to ' + MAX_SCRIPTS + ' scripts. Delete one first.'); return; }
+    cur = sc || { id: uid(), title: '', text: '', sample: false };
+    homeScroll = window.scrollY; $('fTitle').value = cur.title; $('fText').value = cur.text; $('editErr').hidden = true;
+    show('edit'); renderMeta(); window.scrollTo(0, 0);
+    if (!sc) $('fTitle').focus();
+  }
+  // A new script is first written when it has a title or some text.
+  function flush() {
+    clearTimeout(saveTimer); saveTimer = 0; if (!cur) return;
+    const isNew = scripts.indexOf(cur) < 0;
+    if (isNew) { if (!cur.title.trim() && !cur.text.trim()) return; scripts.unshift(cur); }
+    saveScript(cur);
+  }
+  function onType() {
+    if (!cur) return;
+    cur.title = $('fTitle').value.slice(0, 60); cur.text = $('fText').value.slice(0, MAX_TEXT);
+    $('editErr').hidden = true;
+    clearTimeout(saveTimer); saveTimer = setTimeout(() => { flush(); renderMeta(); }, 300); renderMeta();
+  }
+  $('fTitle').addEventListener('input', onType); $('fText').addEventListener('input', onType);
+  $('fTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('fText').focus(); } });
+  function closeEdit() {
+    flush(); const id = cur && scripts.indexOf(cur) >= 0 ? cur.id : ''; cur = null;
+    show('home'); renderList(); window.scrollTo(0, homeScroll);
+    const row = id && document.querySelector('#list li[data-id="' + id + '"] .open'); if (row) row.focus({ preventScroll: true });
+  }
+  $('backBtn').addEventListener('click', closeEdit);
+  $('newBtn').addEventListener('click', () => openEdit(''));
+  $('emptyNew').addEventListener('click', () => openEdit(''));
+  $('startBtn').addEventListener('click', () => {
+    if (!cur) return; flush();
+    if (!countWords(cur.text)) { $('editErr').hidden = false; $('fText').focus(); return; }
+    openReader(cur.id, $('startBtn'));
+  });
+  $('topBtn').addEventListener('click', () => { if (!cur) return; delete pos[cur.id]; savePosMap(); renderMeta(); $('startBtn').focus(); });
+  // Deleting acts at once; Undo puts the script back where it was, with the place it was stopped at.
+  $('delBtn').addEventListener('click', () => {
+    if (!cur) return; clearTimeout(saveTimer); saveTimer = 0;
+    const sc = cur, at = scripts.indexOf(sc), was = pos[sc.id]; if (at < 0) return;
+    scripts.splice(at, 1); drop(K.script + sc.id); delete pos[sc.id]; savePosMap();
+    if (scripts.length) write(K.index, scripts.map((x) => x.id)); else drop(K.index);
+    cur = null; show('home'); renderList(); window.scrollTo(0, homeScroll);
+    toast('Deleted “' + titleOf(sc) + '”', () => {
+      if (scripts.indexOf(sc) >= 0) return;
+      scripts.splice(Math.min(at, scripts.length), 0, sc); saveScript(sc); if (was) { pos[sc.id] = was; savePosMap(); }
+      if (!$('home').hidden) renderList(sc.id);
+    });
+  });
+  $('sampleBtn').addEventListener('click', () => {
+    const sc = { id: uid(), sample: true, title: 'Welcome to the open day', text: SAMPLE };
+    scripts.unshift(sc); saveScript(sc); renderList(sc.id);
+  });
+  const SAMPLE = 'Good morning, and welcome to our open day.\n\nMy name is Sam, and for the next two minutes I would like to tell you what we do here, and why we think it matters.\n\n'
+    + 'We started six years ago in a single room with two desks and a kettle. Today there are forty of us, and the kettle is still the most important thing in the building.\n\n'
+    + 'This morning you can visit the workshop on the ground floor, where the team will show you how each piece is made. Please do ask questions. They like nothing better.\n\n'
+    + 'At eleven there is a short talk in the garden, weather allowing. If it rains, we will move to the hall, and there will be more room for cake.\n\n'
+    + 'Before I let you go, a word of thanks. To everyone who came today, to the neighbours who lent us their chairs, and to the volunteers who have been here since seven.\n\n'
+    + 'Enjoy the day, take your time, and come and find me if you need anything at all.\n\nThank you.';
+
+  /* ---------- The reading view ----------
+     The position is an offset in pixels into the text, where 0 puts the top of the first line on the guide and the
+     text's full height puts the end of the last line there. It moves by elapsed time, never by a step per frame:
+     offset = offset at the anchor + (now - anchor time) x speed. The speed comes from the words per minute and the
+     measured height: the whole height takes words / wpm minutes, however the lines happen to wrap. */
+  const reader = $('reader'), view = $('view'), roll = $('roll');
+  const R = { id: '', words: 0, state: 'pause', off: 0, h: 0, guide: 0, lh: 56, anchorT: 0, anchorOff: 0, countEnd: 0, savedT: 0, drag: false, from: null };
+  const now = () => performance.now();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let raf = 0;
+  const pxPerMs = () => R.words ? R.h * S.wpm / (R.words * 60000) : 0;
+  // Brings the offset up to this instant and anchors there, so a change of speed or size starts from where the text is.
+  function readerSync() {
+    if (reader.hidden) return;
+    const t = now();
+    if (R.state === 'run' && !R.drag) R.off = Math.min(R.h, R.anchorOff + (t - R.anchorT) * pxPerMs());
+    R.anchorOff = R.off; R.anchorT = t;
+  }
+  function paint() {
+    let off = R.off;
+    if (reduced.matches && R.state === 'run' && !R.drag) off = Math.floor(off / R.lh) * R.lh;
+    roll.style.transform = 'translate3d(0,' + (R.guide - off).toFixed(2) + 'px,0)';
+    const left = R.h ? (1 - R.off / R.h) * readSeconds(R.words, S.wpm) : 0;
+    set($('rLeft'), clock(left));
+  }
+  // Fits the view to the screen and to the settings, keeping the same place in the script.
+  function readerLayout() {
+    if (reader.hidden) return;
+    const p = R.h ? R.off / R.h : 0;
+    const rot = S.land && window.innerHeight > window.innerWidth, w = rot ? window.innerHeight : window.innerWidth;
+    reader.classList.toggle('rot', rot); reader.classList.toggle('wide', w >= 600); reader.classList.toggle('mirror', S.mirror);
+    reader.style.setProperty('--fs', S.size); reader.style.setProperty('--lh', S.line); reader.style.setProperty('--m', S.margin);
+    R.h = roll.offsetHeight; R.lh = S.size * S.line; R.guide = Math.round(view.clientHeight / 3);
+    $('guide').style.transform = 'translateY(' + R.guide + 'px)';
+    R.off = p * R.h; R.anchorOff = R.off; R.anchorT = now();
+    $('rWpm').firstChild.nodeValue = String(S.wpm);
+    $('rMirror').setAttribute('aria-pressed', String(S.mirror));
+    $('rSlow').disabled = S.wpm <= STEPS.wpm.min; $('rFast').disabled = S.wpm >= STEPS.wpm.max;
+    $('rSmall').disabled = S.size <= STEPS.size.min; $('rBig').disabled = S.size >= STEPS.size.max;
+    paint();
+  }
+  function savePos() {
+    if (!R.id) return;
+    const p = R.h ? R.off / R.h : 0;
+    if (p <= 0.0005 || p >= 0.9995 || R.state === 'done') delete pos[R.id]; else pos[R.id] = Math.round(p * 10000) / 10000;
+    savePosMap();
+  }
+
+  // The screen stays awake while the text scrolls, and is let go when it stops.
+  let lock = null, lockWanted = false, lockAsking = false;
+  function awake(on) {
+    lockWanted = on;
+    if (!on) { if (lock) { const l = lock; lock = null; try { Promise.resolve(l.release()).then(null, () => {}); } catch (e) {} } return; }
+    if (lock || lockAsking || !('wakeLock' in navigator)) return;
+    lockAsking = true;
+    try {
+      Promise.resolve(navigator.wakeLock.request('screen')).then((l) => {
+        lockAsking = false;
+        if (!lockWanted) { try { Promise.resolve(l.release()).then(null, () => {}); } catch (e) {} return; }
+        lock = l; if (l.addEventListener) l.addEventListener('release', () => { if (lock === l) lock = null; });
+      }, () => { lockAsking = false; });
+    } catch (e) { lockAsking = false; }
+  }
+
+  const PAUSE_D = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', PLAY_D = 'M8 5.5v13l11-6.5z';
+  function setState(s) {
+    R.state = s; reader.dataset.state = s;
+    const going = s === 'run' || s === 'count';
+    $('rPlayIcon').setAttribute('d', going ? PAUSE_D : PLAY_D); $('rPlay').setAttribute('aria-label', going ? 'Pause' : 'Resume');
+    $('rPlay').disabled = s === 'done';
+    set($('rState'), s === 'pause' ? 'left · paused' : s === 'done' ? 'left · finished' : 'left');
+    $('count').hidden = s !== 'count'; $('end').hidden = s !== 'done';
+    awake(going);
+    if (going && !raf) raf = requestAnimationFrame(frame);
+  }
+  function frame() {
+    raf = 0; if (reader.hidden) return;
+    const t = now();
+    if (R.state === 'count') {
+      const left = R.countEnd - t;
+      // The scroll starts at the moment the countdown ended, not at whichever frame noticed.
+      if (left <= 0) { R.anchorT = R.countEnd; R.anchorOff = R.off; R.savedT = t; setState('run'); }
+      else set($('countN'), Math.ceil(left / 1000));
+    }
+    if (R.state === 'run' && !R.drag) {
+      R.off = R.anchorOff + (t - R.anchorT) * pxPerMs();
+      if (R.off >= R.h) { R.off = R.h; setState('done'); savePos(); if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} } }
+      else if (t - R.savedT > 5000) { R.savedT = t; savePos(); }
+    }
+    paint();
+    if (R.state === 'run' || R.state === 'count') raf = requestAnimationFrame(frame);
+  }
+  function startCount() { R.countEnd = now() + 3000; set($('countN'), 3); setState('count'); }
+  function pause() { if (R.state !== 'run' && R.state !== 'count') return; readerSync(); setState('pause'); savePos(); paint(); }
+  function resume() { if (R.state !== 'pause') return; R.anchorOff = R.off; R.anchorT = now(); R.savedT = R.anchorT; setState('run'); }
+  function toggle() { if (R.state === 'pause') resume(); else pause(); }
+  function toTop() { R.off = 0; R.anchorOff = 0; R.anchorT = now(); if (R.state === 'done') setState('pause'); savePos(); paint(); }
+
+  function fullscreen(on) {
+    const d = document, root = d.documentElement;
+    try {
+      if (on) {
+        if (root.requestFullscreen && !d.fullscreenElement) Promise.resolve(root.requestFullscreen()).then(() => {
+          // Where the device can hold the screen in landscape, ask; where it cannot, the view is turned instead.
+          if (S.land && screen.orientation && screen.orientation.lock) { try { Promise.resolve(screen.orientation.lock('landscape')).then(null, () => {}); } catch (e) {} }
+        }, () => {});
+      } else {
+        if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) {} }
+        if (d.fullscreenElement && d.exitFullscreen) Promise.resolve(d.exitFullscreen()).then(null, () => {});
+      }
+    } catch (e) {}
+  }
+  function openReader(id, from) {
+    const sc = scripts.find((x) => x.id === id), words = sc ? countWords(sc.text) : 0; if (!words) return;
+    R.id = id; R.words = words; R.from = from || null; R.drag = false; R.h = 0; R.off = 0;
+    roll.textContent = sc.text.replace(/\s+$/, '');
+    reader.setAttribute('aria-label', 'Reading ' + titleOf(sc));
+    reader.hidden = false; $('main').inert = true; document.body.classList.add('reading');
+    readerLayout();
+    R.off = (pos[id] || 0) * R.h; R.anchorOff = R.off; paint();
+    fullscreen(true); startCount(); $('rPlay').focus({ preventScroll: true });
+  }
+  function closeReader() {
+    if (reader.hidden) return;
+    readerSync(); if (R.state !== 'done') R.state = 'pause'; savePos();
+    cancelAnimationFrame(raf); raf = 0; awake(false); fullscreen(false);
+    reader.hidden = true; $('main').inert = false; document.body.classList.remove('reading'); roll.textContent = '';
+    const from = R.from; R.id = ''; R.from = null;
+    if (!$('edit').hidden) renderMeta(); else renderList();
+    if (from && from.isConnected) from.focus({ preventScroll: true });
+    else { const b = $('edit').hidden ? null : $('startBtn'); if (b) b.focus({ preventScroll: true }); }
+  }
+
+  // Touch: a tap pauses or changes the speed by where it lands, a drag moves the text and the scroll carries on from there.
+  let G = null;
+  function point(e) { return reader.classList.contains('rot') ? { x: e.clientY, y: window.innerWidth - e.clientX } : { x: e.clientX, y: e.clientY }; }
+  view.addEventListener('pointerdown', (e) => {
+    if (e.button || G || e.target.closest('.end')) return;
+    const p = point(e); G = { id: e.pointerId, x: p.x, y: p.y, off: R.off, moved: false };
+    try { view.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!G || e.pointerId !== G.id) return;
+    const p = point(e);
+    if (!G.moved) {
+      if (Math.abs(p.y - G.y) < 8) return;
+      readerSync(); G.moved = true; R.drag = true; G.off = R.off; G.y = p.y;
+    }
+    R.off = clamp(G.off - (p.y - G.y), 0, R.h);
+    if (R.state === 'done' && R.off < R.h) setState('pause');
+    paint();
+  });
+  function endGesture(e) {
+    if (!G || e.pointerId !== G.id) return;
+    const g = G; G = null;
+    if (g.moved) { R.drag = false; R.anchorOff = R.off; R.anchorT = now(); savePos(); paint(); return; }
+    if (e.type !== 'pointerup') return;
+    const w = view.clientWidth;
+    if (g.x < w * 0.2) bump('wpm', -1); else if (g.x > w * 0.8) bump('wpm', 1); else if (R.state !== 'done') toggle();
+  }
+  view.addEventListener('pointerup', endGesture); view.addEventListener('pointercancel', endGesture);
+
+  $('rClose').addEventListener('click', closeReader);
+  $('rPlay').addEventListener('click', toggle);
+  hold($('rSlow'), () => bump('wpm', -1)); hold($('rFast'), () => bump('wpm', 1));
+  hold($('rSmall'), () => bump('size', -1)); hold($('rBig'), () => bump('size', 1));
+  $('rMirror').addEventListener('click', () => change('mirror', !S.mirror));
+  $('rTop').addEventListener('click', toTop);
+  $('endTop').addEventListener('click', toTop); $('endClose').addEventListener('click', closeReader);
+  // On a computer or with a remote: space pauses, the arrows change the speed and nudge the text.
+  document.addEventListener('keydown', (e) => {
+    if (reader.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeReader(); return; }
+    if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === ' ') { e.preventDefault(); if (R.state !== 'done') toggle(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); bump('wpm', -1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); bump('wpm', 1); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault(); readerSync(); R.off = clamp(R.off + (e.key === 'ArrowDown' ? 1 : -1) * R.lh, 0, R.h); R.anchorOff = R.off;
+      if (R.state === 'done' && R.off < R.h) setState('pause'); savePos(); paint();
+    }
+  });
+  let fitTimer = 0;
+  const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { readerSync(); readerLayout(); }, 60); };
+  window.addEventListener('resize', refit); window.addEventListener('orientationchange', refit); document.addEventListener('fullscreenchange', refit);
+  // A hidden page pauses, and a script being written is saved.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) return; if (!reader.hidden) pause(); if (cur && saveTimer) flush(); });
+  window.addEventListener('pagehide', () => { if (!reader.hidden) { readerSync(); savePos(); } if (cur && saveTimer) flush(); });
+  window.addEventListener('storage', (e) => {
+    if (e.key && e.key.indexOf('prompter:') !== 0) return;
+    if (!reader.hidden || cur) return; // not under a script that is being read or written
+    load(); renderSettings(); renderList();
+  });
+
+  load(); renderSettings(); renderList();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Name the notes on the staff, race a 60-second sprint and see your weak spots on a heat map.">
+<meta name="jones:icon" content="🎼">
+<meta name="jones:category" content="learning">
+<title>Note reading</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f3ee; --surface: #fffefb; --fg: #211f26; --muted: #686472; --border: #dcd8ce;
+    --accent: #6a3fb8; --on-accent: #ffffff; --good: #1d7a46; --warn: #a26200; --danger: #c22727; --on-danger: #ffffff;
+    /* The heat map, weak to strong. */
+    --h1: #d4472b; --h2: #e19a2c; --h3: #8fb443; --h4: #25936a;
+    --shadow: 0 8px 28px rgba(40, 30, 60, .18); --radius: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --heading-font: var(--font);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-relic-color-scheme="light"]) {
+      --bg: #141318; --surface: #1f1e25; --fg: #f1eff5; --muted: #a7a3b3; --border: #35333e;
+      --accent: #bfa6ff; --on-accent: #23104f; --good: #6fd49a; --warn: #f0b95a; --danger: #ff8a8a; --on-danger: #2b0808;
+      --h1: #ff7b5c; --h2: #f0b95a; --h3: #b5d46a; --h4: #5fd3a0;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+    }
+  }
+  :root[data-relic-color-scheme="dark"] {
+    --bg: #141318; --surface: #1f1e25; --fg: #f1eff5; --muted: #a7a3b3; --border: #35333e;
+    --accent: #bfa6ff; --on-accent: #23104f; --good: #6fd49a; --warn: #f0b95a; --danger: #ff8a8a; --on-danger: #2b0808;
+    --h1: #ff7b5c; --h2: #f0b95a; --h3: #b5d46a; --h4: #5fd3a0;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .55);
+  }
+  /* Jones's own theme, when the person shares it: after the light and dark rules so it wins in either scheme. */
+  :root[data-jones-look] {
+    --bg: var(--j-ink); --surface: var(--j-soil); --fg: var(--j-parchment); --muted: var(--j-dust);
+    --accent: var(--j-brass); --on-accent: var(--j-on-brass); --border: var(--j-hairline);
+    --font: var(--j-font-body); --heading-font: var(--j-font-heading); --radius: var(--j-radius);
+  }
+  :root, ::backdrop {
+    --scrim: rgba(0, 0, 0, .5);
+    --dur-fast: 120ms; --dur: 200ms; --dur-slow: 280ms;
+    --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-move: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.45 var(--font); -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3, p { margin: 0; }
+  button { font: inherit; color: var(--fg); cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  main { display: flex; flex-direction: column; gap: 12px; max-width: 560px; min-height: 100dvh; margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .top { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+  .top h1 { flex: 1; min-width: 0; font: 700 22px/1.2 var(--heading-font); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: 400 16px/1.2 var(--font); white-space: nowrap; transition: transform var(--dur-fast) var(--ease-out); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.wide { width: 100%; min-height: 48px; }
+  .btn.quiet { min-width: 44px; padding: 0 10px; border: 0; background: none; color: var(--muted); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger.fill { border: 0; background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .streak { gap: 5px; padding: 0 10px; color: var(--fg); font-weight: 600; }
+  .streak svg.icon { color: var(--muted); }
+  .streak.lit svg.icon { color: var(--warn); fill: currentColor; fill-opacity: .25; }
+
+  .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); height: 44px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+  .seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--border); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform var(--dur) var(--ease-move); }
+  .seg button { position: relative; min-width: 0; padding: 0 4px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 14px/1.2 var(--font); white-space: nowrap; }
+  .seg button[aria-pressed="true"] { color: var(--fg); }
+
+  /* The staff. Everything on it is drawn here: lines, clef, key signature, ledger lines, note. */
+  .stage { flex: 1 1 auto; display: grid; place-items: center; min-height: 200px; max-height: 440px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  #staff { display: block; width: 100%; max-width: 440px; height: auto; color: var(--fg); }
+  .ln { stroke: currentColor; stroke-width: 1; opacity: .8; }
+  .ledger { stroke: currentColor; stroke-width: 1.5; }
+  .ink { fill: currentColor; }
+  .gl .s { fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: butt; }
+  .gl .f { fill: currentColor; fill-rule: evenodd; }
+  .note ellipse { fill: currentColor; }
+  .note .stem { stroke: currentColor; stroke-width: 1.35; }
+  .note.good { color: var(--good); } .note.bad { color: var(--danger); }
+  .note.in { animation: note-in var(--dur) var(--ease-out); }
+  .said { font: 700 15px var(--font); fill: currentColor; }
+  #status { min-height: 46px; text-align: center; display: grid; place-items: center; }
+  #status.good { color: var(--good); } #status.bad { color: var(--danger); }
+
+  .panel { min-height: 76px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .meter { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+  .meter b { color: var(--fg); font-weight: 600; }
+  .bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transform-origin: left; transform: scaleX(var(--f, 0)); transition: transform var(--dur-slow) var(--ease-out); }
+  [dir="rtl"] .bar i { transform-origin: right; }
+  #spRun .bar i { transition: transform 200ms linear; }
+  .clock { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .clock b { font: 700 28px/1.1 var(--font); font-variant-numeric: tabular-nums; }
+  .clock span { color: var(--muted); } .clock span b { font-size: 16px; color: var(--fg); }
+  #spIdle { display: flex; flex-direction: column; gap: 8px; }
+  #spText { text-align: center; font-size: 13px; color: var(--muted); }
+
+  .answers { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .ans { height: 64px; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: 700 22px/1 var(--font); transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+  .ans:active:not(:disabled) { transform: scale(.94); }
+  .ans.good { border-color: var(--good); background: var(--good); color: var(--surface); }
+  .ans.bad { border-color: var(--danger); background: var(--danger); color: var(--on-danger); }
+  .ans.was { border: 2px solid var(--good); color: var(--good); }
+
+  dialog { border: 0; padding: 0; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade var(--dur) var(--ease-out); }
+  dialog.closing::backdrop { animation: fade-out 150ms var(--ease-in) forwards; }
+  /* Dialogs sit in the middle of the visible part of the screen (the script keeps --vv-top, --vv-h and --kb in step). */
+  dialog.ask { width: calc(100% - 32px); max-width: 340px; top: var(--vv-top, 0px); bottom: var(--kb, 0px); max-height: calc(var(--vv-h, 100dvh) - 32px); margin: auto; overflow-y: auto; border-radius: var(--radius); animation: pop-in var(--dur) var(--ease-out); }
+  dialog.ask.closing { animation: pop-out 150ms var(--ease-in) forwards; }
+  dialog.ask form { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+  dialog h2 { font: 600 18px/1.25 var(--heading-font); }
+  dialog.ask p { color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  dialog.sheet { position: fixed; inset: auto 0 var(--kb, 0px) 0; width: 100%; max-width: 560px; max-height: calc(var(--vv-h, 100dvh) - 24px); margin: 0 auto; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; animation: sheet-up var(--dur-slow) var(--ease-out); }
+  dialog.sheet[open] { display: flex; flex-direction: column; }
+  dialog.sheet.closing { animation: sheet-down var(--dur) var(--ease-in) forwards; }
+  .sheet > header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px 16px; }
+  .sheet > header h2 { flex: 1; min-width: 0; }
+  .sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 6px 16px max(16px, env(safe-area-inset-bottom)); }
+  .sheet .body > * { flex: none; }
+  @media (min-width: 720px) {
+    dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: var(--radius); animation-name: pop-in; }
+    dialog.sheet.closing { animation-name: pop-out; animation-duration: 150ms; }
+  }
+  .label { font: 600 12px/1.3 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+  .tile span { display: block; font-size: 13px; color: var(--muted); }
+  .tile b { font: 700 22px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+  /* The heat map: every note of this clef on one staff, coloured by how it is going. */
+  #map { display: block; width: calc(100% + 20px); margin: 0 -10px; height: auto; color: var(--fg); touch-action: pan-y; cursor: pointer; }
+  #map .col text { font: 600 12px var(--font); fill: var(--muted); text-anchor: middle; }
+  #map .col .pick { fill: var(--accent); opacity: 0; }
+  #map .col.on .pick { opacity: .14; }
+  #map .col.on text { fill: var(--fg); }
+  #map ellipse { stroke-width: 1.4; }
+  #map .col.locked .ledger { stroke: var(--muted); opacity: .7; }
+  .h0 { fill: var(--surface); stroke: var(--fg); } .h1 { fill: var(--h1); stroke: var(--h1); } .h2 { fill: var(--h2); stroke: var(--h2); } .h3 { fill: var(--h3); stroke: var(--h3); } .h4 { fill: var(--h4); stroke: var(--h4); }
+  .hx { fill: none; stroke: var(--muted); stroke-dasharray: 2 2; }
+  #readout { min-height: 46px; padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 13px; }
+  #readout b { font-size: 16px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 10px; border-radius: 50%; border: 1.5px solid; transform: rotate(-20deg); }
+  .legend .h0 { background: var(--surface); border-color: var(--fg); } .legend .h1 { background: var(--h1); border-color: var(--h1); } .legend .h2 { background: var(--h2); border-color: var(--h2); } .legend .h3 { background: var(--h3); border-color: var(--h3); } .legend .h4 { background: var(--h4); border-color: var(--h4); }
+  .legend .hx { border: 1.5px dashed var(--muted); }
+  .keys { display: flex; flex-direction: column; }
+  .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .keys div span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; background: none; text-align: left; }
+  .switch span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .switch small { font-size: 13px; color: var(--muted); }
+  .switch i { position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--border); transition: background-color var(--dur-fast) var(--ease-out); }
+  .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur) var(--ease-out); }
+  .switch[aria-checked="true"] i { background: var(--accent); }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
+  .setrow { display: flex; flex-direction: column; gap: 8px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .foot p { flex: 1; min-width: 0; }
+
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+  @keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-down { to { transform: translateY(100%); } }
+  @keyframes note-in { from { opacity: 0; transform: translateX(6px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .note.in { animation: none; }
+    dialog.ask, dialog.sheet { animation-name: fade !important; }
+    dialog.ask.closing, dialog.sheet.closing { animation-name: fade-out !important; }
+    .btn:active:not(:disabled), .ans:active:not(:disabled) { transform: none; }
+    .seg::before, .switch i::after, .bar i, #spRun .bar i { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Note reading</h1>
+    <button type="button" class="btn quiet streak" id="streakBtn" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 3.2 4.5 5 4.5 9.8A4.6 4.6 0 0 1 12 17.5a4.6 4.6 0 0 1-4.5-4.7c0-1.7.8-2.9 1.7-3.9.3 1.3 1 2 1.8 2.3C10.6 8.4 11 5.4 12 3z"/><path d="M8 21h8"/></svg><span class="num" id="streakN">0</span></button>
+    <button type="button" class="btn quiet" id="statsBtn" aria-label="Your notes" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11"/><path d="M12 20V4"/><path d="M19 20v-6"/></svg></button>
+    <button type="button" class="btn quiet" id="setBtn" aria-label="Settings" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </header>
+
+  <div class="seg" id="modes" role="group" aria-label="Mode" style="--n:3">
+    <button type="button" data-mode="p">Practice</button><button type="button" data-mode="s">Sprint</button><button type="button" data-mode="k">Key signatures</button>
+  </div>
+
+  <section class="stage" aria-label="Staff"><svg id="staff" viewBox="0 -34 180 106" role="img" aria-label="Staff"></svg></section>
+  <p id="status" role="status"></p>
+
+  <div class="panel">
+    <div id="pLevel">
+      <div class="meter"><span><b id="lvlText"></b></span><span id="todayText" class="num"></span></div>
+      <div class="bar" style="margin-top:8px"><i id="lvlBar"></i></div>
+      <p class="hint" id="lvlHint" style="margin-top:8px"></p>
+    </div>
+    <div id="pSprint" hidden>
+      <div id="spIdle"><p id="spText"></p><button type="button" class="btn primary wide" id="spBtn">Start sprint</button></div>
+      <div id="spRun" hidden>
+        <div class="clock"><b id="spTime" role="timer" aria-label="Time left">1:00</b><span>Score <b class="num" id="spScore">0</b> · Best <b class="num" id="spBest">0</b></span></div>
+        <div class="bar" style="margin-top:8px"><i id="spBar"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="seg" id="accs" role="group" aria-label="Flat, natural or sharp" style="--n:3" hidden>
+    <button type="button" data-a="-1">♭ Flat</button><button type="button" data-a="0">♮ Natural</button><button type="button" data-a="1">♯ Sharp</button>
+  </div>
+  <div class="answers" id="answers" role="group" aria-label="Note names"></div>
+</main>
+
+<dialog class="sheet" id="statsSheet" aria-labelledby="statsT">
+  <header><h2 id="statsT">Your notes</h2><button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <div class="tiles">
+      <div class="tile"><span>Answers</span><b id="tN">0</b></div>
+      <div class="tile"><span>Right</span><b id="tAcc">–</b></div>
+      <div class="tile"><span>Average time</span><b id="tAvg">–</b></div>
+      <div class="tile"><span>Sprint best</span><b id="tBest">–</b></div>
+    </div>
+    <p class="hint" id="streakLine"></p>
+    <div class="seg" id="mapBy" role="group" aria-label="Colour the notes by" style="--n:2"><button type="button" data-by="a">Accuracy</button><button type="button" data-by="t">Speed</button></div>
+    <svg id="map" role="img" aria-label="Heat map of your notes"></svg>
+    <p id="readout" role="status"></p>
+    <div class="legend" id="legend"></div>
+    <div id="keyBox" hidden><h3 class="label">Key signatures</h3><div class="keys" id="keyList" style="margin-top:6px"></div></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="setSheet" aria-labelledby="setT">
+  <header><h2 id="setT">Settings</h2><button type="button" class="btn quiet" data-close aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <div class="setrow"><span id="clefL">Clef</span>
+      <div class="seg" id="clefSeg" role="group" aria-labelledby="clefL" style="--n:2"><button type="button" data-clef="t">Treble</button><button type="button" data-clef="b">Bass</button></div>
+      <p class="hint">Each clef keeps its own unlocked notes, heat map and sprint best.</p>
+    </div>
+    <button type="button" class="switch" id="soundSw" role="switch" aria-checked="true"><span>Sound<small>Play each note when you answer.</small></span><i aria-hidden="true"></i></button>
+    <div class="foot"><p class="hint">Progress is kept on this device.</p><button type="button" class="btn danger" id="resetBtn">Reset progress</button></div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id), root = document.documentElement, NS = 'http://www.w3.org/2000/svg', noop = () => {};
+  const sv = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.append(e); return e; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function settle(call) { try { Promise.resolve(call()).then(noop, noop); } catch (e) {} }
+
+  /* ---------- Reading the staff ---------- */
+  // A staff position counts lines and spaces upwards from the bottom line: 0 is the bottom line, 1 the space above
+  // it, 8 the top line, -2 the first ledger line below, 10 the first ledger line above.
+  // The bottom line is E4 in the treble clef and G2 in the bass clef; every step up is the next letter.
+  const LETTERS = 'CDEFGAB', SEMIS = [0, 2, 4, 5, 7, 9, 11], BOTTOM = { t: 4 * 7 + 2, b: 2 * 7 + 4 };
+  function nameAt(clef, pos) {
+    const d = BOTTOM[clef] + pos, li = ((d % 7) + 7) % 7, oct = Math.floor(d / 7);
+    return { li: li, letter: LETTERS[li], oct: oct, full: LETTERS[li] + oct, midi: 12 * (oct + 1) + SEMIS[li] };
+  }
+  const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
+  function where(pos) {
+    if (pos >= 0 && pos <= 8) return pos % 2 ? NTH[(pos + 1) / 2] + ' space' : (pos === 0 ? 'bottom' : pos === 8 ? 'top' : pos === 4 ? 'middle' : NTH[pos / 2 + 1]) + ' line';
+    if (pos === -1) return 'just below the staff'; if (pos === 9) return 'just above the staff';
+    const up = pos > 0, nth = NTH[Math.floor((up ? pos - 8 : -pos) / 2)];
+    return pos % 2 ? (up ? 'above the ' : 'below the ') + nth + ' ledger line' : 'on the ' + nth + ' ledger line ' + (up ? 'above' : 'below') + ' the staff';
+  }
+  // Notes come in this order: five in the middle of the staff first, then outwards, one below and one above.
+  const ALL = [2, 3, 4, 5, 6, 1, 7, 0, 8, -1, 9, -2, 10, -3, 11, -4, 12], LOW = -4, HIGH = 12;
+  // Key signatures: the order sharps and flats are added in (as letters), and where each sits on the treble staff.
+  const SHARPS = [3, 0, 4, 1, 5, 2, 6], FLATS = [6, 2, 5, 1, 4, 0, 3], SHARP_POS = [8, 5, 9, 6, 3, 7, 4], FLAT_POS = [4, 7, 3, 6, 2, 5, 1];
+  const KEYS = [1, -1, 2, -2, 3, -3, 4, -4], KEYNAME = { 1: 'G major', 2: 'D major', 3: 'A major', 4: 'E major', '-1': 'F major', '-2': 'B flat major', '-3': 'E flat major', '-4': 'A flat major' };
+  const altered = (sig) => sig > 0 ? SHARPS.slice(0, sig) : FLATS.slice(0, -sig);
+  const sigText = (sig) => Math.abs(sig) + (sig > 0 ? ' sharp' : ' flat') + (Math.abs(sig) > 1 ? 's' : '');
+  const ACCWORD = { '-1': ' flat', 0: ' natural', 1: ' sharp' }, ACCSIGN = { '-1': '♭', 0: '♮', 1: '♯' };
+
+  const SLOW = 3000, GOAL = 10, SPRINT = 60000, STRONG = 3;
+
+  /* ---------- Saved ---------- */
+  const K = { settings: 'notes:settings', stats: 'notes:stats', best: 'notes:best', streak: 'notes:streak' };
+  function read(k, d) { let raw = null; try { raw = localStorage.getItem(k); const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (x) {} return d; } }
+  function write(k, v) { try { const s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
+  const int = (v, lo, hi) => { v = Math.round(Number(v)); return v >= lo ? Math.min(v, hi) : lo; };
+  // stats: per clef and staff position [answers, right, timed answers, their time in ms, strength 0 to 5];
+  // per key signature [answers, right]; and how many notes and key signatures are unlocked.
+  let S, D, B, R;
+  function load() {
+    const s = read(K.settings, {}) || {};
+    S = { clef: s.clef === 'b' ? 'b' : 't', sound: s.sound !== false, mode: ['p', 's', 'k'].indexOf(s.mode) >= 0 ? s.mode : 'p', by: s.by === 't' ? 't' : 'a' };
+    const d = read(K.stats, {}) || {}; D = { t: {}, b: {}, k: {}, u: { t: 5, b: 5 }, ku: 2 };
+    ['t', 'b'].forEach((c) => { const src = d[c] && typeof d[c] === 'object' ? d[c] : {}; ALL.forEach((p) => { const r = src[p]; if (Array.isArray(r) && r[0] > 0) { const n = int(r[0], 0, 1e6); D[c][p] = [n, int(r[1], 0, n), int(r[2], 0, n), int(r[3], 0, 1e10), int(r[4], 0, 5)]; } }); D.u[c] = int(d.u && d.u[c], 5, ALL.length); });
+    KEYS.forEach((k) => { const r = d.k && d.k[k]; if (Array.isArray(r) && r[0] > 0) { const n = int(r[0], 0, 1e6); D.k[k] = [n, int(r[1], 0, n)]; } }); D.ku = int(d.ku, 2, KEYS.length);
+    const b = read(K.best, {}) || {}; B = { t: int(b.t, 0, 999), b: int(b.b, 0, 999) };
+    const r = read(K.streak, {}) || {}, day = /^\d{4}-\d\d-\d\d$/; R = { e: day.test(r.e) ? r.e : '', n: int(r.n, 0, 99999), d: day.test(r.d) ? r.d : '', c: int(r.c, 0, 99999) };
+  }
+  const rec = (c, p) => D[c][p] || [0, 0, 0, 0, 0];
+  const open_ = () => ALL.slice(0, D.u[S.clef]);
+  const dayStr = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const today = () => dayStr(new Date(Date.now()));
+  const yesterday = () => { const d = new Date(Date.now()); d.setDate(d.getDate() - 1); return dayStr(d); };
+  const streakNow = () => R.e === today() || R.e === yesterday() ? R.n : 0;
+  const doneToday = () => R.d === today() ? R.c : 0;
+  // A day counts once ten notes are named right; the run carries on if yesterday counted too.
+  function credit() {
+    const t = today(); if (R.d !== t) { R.d = t; R.c = 0; }
+    R.c++; if (R.c === GOAL) { R.n = R.e === yesterday() ? R.n + 1 : 1; R.e = t; }
+    write(K.streak, R);
+  }
+
+  /* ---------- Drawing ---------- */
+  // The clefs are a centre line of curves with a width that swells and thins along it, turned into an outline
+  // here, so they keep the thick and thin of an engraved clef without a music font.
+  function brush(p, w) {
+    const L = [], Rt = [], n = (p.length - 1) / 3;
+    for (let i = 0; i < n; i++) {
+      const a = p[i * 3], b = p[i * 3 + 1], c = p[i * 3 + 2], d = p[i * 3 + 3];
+      for (let k = i ? 1 : 0; k <= 14; k++) {
+        const t = k / 14, u = 1 - t, x = u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0], y = u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1];
+        const dx = 3 * u * u * (b[0] - a[0]) + 6 * u * t * (c[0] - b[0]) + 3 * t * t * (d[0] - c[0]), dy = 3 * u * u * (b[1] - a[1]) + 6 * u * t * (c[1] - b[1]) + 3 * t * t * (d[1] - c[1]), len = Math.hypot(dx, dy) || 1;
+        const h = (w[i] + (w[i + 1] - w[i]) * t * t * (3 - 2 * t)) / 2;
+        L.push((x - dy / len * h).toFixed(2) + ' ' + (y + dx / len * h).toFixed(2)); Rt.push((x + dy / len * h).toFixed(2) + ' ' + (y - dx / len * h).toFixed(2));
+      }
+    }
+    return 'M' + L.concat(Rt.reverse()).join('L') + 'Z';
+  }
+  // Staff lines are 10 apart: the top line at y = 0, the bottom line at y = 40.
+  const CLEF = {
+    // Treble: hook and ball below the staff, the stem up through it, the loop over the top, then the spiral that
+    // curls round the second line, the G line.
+    t: { p: [[9.5, 49], [8.5, 53.5], [12, 56.5], [15.5, 55.5], [19, 54.5], [20, 50], [19.2, 46], [17.2, 31.3], [15.2, 16.7], [13.2, 2], [12.2, -6], [14.5, -14.5], [18, -14.5], [21.5, -14.5], [22.5, -8], [21.5, -3], [20, 4.5], [4, 12], [3.5, 27], [3.2, 35], [9, 40.5], [15, 40.5], [21.5, 40.5], [26, 36], [26, 30.5], [26, 25], [22, 20.5], [17, 20.5], [12.5, 20.5], [9.5, 24], [9.5, 28], [9.5, 31.5], [11.5, 34], [14.5, 34.5]],
+      w: [1.2, 1.4, 2.2, 2, 1.2, 3, 3.4, 1.4, 4, 1.4, 2.4, 0.9], dots: [[9.9, 49.2, 3]] },
+    // Bass: the ball sits on the fourth line, the F line, with a dot either side of it.
+    b: { p: [[4.6, 12.5], [3.6, 5], [8, 0.6], [13.5, 0.6], [19.5, 0.6], [23, 5.5], [23, 12], [23, 22], [14, 29.5], [3, 35]],
+      w: [1, 1.8, 4.8, 0.7], dots: [[7.6, 11.6, 3.3], [28.5, 5, 1.9], [28.5, 15, 1.9]] }
+  };
+  function drawClef(kind, x, parent) {
+    const c = CLEF[kind]; if (!c.d) c.d = brush(c.p, c.w);
+    const g = sv('g', { class: 'ink', transform: 'translate(' + x + ' 0)' }, parent); sv('path', { d: c.d }, g);
+    c.dots.forEach((d) => sv('circle', { cx: d[0], cy: d[1], r: d[2] }, g));
+  }
+  // Sharp, flat and natural: thin upright strokes, thick slanted bars (or the flat's bowl).
+  const GLYPH = {
+    1: ['M-2.1 -12.5V14M2.1 -14V12.5', 'M-5 -2.6L5 -5.6V-8.6L-5 -5.6ZM-5 8.6L5 5.6V2.6L-5 5.6Z'],
+    '-1': ['M-3.2 -17V6.4', 'M-3.2 -1.5C-0.5 -5.5 4.6 -5 4.6 -1.2C4.6 2.2 0.5 4.2 -3.2 6.6ZM-2.6 -0.3C-0.9 -3 2 -3 2 -0.9C2 1 -0.6 2.6 -2.6 4.6Z'],
+    0: ['M-2.6 -14V7.2M2.6 -7.2V14', 'M-2.6 -2.2L2.6 -4.4V-7.4L-2.6 -5.2ZM-2.6 7.4L2.6 5.2V2.2L-2.6 4.4Z']
+  };
+  const yOf = (pos) => 40 - pos * 5;
+  function drawSign(kind, x, pos, parent) { const g = sv('g', { class: 'gl', transform: 'translate(' + x + ' ' + yOf(pos) + ')', 'data-sign': kind, 'data-pos': pos }, parent); sv('path', { class: 's', d: GLYPH[kind][0] }, g); sv('path', { class: 'f', d: GLYPH[kind][1] }, g); }
+  function drawLines(x1, x2, parent) { for (let i = 0; i < 5; i++) sv('line', { class: 'ln', x1: x1, x2: x2, y1: i * 10, y2: i * 10 }, parent); }
+  function drawLedgers(x, pos, half, parent) {
+    for (let p = -2; p >= pos; p -= 2) sv('line', { class: 'ledger', x1: x - half, x2: x + half, y1: yOf(p), y2: yOf(p) }, parent);
+    for (let p = 10; p <= pos; p += 2) sv('line', { class: 'ledger', x1: x - half, x2: x + half, y1: yOf(p), y2: yOf(p) }, parent);
+  }
+  function drawKey(sig, x, parent) {
+    const n = Math.abs(sig), at = sig > 0 ? SHARP_POS : FLAT_POS, drop = S.clef === 'b' ? 2 : 0; // the bass clef reads a line lower
+    for (let i = 0; i < n; i++) drawSign(sig > 0 ? 1 : -1, x + i * (sig > 0 ? 9.5 : 8.5), at[i] - drop, parent);
+  }
+
+  /* ---------- The question ---------- */
+  let q = null, state = 'idle', shownAt = 0, timed = true, asked = 0, lastPos = null, again = [], nextT = 0, accPick = 0, keyRun = { sig: 0, left: 0 }, sprint = null, tickT = 0, news = '';
+  function weighted(items, weight) { let sum = 0; const w = items.map((it) => { const v = weight(it); sum += v; return v; }); let r = Math.random() * sum; for (let i = 0; i < items.length; i++) { r -= w[i]; if (r <= 0) return items[i]; } return items[items.length - 1]; }
+  // Weak notes come up more often than strong ones, slow ones more often than quick ones, and a note just missed
+  // is back two questions later.
+  function pickNote() {
+    const due = again.findIndex((a) => a.at <= asked && a.pos !== lastPos); if (due >= 0) return again.splice(due, 1)[0].pos;
+    let pool = open_(); if (pool.length > 1) pool = pool.filter((p) => p !== lastPos);
+    return weighted(pool, (p) => { const r = rec(S.clef, p); return 1 + 1.5 * (5 - r[4]) + (r[2] && r[3] / r[2] > SLOW ? 1.5 : 0); });
+  }
+  function pickKey() {
+    if (keyRun.left <= 0 || KEYS.indexOf(keyRun.sig) >= D.ku) {
+      let keys = KEYS.slice(0, D.ku); if (keys.length > 1) keys = keys.filter((k) => k !== keyRun.sig);
+      keyRun = { sig: weighted(keys, (k) => { const r = D.k[k]; return !r ? 3 : 1 + 3 * (1 - r[1] / r[0]); }), left: 4 }; // a key signature stays for four notes
+    }
+    keyRun.left--;
+    const alt = altered(keyRun.sig), all = []; for (let p = -1; p <= 9; p++) if (p !== lastPos) all.push(p);
+    const hit = all.filter((p) => alt.indexOf(nameAt(S.clef, p).li) >= 0), pool = hit.length && Math.random() < 0.55 ? hit : all;
+    const pos = pool[Math.floor(Math.random() * pool.length)], isAlt = alt.indexOf(nameAt(S.clef, pos).li) >= 0;
+    return { pos: pos, sig: keyRun.sig, nat: isAlt && Math.random() < 0.18 }; // now and then a natural sign cancels the key signature
+  }
+  // What the note really is in its key: -1 flat, 0 natural, 1 sharp.
+  function wantAcc(x) { if (!x.sig || x.nat) return 0; return altered(x.sig).indexOf(nameAt(S.clef, x.pos).li) >= 0 ? (x.sig > 0 ? 1 : -1) : 0; }
+  const running = () => !!sprint && !sprint.over;
+
+  function ask() {
+    clearTimeout(nextT);
+    if (S.mode === 's' && !running()) { q = null; state = 'idle'; paint(); return; }
+    q = S.mode === 'k' ? pickKey() : { pos: pickNote(), sig: 0, nat: false };
+    asked++; lastPos = q.pos; state = 'ask'; shownAt = Date.now(); timed = !document.hidden; accPick = 0;
+    paint();
+  }
+  function answer(li) {
+    if (state !== 'ask' || !q) return;
+    const took = Math.max(0, Date.now() - shownAt), nm = nameAt(S.clef, q.pos), want = wantAcc(q), right = li === nm.li && (S.mode !== 'k' || accPick === want);
+    q.given = li; q.took = took; state = right ? 'right' : 'wrong'; news = '';
+    tone(nm.midi + want);
+    if (S.mode === 'k') {
+      const r = D.k[q.sig] || (D.k[q.sig] = [0, 0]); r[0]++; if (right) r[1]++;
+      if (right && D.ku < KEYS.length && KEYS.slice(0, D.ku).every((k) => D.k[k] && D.k[k][1] >= 6 && D.k[k][1] / D.k[k][0] >= 0.8)) { D.ku++; news = 'New key signature unlocked. '; }
+    } else {
+      const r = D[S.clef][q.pos] || (D[S.clef][q.pos] = [0, 0, 0, 0, 0]); r[0]++;
+      if (timed && took < 20000) { r[2]++; r[3] += took; } // an answer after the page was put away is not timed
+      if (right) { r[1]++; if (took <= SLOW || !timed) r[4] = Math.min(5, r[4] + 1); }
+      else { r[4] = Math.max(0, r[4] - 2); again = again.filter((a) => a.pos !== q.pos); again.push({ pos: q.pos, at: asked + 1 }); }
+      // The next note unlocks once every note so far has been named right, and quickly, three times running or so.
+      if (right && D.u[S.clef] < ALL.length && open_().every((p) => rec(S.clef, p)[4] >= STRONG)) { D.u[S.clef]++; news = 'New note unlocked. '; }
+    }
+    write(K.stats, D);
+    if (right) credit();
+    if (sprint) { sprint[right ? 'right' : 'wrong']++; }
+    paint();
+    nextT = setTimeout(ask, sprint ? (right ? 160 : 800) : right ? 550 : 1700);
+  }
+
+  /* ---------- Sprint: sixty seconds measured against the clock ---------- */
+  function startSprint() { audioOn(); again = []; sprint = { end: Date.now() + SPRINT, right: 0, wrong: 0, over: false, best: false }; clearInterval(tickT); tickT = setInterval(tick, 200); ask(); tick(); }
+  function stopSprint() { clearInterval(tickT); tickT = 0; sprint = null; }
+  function tick() {
+    if (!running()) return;
+    const left = sprint.end - Date.now();
+    if (left <= 0) {
+      clearInterval(tickT); tickT = 0; clearTimeout(nextT); sprint.over = true;
+      if (sprint.right > B[S.clef]) { B[S.clef] = sprint.right; sprint.best = true; write(K.best, B); }
+      q = null; state = 'idle'; paint(); return;
+    }
+    const s = Math.ceil(left / 1000); $('spTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); $('spBar').style.setProperty('--f', (left / SPRINT).toFixed(4));
+  }
+
+  /* ---------- Painting ---------- */
+  function paintStaff() {
+    const st = $('staff'); st.textContent = '';
+    drawLines(4, 176, st); drawClef(S.clef, 8, st);
+    let label = (S.clef === 't' ? 'Treble' : 'Bass') + ' clef';
+    if (q) {
+      if (q.sig) { drawKey(q.sig, 50, st); label += ', key signature of ' + sigText(q.sig); }
+      const x = 126, y = yOf(q.pos), up = q.pos < 4, nm = nameAt(S.clef, q.pos), want = wantAcc(q);
+      drawLedgers(x, q.pos, 11, st);
+      const g = sv('g', { class: 'note' + (state === 'right' ? ' good' : state === 'wrong' ? ' bad' : ' in') }, st);
+      if (q.nat) drawSign(0, x - 16, q.pos, g);
+      sv('ellipse', { cx: x, cy: y, rx: 6.4, ry: 4.5, transform: 'rotate(-22 ' + x + ' ' + y + ')' }, g);
+      // The stem goes up on the right below the middle line, down on the left from it upwards, and always reaches the middle line.
+      if (up) sv('line', { class: 'stem', x1: x + 5.7, x2: x + 5.7, y1: y - 1.3, y2: Math.min(y - 35, 20) }, g);
+      else sv('line', { class: 'stem', x1: x - 5.7, x2: x - 5.7, y1: y + 1.3, y2: Math.max(y + 35, 20) }, g);
+      label += '. A note ' + (q.pos >= 0 && q.pos <= 8 ? (q.pos % 2 ? 'in the ' : 'on the ') : '') + where(q.pos) + (q.nat ? ', with a natural sign' : '') + '.';
+      if (state !== 'ask') { const said = nm.letter + (S.mode === 'k' && want ? ACCSIGN[want] : ''); sv('text', { class: 'said', x: x + 18, y: y + 5.5 }, g).textContent = said; label += ' It is ' + nm.letter + (S.mode === 'k' ? ACCWORD[want] : '') + '.'; }
+      st.setAttribute('data-pos', q.pos); st.setAttribute('data-sig', q.sig); st.setAttribute('data-nat', q.nat ? '1' : '0');
+    } else { st.removeAttribute('data-pos'); st.removeAttribute('data-sig'); st.removeAttribute('data-nat'); }
+    st.setAttribute('aria-label', label); st.setAttribute('data-clef', S.clef); st.setAttribute('data-state', state);
+  }
+  function paintStatus() {
+    const s = $('status'); s.className = state === 'right' ? 'good' : state === 'wrong' ? 'bad' : '';
+    if (state === 'idle') { s.textContent = sprint && sprint.over ? 'Time. ' + sprint.right + ' right' + (sprint.wrong ? ', ' + sprint.wrong + ' missed.' : '.') + (sprint.best ? ' A new best.' : '') : 'Name as many notes as you can in 60 seconds.'; return; }
+    const nm = nameAt(S.clef, q.pos), want = wantAcc(q), key = S.mode === 'k', name = nm.letter + (key ? ACCWORD[want] : '');
+    if (state === 'ask') { s.textContent = news + (key ? 'Which note is this, in this key?' : news ? 'Which one is this?' : 'Which note is this?'); return; }
+    if (state === 'right') { s.textContent = 'Yes, ' + name + '.' + (sprint || !timed ? '' : ' ' + (q.took / 1000).toFixed(1) + ' s'); return; }
+    let why = '';
+    if (key) why = q.nat ? ' The natural sign cancels the key signature.' : want ? ' The key signature makes every ' + nm.letter + (want > 0 ? ' sharp.' : ' flat.') : ' The key signature leaves ' + nm.letter + ' alone.';
+    s.textContent = 'This one is ' + name + '.' + why;
+  }
+  function paintPanel() {
+    const sp = S.mode === 's'; $('pLevel').hidden = sp; $('pSprint').hidden = !sp;
+    $('todayText').textContent = 'Today ' + Math.min(doneToday(), GOAL) + ' of ' + GOAL;
+    if (S.mode === 'p') {
+      const u = D.u[S.clef], all = u >= ALL.length, f = open_().reduce((a, p) => a + Math.min(STRONG, rec(S.clef, p)[4]), 0) / (STRONG * u);
+      $('lvlText').textContent = u + ' of ' + ALL.length + ' notes'; $('lvlBar').style.setProperty('--f', all ? 1 : f.toFixed(3));
+      $('lvlHint').textContent = all ? 'Every note is unlocked. Weak and slow ones still come up more often.' : 'The next note unlocks when the bar is full: quick, right answers fill it.';
+    } else if (S.mode === 'k') {
+      const u = D.ku, all = u >= KEYS.length, f = KEYS.slice(0, u).reduce((a, k) => a + Math.min(6, D.k[k] ? D.k[k][1] : 0), 0) / (6 * u);
+      $('lvlText').textContent = u + ' of ' + KEYS.length + ' key signatures'; $('lvlBar').style.setProperty('--f', all ? 1 : f.toFixed(3));
+      $('lvlHint').textContent = 'Pick flat or sharp first when the key signature changes the note, then its letter.';
+    } else {
+      const run = running(); $('spIdle').hidden = run; $('spRun').hidden = !run;
+      $('spBtn').textContent = sprint && sprint.over ? 'Go again' : 'Start sprint';
+      $('spText').textContent = B[S.clef] ? 'Score to beat: ' + B[S.clef] : 'No score to beat yet.';
+      if (run) { $('spScore').textContent = sprint.right; $('spBest').textContent = B[S.clef]; }
+    }
+  }
+  function paintAnswers() {
+    const key = S.mode === 'k', nm = q ? nameAt(S.clef, q.pos) : null;
+    $('accs').hidden = !key; $('accs').style.setProperty('--i', accPick + 1); $('accs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-a')) === accPick)));
+    $('answers').querySelectorAll('button').forEach((b, i) => {
+      b.disabled = state === 'idle'; b.className = 'ans';
+      if (state === 'right' && i === q.given) b.classList.add('good');
+      if (state === 'wrong') { if (i === q.given && i !== nm.li) b.classList.add('bad'); if (i === nm.li) b.classList.add('was'); }
+    });
+  }
+  function paintTop() {
+    const n = streakNow(), done = R.e === today();
+    $('streakN').textContent = n; $('streakBtn').classList.toggle('lit', done);
+    $('streakBtn').setAttribute('aria-label', 'Streak: ' + n + (n === 1 ? ' day' : ' days') + '. Today ' + Math.min(doneToday(), GOAL) + ' of ' + GOAL + ' notes.');
+    $('modes').style.setProperty('--i', 'psk'.indexOf(S.mode)); $('modes').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === S.mode)));
+  }
+  function paint() { paintTop(); paintStaff(); paintStatus(); paintPanel(); paintAnswers(); }
+
+  LETTERS.split('').forEach((l, i) => { const b = el('button', 'ans', l); b.type = 'button'; b.setAttribute('data-li', i); $('answers').append(b); });
+  $('answers').addEventListener('click', (e) => { const b = e.target.closest('[data-li]'); if (b && !b.disabled) answer(Number(b.getAttribute('data-li'))); });
+  $('accs').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || state !== 'ask') return; accPick = Number(b.getAttribute('data-a')); paintAnswers(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+    const i = LETTERS.indexOf(e.key.toUpperCase()); if (i >= 0 && e.key.length === 1) { answer(i); return; }
+    if (S.mode === 'k' && state === 'ask' && (e.key === '-' || e.key === '+' || e.key === '=' || e.key === '#')) { accPick = e.key === '-' ? -1 : 1; paintAnswers(); }
+  });
+  function setMode(m) { if (m === S.mode) return; stopSprint(); S.mode = m; write(K.settings, S); again = []; news = ''; ask(); }
+  $('modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.getAttribute('data-mode')); });
+  $('spBtn').addEventListener('click', startSprint);
+
+  /* ---------- Sound: a short struck tone at the note's pitch ---------- */
+  let ctx = null, master = null;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  function audioOn() {
+    if (!AC || !S.sound) return;
+    if (!ctx) {
+      try {
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.4;
+        const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+        const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); // keeps the output awake
+      } catch (e) { ctx = null; }
+    }
+    if (ctx && ctx.state !== 'running' && !document.hidden) settle(() => ctx.resume());
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((type) => document.addEventListener(type, audioOn, true));
+  function tone(midi) {
+    if (!ctx || !S.sound) return;
+    // The very first tap may still be waking the sound up: play once it is running.
+    if (ctx.state !== 'running') { try { ctx.resume().then(() => { if (ctx.state === 'running') strike(midi); }, noop); } catch (e) {} return; }
+    strike(midi);
+  }
+  function strike(midi) {
+    const t = ctx.currentTime + 0.02, f = 440 * Math.pow(2, (midi - 69) / 12), g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.13, t + 0.28); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    [['triangle', 1, 1], ['sine', 2, 0.3], ['sine', 3, 0.1]].forEach((v, i) => { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = v[0]; o.frequency.setValueAtTime(f * v[1], t); a.gain.value = v[2]; o.connect(a); a.connect(g); o.start(t); o.stop(t + 1.15); if (!i) o.onended = () => { try { g.disconnect(); } catch (e) {} }; });
+    g.connect(master);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { timed = false; if (ctx && ctx.state === 'running') { const c = ctx; master.gain.setTargetAtTime(0, c.currentTime, 0.01); setTimeout(() => { if (document.hidden) settle(() => c.suspend()); }, 60); } }
+    else { if (ctx) { master.gain.setTargetAtTime(0.4, ctx.currentTime, 0.02); if (ctx.state !== 'running') settle(() => ctx.resume()); } tick(); paintTop(); paintPanel(); }
+  });
+
+  /* ---------- Your notes: totals and the heat map ---------- */
+  let picked = null;
+  const BANDS = { a: ['Under 60%', '60 to 79%', '80 to 94%', '95% and up'], t: ['Over 4 s', '2.5 to 4 s', '1.5 to 2.5 s', 'Under 1.5 s'] };
+  function heat(r) {
+    if (S.by === 'a') { if (r[0] < 3) return 0; const a = r[1] / r[0]; return a < 0.6 ? 1 : a < 0.8 ? 2 : a < 0.95 ? 3 : 4; }
+    if (r[2] < 3) return 0; const t = r[3] / r[2]; return t > 4000 ? 1 : t > 2500 ? 2 : t > 1500 ? 3 : 4;
+  }
+  const MX = 40, MD = 18;
+  function paintMap() {
+    const m = $('map'), c = S.clef, openSet = open_(); m.textContent = '';
+    const W = MX + (HIGH - LOW + 1) * MD + 4; m.setAttribute('viewBox', '0 -40 ' + W + ' 134');
+    drawLines(2, W - 2, m); drawClef(c, 6, m);
+    for (let p = LOW; p <= HIGH; p++) {
+      const x = MX + (p - LOW) * MD + MD / 2, y = yOf(p), nm = nameAt(c, p), r = rec(c, p), locked = openSet.indexOf(p) < 0, hcls = locked ? 'hx' : 'h' + heat(r);
+      const g = sv('g', { class: 'col' + (locked ? ' locked' : '') + (picked === p ? ' on' : ''), 'data-pos': p, 'data-name': nm.full, 'data-heat': hcls, 'data-y': y }, m);
+      sv('rect', { class: 'pick', x: x - MD / 2, y: -38, width: MD, height: 130, rx: 5 }, g);
+      drawLedgers(x, p, 7.5, g);
+      sv('ellipse', { class: hcls, cx: x, cy: y, rx: 6, ry: 4.3, transform: 'rotate(-22 ' + x + ' ' + y + ')' }, g);
+      sv('text', { x: x, y: 86 }, g).textContent = nm.letter;
+    }
+    $('mapBy').style.setProperty('--i', S.by === 'a' ? 0 : 1); $('mapBy').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-by') === S.by)));
+    const lg = $('legend'); lg.textContent = '';
+    BANDS[S.by].forEach((t, i) => { const s = el('span'); s.append(el('i', 'h' + (i + 1)), t); lg.append(s); });
+    [['h0', 'Fewer than 3 answers'], ['hx', 'Not unlocked yet']].forEach((v) => { const s = el('span'); s.append(el('i', v[0]), v[1]); lg.append(s); });
+    paintReadout();
+  }
+  function paintReadout() {
+    const o = $('readout'); o.textContent = '';
+    if (picked == null) { o.textContent = 'Tap a note on the staff to see its numbers.'; return; }
+    const nm = nameAt(S.clef, picked), r = rec(S.clef, picked), locked = open_().indexOf(picked) < 0;
+    o.append(el('b', '', nm.full + (nm.full === 'C4' ? ' (middle C)' : '')), ' · ' + where(picked).replace(/^on the |^just /, '') , document.createElement('br'));
+    o.append(locked ? 'Not unlocked yet.' : !r[0] ? 'No answers yet.' : r[1] + ' of ' + r[0] + ' right (' + Math.round(100 * r[1] / r[0]) + '%)' + (r[2] ? ', ' + (r[3] / r[2] / 1000).toFixed(1) + ' s on average.' : '.'));
+  }
+  function paintStats() {
+    const c = S.clef; let n = 0, ok = 0, tn = 0, ms = 0, worst = null, wv = 2;
+    ALL.forEach((p) => { const r = rec(c, p); n += r[0]; ok += r[1]; tn += r[2]; ms += r[3]; if (r[0] >= 3 && r[1] / r[0] < wv) { wv = r[1] / r[0]; worst = p; } });
+    $('tN').textContent = n.toLocaleString('en-GB'); $('tAcc').textContent = n ? Math.round(100 * ok / n) + '%' : '–'; $('tAvg').textContent = tn ? (ms / tn / 1000).toFixed(1) + ' s' : '–'; $('tBest').textContent = B[c] || '–';
+    const s = streakNow(), d = doneToday();
+    $('streakLine').textContent = (S.clef === 't' ? 'Treble clef. ' : 'Bass clef. ') + 'Streak: ' + s + (s === 1 ? ' day' : ' days') + '. ' + (d >= GOAL ? 'Today is done.' : 'Today ' + d + ' of ' + GOAL + ': a day counts once you name ' + GOAL + ' notes right.');
+    if (picked == null && worst != null && wv < 1) picked = worst; // open on the weakest note
+    paintMap();
+    const list = $('keyList'); list.textContent = ''; let any = false;
+    KEYS.forEach((k) => { const r = D.k[k]; if (!r) return; any = true; const row = el('div'); row.append(el('span', '', KEYNAME[k] + ' · ' + sigText(k)), el('span', '', r[1] + ' of ' + r[0] + ' right')); list.append(row); });
+    $('keyBox').hidden = !any;
+  }
+  function pickAt(e) {
+    const m = $('map'), ctm = m.getScreenCTM(); if (!ctm) return;
+    const x = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x, p = Math.max(LOW, Math.min(HIGH, LOW + Math.floor((x - MX) / MD)));
+    if (p === picked) return; picked = p;
+    m.querySelectorAll('.col').forEach((g) => g.classList.toggle('on', Number(g.getAttribute('data-pos')) === p)); paintReadout();
+  }
+  $('map').addEventListener('pointerdown', pickAt);
+  $('map').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) return; pickAt(e); });
+  $('mapBy').addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (!b) return; S.by = b.getAttribute('data-by'); write(K.settings, S); paintMap(); });
+
+  /* ---------- Dialogs ---------- */
+  const vv = window.visualViewport;
+  function fit() {
+    if (!vv) return; const top = Math.max(0, vv.offsetTop), hh = vv.height;
+    root.style.setProperty('--vv-top', top + 'px'); root.style.setProperty('--vv-h', hh + 'px'); root.style.setProperty('--kb', Math.max(0, root.clientHeight - top - hh) + 'px');
+  }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  function openModal(d) { d._from = document.activeElement; d.classList.remove('closing'); d.showModal(); fit(); d.tabIndex = -1; d.focus({ preventScroll: true }); }
+  function closeModal(d, then) {
+    if (!d.open) { if (then) then(); return; }
+    if (d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    let fin = () => { fin = noop; d.removeEventListener('animationend', onEnd); d.classList.remove('closing'); d.close(); if (then) then(); else if (d._from && d._from.isConnected) d._from.focus({ preventScroll: true }); };
+    const onEnd = (e) => { if (e.target === d) fin(); };
+    d.addEventListener('animationend', onEnd); setTimeout(() => fin(), 320);
+  }
+  document.querySelectorAll('dialog').forEach((d) => {
+    d.addEventListener('cancel', (e) => { e.preventDefault(); closeModal(d); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeModal(d); });
+  });
+  const openStats = () => { picked = null; paintStats(); openModal($('statsSheet')); };
+  $('statsBtn').addEventListener('click', openStats); $('streakBtn').addEventListener('click', openStats);
+
+  function paintSettings() {
+    $('clefSeg').style.setProperty('--i', S.clef === 't' ? 0 : 1); $('clefSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-clef') === S.clef)));
+    $('soundSw').setAttribute('aria-checked', String(S.sound));
+    $('resetBtn').disabled = !Object.keys(D.t).length && !Object.keys(D.b).length && !Object.keys(D.k).length && !R.d;
+  }
+  $('setBtn').addEventListener('click', () => { paintSettings(); openModal($('setSheet')); });
+  $('clefSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-clef]'); if (!b || b.getAttribute('data-clef') === S.clef) return; stopSprint(); S.clef = b.getAttribute('data-clef'); write(K.settings, S); again = []; lastPos = null; news = ''; keyRun.left = 0; paintSettings(); ask(); });
+  $('soundSw').addEventListener('click', () => { S.sound = !S.sound; write(K.settings, S); paintSettings(); if (S.sound) audioOn(); });
+  $('resetBtn').addEventListener('click', () => {
+    const from = $('setSheet')._from;
+    closeModal($('setSheet'), () => {
+      const no = el('button', 'btn', 'Cancel'), yes = el('button', 'btn danger fill', 'Reset'), row = el('div', 'row'), f = el('form'), d = el('dialog', 'ask'), t = el('h2', '', 'Reset your progress?');
+      no.type = 'button'; yes.type = 'submit'; t.id = 'askT'; d.setAttribute('aria-labelledby', 'askT'); f.noValidate = true;
+      row.append(no, yes); f.append(t, el('p', '', 'Unlocked notes, the heat map, sprint bests and your streak all go back to the start, for both clefs. This cannot be undone.'), row); d.append(f); document.body.append(d);
+      const close = (ok) => closeModal(d, () => {
+        d.remove();
+        if (ok) { stopSprint(); [K.stats, K.best, K.streak].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} }); load(); again = []; lastPos = null; news = ''; keyRun.left = 0; ask(); }
+        if (from && from.isConnected) from.focus({ preventScroll: true });
+      });
+      f.addEventListener('submit', (e) => { e.preventDefault(); close(true); }); no.addEventListener('click', () => close(false));
+      d.addEventListener('cancel', (e) => { e.preventDefault(); close(false); }); d.addEventListener('click', (e) => { if (e.target === d) close(false); });
+      d.showModal(); fit(); no.focus();
+    });
+  });
+
+  // Another tab changed something: take its numbers, keep the question on screen.
+  addEventListener('storage', (e) => { if (e.key && e.key.indexOf('notes:') !== 0) return; const mode = S.mode, clef = S.clef; load(); S.mode = mode; S.clef = clef; paintTop(); paintPanel(); if ($('statsSheet').open) paintStats(); });
+
+  load(); ask();
+})();
+</script>
+</body>
+</html>
