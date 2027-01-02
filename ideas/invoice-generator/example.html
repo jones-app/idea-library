@@ -142,7 +142,13 @@
   function isSample(d) { return !!d && d.to === SAMPLE_TO && d.toAddr === SAMPLE_ADDR; }
   function clash() { var n = $('no').value.trim(), nk = DOC + n; try { return !!n && nk !== key && localStorage.getItem(nk) != null; } catch (e) { return false; } }
   function noError(msg) { var e = $('noErr'); e.textContent = msg || ''; e.hidden = !msg; if (msg) $('no').setAttribute('aria-invalid', 'true'); else $('no').removeAttribute('aria-invalid'); }
-  function open(k) { dropToast(); key = k; doc = read(k, null) || fresh(); write(CUR, k); noError(''); fill(); }
+  // A saved invoice that is not an invoice (a half-synced or damaged record) is set aside, not edited over.
+  function stored(k) {
+    var d = read(k, null); if (d && typeof d === 'object' && Array.isArray(d.lines)) { d.lines = d.lines.filter(function (l) { return l && typeof l === 'object'; }); return d; }
+    if (d != null) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (e) {} }
+    return null;
+  }
+  function open(k) { dropToast(); key = k; doc = stored(k) || fresh(); write(CUR, k); noError(''); fill(); }
   function fill() {
     $('from').value = me.name; $('fromAddr').value = me.addr; $('no').value = doc.no; $('date').value = doc.date; $('due').value = doc.due; $('to').value = doc.to; $('toAddr').value = doc.toAddr; $('tax').value = doc.tax; $('notes').value = doc.notes || '';
     var tb = $('rows'); tb.textContent = '';

@@ -181,9 +181,11 @@
   function keepUnreadable(k, raw) { try { if (raw != null && localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', raw); } catch (e) {} }
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
   function nid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  // The local date, as the date field gives it; toISOString() would give the UTC one, a day off in the evening or early morning.
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var board = read(BOARD, null);
   if (!board || !Array.isArray(board.columns)) {
-    board = { title: 'My side project', columns: Object.keys(SEED).map(function (name) { return { name: name, cards: SEED[name].map(function (c) { var id = nid(); write(CARD + id, { title: c[0], notes: c[1], color: COLORS[c[2]] || '', due: c[3] ? new Date(Date.now() + c[3] * 86400000).toISOString().slice(0, 10) : '' }); return id; }) }; }) };
+    board = { title: 'My side project', columns: Object.keys(SEED).map(function (name) { return { name: name, cards: SEED[name].map(function (c) { var id = nid(); write(CARD + id, { title: c[0], notes: c[1], color: COLORS[c[2]] || '', due: c[3] ? iso(new Date(Date.now() + c[3] * 86400000)) : '' }); return id; }) }; }) };
     write(BOARD, board);
   }
   function card(id) { var c = read(CARD + id, null); return c && typeof c.title === 'string' ? c : null; }
@@ -205,7 +207,7 @@
         item.append(el('div', { className: 't', textContent: c.title }));
         if (c.notes) item.append(el('div', { className: 'n', textContent: c.notes }));
         var meta = el('div', { className: 'd' });
-        if (c.due) { var late = c.due < new Date().toISOString().slice(0, 10) && ci !== board.columns.length - 1; meta.append(el('span', { className: late ? 'late' : '', textContent: (late ? 'Overdue · ' : 'Due ') + new Date(c.due + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) })); }
+        if (c.due) { var late = c.due < iso(new Date()) && ci !== board.columns.length - 1; meta.append(el('span', { className: late ? 'late' : '', textContent: (late ? 'Overdue · ' : 'Due ') + new Date(c.due + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) })); }
         if (isSample(c)) { samples++; meta.append((c.due ? ' · ' : '') + 'Sample'); }
         if (meta.firstChild) item.append(meta);
         dragify(item); item.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(id); } }); list.append(item);

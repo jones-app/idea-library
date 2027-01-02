@@ -248,12 +248,13 @@
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
   function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function dur(ms, secs) { var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return secs ? h + ':' + String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m + 'm'; }
-  var projects = read(PROJ, null);
-  if (!Array.isArray(projects)) {
+  function okProjects(v) { return Array.isArray(v) ? v.filter(function (p) { return p && typeof p === 'object' && p.id != null; }) : null; }
+  var projects = okProjects(read(PROJ, null));
+  if (!projects) {
     projects = [{ id: 'p1', name: 'Client website', c: 0 }, { id: 'p2', name: 'Writing', c: 2 }, { id: 'p3', name: 'Admin & email', c: 5 }]; write(PROJ, projects);
     // A few sample entries so the week chart isn't empty on first open.
     var mon = monday(new Date());
-    SAMPLES.forEach(function (s) { var d = new Date(mon); d.setDate(d.getDate() + s[0]); if (d > new Date()) return; d.setHours(s[2], 0, 0, 0); var list = read(DAY + iso(d), []) || []; list.push({ p: s[1], s: d.getTime(), e: d.getTime() + s[3] * 60000 }); write(DAY + iso(d), list); });
+    SAMPLES.forEach(function (s) { var d = new Date(mon); d.setDate(d.getDate() + s[0]); if (d > new Date()) return; d.setHours(s[2], 0, 0, 0); var list = read(DAY + iso(d), []) || []; if (!Array.isArray(list)) return; list.push({ p: s[1], s: d.getTime(), e: d.getTime() + s[3] * 60000 }); write(DAY + iso(d), list); });
   }
   var running = read(RUN, null), weekOff = 0;
   function monday(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
@@ -479,7 +480,7 @@
     });
   });
 
-  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('time:') !== 0) return; if (e.key === PROJ) projects = read(PROJ, projects) || projects; if (e.key === RUN) running = read(RUN, null); render(); });
+  addEventListener('storage', function (e) { if (!e.key || e.key.indexOf('time:') !== 0) return; if (e.key === PROJ) projects = okProjects(read(PROJ, projects)) || projects; if (e.key === RUN) running = read(RUN, null); render(); });
   // Start and Stop tapped on the widget while the page was closed, in the order they happened and with their own
   // times: a Start becomes the running timer from that moment (ending whatever ran before it), a Stop logs the
   // entry up to that moment. A tap older than the timer the page already has is dropped.

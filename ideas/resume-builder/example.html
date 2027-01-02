@@ -180,7 +180,13 @@
   };
   function read(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { try { if (localStorage.getItem(k + ':unreadable') == null) localStorage.setItem(k + ':unreadable', localStorage.getItem(k)); } catch (x) {} return fb; } }
   function write(k, v) { try { var j = JSON.stringify(v); if (localStorage.getItem(k) !== j) localStorage.setItem(k, j); } catch (e) {} }
-  function get(s) { var v = read(P + s, null); return v == null ? JSON.parse(JSON.stringify(DEF[s])) : v; }
+  // A section saved as something other than what it is (a list, or text) falls back to its starting content.
+  function get(s) {
+    var v = read(P + s, null), def = DEF[s], str = function (x) { return typeof x === 'string' ? x : ''; };
+    if (v == null || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(def)) return JSON.parse(JSON.stringify(def));
+    if (Array.isArray(v)) return v.filter(function (x) { return x && typeof x === 'object'; }).map(function (x) { x.title = str(x.title); x.org = str(x.org); x.when = str(x.when); x.points = str(x.points); return x; });
+    Object.keys(def).forEach(function (k) { v[k] = str(v[k]); }); return v;
+  }
   // Undo works on the saved text of the four sections, so it puts back exactly what was there (or nothing).
   function snap() { var o = {}; SECS.forEach(function (s) { try { o[s] = localStorage.getItem(P + s); } catch (e) { o[s] = null; } }); return o; }
   function restore(o) { SECS.forEach(function (s) { try { if (o[s] == null) localStorage.removeItem(P + s); else if (localStorage.getItem(P + s) !== o[s]) localStorage.setItem(P + s, o[s]); } catch (e) {} }); buildForm(); preview(); }

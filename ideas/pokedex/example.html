@@ -190,6 +190,8 @@
   }
 
   var list = read(K.list, null), caught = read(K.caught, {}) || {}, onlyCaught = false;
+  list = Array.isArray(list) ? list.filter(function (x) { return x && typeof x.name === 'string'; }) : null;   // anything else is fetched again
+  if (typeof caught !== 'object') caught = {};
   function listReady() { return Array.isArray(list) && list.length > 0; }
   function nameOf(id) { var p = (list || []).filter(function (x) { return x.id === id; })[0]; return p ? cap(nice(p.name)) : ''; }
   function loadList() {
@@ -240,6 +242,19 @@
     }
     return stages;
   }
+  // Jones keeps at most 250 keys for an artifact, so the saved Pokémon are capped: dex:order lists them, oldest first,
+  // and the oldest make room. Those saved before the list existed are taken into it once.
+  var MAX_MONS = 100;
+  function keepMon(id, mon) {
+    var order = read('dex:order', null);
+    if (!Array.isArray(order)) {
+      order = [];
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(K.mon) === 0 && !/:unreadable$/.test(k)) order.push(k.slice(K.mon.length)); }); } catch (e) {}
+    }
+    order = order.filter(function (x) { return String(x) !== String(id); }); order.push(String(id));
+    while (order.length > MAX_MONS) { try { localStorage.removeItem(K.mon + order.shift()); } catch (e) {} }
+    write(K.mon + id, mon); write('dex:order', order);
+  }
   function fetchMon(id) {
     var saved = read(K.mon + id, null); if (saved) return Promise.resolve(saved);
     return Promise.all([getJSON(API + 'pokemon/' + id), getJSON(API + 'pokemon-species/' + id)]).then(function (res) {
@@ -250,7 +265,7 @@
         stats: p.stats.map(function (x) { return [x.stat.name, x.base_stat]; }), genus: genus ? genus.genus : '',
         flavor: flav.length ? flav[0].flavor_text.replace(/[\f\n\r­]+/g, ' ').replace(/\s+/g, ' ') : '', chain: null };
       var chainUrl = s.evolution_chain && s.evolution_chain.url;
-      return (chainUrl ? getJSON(chainUrl).then(function (c) { mon.chain = flatten(c.chain); }, function () {}) : Promise.resolve()).then(function () { write(K.mon + id, mon); return mon; });
+      return (chainUrl ? getJSON(chainUrl).then(function (c) { mon.chain = flatten(c.chain); }, function () {}) : Promise.resolve()).then(function () { keepMon(id, mon); return mon; });
     });
   }
 

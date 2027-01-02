@@ -154,9 +154,26 @@
 
   function setStatus(online) { var s = $('status'); s.textContent = online ? 'Link established' : 'No signal · saved records'; s.classList.toggle('off', !online); }
 
-  // Every response is kept, so anything seen once opens again offline.
+  // Responses are kept, so what was seen lately opens again offline.
   // Records never change, so a saved copy is used without asking again.
-  var inflight = {};
+  // Jones keeps at most 250 keys for an artifact, so the copies are capped: swapi:order lists them, oldest first,
+  // and the oldest make room, saved records excepted. Copies from before the list existed are taken into it once.
+  var inflight = {}, ORDER = 'swapi:order', MAX_CACHED = 100;
+  function keep(url, data) {
+    var order = read(ORDER, null);
+    if (!Array.isArray(order)) {
+      order = [];
+      try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(CACHE) === 0 && !/:unreadable$/.test(k)) order.push(k.slice(CACHE.length)); }); } catch (e) {}
+    }
+    order = order.filter(function (u) { return u !== url; }); order.push(url);
+    var pinned = {}, i = 0; (Array.isArray(favs) ? favs : []).forEach(function (f) { if (f && f.url) pinned[secure(f.url)] = 1; });   // a saved record keeps its copy
+    while (order.length > MAX_CACHED && i < order.length) {
+      if (pinned[order[i]]) { i++; continue; }
+      try { localStorage.removeItem(CACHE + order[i]); } catch (e) {}
+      order.splice(i, 1);
+    }
+    write(CACHE + url, data); write(ORDER, order);
+  }
   function get(url) {
     url = secure(url);
     var saved = read(CACHE + url, null);
@@ -167,7 +184,7 @@
     inflight[url] = fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
       if (!r.ok) { var er = new Error(r.status === 404 ? 'record not found' : 'the archive answered ' + r.status); er.ours = true; throw er; }
       return r.json();
-    }).then(function (data) { setStatus(true); write(CACHE + url, data); return data; }, function (e) {
+    }).then(function (data) { setStatus(true); keep(url, data); return data; }, function (e) {
       if (!navigator.onLine || e.name === 'AbortError' || e instanceof TypeError) setStatus(false);
       throw e;
     }).then(function (d) { clearTimeout(timer); delete inflight[url]; return d; }, function (e) { clearTimeout(timer); delete inflight[url]; throw e; });
@@ -395,7 +412,7 @@
   $('toastBtn').addEventListener('click', function () { var u = toastUndo; toastUndo = null; hideToast(); if (u) u(); });
 
   var typing;
-  $('q').addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { query = $('q').value; showList(); }, 350); });
+  $('q').addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { if (tab === 'favs' || stack.length) return; query = $('q').value; showList(); }, 350); });   // not once the list has been left for Saved or an entry
   $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(typing); query = $('q').value; showList(); $('q').blur(); } });
   addEventListener('online', function () { setStatus(true); show(); });
   addEventListener('offline', function () { setStatus(false); });

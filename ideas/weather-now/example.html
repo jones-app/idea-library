@@ -222,9 +222,12 @@
   function swap() { var v = $('view'); v.classList.remove('swap'); void v.offsetWidth; v.classList.add('swap'); }
   function sentence(m) { return /[.!?…]$/.test(m) ? m : m + '.'; }
 
-  var places = read(K.places, null);
-  if (!Array.isArray(places) || !places.length) { places = [{ id: 2950159, name: 'Berlin', region: 'Germany', lat: 52.52437, lon: 13.41053 }]; write(K.places, places); }
+  function okPlaces(v) { return Array.isArray(v) ? v.filter(function (p) { return p && p.id != null && typeof p.name === 'string' && isFinite(p.lat) && isFinite(p.lon); }) : []; }
+  var places = okPlaces(read(K.places, null));
+  if (!places.length) { places = [{ id: 2950159, name: 'Berlin', region: 'Germany', lat: 52.52437, lon: 13.41053 }]; write(K.places, places); }
   var selected = read(K.sel, places[0].id); if (!places.some(function (p) { return p.id === selected; })) selected = places[0].id;
+  // The forecast kept for a place, or nothing when what is saved is not one.
+  function stored(id) { var s = read(K.fc + id, null), d = s && s.data; return d && d.current && d.hourly && d.daily ? s : null; }
   function place() { for (var i = 0; i < places.length; i++) if (places[i].id === selected) return places[i]; return places[0]; }
 
   function getJSON(url) {
@@ -242,7 +245,7 @@
 
   var loading = {}, problem = {};
   function load(p, force) {
-    var saved = read(K.fc + p.id, null);
+    var saved = stored(p.id);
     if (!force && saved && Date.now() - saved.at < MAX_AGE) return;
     if (loading[p.id]) return; loading[p.id] = true; delete problem[p.id]; render();
     getJSON(forecastUrl(p)).then(function (data) {
@@ -274,7 +277,7 @@
   function publishWidget() {
     if (!window.jones || !window.jones.widget || typeof window.jones.widget.publish !== 'function') return;
     try {
-      var p = place(), saved = read(K.fc + p.id, null), d = saved && saved.data, name = p.name.length > 40 ? p.name.slice(0, 39) + '…' : p.name;
+      var p = place(), saved = stored(p.id), d = saved && saved.data, name = p.name.length > 40 ? p.name.slice(0, 39) + '…' : p.name;
       var spec = { version: 1, accent: '#1558B0' };
       if (!d || !d.current || !d.daily || !d.hourly) {
         spec.blocks = [{ type: 'text', text: name, style: 'title' }, { type: 'text', text: 'No forecast yet. Open to fetch it.', style: 'caption', tone: 'muted' }];
@@ -328,7 +331,7 @@
 
   function render() {
     renderPlaces(); publishWidget();
-    var p = place(), saved = read(K.fc + p.id, null), now = $('now'), facts = $('facts'), hours = $('hours'), days = $('days');
+    var p = place(), saved = stored(p.id), now = $('now'), facts = $('facts'), hours = $('hours'), days = $('days');
     now.textContent = ''; facts.textContent = ''; hours.textContent = ''; days.textContent = '';
     var has = !!saved, wait = !!loading[p.id], retry = $('retry');
     $('remove').hidden = places.length < 2; $('refresh').hidden = !has; $('status').hidden = !has && places.length < 2;
@@ -427,7 +430,7 @@
   addEventListener('online', function () { load(place()); });
   addEventListener('storage', function (e) {
     if (!e.key || e.key.indexOf('weather:') !== 0) return;
-    var ps = read(K.places, places); if (Array.isArray(ps) && ps.length) places = ps; render();
+    var ps = okPlaces(read(K.places, places)); if (ps.length) places = ps; render();
   });
   // Old forecasts refresh when the page comes back into view.
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(place()); publishWidget(); } });
