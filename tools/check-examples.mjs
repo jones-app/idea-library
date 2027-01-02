@@ -104,6 +104,7 @@ export async function checkExample(file) {
   if (dialogs.length) errors.push(`uses ${[...new Set(dialogs)].join(', ')}(): embedded viewers block them; ask in the page (a <dialog>) or act and offer Undo`);
   if (/localStorage\s*\.\s*clear\s*\(/.test(code)) errors.push('localStorage.clear() wipes more than this page owns: remove only its own keys');
   if (/window\.storage\b/.test(code)) errors.push('window.storage is a host API outside Jones saved data: use localStorage');
+  if (/toISOString\(\)\s*\.\s*(slice|substr|substring)\(\s*0\s*,\s*10\s*\)|toISOString\(\)\s*\.\s*split\(\s*['"]T['"]\s*\)|Math\.floor\(\s*Date\.now\(\)\s*\/\s*(864e5|86400000)\s*\)/.test(code)) warnings.push('takes the day from UTC (toISOString() or Date.now() / 864e5): "today" changes at midnight UTC, not the person\'s; build it from getFullYear(), getMonth() and getDate()');
 
   // Appearance.
   if (!/data-relic-color-scheme/.test(html)) errors.push('must honour html[data-relic-color-scheme="light"|"dark"] (Jones sets it), with prefers-color-scheme as the fallback');

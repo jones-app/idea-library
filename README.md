@@ -70,6 +70,8 @@ npm run check:examples  # valid HTML and the Jones artifact contract, no browser
                         # (-- <id> for one, --warnings for the softer findings)
 npm run test:examples   # loads every example in Chromium and WebKit and checks
                         # errors, light and dark, saved data and phone width
+npm run fuzz:examples   # taps, types and drags through every example at random,
+                        # then reopens it with what it saved (-- <id> for one)
 npm run manifest        # updates examples.json after an example changes
 npm run feedback        # open review notes as a worklist (or parse feedback emails)
 npm run changed -- <id> "what changed"   # a note the review page shows
@@ -78,7 +80,7 @@ npm run similar -- <id> # the closest ideas in the library, to extend a near-twi
                         # instead of adding it again (--all for every close pair)
 ```
 
-`test:examples` needs Playwright's browsers: `npx playwright install chromium webkit`.
+`test:examples` and `fuzz:examples` need Playwright's browsers: `npx playwright install chromium webkit`.
 
 With the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`), the
 review page also lists the examples in open pull requests, under **Proposed**:

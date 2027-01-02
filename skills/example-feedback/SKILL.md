@@ -196,7 +196,9 @@ there, but don't redesign what nobody complained about.
 ## 5. Verify and commit
 
 1. `EXAMPLES=id1,id2 npm run test:examples` — both engines, all appearance
-   setups, no errors, no leaked globals, no sideways scroll.
+   setups, no errors, no leaked globals, no sideways scroll. Then
+   `npm run fuzz:examples -- id1 id2`, which uses the page at random and
+   reopens it with its saved data: a fix must not leave a new error there.
 2. `npm run manifest` — bumps each changed example's version, which
    marks its review stale so the maintainer re-checks it.
 3. Note what changed in each example you touched, so the review page can say

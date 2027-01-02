@@ -80,7 +80,30 @@ Building from scratch is the expensive part, so check before each one:
 4. If the idea needs the network (a public API, map tiles), make it work
    online and show a clear offline state with the last saved data. Never
    use an API that needs a key.
-5. Write it to `ideas/<id>/example.html`.
+5. Guard against these defects, which don't show on a first load:
+   - **Keys that grow without end.** Never save a key per API response,
+     search, or page of results: Jones keeps 250 keys for an artifact. Cap a
+     cache (keep an ordered list of its keys in one more key and drop the
+     oldest) and leave what the person marked, such as favourites, out of
+     the cap.
+   - **Saved data that isn't what the code wrote.** Another device may run
+     an older copy of the page, and a record can be missing while the index
+     still lists it. Read every saved value through a function that checks
+     its shape (`Array.isArray`, `typeof`, the fields it needs) and treats
+     anything else as missing, skipping the entry without writing over it.
+   - **Days taken from UTC.** "Today" comes from `getFullYear()`,
+     `getMonth()` and `getDate()`, never from `toISOString().slice(0, 10)`
+     or `Date.now() / 864e5`, which change day at midnight UTC: 4 pm in
+     California. Count days between local midnights, not elapsed 24 hours,
+     and give the page and the widget timeline the same day function.
+   - **Work that finishes after the screen moved on.** A debounce, timeout
+     or fetch callback first checks that the view or record it was started
+     for is still the current one. A row fading out or a dialog closing can
+     still be tapped: its handlers return early when the record is gone, so
+     a double tap on Remove, Next or Close does nothing the second time.
+   - **A `var` captured in a loop.** Callbacks created in a loop all see
+     its last value; use `let`, or pass the value in as an argument.
+6. Write it to `ideas/<id>/example.html`.
 
 ## 3. Check
 
@@ -93,11 +116,17 @@ Building from scratch is the expensive part, so check before each one:
    and dark, no leaked globals, no sideways scroll. Fix and re-run until it
    passes. If an example still fails after three tries, leave it out of the
    pull request and say why.
-3. Look at it yourself: a Playwright screenshot at 390×760 in light and dark.
+3. `npm run fuzz:examples -- <id> <id>`: a monkey taps, double-taps, types
+   and drags through the page, then reopens it with what was saved and with
+   each saved key missing in turn. It reports errors, typed text that ran as
+   markup, saved data heading for Jones's limits and widget specs outside
+   the contract. Its events are synthetic, so reproduce a finding by hand
+   (`--trail` prints what it did), then fix it.
+4. Look at it yourself: a Playwright screenshot at 390×760 in light and dark.
    Fix anything broken, overlapping or empty.
-4. `npm run manifest` (adds each example to `examples.json`), then
+5. `npm run manifest` (adds each example to `examples.json`), then
    `npm run changed -- <id> "New example: <what to try first>"`.
-5. `npm run validate`.
+6. `npm run validate`.
 
 Never add or change a `review` in `examples.json`: only the maintainer
 reviews, and a good review is what shows as Verified.
