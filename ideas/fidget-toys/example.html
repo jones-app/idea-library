@@ -436,7 +436,8 @@
      It is looked for at every tap, not once at the start: on an iPhone it is Jones that adds it, and that may
      happen after this script has run. Where there is none, or it turns the call down, a hidden switch control
      is flipped instead, because an iPhone gives the system's light tick for that: one strength only, and only
-     where the browser allows it. ---------- */
+     where the browser allows it. The toys ask for pulses of 8 to 32 ms, their strength relative to each other;
+     buzz doubles them, with 20 ms as the least, because a shorter pulse is over before a phone's motor is felt. ---------- */
   const canVibrate = () => typeof navigator.vibrate === 'function';
   const canTick = navigator.maxTouchPoints > 0 && 'switch' in HTMLInputElement.prototype;
   let lastBuzz = 0, ticker = null;
@@ -450,10 +451,11 @@
   }
   function buzz(pattern) {
     if (!settings.haptics || !gestured) return;
-    const now = performance.now(); if (now - lastBuzz < 24) return; lastBuzz = now;
+    const now = performance.now(); if (now - lastBuzz < 40) return; lastBuzz = now;
     let felt = false;
-    // Always a list of pulses, the one form every version of vibrate takes.
-    try { if (canVibrate()) felt = navigator.vibrate(Array.isArray(pattern) ? pattern : [pattern]) !== false; } catch (e) { /* the tick may still work */ }
+    // Always a list, the one form every version of vibrate takes: pulses stretched, the pauses between them kept.
+    const pulses = (Array.isArray(pattern) ? pattern : [pattern]).map((ms, i) => i % 2 ? ms : Math.max(20, ms * 2));
+    try { if (canVibrate()) felt = navigator.vibrate(pulses) !== false; } catch (e) { /* the tick may still work */ }
     if (!felt && canTick) { try { tick(); } catch (e) { /* no motor */ } }
   }
   function bump(kind, n) { counts[kind] += n || 1; save('counts'); if (toys[current].count === kind) showCount(); }
@@ -1051,7 +1053,8 @@
   function setSound(on) { settings.sound = on; save('settings'); showSettings(); if (on) { audioOn(); setTimeout(() => play('dial'), 60); } }
   $('mute').addEventListener('click', () => setSound(!settings.sound));
   $('optSound').addEventListener('click', () => setSound(!settings.sound));
-  $('optHaptics').addEventListener('click', () => { settings.haptics = !settings.haptics; save('settings'); showSettings(); buzz(15); });
+  // Switching it on answers with two long pulses, so it is plain at once whether this phone gives any.
+  $('optHaptics').addEventListener('click', () => { settings.haptics = !settings.haptics; save('settings'); showSettings(); buzz([60, 80, 60]); });
   function openDlg(d) { d._from = document.activeElement; d.classList.remove('closing'); d.showModal(); }
   function closeDlg(d, then) {
     if (!d.open || d.classList.contains('closing')) return;

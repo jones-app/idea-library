@@ -122,9 +122,9 @@
   .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform var(--dur) var(--ease-out); }
   .switch[aria-checked="true"] i { background: var(--accent); }
   .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--on-accent); }
-  .remind { padding: 8px 16px; }
-  .remind .hint { padding: 6px 0; }
-  .remind .switch + .hint { padding-top: 0; }
+  .switch small { display: block; font-size: 13px; color: var(--muted); }
+  .switch[aria-disabled="true"] { cursor: default; }
+  .switch[aria-disabled="true"] i { opacity: .45; }
 
   .fold { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; }
   .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; font: 600 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -236,11 +236,6 @@
     </div>
   </section>
 
-  <section class="card remind" aria-label="Reminder">
-    <button type="button" class="switch" id="sRemind" role="switch" aria-checked="false" hidden><span>Remind me when the page is closed</span><i aria-hidden="true"></i></button>
-    <p class="hint" id="remindHint">The alarm only sounds while this page is open.</p>
-  </section>
-
   <details class="fold" id="settings">
     <summary><span>Alarm settings</span></summary>
     <div>
@@ -248,6 +243,7 @@
       <button type="button" class="switch" id="sSpeak" role="switch" aria-checked="true"><span>Say which timer is done</span><i aria-hidden="true"></i></button>
       <button type="button" class="switch" id="sVibrate" role="switch" aria-checked="true"><span>Vibrate</span><i aria-hidden="true"></i></button>
       <button type="button" class="switch" id="sAwake" role="switch" aria-checked="true"><span>Keep the screen awake</span><i aria-hidden="true"></i></button>
+      <button type="button" class="switch" id="sRemind" role="switch" aria-checked="false"><span>Notify me when a timer ends<small id="remindHint">Also when this page is closed.</small></span><i aria-hidden="true"></i></button>
       <p class="hint">An alarm rings until you dismiss it, for up to ten minutes. Each timer colour has its own tune. The screen is only kept awake while a timer runs.</p>
       <div class="row">
         <button type="button" class="btn" id="testBtn">Play the alarm once</button>
@@ -527,15 +523,15 @@
       settle(() => notifier.schedule({ id: id, title: (t.name + ' is done').slice(0, 80), body: 'Your ' + spoken(t.dur) + ' timer has finished.', at: new Date(t.endAt).toISOString() }));
     });
   }
-  function showRemind(note) {
-    $('sRemind').hidden = !notifier; $('sRemind').setAttribute('aria-checked', String(!!notifier && settings.remind));
-    set($('remindHint'), note || (!notifier ? 'The alarm only sounds while this page is open. A reminder with the page closed needs the Jones app.'
-      : settings.remind ? 'On: you get a notification when a timer ends, even with the page closed.' : 'The alarm only sounds while this page is open. Turn this on to be told with the page closed too.'));
+  // Without Jones the row stays, switched off, and says in a word why.
+  function showRemind() {
+    $('sRemind').setAttribute('aria-checked', String(!!notifier && settings.remind));
+    if (!notifier) { $('sRemind').setAttribute('aria-disabled', 'true'); set($('remindHint'), 'Needs the Jones app.'); }
   }
   $('sRemind').addEventListener('click', () => {
     if (!notifier) return;
     if (settings.remind) { settings.remind = false; sent = {}; write(K.settings, settings); settle(() => notifier.cancelAll()); showRemind(); return; }
-    const refused = () => showRemind('Notifications are turned off for this app. Allow them in your phone’s settings, then try again.');
+    const refused = () => toast('Notifications are off for this app. Allow them in your phone’s settings.');
     settle(() => typeof notifier.permission === 'function' ? notifier.permission() : 'granted', (p) => {
       if (!(p === true || p === 'granted' || (p && (p.granted === true || p.status === 'granted')))) { refused(); return; }
       settings.remind = true; write(K.settings, settings); showRemind(); syncReminders();
@@ -728,20 +724,70 @@
   });
 
   /* ---------- Home Screen widget (Jones) ---------- */
-  // The running timers as live countdowns. A timeline entry at each end time swaps a finished timer for "is done",
-  // so the widget stays right while the page is closed.
-  let widgetSent = '', widgetTimer = 0;
+  // Small shows the next timer to finish and how many others there are. Medium has room for three lines, or two and
+  // a row of start buttons. Large takes six lines with the start buttons below them. A timeline entry at each end
+  // time swaps a finished timer for "is done", so the widget stays right while the page is closed.
+  let widgetSent = '', widgetTimer = 0, lastTap = '';
+  const QUICK = [5, 10, 15], SMALL = ['small'], WIDE = ['medium', 'large'], LARGE = ['large'];
+  const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trim() + '…' : s;
+  function brief(ms) { // "45 min" or "1 h 30 min"; to the second only when there are seconds
+    const sec = Math.round(ms / 1000), m = sec / 60;
+    return sec % 60 ? fmt(ms) : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+  }
+  // The start buttons: the two timers used most recently, then three round times. Two short labels share a row; a
+  // longer name gets a row of its own so that it fits. A button on the Home Screen cannot run a timer by itself
+  // (nothing would be saved and nothing would ring), so each one opens this page, which starts the timer at once:
+  // see onWidget.
+  function startRows(most) {
+    if (timers.length >= MAX_TIMERS) return [];
+    const go = (id, label) => ({ id: id, label: cut(label, 24), icon: 'play', op: 'open' }), row = (items) => ({ type: 'actions', items: items }), mine = [];
+    recent.forEach((r, i) => {
+      if (mine.length < 2 && !(r.name === 'Timer' && QUICK.indexOf(r.ms / 60000) >= 0)) mine.push(go('start-' + Math.round(r.ms / 1000) + '-' + i, brief(r.ms) + (r.name === 'Timer' ? '' : ' · ' + r.name)));
+    });
+    const rows = mine.length === 2 && mine.every((x) => x.label.length <= 15) ? [row(mine)] : mine.slice(0, most).map((x) => row([x]));
+    rows.push(row(QUICK.map((m) => go('start-' + m * 60, m + ' min'))));
+    return rows;
+  }
   function widgetBlocks(at) {
     const run = timers.filter((t) => t.state === 'run' && t.endAt > at).sort((a, b) => a.endAt - b.endAt), over = timers.filter((t) => isDone(t, at)).sort((a, b) => a.endAt - b.endAt), paused = timers.filter((t) => t.state === 'pause');
-    const b = [], timer = (t, size, sizes) => ({ type: 'timer', target: new Date(t.endAt).toISOString(), mode: 'countdown', size: size, label: t.name.slice(0, 48), sizes: sizes });
-    if (over.length) b.push({ type: 'text', text: (over.length < 3 ? over.map((t) => t.name).join(' and ') : over.length + ' timers') + (over.length === 1 ? ' is done' : ' are done'), style: 'title', tone: 'accent' });
-    if (run.length) {
-      b.push(timer(run[0], 'lg', ['small']), timer(run[0], 'md', ['medium', 'large']));
-      if (run.length > 1) b.push({ type: 'text', text: '+' + (run.length - 1) + ' more', style: 'caption', tone: 'muted', sizes: ['small'] }, timer(run[1], 'md', ['medium', 'large']));
-      run.slice(2, 4).forEach((t) => b.push(timer(t, 'md', ['large'])));
+    const b = [], head = over.length ? 1 : 0, left = run.length + paused.length;
+    const text = (s, style, tone, sizes, align) => ({ type: 'text', text: s, style: style, tone: tone, sizes: sizes, align: align });
+    // One line for every size, or a shorter one for Small, so a long name cannot push the time out of it.
+    const pair = (narrow, wide, style, tone) => narrow === wide ? b.push(text(wide, style, tone)) : b.push(text(narrow, style, tone, SMALL), text(wide, style, tone, WIDE));
+    const timer = (t, size, sizes, bare) => ({ type: 'timer', target: new Date(t.endAt).toISOString(), mode: 'countdown', size: size, label: bare ? undefined : t.name, sizes: sizes });
+    const row = (t) => t.state === 'pause' ? { label: t.name, detail: 'Paused', badge: fmt(t.left) } : { label: t.name, detail: 'Ends at ' + clock(t.endAt) };
+    // What has finished comes first.
+    let narrow = '';
+    if (head) {
+      const one = over.length === 1, names = over.map((t) => t.name), both = names.join(' and ');
+      const wide = one ? both + ' is done' : (over.length === 2 && both.length <= 24 ? both : over.length + ' timers') + ' are done';
+      narrow = one ? cut(both, 16) + ' is done' : over.length + ' timers done';
+      pair(narrow, wide, 'title', 'accent');
+      if (!left) b.push(text(one ? 'Finished at ' + clock(over[0].endAt) : cut(names.join(', '), 48), 'caption', 'muted', one || narrow === wide ? undefined : SMALL));
     }
-    if (paused.length) b.push({ type: 'list', items: paused.slice(0, 4).map((t) => ({ label: t.name.slice(0, 48), detail: 'Paused', badge: fmt(t.left) })), sizes: run.length ? ['large'] : ['small', 'medium', 'large'] });
-    if (!b.length) b.push({ type: 'text', text: 'Kitchen timers', style: 'title' }, { type: 'text', text: 'No timers running', style: 'caption', tone: 'muted' });
+    // Small: one big countdown (or the time a paused timer holds), then the count of the others at the bottom edge.
+    // A timer that is the only thing to show is as big on Medium and Large. Ten hours or more is too wide for Small
+    // at that size, so it is set smaller there and its name moves to the bottom line.
+    const alone = run.length === 1 && !head && !paused.length, held = !run.length && !head && paused.length ? 1 : 0, more = left - 1;
+    const first = run[0], long = !!first && first.endAt - at >= 36e6, others = more > 0 ? '+' + more + ' more' : '';
+    if (long) { b.push(timer(first, 'md', SMALL, true)); if (alone) b.push(timer(first, 'lg', WIDE)); }
+    else if (first) b.push(timer(first, 'lg', alone ? undefined : SMALL));
+    else if (paused.length) {
+      b.push(text(fmt(paused[0].left), 'hero', undefined, held ? undefined : SMALL));
+      if (held) pair(cut(paused[0].name, 12) + ' · paused', paused[0].name + ' · paused', 'caption', 'muted'); else b.push(text(cut(paused[0].name, 12) + ' · paused', 'caption', 'muted', SMALL));
+    }
+    const note = long ? cut(first.name, others ? 10 : 18) + (others && ' · ' + others) : others ? (!head || (first && narrow.length <= 14) ? others : '') : alone ? 'Ends at ' + clock(first.endAt) : '';
+    if (note) b.push(text(note, 'caption', 'muted', SMALL, 'bottom'));
+    // Medium and Large: live countdowns first, then rows for what is paused (and, on Large, for a fifth timer on).
+    const mTimers = Math.min(run.length, 3 - head), mRows = Math.min(paused.length - held, 3 - head - mTimers - held), lTimers = Math.min(run.length, 4);
+    if (!alone) run.slice(0, lTimers).forEach((t, i) => b.push(timer(t, 'md', i < mTimers ? WIDE : LARGE)));
+    const rest = run.slice(4).concat(paused.slice(held)).slice(0, 6 - head - lTimers - held).map(row), same = run.length <= 4 && rest.length === mRows;
+    if (rest.length) b.push({ type: 'list', items: rest, sizes: same ? WIDE : LARGE });
+    if (mRows && !same) b.push({ type: 'list', items: paused.slice(held, held + mRows).map(row), sizes: ['medium'] });
+    if (!head && !left) b.push(text('No timers running', 'title'), text('Tap to start one.', 'caption', 'muted', SMALL), text('Tap a time to start it.', 'caption', 'muted', WIDE));
+    // The start buttons sit at the bottom edge. Medium shows one row of them, and only beside one or two lines;
+    // Large has a second recently used timer while four lines or fewer are taken.
+    startRows(head + held + lTimers + rest.length > 4 ? 1 : 2).forEach((r, i) => { r.sizes = i || head + held + left > 2 ? LARGE : WIDE; if (!i) r.align = 'bottom'; b.push(r); });
     return b;
   }
   function publishWidget() {
@@ -751,12 +797,24 @@
       const now = Date.now(), spec = { version: 1, accent: '#B4410E', blocks: widgetBlocks(now) };
       const ends = timers.filter((t) => t.state === 'run' && t.endAt > now + 1000).map((t) => t.endAt).sort((a, b) => a - b);
       if (ends.length) spec.timeline = ends.map((at) => ({ at: new Date(at).toISOString(), blocks: widgetBlocks(at) }));
-      while (spec.timeline && spec.timeline.length > 1 && JSON.stringify(spec).length > 7400) spec.timeline.pop();
+      // Jones takes 8 KB: the last end times go first, and the page publishes again whenever it is opened.
+      while (spec.timeline && spec.timeline.length > 1 && new TextEncoder().encode(JSON.stringify(spec)).length > 7400) spec.timeline.pop();
       const json = JSON.stringify(spec); if (json === widgetSent) return;
       widgetSent = json; spec.updatedAt = new Date().toISOString(); w.publish(spec);
     } catch (e) { /* the widget never gets in the page's way */ }
   }
   function queueWidget() { if (!widgetTimer) widgetTimer = setTimeout(publishWidget, 150); }
+  // A start button was tapped on the Home Screen. Jones opens the page and hands the tap over as soon as the page
+  // listens, also when the page had been closed, so this is registered last, once everything is loaded.
+  function onWidget(ev) {
+    const m = ev && ev.op === 'open' && /^start-(\d+)(?:-(\d+))?$/.exec(String(ev.actionId)); if (!m) return;
+    const ms = m[1] * 1000, tap = ev.actionId + '|' + ev.at;
+    // Not the same tap twice, and not one from long ago: a timer that starts by surprise is worse than none.
+    if (!okMs(ms) || tap === lastTap || Date.now() - Date.parse(ev.at) > 120000) return;
+    lastTap = tap;
+    const hit = (x) => !!x && Math.round(x.ms / 1000) * 1000 === ms, r = m[2] == null ? null : hit(recent[m[2]]) ? recent[m[2]] : recent.find(hit);
+    if (r) addTimer(r.name, r.ms, r.color, true); else addTimer('Timer', ms, nextColor(), false);
+  }
 
   addEventListener('storage', (e) => { if (e.key && e.key.indexOf('ktimers:') !== 0) return; load(); shape = null; showSettings(); renderStart(); render(); syncAwake(); queueWidget(); });
   document.addEventListener('visibilitychange', () => {
@@ -772,6 +830,7 @@
 
   load(); showSettings(); renderStart(); render(); syncReminders(); syncAwake(); publishWidget();
   setInterval(tick, 250);
+  try { if (window.jones && window.jones.widget && typeof window.jones.widget.onAction === 'function') window.jones.widget.onAction(onWidget); } catch (e) {}
 })();
 </script>
 </body>

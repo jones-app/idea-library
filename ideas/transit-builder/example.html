@@ -186,6 +186,8 @@
       <li>Drag from one station to another to draw a line. Keep dragging to add more stops.</li>
       <li>Drag the bar at a line's end to extend it, or back to the stop before to shorten it.</li>
       <li>Drag the middle of a line onto a station to add a stop there.</li>
+      <li>Drag a line onto one of its own stops and let go to take that stop off.</li>
+      <li>Tap a line, then a ring on one of its bends to turn the bend the other way.</li>
       <li>Tap a line for trains and carriages. Tap a station to take it off a line.</li>
       <li>Crossing the river uses a tunnel. Passengers change lines by themselves.</li>
       <li>On a keyboard: Space pauses, F is fast forward.</li>
@@ -248,7 +250,7 @@
   function write(k, v) { try { var s = JSON.stringify(v); if (localStorage.getItem(k) !== s) localStorage.setItem(k, s); } catch (e) {} }
   function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
   var set = read(KEY_SET, {}); if (!set || typeof set !== 'object') set = {};
-  set = { sound: set.sound !== false, haptics: set.haptics !== false, tip: set.tip | 0 };
+  set = { sound: set.sound !== false, haptics: set.haptics !== false, tip: set.tip | 0, bend: set.bend ? 1 : 0 };
   var best = Number(read(KEY_BEST, 0)) || 0;
   function saveSet() { write(KEY_SET, set); }
 
@@ -295,16 +297,27 @@
       if (segHit(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], river[j][0], river[j][1], river[j + 1][0], river[j + 1][1])) return true;
     return false;
   }
-  // A link between two stations: straight along the longer axis first, then one 45° reach.
-  function octPath(ax, ay, bx, by) {
-    var dx = bx - ax, dy = by - ay, adx = Math.abs(dx), ady = Math.abs(dy);
-    if (Math.min(adx, ady) < 2 || Math.abs(adx - ady) < 2) return [[ax, ay], [bx, by]];
-    return adx > ady ? [[ax, ay], [ax + (dx > 0 ? 1 : -1) * (adx - ady), ay], [bx, by]] : [[ax, ay], [ax, ay + (dy > 0 ? 1 : -1) * (ady - adx)], [bx, by]];
+  // A link between two stations: straight along the longer axis first, then one 45° reach. With diag, the 45° reach comes first.
+  function octPath(ax, ay, bx, by, diag) {
+    var dx = bx - ax, dy = by - ay, adx = Math.abs(dx), ady = Math.abs(dy), sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, m = Math.min(adx, ady);
+    if (m < 2 || Math.abs(adx - ady) < 2) return [[ax, ay], [bx, by]];
+    if (diag) return [[ax, ay], [ax + sx * m, ay + sy * m], [bx, by]];
+    return adx > ady ? [[ax, ay], [ax + sx * (adx - ady), ay], [bx, by]] : [[ax, ay], [ax, ay + sy * (ady - adx)], [bx, by]];
+  }
+  // Which part of a link comes first when the finger left the station at angle ang: the one that points more nearly that way.
+  function diagFirst(dx, dy, ang) {
+    var sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+    function off(a) { return Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a))); }
+    return off(Math.atan2(sy, sx)) < off(Math.abs(dx) > Math.abs(dy) ? Math.atan2(0, sx) : Math.atan2(sy, 0));
   }
   // Every pair of stations has one path, whichever line uses it and in whichever direction, so shared links run parallel.
+  // G.flip holds the pairs whose bend the player turned the other way, counted from the lower-numbered station.
+  function pkey(a, b) { return Math.min(a, b) * 64 + Math.max(a, b); }
+  function bendPts(key, diag) { var A = G.stations[key >> 6], B = G.stations[key & 63]; return octPath(A.x, A.y, B.x, B.y, diag); }
+  function setBend(key, diag) { if (diag) G.flip[key] = 1; else delete G.flip[key]; delete pathCache[key]; }
   function pairPath(a, b) {
-    var lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 64 + hi, p = pathCache[key];
-    if (!p) { var A = G.stations[lo], B = G.stations[hi], pts = octPath(A.x, A.y, B.x, B.y); p = pathCache[key] = { pts: pts, len: polyLen(pts), cross: crossesRiver(pts) }; }
+    var key = pkey(a, b), p = pathCache[key];
+    if (!p) { var pts = bendPts(key, !!G.flip[key]); p = pathCache[key] = { pts: pts, len: polyLen(pts), cross: crossesRiver(pts) }; }
     return p;
   }
   function offsetPts(pts, o) {
@@ -431,6 +444,7 @@
   function freeColour() { for (var c = 0; c < G.own.lines; c++) if (!G.lines.some(function (L) { return L.c === c; })) return c; return -1; }
   function dirOf(dx, dy) { return ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8; }
   function oriented(g) { return g.rev ? g.p.pts.slice().reverse() : g.p.pts; }
+  function uses(key) { var n = 0; G.lines.forEach(function (L) { for (var j = 0; j + 1 < L.st.length; j++) if (pkey(L.st[j], L.st[j + 1]) === key) n++; }); return n; }
 
   // Passengers ask one question: how many stops from here to the nearest station of my shape?
   // A breadth-first search from every station of each shape answers it for the whole map.
@@ -448,14 +462,14 @@
   }
   // Called after every change to the lines: link geometry, parallel offsets, end bars, routes.
   function rebuild() {
-    var use = {}, occ = {};
-    function key(a, b) { return Math.min(a, b) * 64 + Math.max(a, b); }
+    var use = {}, occ = {}, key = pkey, f;
     function mark(s, dx, dy) { (occ[s] = occ[s] || [])[dirOf(dx, dy)] = true; }
     G.lines.sort(function (a, b) { return a.c - b.c; });
     G.lines.forEach(function (L) {
       var n = L.st.length; L.loop = n > 3 && L.st[0] === L.st[n - 1];
       for (var j = 0; j + 1 < n; j++) { var k = key(L.st[j], L.st[j + 1]); (use[k] = use[k] || []).push(L.c); }
     });
+    for (f in G.flip) if (!use[f]) setBend(+f, false);   // a turned bend lasts as long as some line runs there
     G.lines.forEach(function (L) {
       L.geo = [];
       for (var j = 0; j + 1 < L.st.length; j++) {
@@ -497,7 +511,9 @@
         if (ns[j] === tr.a && ns[j + 1] === tr.b) { tr.k = j; tr.d = 1; return; }
         if (ns[j] === tr.b && ns[j + 1] === tr.a) { tr.k = j + 1; tr.d = -1; return; }
       }
-      k = tr.b >= 0 ? ns.indexOf(tr.b) : -1; if (k < 0) k = ns.indexOf(tr.a); if (k < 0) k = 0;
+      k = tr.b >= 0 ? ns.indexOf(tr.b) : -1; if (k < 0) k = ns.indexOf(tr.a);
+      for (j = 1; k < 0 && j < old.length; j++) k = Math.max(ns.indexOf(old[tr.k - j]), ns.indexOf(old[tr.k + j]));   // its own stop is gone: the nearest one left
+      if (k < 0) k = 0;
       tr.k = k; tr.p = 0; if (tr.w <= 0) tr.w = STOP_T; settle(L, tr);
     });
     rebuild(); if (shorter) sfx.undo(); else sfx.snap(); buzz(shorter ? 6 : 12); saveSoon(); return true;
@@ -521,9 +537,19 @@
   function addTrain(L) { if (spare().trains < 1) return false; var tr = newTrain(L); L.trains.push(tr); settle(L, tr); refresh(); sfx.snap(); return true; }
   function takeTrain(L) { var tr = L.trains.pop(); if (!tr) return false; unload(L, tr); refresh(); sfx.undo(); return true; }
   function addCar(L) { if (spare().cars < 1 || !L.trains.length) return false; L.trains.slice().sort(function (a, b) { return a.cars - b.cars; })[0].cars++; refresh(); sfx.snap(); return true; }
-  function removeStop(L, s) {
+  // Turn the bend of one link the other way. Every line sharing the link turns with it, and trains keep their place: both shapes are the same length.
+  function flipLink(L, j) {
+    var k = pkey(L.st[j], L.st[j + 1]), diag = !G.flip[k], pts = bendPts(k, diag);
+    if (pts.length < 3) return false;
+    if (crossesRiver(pts) && !pairPath(L.st[j], L.st[j + 1]).cross && tunnelsUsed(null) + uses(k) > G.own.tunnels) return blocked();
+    setBend(k, diag); rebuild(); sfx.snap(); buzz(10); saveSoon();
+    if (!set.bend) { set.bend = 1; saveSet(); }
+    return true;
+  }
+  // With join, the stops either side of the one taken out are linked directly, so a loop stays a loop; without it a loop opens there.
+  function removeStop(L, s, join) {
     var st = L.st, ns;
-    if (L.loop) { var u = st.slice(0, -1), i = u.indexOf(s); ns = u.slice(i + 1).concat(u.slice(0, i)); }
+    if (L.loop) { var u = st.slice(0, -1), i = u.indexOf(s); ns = u.slice(i + 1).concat(u.slice(0, i)); if (join && ns.length > 2) ns.push(ns[0]); }
     else ns = st.filter(function (x) { return x !== s; });
     if (ns.length < 2) { removeLine(L); return true; }
     return edit(L, ns, true);
@@ -554,7 +580,7 @@
   }
   function newGame() {
     var seed = (Math.random() * 0x7fffffff) | 0;
-    G = { v: 1, seed: seed, rs: (seed ^ 0x2545F491) | 0, t: 0, week: 1, score: 0, nextSt: FIRST_STATION, own: { lines: 3, trains: 3, cars: 0, tunnels: 3, inter: 0 }, pending: null, stations: [], lines: [], over: false, failed: -1 };
+    G = { v: 1, seed: seed, rs: (seed ^ 0x2545F491) | 0, t: 0, week: 1, score: 0, nextSt: FIRST_STATION, own: { lines: 3, trains: 3, cars: 0, tunnels: 3, inter: 0 }, pending: null, stations: [], lines: [], flip: {}, over: false, failed: -1 };
     river = makeRiver(seed); pathCache = {}; sel = { line: null, station: -1 }; drag = null; fx = []; warned = false; acc = 0;
     for (var i = 0; i < 3; i++) addStation();
     rebuild(); aim(true); hud();
@@ -634,13 +660,14 @@
   function pack() {
     return { v: 1, seed: G.seed, rs: G.rs, t: r2(G.t), week: G.week, score: G.score, nextSt: r2(G.nextSt), own: G.own, pending: G.pending,
       stations: G.stations.map(function (s) { return [s.x, s.y, s.sh, s.ic, r2(s.ov), r2(s.nt), s.px.join('')]; }),
-      lines: G.lines.map(function (L) { return [L.c, L.st, L.trains.map(function (t) { return [t.k, t.d, Math.round(t.p), r2(t.w), t.cars, t.px.join('')]; })]; }) };
+      lines: G.lines.map(function (L) { return [L.c, L.st, L.trains.map(function (t) { return [t.k, t.d, Math.round(t.p), r2(t.w), t.cars, t.px.join('')]; })]; }),
+      flip: Object.keys(G.flip).map(Number) };
   }
   function digits(s) { return String(s || '').split('').map(Number).filter(function (n) { return n >= 0 && n < SHAPE_NAMES.length; }); }
   function unpack(d) {
     if (!d || d.v !== 1 || !Array.isArray(d.stations) || d.stations.length < 3 || !Array.isArray(d.lines) || !d.own) return null;
     var n = d.stations.length, own = d.own, g = { v: 1, seed: d.seed | 0, rs: d.rs | 0, t: +d.t || 0, week: Math.max(1, d.week | 0), score: Math.max(0, d.score | 0), nextSt: +d.nextSt || 0, pending: null, over: false, failed: -1,
-      own: { lines: clamp(own.lines | 0, 3, MAX_LINES), trains: Math.max(3, own.trains | 0), cars: Math.max(0, own.cars | 0), tunnels: Math.max(0, own.tunnels | 0), inter: Math.max(0, own.inter | 0) }, stations: [], lines: [] };
+      own: { lines: clamp(own.lines | 0, 3, MAX_LINES), trains: Math.max(3, own.trains | 0), cars: Math.max(0, own.cars | 0), tunnels: Math.max(0, own.tunnels | 0), inter: Math.max(0, own.inter | 0) }, stations: [], lines: [], flip: {} };
     if (Array.isArray(d.pending) && UPGRADES[d.pending[0]] && UPGRADES[d.pending[1]]) g.pending = [d.pending[0], d.pending[1]];
     for (var i = 0; i < n; i++) { var s = d.stations[i]; if (!Array.isArray(s) || !isFinite(s[0]) || !isFinite(s[1])) return null; g.stations.push({ x: +s[0], y: +s[1], sh: clamp(s[2] | 0, 0, SHAPE_NAMES.length - 1), ic: s[3] ? 1 : 0, ov: +s[4] || 0, nt: +s[5] || 0, px: digits(s[6]), born: 0 }); }
     for (i = 0; i < d.lines.length; i++) {
@@ -650,6 +677,8 @@
       l[2].forEach(function (t) { if (Array.isArray(t)) { var tr = { k: clamp(t[0] | 0, 0, L.st.length - 1), d: t[1] < 0 ? -1 : 1, p: Math.max(0, +t[2] || 0), w: Math.max(0, +t[3] || 0), cars: Math.max(0, t[4] | 0), px: digits(t[5]) }; settle(L, tr); L.trains.push(tr); } });
       g.lines.push(L);
     }
+    // Saves from before bends could be turned have no list of them.
+    if (Array.isArray(d.flip)) d.flip.forEach(function (k) { if ((k | 0) === k && k >> 6 < (k & 63) && (k & 63) < n) g.flip[k] = 1; });
     return g;
   }
   function save() { clearTimeout(saveTimer); saveTimer = 0; if (started && G && !G.over) write(KEY_GAME, pack()); }
@@ -689,6 +718,16 @@
     c.beginPath(); c.moveTo(X(river[0][0]), Y(river[0][1])); for (var i = 1; i < river.length; i++) c.lineTo(X(river[i][0]), Y(river[i][1]));
     c.globalAlpha = alpha; c.strokeStyle = pal.water; c.lineWidth = RIVER_W * view.s; c.lineJoin = 'round'; c.lineCap = 'butt'; c.stroke(); c.globalAlpha = 1;
   }
+  // The selected line shows a ring on each bend: tapping it turns the bend. Close to a station the ring moves along the line to stay clear of it.
+  function knobs() {
+    var L = sel.line, out = []; if (!L || G.lines.indexOf(L) < 0) return out;
+    L.geo.forEach(function (g, j) {
+      if (g.p.pts.length < 3) return;
+      var pts = linkPts(g), len = polyLen(pts) || 1, m = Math.min(30, len / 2), P = along(pts, clamp(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), m, len - m) / len);
+      out.push({ j: j, x: P[0], y: P[1] });
+    });
+    return out;
+  }
   function handleTip(h) { var S = G.stations[h.s], l = 27 * view.u; return [X(S.x) + h.dx * l, Y(S.y) + h.dy * l]; }
   function drawTrainBody(c, P, ang, col, px, from) {
     var u = view.u, tw = 24 * u, th = 13 * u, q, sh;
@@ -720,16 +759,17 @@
     });
     // The water again, thinly, over the lines: a crossing reads as a tunnel under the river.
     riverStroke(c, 0.62);
+    if (sel.line) knobs().forEach(function (k) { c.beginPath(); c.arc(k.x, k.y, 6 * u, 0, Math.PI * 2); c.fillStyle = pal.station; c.fill(); c.strokeStyle = pal.lines[sel.line.c]; c.lineWidth = 2.5 * u; c.stroke(); });
 
-    // The rubber band while a finger is drawing.
-    if (drag && drag.moved && (drag.mode === 'new' || drag.mode === 'end' || drag.mode === 'seg')) {
+    // The rubber band while a finger is drawing. It bends the way the finger left the station, as the new link will.
+    if (drag && drag.moved && drag.cut < 0 && (drag.mode === 'new' || drag.mode === 'end' || drag.mode === 'seg')) {
       var wx = (drag.x - view.ox) / view.s, wy = (drag.y - view.oy) / view.s, from = [], colour = drag.mode === 'new' ? drag.c : drag.line.c;
       if (drag.mode === 'new') from.push(drag.from);
       else if (drag.mode === 'end') from.push(drag.end ? drag.line.st[drag.line.st.length - 1] : drag.line.st[0]);
       else from.push(drag.line.st[drag.j], drag.line.st[drag.j + 1]);
       c.globalAlpha = 0.6; c.strokeStyle = drag.block != null && drag.block === drag.over ? pal.danger : pal.lines[colour]; c.lineWidth = lw;
       if (drag.block != null && drag.block === drag.over) c.setLineDash([lw, lw * 1.6]);
-      from.forEach(function (s) { var S = G.stations[s]; pts = octPath(S.x, S.y, wx, wy); c.beginPath(); c.moveTo(X(pts[0][0]), Y(pts[0][1])); for (j = 1; j < pts.length; j++) c.lineTo(X(pts[j][0]), Y(pts[j][1])); c.stroke(); });
+      from.forEach(function (s) { var S = G.stations[s]; pts = octPath(S.x, S.y, wx, wy, drag.mode !== 'seg' && drag.dir != null && diagFirst(wx - S.x, wy - S.y, drag.dir)); c.beginPath(); c.moveTo(X(pts[0][0]), Y(pts[0][1])); for (j = 1; j < pts.length; j++) c.lineTo(X(pts[j][0]), Y(pts[j][1])); c.stroke(); });
       c.setLineDash([]); c.globalAlpha = 1;
     }
 
@@ -743,7 +783,7 @@
         c.lineCap = 'butt'; c.lineWidth = 4.5 * u; c.strokeStyle = pal.border; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.stroke();
         c.strokeStyle = frac > 0.5 ? pal.danger : pal.warn; c.beginPath(); c.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, frac)); c.stroke();
       }
-      if (sel.station === i || (drag && drag.moved && drag.over === i)) { c.lineWidth = 3; c.strokeStyle = pal.accent; c.beginPath(); c.arc(x, y, r + 14 * u, 0, Math.PI * 2); c.stroke(); }
+      if (sel.station === i || (drag && drag.moved && drag.over === i)) { c.lineWidth = 3; c.strokeStyle = drag && drag.cut === i ? pal.danger : pal.accent; c.beginPath(); c.arc(x, y, r + 14 * u, 0, Math.PI * 2); c.stroke(); }
       if (G.failed === i) { c.fillStyle = pal.danger; c.globalAlpha = 0.25; c.beginPath(); c.arc(x, y, r + 22 * u, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
       shapePath(c, S.sh, x, y, r); c.fillStyle = pal.station; c.fill(); c.lineJoin = 'round'; c.strokeStyle = pal.ink; c.lineWidth = (S.ic ? 4 : 3) * u; c.stroke();
       if (S.ic) { shapePath(c, S.sh, x, y, r * 0.36); c.fillStyle = pal.ink; c.fill(); }
@@ -819,30 +859,57 @@
       if (!S.ic) pbtn('Make interchange (' + Math.max(0, sp.inter) + ')', function () { if (spare().inter > 0) { S.ic = 1; S.born = performance.now(); sfx.snap(); buzz(12); refresh(); } }, { off: sp.inter < 1, wide: on.length % 2 === 0 });
     }
   }
-  function select(L, s) { sel.line = L; sel.station = s; renderDock(); renderPanel(); }
+  function select(L, s) {
+    sel.line = L; sel.station = s; renderDock(); renderPanel();
+    if (L && !set.bend && knobs().length) say('Tap a ring on the line to turn that bend the other way', 4200);
+  }
   $('pClose').addEventListener('click', function () { select(null, -1); });
 
   /* ---------- Drawing lines with a finger ---------- */
   function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function hitStation(p, rad) { var b = null; G.stations.forEach(function (S, i) { var d = Math.hypot(X(S.x) - p.x, Y(S.y) - p.y); if (d < rad && (!b || d < b.d)) b = { i: i, d: d }; }); return b; }
   function hitHandle(p) { var b = null; handles.forEach(function (h) { var t = handleTip(h), d = Math.hypot(t[0] - p.x, t[1] - p.y); if (d < 22 && (!b || d < b.d)) b = { h: h, d: d }; }); return b; }
+  function hitKnob(p) { var b = null; knobs().forEach(function (k) { var d = Math.hypot(k.x - p.x, k.y - p.y); if (d < 22 && (!b || d < b.d)) b = { j: k.j, d: d }; }); return b; }
   function hitLink(p) { var b = null; G.lines.forEach(function (L) { L.geo.forEach(function (g, j) { var d = ptPoly(p.x, p.y, linkPts(g)); if (d < 15 && (!b || d < b.d)) b = { line: L, j: j, d: d }; }); }); return b; }
   function playing() { return started && !G.over && !G.pending && overlay.hidden; }
+  // A new link starts the way the finger left the station, unless only the other shape stays clear of the river.
+  // A link another line already runs along keeps its shape.
+  function lean(o, t) {
+    var k = pkey(o, t), O = G.stations[o], T = G.stations[t], diag;
+    if (drag.dir == null || uses(k) || bendPts(k, false).length < 3) return;
+    diag = diagFirst(T.x - O.x, T.y - O.y, drag.dir) === (o < t);
+    if (crossesRiver(bendPts(k, diag)) && !crossesRiver(bendPts(k, !diag))) diag = !diag;
+    setBend(k, diag);
+  }
+  // Letting go of a dragged line over one of its own stops takes that stop off. The finger has to reach the stop from
+  // somewhere else, a drag that already changed the line only does that, and the end being dragged keeps its own stops.
+  function canCut(t) {
+    var L = drag.line, i;
+    if (!drag.away || drag.did || (drag.mode !== 'seg' && drag.mode !== 'end') || G.lines.indexOf(L) < 0) return false;
+    i = L.st.indexOf(t); return i >= 0 && (drag.mode === 'seg' || (t !== L.st[0] && t !== L.st[L.st.length - 1]));
+  }
+  function aimCut(t) {
+    if (drag.cut === t) return;
+    drag.cut = t;
+    if (t >= 0) { say('Let go to take this stop off the line', 6000); buzz(8); } else { clearTimeout(noteTimer); showNote(tip); }
+  }
   function snapTo(t) {
     var L = drag.line, st, n, ns;
     if (drag.mode === 'new') {
       if (t === drag.from) return;
-      L = createLine(drag.from, t, drag.c); if (L) { drag.mode = 'end'; drag.line = L; drag.end = 1; }
+      lean(drag.from, t);
+      L = createLine(drag.from, t, drag.c); if (L) { drag.mode = 'end'; drag.line = L; drag.end = 1; drag.did = true; }
     } else if (drag.mode === 'end') {
       st = L.st; n = st.length;
       var term = drag.end ? st[n - 1] : st[0], prev = drag.end ? st[n - 2] : st[1], other = drag.end ? st[0] : st[n - 1];
       if (t === term) return;
       if (t === prev) {   // dragged back over the stop before: the line gives up its last stop
+        drag.did = true;
         if (n === 2) { var c = L.c; removeLine(L); drag.mode = 'new'; drag.from = t; drag.c = c; }
         else edit(L, drag.end ? st.slice(0, -1) : st.slice(1), true);
       } else if (t === other) {
-        if (n >= 3 && edit(L, drag.end ? st.concat([t]) : [t].concat(st))) { drag.mode = 'done'; say('Loop closed: trains go round and round'); }
-      } else if (st.indexOf(t) < 0 && edit(L, drag.end ? st.concat([t]) : [t].concat(st))) tipStage(2);
+        if (n >= 3) { lean(term, t); if (edit(L, drag.end ? st.concat([t]) : [t].concat(st))) { drag.mode = 'done'; say('Loop closed: trains go round and round'); } }
+      } else if (st.indexOf(t) < 0) { lean(term, t); if (edit(L, drag.end ? st.concat([t]) : [t].concat(st))) { drag.did = true; tipStage(2); } }
     } else if (drag.mode === 'seg') {
       if (L.st.indexOf(t) >= 0 || G.lines.indexOf(L) < 0) return;
       ns = L.st.slice(); ns.splice(drag.j + 1, 0, t); if (edit(L, ns)) { drag.mode = 'done'; tipStage(2); }
@@ -850,11 +917,13 @@
   }
   canvas.addEventListener('pointerdown', function (e) {
     if (drag || !playing() || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    var p = pos(e), h = hitHandle(p), s = hitStation(p, 28), l = hitLink(p);
+    var p = pos(e), h = hitHandle(p), s = hitStation(p, 28), l = hitLink(p), k = hitKnob(p);
     // A station has a generous target, but a line passing close by can still be picked up beside it.
     if (s && l && l.d < s.d - 14 && (s.d > 22 || (l.line.st[l.j] !== s.i && l.line.st[l.j + 1] !== s.i))) s = null;
-    drag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, mode: 'none', over: -1, block: null };
-    if (h && (!s || h.d <= s.d)) { drag.mode = 'end'; drag.line = h.h.line; drag.end = h.h.end; sfx.grab(); buzz(8); }
+    drag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, mode: 'none', over: -1, block: null, cut: -1, org: -1, dir: null };
+    // A ring on a bend of the selected line: a tap turns the bend, a drag moves that part of the line as usual.
+    if (k && (!s || k.d < s.d) && (!h || k.d <= h.d)) { drag.mode = 'seg'; drag.line = sel.line; drag.j = k.j; drag.tapLine = sel.line; drag.knob = k.j; }
+    else if (h && (!s || h.d <= s.d)) { drag.mode = 'end'; drag.line = h.h.line; drag.end = h.h.end; sfx.grab(); buzz(8); }
     else if (s) { drag.mode = 'new'; drag.from = s.i; drag.tap = s.i; drag.c = freeColour(); }
     else if (l) { drag.mode = 'seg'; drag.line = l.line; drag.j = l.j; drag.tapLine = l.line; }
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -862,7 +931,7 @@
   });
   canvas.addEventListener('pointermove', function (e) {
     if (!drag || e.pointerId !== drag.id) return;
-    var p = pos(e), s; drag.x = p.x; drag.y = p.y;
+    var p = pos(e), s, o, O, d; drag.x = p.x; drag.y = p.y;
     if (!drag.moved) {
       if (Math.hypot(p.x - drag.x0, p.y - drag.y0) < 8) return;
       drag.moved = true;
@@ -875,15 +944,24 @@
         if (drag.mode !== 'none') { sfx.grab(); buzz(8); }
       } else if (drag.mode === 'seg') { sfx.grab(); buzz(8); }
     }
+    // Note which way the finger leaves the station the line is being drawn from; going back to the station forgets it.
+    o = drag.mode === 'new' ? drag.from : drag.mode === 'end' ? drag.line.st[drag.end ? drag.line.st.length - 1 : 0] : -1;
+    if (o !== drag.org) { drag.org = o; drag.dir = null; }
+    if (o >= 0) { O = G.stations[o]; d = Math.hypot(p.x - X(O.x), p.y - Y(O.y)); if (d < 18) drag.dir = null; else if (d > 30 && drag.dir == null) drag.dir = Math.atan2(p.y - Y(O.y), p.x - X(O.x)); }
     s = hitStation(p, 26); drag.over = s ? s.i : -1;
-    if (!s) { drag.block = null; return; }
-    if (drag.mode !== 'none' && drag.mode !== 'done') snapTo(s.i);
+    if (!s) { drag.block = null; drag.away = true; aimCut(-1); return; }
+    if (drag.mode !== 'none' && drag.mode !== 'done') { snapTo(s.i); aimCut(canCut(s.i) ? s.i : -1); }
   });
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    var d = drag; drag = null;
+    var d = drag, s; drag = null;
+    if (d.cut >= 0) {
+      clearTimeout(noteTimer); showNote(tip); s = e.type === 'pointerup' ? hitStation(pos(e), 26) : null;
+      if (s && s.i === d.cut && G.lines.indexOf(d.line) >= 0) removeStop(d.line, d.cut, true);
+    }
     if (e.type === 'pointerup' && !d.moved) {
       if (d.tap != null) select(null, sel.station === d.tap ? -1 : d.tap);
+      else if (d.knob != null && sel.line === d.line && d.knob + 1 < d.line.st.length) flipLink(d.line, d.knob);
       else if (d.tapLine && G.lines.indexOf(d.tapLine) >= 0) select(sel.line === d.tapLine ? null : d.tapLine, -1);
       else select(null, -1);
     }
@@ -982,6 +1060,7 @@
       spare: spare, createLine: createLine, edit: edit, removeLine: removeLine, addTrain: addTrain, addCar: addCar, choose: choose, freeColour: freeColour,
       crosses: function (a, b) { return pairPath(a, b).cross; }, handles: function () { return handles.map(function (h) { return { line: h.line, end: h.end, tip: handleTip(h) }; }); },
       screen: function (i) { var r = canvas.getBoundingClientRect(), S = G.stations[i]; return [r.left + X(S.x), r.top + Y(S.y)]; }, dist: function () { return dist; },
+      knobs: function () { var r = canvas.getBoundingClientRect(); return knobs().map(function (k) { return { j: k.j, at: [r.left + k.x, r.top + k.y] }; }); },
       snapView: function () { aim(true); }, limit: OVER_LIMIT, week: WEEK
     };
   });
